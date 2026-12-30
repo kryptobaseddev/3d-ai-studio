@@ -108,9 +108,8 @@ def _open(room: Room, d: dict) -> dict:
     from ..tools import core
     source, params = str(d.get("from")), dict(d.get("params") or {})
     if source.startswith("template:"):
-        for p in T.get(source.partition(":")[2]).params:
-            if p.type in core.FILES and params.get(p.name):          # a file sent to the app before, by its name
-                params[p.name] = os.path.join(room.out, "_uploads", os.path.basename(str(params[p.name])))
+        # a file sent to the app before, by its name
+        params = core.with_paths(T.get(source.partition(":")[2]), params, lambda n: os.path.join(room.out, "_uploads", os.path.basename(n)))
     elif params:
         raise ValueError("only a template is opened with settings")
     chat = room.get(d["chat"]) if d.get("chat") else room.new()

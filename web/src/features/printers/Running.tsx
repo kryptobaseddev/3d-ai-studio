@@ -52,7 +52,7 @@ export function PrintButtons({ name, s }: { name: string; s: Live }) {
 }
 
 export function Problems({ s }: { s: Live }) {
-  return s.problems.map((x) => <p key={x.code} className="error"><span>The printer reports a problem ({x.code}). {x.help.startsWith("http") ? <a href={x.help} target="_blank" rel="noreferrer">See what it means</a> : x.help}</span></p>);
+  return s.problems.map((x) => <p key={x.code} className="error"><span>{x.help.startsWith("http") ? <>The printer reports a problem. <a href={x.help} target="_blank" rel="noreferrer">See what it means</a></> : x.help} <small>({x.code})</small></span></p>);
 }
 
 /** One print that is going on now, with everything needed to follow it. */

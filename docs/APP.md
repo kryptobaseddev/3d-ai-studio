@@ -110,6 +110,7 @@ missing or fails. `tests/test_native.py` puts the same models through both. If y
 | `score_turns` | `_measure` in easy/strength.py | choosing which way up to print |
 | `broken_edges` | `_non_manifold_edge_count` in validate.py | mesh check |
 | `mesh_xml` | `_mesh_xml` in tools/export.py | color 3MF |
+| `lay_on` | `_lay` in tools/onto.py | bending words and pictures onto a model |
 
 Not worth moving: shape building, booleans and ray casting (manifold3d and Embree are compiled already), slicing (Bambu Studio),
 and anything that waits for a printer or a web service. To add one: measure first, keep the Python, add both to the test, then
@@ -119,6 +120,21 @@ break the Rust on purpose once and check that the test fails.
 into settings: Bambu's own profile for its filaments, the maker's temperatures (`data/filament_lines.json`) at the speed the print really reaches
 for SUNLU and ELEGOO, and what a person typed off the box over both. Each slot in the live report carries it as `filament` when known.
 `POST /api/printer/plate` sends one camera picture to Claude, only when a person presses the button; it can warn, never approve.
+
+## Adding text and images to a finished model
+
+The screen is `/add?from=print:JOB`, `design:NAME` or `file:UPLOAD` (`web/src/features/add/`), its API is `app/features/add.py`, and the
+shapes are made by `tools/onto.py`. The original is copied once to `<output>/_bases/` and never changed. Everything added is a list of
+items kept beside the made file by `origin.py`, so opening the print again brings each one back to move, change or remove. Nothing is
+joined until Done, which makes the file again and remakes the print with its own choices.
+
+- An item is words or a picture, a point on the surface with the way it faces, a size, a depth, a turn, and raised, cut in or level.
+- `POST /api/add/look` draws one change. While a finger moves it, cut-outs are left for the exact redraw that follows.
+- A model with items still counts as Fixed: `origin.base(made)` says so.
+- Agents use `model_add`, and the chat uses the `add_to_model` design. All three make the same thing.
+- `back=plate:ID:OBJECT` in the address sends Done to `/plate?at=ID:OBJECT&upload=FILE&made=NAME`. `_tools/NAME/model.3mf` holds each part
+  apart with its own color, and `design.json` lists them.
+- Models over 600,000 triangles are refused, the same limit the other model tools have.
 
 ## Tests
 

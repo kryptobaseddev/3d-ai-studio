@@ -1,10 +1,13 @@
 //! Python bindings. Every input is checked here, so the code behind it can index freely.
 
+mod lay;
 mod mesh;
 mod raster;
 mod records;
 
-use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
+use numpy::{
+    IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods,
+};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use rayon::prelude::*;
 
@@ -125,6 +128,41 @@ fn mesh_xml(
     Ok(py.detach(|| mesh::xml(v, f)))
 }
 
+type Laid<'py> = (
+    Bound<'py, PyArray2<f64>>,
+    Bound<'py, PyArray1<bool>>,
+    Bound<'py, PyArray1<f64>>,
+);
+
+/// Bend a flat drawing onto a model, around `at`. Returns its points, which of them met the model, and the thickness there.
+#[pyfunction]
+fn lay_on<'py>(
+    py: Python<'py>,
+    vertices: PyReadonlyArray2<'py, f64>,
+    faces: PyReadonlyArray2<'py, i64>,
+    at: [f64; 3],
+    out: [f64; 3],
+    up: [f64; 3],
+    points: PyReadonlyArray2<'py, f64>,
+) -> PyResult<Laid<'py>> {
+    let (v, f, p) = (
+        rows(&vertices, "corners")?,
+        rows(&faces, "faces")?,
+        rows(&points, "points")?,
+    );
+    in_range(f, v.len())?;
+    if p.iter()
+        .chain([&at, &out, &up])
+        .flatten()
+        .any(|x| !x.is_finite() || x.abs() > 1e5)
+    {
+        return Err(PyValueError::new_err("a point is too far away"));
+    }
+    let (place, hit, thick) = py.detach(|| lay::lay(v, f, at, out, up, p));
+    let flat = place.concat().into_pyarray(py).reshape([p.len(), 3])?;
+    Ok((flat, hit.into_pyarray(py), thick.into_pyarray(py)))
+}
+
 #[pymodule]
 fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("VERSION", env!("CARGO_PKG_VERSION"))?;
@@ -132,6 +170,7 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(score_turns, m)?)?;
     m.add_function(wrap_pyfunction!(broken_edges, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_xml, m)?)?;
+    m.add_function(wrap_pyfunction!(lay_on, m)?)?;
     m.add_function(wrap_pyfunction!(records::run, m)?)?;
     Ok(())
 }

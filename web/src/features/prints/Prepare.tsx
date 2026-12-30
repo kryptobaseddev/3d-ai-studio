@@ -1,4 +1,4 @@
-import { UploadSimple } from "@phosphor-icons/react";
+import { TextT, UploadSimple } from "@phosphor-icons/react";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -11,6 +11,7 @@ import { nice } from "../../lib/text";
 import { Button, ErrorNote, Field, Options, Page, Skeleton, Switch } from "../../ui";
 import { ModelPage } from "../../ui/ModelPage";
 import { useLive } from "../printers/live";
+import { Library } from "./Library";
 import { none, Tune } from "./Tune";
 import { FILES, useUpload } from "./upload";
 
@@ -42,6 +43,7 @@ function Pick({ downloads }: { downloads: { name: string }[] }) {
         <ErrorNote>{up.error}</ErrorNote>
         {downloads.length > 0 && <><h2>In your Downloads folder</h2><div className="row">{downloads.slice(0, 8).map((d) => <Button key={d.name} onClick={() => void navigate({ to: "/print", search: { download: d.name } })}>{d.name}</Button>)}</div></>}
       </div>
+      <Library />
     </Page>
   );
 }
@@ -90,6 +92,7 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
     : search.upload && /\.(stl|glb|3mf)$/i.test(file) ? { url: `/api/upload?name=${encodeURIComponent(file)}`, kind: file.split(".").pop()!.toLowerCase() as "stl" } : undefined;
   return (
     <ModelPage name={again?.name ?? nice(file)} back={again ? { to: "/prints/$job", params: { job: again.job }, label: "Back to the print" } : undefined}
+      actions={!again && search.upload ? [{ label: "Add text or an image", icon: <TextT size={20} aria-hidden />, run: () => void navigate({ to: "/add", search: { from: `file:${search.upload}` } }) }] : []}
       view={seen && <Suspense fallback={<div className="viewer-wait" />}><Viewer url={seen.url} kind={seen.kind} /></Suspense>}>
         <form className="card prepare" onSubmit={(e) => { e.preventDefault(); form.setFieldValue("spool", spool ? slotId(spool) : ""); void form.handleSubmit(); }}>
           <form.Field name="on">{(f) => <Options tight label="Which printer?" value={f.state.value} onChange={(x) => { f.handleChange(x); form.setFieldValue("spool", ""); setOther(false); }}

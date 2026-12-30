@@ -169,7 +169,7 @@ class Link:
 
     def summary(self) -> dict:
         with self._cv:
-            return {**st.summary(self.raw), "online": self.online, "seconds_old": round(time.time() - self.seen)}
+            return {**st.summary(self.raw, self.serial), "online": self.online, "seconds_old": round(time.time() - self.seen)}
 
     def wait_change(self, version: int, timeout: float = 25) -> int:
         with self._cv:

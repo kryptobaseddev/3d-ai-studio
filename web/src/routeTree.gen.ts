@@ -15,6 +15,7 @@ import { Route as McpRouteImport } from './routes/mcp'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppAddRouteImport } from './routes/_app/add'
 import { Route as AppFindRouteImport } from './routes/_app/find'
 import { Route as AppPrintRouteImport } from './routes/_app/print'
 import { Route as AppPrintersRouteImport } from './routes/_app/printers'
@@ -23,6 +24,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiChatsRouteImport } from './routes/api/chats'
+import { Route as ApiMemoryRouteImport } from './routes/api/memory'
 import { Route as FilesSplatRouteImport } from './routes/files.$'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat.$chatId'
 import { Route as AppPrintsIndexRouteImport } from './routes/_app/prints.index'
@@ -66,6 +68,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAddRoute = AppAddRouteImport.update({
+  id: '/add',
+  path: '/add',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppFindRoute = AppFindRouteImport.update({
   id: '/find',
   path: '/find',
@@ -104,6 +111,11 @@ const ApiChatRoute = ApiChatRouteImport.update({
 const ApiChatsRoute = ApiChatsRouteImport.update({
   id: '/api/chats',
   path: '/api/chats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMemoryRoute = ApiMemoryRouteImport.update({
+  id: '/api/memory',
+  path: '/api/memory',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FilesSplatRoute = FilesSplatRouteImport.update({
@@ -178,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
+  '/add': typeof AppAddRoute
   '/find': typeof AppFindRoute
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
@@ -186,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
+  '/api/memory': typeof ApiMemoryRoute
   '/files/$': typeof FilesSplatRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
@@ -205,6 +219,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
+  '/add': typeof AppAddRoute
   '/find': typeof AppFindRoute
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
@@ -213,6 +228,7 @@ export interface FileRoutesByTo {
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
+  '/api/memory': typeof ApiMemoryRoute
   '/files/$': typeof FilesSplatRoute
   '/': typeof AppIndexRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
@@ -235,6 +251,7 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
+  '/_app/add': typeof AppAddRoute
   '/_app/find': typeof AppFindRoute
   '/_app/print': typeof AppPrintRoute
   '/_app/printers': typeof AppPrintersRoute
@@ -243,6 +260,7 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
+  '/api/memory': typeof ApiMemoryRoute
   '/files/$': typeof FilesSplatRoute
   '/_app/': typeof AppIndexRoute
   '/_app/chat/$chatId': typeof AppChatChatIdRoute
@@ -266,6 +284,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/setup'
     | '/welcome'
+    | '/add'
     | '/find'
     | '/print'
     | '/printers'
@@ -274,6 +293,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
+    | '/api/memory'
     | '/files/$'
     | '/chat/$chatId'
     | '/prints/$job'
@@ -293,6 +313,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/setup'
     | '/welcome'
+    | '/add'
     | '/find'
     | '/print'
     | '/printers'
@@ -301,6 +322,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
+    | '/api/memory'
     | '/files/$'
     | '/'
     | '/chat/$chatId'
@@ -322,6 +344,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/setup'
     | '/welcome'
+    | '/_app/add'
     | '/_app/find'
     | '/_app/print'
     | '/_app/printers'
@@ -330,6 +353,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
+    | '/api/memory'
     | '/files/$'
     | '/_app/'
     | '/_app/chat/$chatId'
@@ -355,6 +379,7 @@ export interface RootRouteChildren {
   ApiSplatRoute: typeof ApiSplatRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiChatsRoute: typeof ApiChatsRoute
+  ApiMemoryRoute: typeof ApiMemoryRoute
   FilesSplatRoute: typeof FilesSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiChatStopRoute: typeof ApiChatStopRoute
@@ -403,6 +428,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/add': {
+      id: '/_app/add'
+      path: '/add'
+      fullPath: '/add'
+      preLoaderRoute: typeof AppAddRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/find': {
@@ -459,6 +491,13 @@ declare module '@tanstack/react-router' {
       path: '/api/chats'
       fullPath: '/api/chats'
       preLoaderRoute: typeof ApiChatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/memory': {
+      id: '/api/memory'
+      path: '/api/memory'
+      fullPath: '/api/memory'
+      preLoaderRoute: typeof ApiMemoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/files/$': {
@@ -556,6 +595,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAddRoute: typeof AppAddRoute
   AppFindRoute: typeof AppFindRoute
   AppPrintRoute: typeof AppPrintRoute
   AppPrintersRoute: typeof AppPrintersRoute
@@ -574,6 +614,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAddRoute: AppAddRoute,
   AppFindRoute: AppFindRoute,
   AppPrintRoute: AppPrintRoute,
   AppPrintersRoute: AppPrintersRoute,
@@ -602,6 +643,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSplatRoute: ApiSplatRoute,
   ApiChatRoute: ApiChatRoute,
   ApiChatsRoute: ApiChatsRoute,
+  ApiMemoryRoute: ApiMemoryRoute,
   FilesSplatRoute: FilesSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiChatStopRoute: ApiChatStopRoute,

@@ -1,6 +1,8 @@
 """Turn raw printer reports into one plain dictionary. No network here."""
 from __future__ import annotations
 
+from .words import explain
+
 STATES = {"IDLE": "Ready", "PREPARE": "Getting ready", "SLICING": "Getting ready", "RUNNING": "Printing",
           "PAUSE": "Paused", "FINISH": "Finished", "FAILED": "Stopped or failed"}
 BUSY = {"PREPARE", "SLICING", "RUNNING", "PAUSE"}
@@ -157,7 +159,7 @@ def hotends(p: dict) -> dict[int, float]:
     return out
 
 
-def problems(p: dict) -> list[dict]:
+def problems(p: dict, serial: str | None = None) -> list[dict]:
     out = []
     for h in p.get("hms") or []:
         a, c = _num(h.get("attr"), int), _num(h.get("code"), int)
@@ -170,17 +172,20 @@ def problems(p: dict) -> list[dict]:
     if e:
         out.append({"code": f"{e >> 16:04X}-{e & 0xFFFF:04X}", "level": "print error",
                     "help": "Read the message on the printer's screen."})
-    return out
+    for x in out:
+        if said := explain(x["code"], serial):
+            x["help"] = said
+    return sorted(out, key=lambda x: x["level"] != "print error")       # what stopped the print goes first
 
 
-def summary(p: dict) -> dict:
+def summary(p: dict, serial: str | None = None) -> dict:
     """The one shape the page and agents see."""
     raw = str(p.get("gcode_state") or "").upper()
     busy = raw in BUSY
     slots, units = filaments(p)
     cam = (p.get("ipcam") or {}).get("rtsp_url")
     light = next((x.get("mode") for x in p.get("lights_report") or [] if x.get("node") == "chamber_light"), None)
-    probs = problems(p)
+    probs = problems(p, serial)
     layer, total = _num(p.get("layer_num"), int), _num(p.get("total_layer_num"), int)
     s = {"state": raw or "UNKNOWN", "state_text": STATES.get(raw, "Unknown"), "busy": busy,
          "job": (p.get("subtask_name") or p.get("gcode_file") or None) if raw not in ("", "IDLE") else None,

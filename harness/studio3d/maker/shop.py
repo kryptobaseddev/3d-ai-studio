@@ -69,7 +69,7 @@ TOOLS = [
        "placed takes printer and slot and changes nothing on the printer itself. Pass on any `warning`.",
        {"spool": STR, "event": {"type": "string", "enum": list(EVENTS)}, "scale_g": NUM, "left_g": NUM, "grams": NUM,
         "printer": STR, "slot": {**STR, "description": "as my_filament names it, like '0:1'"}, "location": STR}, ["spool", "event"]),
-    _t("print_settings", "Every process and filament setting Bambu Studio has: quality, walls, infill, speed, supports, temperature, "
+    _t("print_settings", "Every process and filament setting there is: quality, walls, infill, speed, supports, temperature, "
        "cooling, retraction, flow. Shows the value now, the usual one and the allowed range. Alone it lists the main ones; use "
        "search for any other. With changes it checks them and says what each does and what to watch for. Changes nothing by itself.",
        {**SETUP, "search": {**STR, "description": "one or two words, like 'bridge' or 'fan'"},
@@ -87,9 +87,11 @@ TOOLS = [
         "new_shape": {"type": "boolean", "description": "true puts this chat's current model in it"},
         "name": {**STR, "description": "rename it. With nothing but name or note, it isn't remade"}, "note": {**STR, "description": "the person's own note, kept with the print. Replaces the old one"}}, ["job"]),
     _t("ask_to_print", "Put a job from get_ready_to_print in front of the person with a Print button. It never starts a print "
-       "itself. If it can't, it says why and what the person can do instead.",
+       "itself. If it can't, it says why. Tell them any `warning`.",
        {"job": STR, "printer": STR, "unit": {"type": "integer"},
-        "slot": {"type": "integer", "description": "with unit, when more than one slot fits"}}, ["job", "printer"]),
+        "slot": {"type": "integer", "description": "with unit, when more than one slot fits"},
+        "slots": {"type": "object", "description": 'for several colors, the slot of each: {"1": [32, 0], "2": [32, 1]}. Left out, the nearest loaded colors are used'}},
+       ["job", "printer"]),
 ]
 
 
@@ -107,14 +109,12 @@ def use_design(work, id, settings):
     from .. import tools as T
     from ..tools import core
     t = T.get(id)
-    given = dict(settings)
-    for p in t.params:
-        if p.type in core.FILES and given.get(p.name):
-            given[p.name] = _file(work, str(given[p.name]))
     try:
         now = work.info().get("design")
     except ValueError:
         now = None
+    before = {x["picture"] for x in (now or {}).get("params", {}).get("items") or [] if x.get("picture")}
+    given = core.with_paths(t, settings, lambda name: name if name in before else _file(work, name))
     if now and now["tool"] == id:
         given = {**now["params"], **given}
     work.emit(type="working", text=f"Making the {t.name.lower()}")
@@ -174,21 +174,17 @@ def make(work, tool: str, params: dict, name: str | None = None, **more):
     mesh = shape.load(made)
     colors = len({p["color"] for p in r["parts"]})
     notes = [*r["notes"], *r["warnings"]]
-    if colors > 1:
-        notes.append("Getting it ready here prints it in one color. For colors, download the color 3MF and open it in Bambu Studio.")
     t = T.get(tool)
     sliders = [{"key": p.name, "label": p.label, "value": r["params"][p.name], "min": p.min, "max": p.max, "unit": p.unit or ""}
                for p in t.params if p.type in ("number", "integer") and not p.advanced and not p.show_if
                and p.min is not None and p.max is not None and r["params"][p.name] is not None][:6]      # the few Claude hears about each time
     info = work._keep(mesh, name or r["name"].replace("-", " "), "design", max(1, int(mesh.body_count)), notes, sliders=sliders,
                       design={"tool": tool, "params": r["params"]}, colors=colors,
-                      parts=[{k: p[k] for k in ("name", "color", "size_mm")} for p in r["parts"]][:12], **more)
+                      parts=[{k: p[k] for k in ("name", "color", "size_mm")} for p in r["parts"]][:12],
+                      files={n: os.path.join(r["dir"], r["files"][k]) for n, k in (("model.glb", "glb"), ("preview.png", "preview"), ("color.3mf", "3mf"))
+                             if r["files"].get(k) and (n != "color.3mf" or colors > 1)}, **more)
     if pipeline.is_laid_out(made):
         pipeline.keep_as_laid(work.path(info))
-    if r["files"].get("glb"):                                     # the one with its colors
-        shutil.copyfile(os.path.join(r["dir"], r["files"]["glb"]), work.path(info, "model.glb"))
-    if colors > 1:
-        shutil.copyfile(os.path.join(r["dir"], r["files"]["3mf"]), work.path(info, "color.3mf"))
     return info
 
 
@@ -213,7 +209,7 @@ def use_printer(work, name, action, value=None):
     from .tools import picture, seen
     if action == "status":
         s = printer.summary(name)
-        return {k: s[k] for k in ("state", "text", "problems", "speed", "light", "nozzle_mm", "filaments", "filament_units")}
+        return _plain({k: s[k] for k in ("state", "text", "problems", "speed", "light", "nozzle_mm", "filaments", "filament_units")})
     if action == "camera":
         work.emit(type="working", text=f"Looking at {name}")
         p = printer.read(name, "camera", os.path.join(work.dir, "camera.jpg"))["path"]
@@ -281,30 +277,37 @@ def change_print(work, job, printer=None, material=None, goal=None, brand=None, 
     return work._made_ready(plan, check)
 
 
-def ask_to_print(work, job, printer, unit=None, slot=None):
+def ask_to_print(work, job, printer, unit=None, slot=None, slots=None):
     from ..spec import slugify
     folder = os.path.join(work.out, job)
     if slugify(job) != job or not os.path.isfile(os.path.join(folder, "plan.json")):
         raise ValueError(f"there is no job called {job!r}; my_prints lists them")
     if (unit is None) != (slot is None):
         raise ValueError("give unit and slot together")
-    r = _printer.request_start(printer, folder, None if slot is None else [unit, slot])
+    r = _printer.request_start(printer, folder, None if slot is None else [unit, slot], slots)
     work.emit(type="print", job=job, ticket=r["ticket"], printer=printer, filament=r["filament"])
-    return {"filament": r["filament"], "status": "The person now sees a Print button. Nothing starts until they press it."}
+    return {**{k: r[k] for k in ("filament", "filaments", "warning") if r.get(k)}, "status": "The person now sees a Print button. Nothing starts until they press it."}
 
 
 # ---- filament
 
 def my_filament(work, material=None, need_g=None):
-    return spools.run("list", {k: v for k, v in (("material", material), ("need_g", need_g)) if v is not None})
+    return _plain(spools.run("list", {k: v for k, v in (("material", material), ("need_g", need_g)) if v is not None}))
+
+
+def _plain(x):
+    """Without the serial numbers of spools and tags, which mean nothing to a conversation."""
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items() if k not in ("uuid", "tag_uid", "tray_uuid", "key", "bambu_id")}
+    return [_plain(v) for v in x] if isinstance(x, list) else x
 
 
 def save_spool(work, **d):
-    return spools.run("update" if d.get("spool") else "add", d)
+    return _plain(spools.run("update" if d.get("spool") else "add", d))
 
 
 def log_spool(work, event, **d):
-    return spools.run(EVENTS[event], d)
+    return _plain(spools.run(EVENTS[event], d))
 
 
 # ---- print settings
