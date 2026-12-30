@@ -17,6 +17,7 @@ import { Memory } from "./Memory";
 import { Kept } from "./Kept";
 import { Agents, Outsider } from "./Agent";
 import { Notifications } from "./Notifications";
+import { Backups } from "./Backups";
 import { People } from "./People";
 import { Qr } from "./Qr";
 import { Storage } from "./Storage";
@@ -46,7 +47,7 @@ export function Settings() {
             {may("admin") && <FindSettings />}
             <Agents list={data.agents} reload={reload} />
           </div>
-          <div className="stack"><Notifications /><Phone account={data} /><Install /><Kept /><Me /><TwoStep /><Devices />{may("admin") && <Storage />}<Temporary /></div>
+          <div className="stack"><Notifications /><Phone account={data} /><Install /><Kept /><Me /><TwoStep /><Devices />{may("admin") && <Backups />}{may("admin") && <Storage />}<Temporary /></div>
         </div>
       )}
     </Page>

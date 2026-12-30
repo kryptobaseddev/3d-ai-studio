@@ -271,3 +271,79 @@ def test_refuses_what_it_was_not_made_for(site):
     r = subprocess.run(["docker", "run", "--rm", "-i", "--user", "1001", "-v", f"{site.id}-door:/run/updates:ro", "alpine:3", "nc", "local:/run/updates/updates.sock"],
                        input="status\n", capture_output=True, text=True)
     assert not r.stdout
+
+
+def kept(site):
+    return [c["name"].split("-")[0] for c in site.say("status")["copies"]]
+
+
+def test_a_copy_while_it_runs_and_going_back_to_it(site):
+    site.publish("one")
+    site.start()
+    was = site.look()
+    docker("exec", site.id, "sh", "-c", "mkdir -p /data/.copy/keys /data/w; echo half > /data/keys/a.db; echo x > /data/keys/a.db-wal; echo whole > /data/.copy/keys/a.db; "
+           "touch /data/log; (while :; do head -c 100000 /dev/zero >> /data/log; done) & echo $! > /tmp/busy")          # a file that never stops growing
+    site.say("copy 2")
+    s = site.until("idle")
+    assert s["copied"]["ok"] and len(s["copies"]) == 1 and s["copies"][0]["size"] > 100, s
+    assert site.look()["State"]["StartedAt"] == was["State"]["StartedAt"]                     # it went on all the while
+    docker("exec", site.id, "sh", "-c", "kill $(cat /tmp/busy); rm /data/log; echo changed > /data/keys/a; touch /data/later")
+    name = s["copies"][0]["name"]
+    site.say("restore " + name)
+    s = site.until("idle")
+    assert s["restored"]["ok"] and s["restored"]["of"] == s["copies"][-1]["at"], s
+    c = site.look()
+    assert c["Id"] == was["Id"] and c["State"]["Health"]["Status"] == "healthy" and c["State"]["StartedAt"] != was["State"]["StartedAt"]
+    assert site.data("cat /data/keys/a /data/keys/a.db; ls -A /data /data/keys; stat -c '%u %a' /data/keys/a") == [
+        "secret", "whole", "/data:", "keys", "link", "log", "new-one", "only-bad", "only-two", "ran", "w", "/data/keys:", "a", "a.db", "1000", "600"]
+    # and back again: what it had was kept
+    assert kept(site) == ["undo", "copy"]
+    site.say("restore " + s["copies"][0]["name"])
+    assert site.until("idle")["restored"]["ok"]
+    assert site.data("cat /data/keys/a; ls /data/later") == ["changed", "/data/later"]
+    for _ in range(3):
+        time.sleep(1.1)
+        site.say("copy 2"), site.until("idle")
+    assert sorted(kept(site)) == ["copy", "copy", "undo", "undo"]
+    for bad in ("restore ../state.json", "restore /etc/passwd", "restore copy-1.tar.gz", "restore"):
+        site.say(bad)
+        assert "gone" in site.until("idle")["why"]
+
+
+def test_a_copy_that_does_not_start_or_cannot_be_read_changes_nothing(site):
+    site.publish("one", "test -e /data/broken && exit 1; " + WELL)
+    site.start(wait=8)
+    docker("exec", site.id, "touch", "/data/broken")
+    site.say("copy 7")
+    name = site.until("idle")["copies"][0]["name"]
+    docker("exec", site.id, "sh", "-c", "rm /data/broken; touch /data/mine")
+    site.say("restore " + name)
+    s = site.until("idle")
+    assert not s["restored"]["ok"] and s["restored"]["why"], s
+    assert site.look()["State"]["Running"] and site.data("ls /data/mine /data/broken 2>/dev/null; ls -A /data | grep -c '^[.]' || true") == ["/data/mine", "0"]
+    began = site.look()["State"]["StartedAt"]
+    docker("run", "--rm", "-v", f"{site.id}-backups:/b", "alpine:3", "sh", "-c", f"head -c 200 /b/{name} > /b/x; cat /b/x > /b/{name}")
+    site.say("restore " + name)
+    assert "can't be read" in site.until("idle")["why"] and site.look()["State"]["StartedAt"] == began          # noticed before anything is stopped
+
+
+@pytest.mark.parametrize("step", ["copy", "back", "start"])
+def test_a_power_cut_while_it_restores(site, step):
+    site.publish("one")
+    site.start()
+    docker("exec", site.id, "sh", "-c", "head -c 60000000 /dev/urandom > /data/big")               # so that each step takes a moment
+    site.say("copy 7")
+    name = site.until("idle")["copies"][0]["name"]
+    docker("exec", site.id, "sh", "-c", "touch /data/later")
+    site.say("restore " + name)
+    helper = f"{site.id}-helper"
+    for _ in range(600):
+        now = json.loads(docker("exec", helper, "cat", "/backups/state.json"))
+        if (now.get("restoring") or {}).get("step") == step:
+            break
+        time.sleep(0.02)
+    docker("kill", helper), docker("start", helper)
+    s = site.until("idle")
+    assert s["restored"]["ok"] == (step != "copy"), s
+    assert site.look()["State"]["Running"]
+    assert site.data("ls -A /data") == sorted(["big", "keys", "link", "new-one", "only-bad", "only-two", "ran", *(["later"] if step == "copy" else [])])
