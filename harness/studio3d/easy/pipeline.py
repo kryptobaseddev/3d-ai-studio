@@ -1,10 +1,14 @@
 """One call: any model file -> oriented, supported, explained and ready to slice."""
 from __future__ import annotations
 
+import glob
+import hashlib
 import json
 import os
 import shutil
 import subprocess
+
+from urllib.parse import quote
 
 import numpy as np
 import trimesh
@@ -34,6 +38,26 @@ def load(path: str) -> tuple[trimesh.Trimesh, list[str]]:
     return mesh, notes
 
 
+def keep_as_laid(path: str) -> None:
+    """Mark a model that is already laid out for printing. Turning a hinge, a chain or a plate
+    of loose pieces, or adding fins to it, would spoil it."""
+    with open(path + ".as-is", "w") as f:
+        f.write(_digest(path))
+
+
+def is_laid_out(path: str) -> bool:
+    try:
+        with open(path + ".as-is") as f:
+            return f.read() == _digest(path)          # a new file under the old name is not marked
+    except OSError:
+        return False
+
+
+def _digest(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
 def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = "everyday",
             pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
             name: str | None = None, do_slice: bool = True,
@@ -42,6 +66,9 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     p = settings.printer(printer)
     preset = settings.build(printer, material, goal, brand)
     mesh, notes = load(path)
+    if is_laid_out(path):
+        orient = fins = False
+        notes.append("Kept the way it was designed to print.")
     slug = slugify(name or os.path.splitext(os.path.basename(path))[0]) or "model"
     job = os.path.join(out, slug)
     os.makedirs(job, exist_ok=True)
@@ -169,6 +196,24 @@ def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dic
             os.remove(out)
         return {"sliced": False, "reason": (res.get("tail") or "Bambu Studio made no print file.")[-500:]}
     return {"sliced": True, **_parse_gcode_text(text, preset["material"])}
+
+
+def can_connect() -> bool:
+    return bool(shutil.which("open") and any(glob.glob(os.path.join(d, "Bambu*Connect*.app"))
+                                             for d in ("/Applications", os.path.expanduser("~/Applications"))))
+
+
+def open_in_connect(job_dir: str) -> dict:
+    """Hand a sliced job to Bambu Connect, Bambu's own sender. The person picks the printer and presses Send there,
+    so the printer can stay in cloud mode. Link format: wiki.bambulab.com/en/software/bambu-connect"""
+    path = os.path.abspath(os.path.join(job_dir, "print.gcode.3mf"))
+    if not os.path.exists(path):
+        raise FileNotFoundError("this job has not been sliced yet")
+    if not can_connect():
+        raise RuntimeError("Bambu Connect is not installed on the computer running this app")
+    url = f"bambu-connect://import-file?path={quote(path, safe='')}&name={quote(os.path.basename(os.path.abspath(job_dir)), safe='')}&version=1.0.0"
+    r = subprocess.run(["open", url], capture_output=True, text=True, timeout=30)
+    return {"opened": r.returncode == 0, "path": path, **({"reason": r.stderr[-300:]} if r.returncode else {})}
 
 
 def open_in_studio(job_dir: str) -> dict:

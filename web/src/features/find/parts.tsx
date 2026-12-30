@@ -1,13 +1,20 @@
 import { ArrowSquareOut, Cube, Cursor, FileZip, Scales } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { Link as To, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { api } from "../../lib/api";
-import { go, useAction, useApi } from "../../lib/hooks";
+import { call, load } from "../../lib/api";
+import { useAction } from "../../lib/hooks";
+import { Uploaded } from "../../lib/schemas";
 import { ago } from "../../lib/text";
-import { A, Button, ErrorNote, Sheet, Skeleton } from "../../ui";
-import { SITE, picture, type Download, type Licence, type Link, type Model, type Result, type Site } from "./types";
+import { Button, ErrorNote, Sheet, Skeleton } from "../../ui";
+import { Model, SITE, picture, type Download, type Licence, type Link, type Result, type Site } from "./types";
 
-const print = (upload: string) => go(`/print?upload=${encodeURIComponent(upload)}`);
-const size = (n: number | null) => (n ? n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB` : null);
+/** Bring a model in, then get it ready like any other file. */
+function useBring() {
+  const navigate = useNavigate();
+  return useAction(async (path: string, body: Record<string, unknown>) => navigate({ to: "/print", search: { upload: (await call(Uploaded, path, body)).upload } }));
+}
+const size = (n: number | null | undefined) => (n ? n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB` : null);
 
 /** Short on a card, spelled out on a model. `undefined` is still loading, `null` is not known. */
 export function LicenceNote({ l, full }: { l: Licence | null | undefined; full?: boolean }) {
@@ -30,7 +37,7 @@ export function ResultCard({ r, licence, open }: { r: Result; licence: Licence |
 
 /** One model: its picture, who made it, what is allowed, and its files. */
 export function ModelView({ m }: { m: Model }) {
-  const get = useAction(async (file: string) => print((await api<{ upload: string }>("/api/find/fetch", { model: m.id, file })).upload));
+  const get = useBring();
   const [which, setWhich] = useState<string | null>(null);
   return (
     <div className="stack find-model">
@@ -44,7 +51,7 @@ export function ModelView({ m }: { m: Model }) {
         <li key={f.id}>
           {f.picture ? <img src={picture(f.picture)} alt="" loading="lazy" /> : <span className="blank"><Cube size={22} aria-hidden /></span>}
           <span><b>{f.name}</b><small>{size(f.size)}</small></span>
-          <Button kind={m.files.length === 1 ? "main" : "plain"} busy={get.busy && which === f.id} disabled={get.busy} onClick={() => { setWhich(f.id); void get.run(f.id); }}>Print this</Button>
+          <Button kind={m.files.length === 1 ? "main" : "plain"} busy={get.busy && which === f.id} disabled={get.busy} onClick={() => { setWhich(f.id); void get.run("/api/find/fetch", { model: m.id, file: f.id }); }}>Print this</Button>
         </li>))}
       </ul>
       <a className="btn" href={m.page} target="_blank" rel="noopener noreferrer"><ArrowSquareOut size={20} aria-hidden /><span>See it on {SITE[m.site]}</span></a>
@@ -53,7 +60,7 @@ export function ModelView({ m }: { m: Model }) {
 }
 
 export function ModelSheet({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
-  const { data, error } = useApi<Model>(`/api/find/model?id=${id}`);
+  const { data, error } = useQuery({ ...load(`/api/find/model?id=${id}`, Model), staleTime: 300_000 });
   return <Sheet title={title} onClose={onClose}>{data ? <ModelView m={data} /> : error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton rows={3} />}</Sheet>;
 }
 
@@ -66,7 +73,7 @@ export function LinkView({ l }: { l: Link }) {
       <p>{l.site === "thingiverse" ? "Connect Thingiverse in Settings and the app can fetch this for you. Until then, download it there." : `${l.name} only lets people download, not apps. It takes two steps:`}</p>
       <ol className="steps"><li>Open the page. {l.tip}</li><li>Come back here. It shows up under Your downloads.</li></ol>
       <div className="row"><a className="btn main" href={l.page} target="_blank" rel="noopener noreferrer"><ArrowSquareOut size={20} aria-hidden /><span>Open {l.name}</span></a>
-        {l.site === "thingiverse" && <A to="/settings" className="btn">Go to Settings</A>}</div>
+        {l.site === "thingiverse" && <To to="/settings" className="btn">Go to Settings</To>}</div>
     </section>
   );
 }
@@ -88,7 +95,8 @@ export function SiteList({ sites, q }: { sites: Site[]; q: string }) {
 
 export function DownloadCard({ d, fresh }: { d: Download; fresh: boolean }) {
   const [choose, setChoose] = useState(false);
-  const use = useAction(async (inside?: string) => print((await api<{ upload: string }>("/api/find/use", { where: d.where, file: d.file, inside })).upload));
+  const bring = useBring();
+  const use = { ...bring, run: (inside?: string) => bring.run("/api/find/use", { where: d.where, file: d.file, inside }) };
   const many = d.inside.length > 1;
   return (
     <li className={fresh ? "fresh" : undefined}>

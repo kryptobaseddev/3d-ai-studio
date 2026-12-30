@@ -70,6 +70,10 @@ def list_printers() -> list[dict]:
             for n, p in load_config()["printers"].items()]
 
 
+def saved_serials() -> set[str]:
+    return {p["serial"] for p in load_config()["printers"].values()}
+
+
 def _get(name: str) -> dict:
     ps = load_config()["printers"]
     if name not in ps:

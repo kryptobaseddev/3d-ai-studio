@@ -207,6 +207,7 @@ def test_printer_db_loads_and_has_bambu_a1():
 
 
 def test_profile_roundtrip_in_tmp_xdg(tmp_path, monkeypatch):
+    monkeypatch.delenv("STUDIO3D_CONFIG")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setattr(sys, "platform", "linux")
     import importlib

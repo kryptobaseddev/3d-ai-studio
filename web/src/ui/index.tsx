@@ -1,6 +1,5 @@
 import { CircleNotch, WarningCircle } from "@phosphor-icons/react";
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
-import { go } from "../lib/hooks";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "main" | "plain" | "quiet" | "danger"; busy?: boolean; icon?: ReactNode };
 export function Button({ kind = "plain", busy, icon, children, className = "", disabled, ...p }: ButtonProps) {
@@ -10,15 +9,6 @@ export function Button({ kind = "plain", busy, icon, children, className = "", d
       {children && <span>{children}</span>}
     </button>
   );
-}
-
-/** A link inside the app. */
-export function A({ to, children, className, ...p }: { to: string; children: ReactNode; className?: string; "aria-current"?: "page" }) {
-  const click = (e: MouseEvent) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-    e.preventDefault(); go(to); scrollTo(0, 0);
-  };
-  return <a href={to} onClick={click} className={className} {...p}>{children}</a>;
 }
 
 /** Page frame with a heading. `action` sits beside the heading. */
@@ -32,7 +22,7 @@ export function Page({ title, intro, action, children }: { title: string; intro?
 }
 
 export function ErrorNote({ children }: { children?: ReactNode }) {
-  return children ? <p className="error" role="alert"><WarningCircle size={20} weight="fill" aria-hidden /><span>{children}</span></p> : null;
+  return children ? <p className="error" role="alert"><WarningCircle size={20} weight="fill" aria-hidden /><span>{typeof children === "string" ? children[0].toUpperCase() + children.slice(1) : children}</span></p> : null;
 }
 
 export function Empty({ icon, title, children, action }: { icon: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
@@ -64,6 +54,18 @@ export function Choices<T extends string>({ label, value, options, onChange }: {
   return (
     <fieldset className="choices"><legend>{label}</legend>
       <div>{options.map((o) => <label key={o.value}><input type="radio" name={name} checked={o.value === value} onChange={() => onChange(o.value)} /><span>{o.label}</span></label>)}</div>
+    </fieldset>
+  );
+}
+
+/** Pick one, when each choice needs a few words to make sense. */
+export function Options<T extends string>({ label, value, options, onChange, tight }: { tight?: boolean; label: string; value: T | null; options: { value: T; label: string; about?: ReactNode; lead?: ReactNode }[]; onChange: (v: T) => void }) {
+  const name = useId();
+  return (
+    <fieldset className={tight ? "options tight" : "options"}><legend>{label}</legend>
+      <div>{options.map((o) => (
+        <label key={o.value}><input type="radio" name={name} checked={o.value === value} onChange={() => onChange(o.value)} />
+          <span>{o.lead}<span><b>{o.label}</b>{o.about && <small>{o.about}</small>}</span></span></label>))}</div>
     </fieldset>
   );
 }

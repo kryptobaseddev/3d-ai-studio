@@ -1,34 +1,34 @@
-"""The web server: screens, API and MCP endpoint on one port."""
+"""The engine: shapes, slicing, printers and spools, behind the web server.
+
+It listens on this computer only and answers only calls that carry a secret made at each start. The web
+server (web/, TanStack Start) is the one door: it signs people in and passes their id on.
+"""
 from __future__ import annotations
 
 import importlib
-import ipaddress
 import json
-import mimetypes
 import os
 import pkgutil
 import re
+import secrets
+import shutil
+import signal
 import socket
-import ssl
 import subprocess
 import sys
 import threading
 import traceback
-from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlparse
 
 from ..easy import printer
 from ..profiles import config_dir
-from . import BRAND, auth, mcp_http
+from . import auth, mcp_http
 from .web import Feature, Request, Response
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 MAX_BODY = 200 * 1024 * 1024
 FRIENDLY = (ValueError, FileNotFoundError, PermissionError, RuntimeError, TimeoutError, KeyError)
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
-       "connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; "
-       "form-action 'self'; frame-ancestors 'none'")
 
 
 def load_features() -> list[Feature]:
@@ -46,8 +46,8 @@ def load_features() -> list[Feature]:
     return out
 
 
-def web_dir() -> str:
-    return os.environ.get("STUDIO3D_WEB") or os.path.join(ROOT, "web", "dist")
+def in_container() -> bool:
+    return os.path.exists("/.dockerenv")
 
 
 def lan_ip() -> str | None:
@@ -59,40 +59,20 @@ def lan_ip() -> str | None:
         return None
 
 
-def host_ok(header: str | None) -> bool:
-    """Block DNS rebinding: a public web name pointed at this machine is refused."""
-    h = (header or "").strip().lower()
-    h = h[1:].split("]")[0] if h.startswith("[") else h.rsplit(":", 1)[0] if ":" in h else h
-    if not h:
-        return False
-    try:
-        ipaddress.ip_address(h)
-        return True
-    except ValueError:
-        extra = {x.strip().lower() for x in os.environ.get("STUDIO3D_HOSTS", "").split(",") if x.strip()}
-        return "." not in h or h.endswith(".local") or h in extra
-
-
 class App(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port: int = 8765, out: str = "output/easy", downloads: str | None = None,
-                 host: str = "127.0.0.1", tls: tuple[str, str] | None = None):
-        super().__init__((host, port), Handler)
-        self.out, self.downloads, self.host = os.path.abspath(out), downloads, host
+    def __init__(self, port: int = 0, out: str = "output/easy", downloads: str | None = None, secret: str | None = None):
+        super().__init__(("127.0.0.1", port), Handler)
+        self.out, self.downloads = os.path.abspath(out), downloads
+        self.secret = secret or secrets.token_urlsafe(32)
         self.uploads = os.path.join(self.out, "_uploads")
         self.lock = threading.Lock()     # one job at a time: slicing is heavy
         self.features = load_features()
-        self.secure = bool(tls)
         os.makedirs(self.uploads, exist_ok=True)
-        if tls:
-            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            ctx.load_cert_chain(*tls)
-            # the handshake runs in the request's own thread, so a silent client can't block others
-            self.socket = ctx.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
 
     def handle_error(self, request, client_address):
-        if not isinstance(sys.exc_info()[1], (ConnectionError, ssl.SSLError, TimeoutError)):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
             super().handle_error(request, client_address)
 
     def job_dir(self, job: str) -> str:
@@ -123,9 +103,7 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, r: Response):
         self.send_response(r.status)
         size = {} if r.stream is not None else {"Content-Length": str(len(r.body))}
-        for k, v in {"Content-Type": r.ctype, **size, "Cache-Control": "no-store",
-                     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin",
-                     "Content-Security-Policy": CSP, **r.headers}.items():
+        for k, v in {"Content-Type": r.ctype, **size, "Cache-Control": "no-store", **r.headers}.items():
             self.send_header(k, v)
         self.end_headers()
         if r.stream is not None:
@@ -143,19 +121,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _json(self, obj, status: int = 200, headers: dict | None = None):
         self._send(Response(json.dumps(obj).encode(), "application/json", status, headers or {}))
-
-    # ---- checks
-
-    def _session(self) -> dict | None:
-        try:
-            c = SimpleCookie(self.headers.get("Cookie") or "").get(auth.COOKIE)
-        except CookieError:
-            return None
-        return auth.person(c.value if c else None)
-
-    def _same_site(self) -> bool:
-        origin = self.headers.get("Origin")
-        return origin is None or urlparse(origin).netloc == self.headers.get("Host")
 
     def _body(self, limit: int = MAX_BODY) -> bytes | None:
         try:
@@ -175,28 +140,21 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(u.path)
         if path == "/health":
             return self._json({"ok": True})
-        if not host_ok(self.headers.get("Host")) or not self._same_site():
+        if not secrets.compare_digest(self.headers.get("X-Engine-Secret") or "", self.server.secret):
             return self._json({"error": "not allowed"}, 403)
         if path == "/mcp":
             return self._mcp()
-        change = self.command not in ("GET", "HEAD")
-        # Another website cannot add this header without permission, which the server never gives.
-        if change and self.headers.get("X-App") != "1":
-            return self._json({"error": "not allowed"}, 403)
-        if path == "/api/session":
-            return self._session_route(change)
-        api = path.startswith(("/api/", "/files/"))
-        if not api:
-            return self._json({"error": "not found"}, 404) if change else self._static(path)
-        if not self._session():
+        person, private = self.headers.get("X-Person") or "", self.headers.get("X-Private") == "1"
+        if not person and not private:
             return self._json({"error": "sign in first"}, 401)
-        fn = next((h for f in self.server.features if (h := f.find("GET" if self.command == "HEAD" else self.command, path))), None)
+        method = "GET" if self.command == "HEAD" else self.command
+        fn = next((h for f in self.server.features if (h := f.find(method, path, private))), None)
         if not fn:
             return self._json({"error": "not found"}, 404)
-        body = self._body() if change else b""
+        body = self._body() if self.command not in ("GET", "HEAD") else b""
         if body is None:
             return
-        self._run(lambda: fn(Request(self.command, path, dict(parse_qsl(u.query)), self.headers, body, self.server)))
+        self._run(lambda: fn(Request(self.command, path, dict(parse_qsl(u.query)), self.headers, body, "" if private else person, self.server)))
 
     do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = _handle
 
@@ -210,28 +168,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": f"Something went wrong ({type(e).__name__})."}, 500)
         self._send(r) if isinstance(r, Response) else self._json(r)
 
-    def _session_route(self, change: bool):
-        if not change:
-            s = self._session()
-            return self._json({"signed_in": bool(s), "name": BRAND["name"], "device": s and s["id"]})
-        body = self._body(4096)
-        if body is None:
-            return
-        cookie = f"{auth.COOKIE}={{}}; Path=/; HttpOnly; SameSite=Lax; Max-Age={{}}" + ("; Secure" if self.server.secure else "")
-        if self.command == "DELETE":
-            s = self._session()
-            if s:
-                auth.remove_device(s["id"])
-            return self._json({"signed_in": False}, headers={"Set-Cookie": cookie.format("", 0)})
-        try:
-            d = json.loads(body or b"{}")
-            token = auth.sign_in(str(d.get("code", "")), str(d.get("device", "")))
-        except auth.TooManyTries as e:
-            return self._json({"error": str(e)}, 429)
-        except (PermissionError, ValueError, AttributeError) as e:
-            return self._json({"error": str(e) if isinstance(e, PermissionError) else "bad request"}, 403)
-        self._json({"signed_in": True}, headers={"Set-Cookie": cookie.format(token, auth.SESSION_DAYS * 86400)})
-
     def _mcp(self):
         if not auth.agent(self.headers.get("Authorization")):
             return self._json({"error": "a valid agent key is needed"}, 401, {"WWW-Authenticate": "Bearer"})
@@ -242,23 +178,6 @@ class Handler(BaseHTTPRequestHandler):
             return
         status, reply = mcp_http.answer(body)
         self._send(Response(b"" if reply is None else json.dumps(reply).encode(), "application/json", status))
-
-    def _static(self, path: str):
-        base = os.path.realpath(web_dir())
-        f = os.path.realpath(os.path.join(base, path.lstrip("/")))
-        inside = f.startswith(base + os.sep) and os.path.isfile(f)
-        if not inside:
-            if os.path.splitext(path)[1]:
-                return self._json({"error": "not found"}, 404)
-            f = os.path.join(base, "index.html")          # a screen address, handled in the browser
-            if not os.path.isfile(f):
-                return self._send(Response(b"The screens are not built yet. Run: cd web && npm ci && npm run build",
-                                           "text/plain; charset=utf-8", 503))
-        with open(f, "rb") as fh:
-            body = fh.read()
-        cache = "public, max-age=31536000, immutable" if "/assets/" in f else "no-cache"
-        self._send(Response(body, mimetypes.guess_type(f)[0] or "application/octet-stream",
-                            headers={"Cache-Control": cache}))
 
 
 def certificate() -> tuple[str, str] | None:
@@ -283,22 +202,34 @@ def certificate() -> tuple[str, str] | None:
     return cert, key
 
 
-def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -> None:
-    app = App(port, out, host=host, tls=certificate())
+def web_entry() -> str:
+    return os.path.join(ROOT, "web", "serve.mjs")
+
+
+def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -> int:
+    """Run the engine here and the web server beside it, until either stops."""
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("Node.js 22.13 or newer is needed. Get it from https://nodejs.org")
+    if not os.path.exists(os.path.join(ROOT, "web", "dist", "server", "server.js")):
+        raise RuntimeError("the screens are not built yet. Run: cd web && npm ci && npm run build")
+    app = App(0, out)
     os.environ["STUDIO3D_APP_OUT"] = app.out             # the MCP tools use the same jobs and chats
-    scheme = "https" if app.secure else "http"
-    base = os.environ.get("STUDIO3D_URL") or f"{scheme}://127.0.0.1:{app.server_address[1]}"
-    info = {"ok": True, "url": base + "/"}
-    if not auth.devices():
-        code = auth.new_code(None)                       # good until someone uses it
-        info.update(code=code, sign_in=f"{base}/#code={code}")
-    print(json.dumps(info), flush=True)
+    tls = certificate()
+    os.environ.update(APP_PORT=str(port), APP_HOST=host)
+    env = {**os.environ, "NODE_ENV": "production", "ENGINE_URL": f"http://127.0.0.1:{app.server_address[1]}",
+           "ENGINE_SECRET": app.secret, "APP_CONFIG": config_dir(), **({"APP_TLS_CERT": tls[0], "APP_TLS_KEY": tls[1]} if tls else {})}
     for f in app.features:
         if f.start:
             f.start(app)
+    threading.Thread(target=app.serve_forever, daemon=True).start()
+    web = subprocess.Popen([node, "--disable-warning=ExperimentalWarning", web_entry()], env=env)
+    signal.signal(signal.SIGTERM, lambda *_: web.terminate())
     try:
-        app.serve_forever()
+        return web.wait()
     except KeyboardInterrupt:
-        pass
+        web.wait(5)
+        return 0
     finally:
         printer.close_all()
+        app.shutdown()

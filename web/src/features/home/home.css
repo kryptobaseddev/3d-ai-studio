@@ -1,0 +1,14 @@
+.home { max-width: 860px; gap: 28px; padding-top: clamp(24px, 7dvh, 72px); }
+.ways, .mine-list { display: grid; gap: 10px; }
+.way { position: relative; display: flex; align-items: center; gap: 16px; min-height: 76px; padding: 14px 18px; border-radius: var(--R); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); text-decoration: none; cursor: pointer; overflow: hidden; transition: transform .2s var(--ease); }
+.way > svg:first-child { flex: none; color: var(--accent-ink); } .way > svg:last-of-type { flex: none; color: var(--soft); margin-left: auto; }
+.way > span { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; } .way b { font-weight: 600; font-size: 1.125rem; } .way small { color: var(--soft); font-size: .9375rem; }
+.way progress { margin-top: 8px; }
+.way input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .way:focus-within { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
+.way:active { transform: scale(.99); }
+.first-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; } .first-head .btn { margin: -8px -12px 0 0; }
+@media (min-width: 900px) {
+  .ways { grid-template-columns: repeat(3, 1fr); } .mine-list { grid-template-columns: repeat(2, 1fr); }
+  .ways .way { flex-direction: column; align-items: start; gap: 12px; padding: 20px; } .ways .way > svg:last-of-type { display: none; }
+}
+@media (hover: hover) { .way:hover { background: var(--sunk); } }

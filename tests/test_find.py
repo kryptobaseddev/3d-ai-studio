@@ -15,7 +15,6 @@ import trimesh
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 
-from studio3d.app import auth                                    # noqa: E402
 from studio3d.app.server import App                              # noqa: E402
 from studio3d.find import api, inbox, licences, sites, thingiverse  # noqa: E402
 
@@ -29,7 +28,7 @@ def thing(i, **k):
 
 
 @pytest.fixture
-def world(monkeypatch, tmp_path):
+def world(monkeypatch):
     """A stand-in for api.thingiverse.com."""
     calls = []
 
@@ -82,7 +81,6 @@ def world(monkeypatch, tmp_path):
     s.url = f"http://127.0.0.1:{s.server_address[1]}"
     s.calls = calls
     monkeypatch.setenv("STUDIO3D_THINGIVERSE_URL", s.url)
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.delenv("THINGIVERSE_TOKEN", raising=False)
     thingiverse._seen.clear()
     inbox._known.clear()
@@ -270,11 +268,9 @@ def web(world, tmp_path):
     makerworld_3mf(dl / "holder.3mf")
     s = App(0, str(tmp_path / "out"), str(dl))
     threading.Thread(target=s.serve_forever, daemon=True).start()
-    auth._fails.clear()
-    cookie = auth.sign_in(auth.new_code(), "test")
 
     def req(path, body=None, headers=None, signed=True):
-        h = {"X-App": "1", **({"Cookie": f"{auth.COOKIE}={cookie}"} if signed else {}), **(headers or {})}
+        h = {"X-Engine-Secret": s.secret, **({"X-Person": "me"} if signed else {}), **(headers or {})}
         data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
         try:
             with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}", data=data, headers=h), timeout=30) as x:

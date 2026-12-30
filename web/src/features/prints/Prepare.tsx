@@ -1,0 +1,106 @@
+import { UploadSimple } from "@phosphor-icons/react";
+import { useForm, useStore } from "@tanstack/react-form";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { lazy, Suspense, useState } from "react";
+import type { z } from "zod";
+import { call } from "../../lib/api";
+import { useAction } from "../../lib/hooks";
+import { home, Job, jobs, type PrintSearch, type Slot } from "../../lib/schemas";
+import { nice } from "../../lib/text";
+import { Button, ErrorNote, Field, Options, Page, Skeleton, Switch } from "../../ui";
+import { useLive } from "../printers/live";
+import { FILES, useUpload } from "./upload";
+
+const Viewer = lazy(() => import("../../ui/Viewer"));
+type Search = z.infer<typeof PrintSearch>;
+const PULLS = { "": "Work it out for me", "1,0,0": "Left to right", "0,1,0": "Front to back", "0,0,1": "Up and down" };
+const ABOUT: Record<string, string> = { PLA: "Easiest to print. For things that stay indoors.", PETG: "Tougher. Copes with heat, water and knocks." };
+const KEY = "print-choices";
+const last = (): Partial<Record<"goal" | "on" | "material", string>> => { try { return JSON.parse(localStorage.getItem(KEY) ?? "{}"); } catch { return {}; } };
+const slotId = (s: Slot) => `${s.unit}-${s.slot}`;
+
+export function Prepare({ search }: { search: Search }) {
+  const { data, error } = useQuery(home);
+  if (!search.upload && !search.download) return <Pick downloads={data?.downloads ?? []} />;
+  if (!data) return <Page title="Get it ready">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
+  return <Choose key={search.upload ?? search.download} search={search} home={data} />;
+}
+
+function Pick({ downloads }: { downloads: { name: string }[] }) {
+  const navigate = useNavigate();
+  const up = useUpload();
+  return (
+    <Page title="Which file?">
+      <div className="card">
+        <label className="btn main wide"><UploadSimple size={20} aria-hidden />{up.busy ? "Opening it" : "Choose a file"}<input type="file" accept={FILES} onChange={(e) => void up.run(e.target.files?.[0])} /></label>
+        <ErrorNote>{up.error}</ErrorNote>
+        {downloads.length > 0 && <><h2>In your Downloads folder</h2><div className="row">{downloads.slice(0, 8).map((d) => <Button key={d.name} onClick={() => void navigate({ to: "/print", search: { download: d.name } })}>{d.name}</Button>)}</div></>}
+      </div>
+    </Page>
+  );
+}
+
+function Choose({ search, home: h }: { search: Search; home: NonNullable<Awaited<ReturnType<NonNullable<typeof home.queryFn>>>> }) {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const old = last();
+  // your own printers by name; before any is connected, the models this app knows
+  const places = h.printers.length ? h.printers.map((p) => ({ id: p.name, model: p.model.toUpperCase(), saved: true })) : h.models.map((m) => ({ id: m, model: m, saved: false }));
+  const first = places.find((p) => search.printer && p.model === search.printer.toUpperCase()) ?? places.find((p) => p.id === old.on) ?? places[0];
+  const make = useAction(async (v: typeof form.state.values) => {
+    const slot = loaded.find((s) => slotId(s) === v.spool);
+    const material = slot ? slot.material!.toUpperCase() : v.material;
+    const brand = v.brand || h.brands.find((b) => slot?.name?.toUpperCase().includes(b.toUpperCase())) || null;
+    localStorage.setItem(KEY, JSON.stringify({ goal: v.goal, on: v.on, material }));
+    const j = await call(Job.pick({ job: true }), "/api/prepare", { upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null });
+    await qc.invalidateQueries({ queryKey: jobs.queryKey });
+    await navigate({ to: "/prints/$job", params: { job: j.job }, search: { slot: slot ? slotId(slot) : undefined }, replace: true });
+  });
+  const form = useForm({
+    defaultValues: { on: first.id, spool: "", material: h.materials.find((m) => m === (search.material ?? old.material)?.toUpperCase()) ?? "PLA", goal: search.goal ?? old.goal ?? "everyday", brand: "", fins: true, pull: "" },
+    onSubmit: ({ value }) => make.run(value),
+  });
+  const place = (id: string) => places.find((p) => p.id === id) ?? places[0];
+  const v = useStore(form.store, (s) => s.values);
+  const at = place(v.on);
+  const { live } = useLive(at.saved ? at.id : undefined);
+  const loaded = (live?.filaments ?? []).filter((s) => s.loaded && h.materials.includes(s.material?.toUpperCase() ?? ""));
+  const [other, setOther] = useState(false);
+  const showLoaded = loaded.length > 0 && !other;
+  const spool = showLoaded ? loaded.find((s) => slotId(s) === v.spool) ?? loaded.find((s) => s.material?.toUpperCase() === v.material) ?? loaded[0] : undefined;
+  // several slots with the same filament are one choice
+  const same = [...loaded.reduce((m, s) => { const k = `${s.material} ${s.name} ${s.color}`; return m.set(k, [...(m.get(k) ?? []), s]); }, new Map<string, Slot[]>()).values()];
+  const file = search.upload ?? search.download ?? "";
+  const seen = search.upload && /\.(stl|glb|3mf)$/i.test(file);
+  return (
+    <Page title={nice(file)} intro="Three quick choices, then it is ready to print.">
+      <div className="split">
+        {seen && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/api/upload?name=${encodeURIComponent(file)}`} kind={file.split(".").pop()!.toLowerCase() as "stl"} /></Suspense></div>}
+        <form className="card prepare" onSubmit={(e) => { e.preventDefault(); form.setFieldValue("spool", spool ? slotId(spool) : ""); void form.handleSubmit(); }}>
+          <form.Field name="on">{(f) => <Options tight label="Which printer?" value={f.state.value} onChange={(x) => { f.handleChange(x); form.setFieldValue("spool", ""); setOther(false); }}
+            options={places.map((p) => ({ value: p.id, label: p.id, about: p.saved && p.id !== p.model ? `Bambu Lab ${p.model}` : undefined }))} />}</form.Field>
+          {showLoaded ? <div className="stack">
+            <Options tight label="Which filament?" value={spool ? slotId(same.find((g) => g.includes(spool))![0]) : null} onChange={(x) => form.setFieldValue("spool", x)}
+              options={same.map((g) => ({ value: slotId(g[0]), label: g[0].name || g[0].material!, about: g.length > 1 ? `Slots ${g.map((s) => s.label.replace(/^Slot /, "")).join(", ")}` : g[0].label, lead: <i className="swatch" style={{ background: g[0].color ?? undefined }} /> }))} />
+            <div><Button kind="quiet" onClick={() => setOther(true)}>I will load something else</Button></div></div>
+            : <form.Field name="material">{(f) => <Options label="Which filament?" value={f.state.value} onChange={f.handleChange} options={h.materials.map((m) => ({ value: m, label: m, about: ABOUT[m] }))} />}</form.Field>}
+          <form.Field name="goal">{(f) => <Options label="What matters most?" value={f.state.value} onChange={f.handleChange} options={Object.entries(h.goals).map(([value, g]) => ({ value, ...g }))} />}</form.Field>
+          <details>
+            <summary>Fine-tune (you can skip this)</summary>
+            <div className="stack">
+              <form.Field name="fins">{(f) => <Switch label="Supports that snap off" help="Thin walls that hold up overhanging parts while printing. You break them off by hand." checked={f.state.value} onChange={f.handleChange} />}</form.Field>
+              <form.Field name="pull">{(f) => <Field label="Which way will it be pulled or pushed?" help="A print is weakest between its layers. This turns the part so the force runs along them.">
+                {(id, d) => <select id={id} aria-describedby={d} value={f.state.value} onChange={(e) => f.handleChange(e.target.value)}>{Object.entries(PULLS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}</Field>}</form.Field>
+              {h.brands.length > 0 && <form.Field name="brand">{(f) => <Field label="Filament brand" help="Only brands that need their own settings are listed.">
+                {(id, d) => <select id={id} aria-describedby={d} value={f.state.value} onChange={(e) => f.handleChange(e.target.value)}><option value="">Any other brand</option>{h.brands.map((b) => <option key={b}>{b}</option>)}</select>}</Field>}</form.Field>}
+            </div>
+          </details>
+          <ErrorNote>{make.error}</ErrorNote>
+          <Button kind="main" type="submit" busy={make.busy}>{make.busy ? "Getting it ready" : "Get it ready"}</Button>
+          <p className="soft" role="status">{make.busy ? "Big models can take a few minutes. You can leave; it will be in My prints." : "Nothing prints yet. You see the time and filament first."}</p>
+        </form>
+      </div>
+    </Page>
+  );
+}

@@ -14,11 +14,11 @@ JOB_FILES = {"print.stl", "print.gcode.3mf", "bambu-settings.zip", "preview.png"
 
 
 def _home(req: Request) -> dict:
-    return {"goals": {k: {"label": g["label"], "why": g["why"]} for k, g in settings.GOALS.items()},
+    return {"goals": {k: {"label": g["label"], "about": g["about"]} for k, g in settings.GOALS.items()},
             "brands": sorted({b for b, _ in settings.BRANDS}),
             "materials": sorted(settings.MATERIALS), "models": [p["tag"] for p in settings.PRINTERS.values()],
             "printers": printer.list_printers(), "slicer": pipeline.slicer_status(),
-            "can_open_studio": pipeline.can_open(),
+            "can_open_studio": pipeline.can_open(), "can_open_connect": pipeline.can_connect(),
             "downloads": [{"name": d["name"]} for d in sources.recent_downloads(req.app.downloads)]}
 
 
@@ -61,6 +61,12 @@ def _upload(req: Request) -> dict:
     return {"upload": name}
 
 
+def _view(req: Request) -> Response:
+    """A model the person added, so they can see it before it is made ready."""
+    with open(req.app.upload_path(req.query.get("name", "")), "rb") as f:
+        return Response(f.read(), "application/octet-stream")
+
+
 def _prepare(req: Request) -> dict:
     # the page names a file; only uploads, downloads and finished jobs are ever read
     d = req.json()
@@ -96,11 +102,12 @@ def _refuse(req: Request) -> dict:
 FEATURE = Feature("printing", {
     "GET /api/home": _home,
     "GET /api/jobs": _jobs,
-    "GET /api/links": lambda r: {"links": sources.search_links(r.query.get("q", ""))},
     "GET /files/*": _file,
     "POST /api/upload": _upload,
+    "GET /api/upload": _view,
     "POST /api/prepare": _prepare,
     "POST /api/open": lambda r: pipeline.open_in_studio(r.app.job_dir(r.json()["job"])),
+    "POST /api/open-connect": lambda r: pipeline.open_in_connect(r.app.job_dir(r.json()["job"])),
     "POST /api/print/request": _request,
     "POST /api/print/approve": _approve,
     "POST /api/print/refuse": _refuse,

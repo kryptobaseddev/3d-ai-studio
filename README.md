@@ -62,6 +62,12 @@ slices if Bambu Studio is installed, and opens the result there. Agents get the 
   been tested against a simulated printer. Print something small first.
 - Model search opens MakerWorld, Printables, Thingiverse and STL Buddy; it does not scrape them.
 
+## Design tools
+
+93 ready-made tools for signs, keychains, picture charms, boxes, jars, drawers, threads, toys, costume parts, changes to a
+model and shop sums. Use them on the app's **Tools** screen, ask an agent (`design_tools`, `design_make`), or run
+`./bin/studio3d tools list`. The full list is in [docs/TOOLS.md](docs/TOOLS.md).
+
 ## Filament and spools
 
 The Spools screen shows what is in each printer slot, every spool you own and how much is left. It needs no extra hardware.

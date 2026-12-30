@@ -644,13 +644,47 @@ def cmd_plan(args) -> int:
 
 
 def cmd_app(args) -> int:
-    """The web app: `serve` runs it, `pair` prints a sign-in code for a phone or browser."""
-    from .app import auth
-    if args.action == "pair":
-        return _emit({"code": auth.new_code(10), "good_for_minutes": 10})
+    """The web app: `serve` runs it, `open` starts it if needed and opens it here, `reset` is for a forgotten password."""
+    from .profiles import config_dir
+    if args.action == "reset":
+        for end in ("", "-wal", "-shm"):
+            p = os.path.join(config_dir(), "accounts.db" + end)
+            if os.path.exists(p):
+                os.remove(p)
+        return _emit({"ok": True, "next": "restart the app, then create your account again. Printers, prints and keys are kept"})
+    if args.action == "open":
+        return _app_open(args)
     from .app.server import serve
-    serve(args.port, args.out, args.host)
-    return 0
+    try:
+        return serve(args.port, args.out, args.host)
+    except RuntimeError as e:
+        return _emit({"error": str(e)}, ok=False)
+
+
+def _app_open(args) -> int:
+    import subprocess
+    import time
+    import urllib.request
+    import webbrowser
+    base = f"http://localhost:{args.port}"
+
+    def up() -> bool:
+        try:
+            with urllib.request.urlopen(base + "/health", timeout=2) as r:
+                return r.status == 200
+        except OSError:
+            return False
+    if not up():
+        subprocess.Popen([sys.executable, "-m", "studio3d.cli", "app", "serve", "--port", str(args.port), "--host", args.host,
+                          "--out", args.out], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        for _ in range(60):
+            time.sleep(0.5)
+            if up():
+                break
+        else:
+            return _emit({"error": "the app did not start; run `studio3d app serve` to see why"}, ok=False)
+    webbrowser.open(base)
+    return _emit({"ok": True, "url": base})
 
 
 def cmd_easy(args) -> int:
@@ -660,15 +694,12 @@ def cmd_easy(args) -> int:
     try:
         if a == "serve":
             from .app.server import serve
-            serve(args.port, args.out, args.host)
-            return 0
+            return serve(args.port, args.out, args.host)
         if a == "prepare":
             pull = [float(x) for x in args.pull.split(",")] if args.pull else None
             return _emit(pipeline.prepare(args.target, args.printer, args.material, args.goal, pull=pull,
                                           fins=not args.no_fins, orient=not args.no_orient, out=args.out,
                                           name=args.name, do_slice=not args.no_slice, brand=args.brand))
-        if a == "links":
-            return _emit({"links": sources.search_links(args.target)})
         if a == "downloads":
             return _emit({"downloads": sources.recent_downloads(args.target)})
         if a == "open":
@@ -680,8 +711,8 @@ def cmd_easy(args) -> int:
         if a in ("pause", "resume", "cancel", "speed", "light", "dry"):
             return _emit(printer.control(args.target, a, args.value))
         if a == "discover":
-            from .bambu.discover import discover
-            return _emit({"printers": discover()})
+            from .bambu.discover import at, find
+            return _emit({"printers": [at(args.target)] if args.target else find()})
         if a == "set-filament":
             unit, slot = (int(x) for x in (args.slot or "").split(","))
             return _emit(printer.set_filament(args.target, unit, slot, args.material, args.value or ""))
@@ -737,6 +768,26 @@ def cmd_maker(args) -> int:
                                f"({e.ask['cost'] or 'free'}). Once they have, call this again with the same inputs."}, ok=False)
     except Exception as e:
         return _emit({"error": (str(e) or type(e).__name__)[-3000:]}, ok=False)
+
+
+def cmd_tools(args) -> int:
+    """The design tools: search them, read one's settings, make a design."""
+    from . import tools as T
+    from .tools import core
+    try:
+        if args.action == "list":
+            return _emit({"tools": T.find(args.target or "", args.group), "groups": core.GROUPS})
+        t = T.get(args.target or "") if args.target or not args.change else None
+        if args.action == "show":
+            return _emit(t.public())
+        params = json.loads(sys.stdin.read() if args.params == "-" else args.params)
+        for p in core.TOOLS[t.id].params if t else ():        # a bare name is a file sent to the app
+            v = params.get(p.name)
+            if p.type in core.FILES and v and os.path.basename(v) == v and not os.path.exists(v):
+                params[p.name] = os.path.join(args.uploads or "", v)
+        return _emit(T.make(t.id if t else None, params, out=args.out, name=args.name, change=args.change))
+    except Exception as e:
+        return _emit({"error": (str(e) or type(e).__name__)[-2000:]}, ok=False)
 
 
 def _read_script(args) -> str:
@@ -938,14 +989,14 @@ def build_parser() -> argparse.ArgumentParser:
     fd.add_argument("--out", default="output/easy")
     fd.set_defaults(func=cmd_find)
     ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
-    ap.add_argument("action", choices=["serve", "pair"])
+    ap.add_argument("action", choices=["serve", "open", "reset"])
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets phones on your network reach it")
     ap.add_argument("--out", default="output/easy")
     ap.set_defaults(func=cmd_app)
 
     ez = sub.add_parser("easy", help="easy Bambu printing: orient, snap-off fins, tuned settings, printer link")
-    ez.add_argument("action", choices=["prepare", "serve", "links", "downloads", "open", "printers", "status",
+    ez.add_argument("action", choices=["prepare", "serve", "downloads", "open", "printers", "status",
                                        "filaments", "camera", "pause", "resume", "cancel", "speed", "light", "dry", "discover",
                                        "set-filament", "request-print"])
     ez.add_argument("target", nargs="?", help="model file, search words, job folder or printer name")
@@ -972,6 +1023,17 @@ def build_parser() -> argparse.ArgumentParser:
     mk.add_argument("--project", default="shared", help="keeps versions of one model together")
     mk.add_argument("--out", default="output/easy")
     mk.set_defaults(func=cmd_maker)
+
+    dt = sub.add_parser("tools", help="93 ready-made design tools: name signs, boxes, charms, threads, jigsaws and more")
+    dt.add_argument("action", choices=["list", "show", "make"])
+    dt.add_argument("target", nargs="?", help="words to search for, or a tool id")
+    dt.add_argument("--group", help="only one kind of tool")
+    dt.add_argument("--params", default="{}", help="settings as JSON, or - to read them from stdin")
+    dt.add_argument("--name", help="name of the design")
+    dt.add_argument("--change", help="name of an earlier design to adjust; give only the settings that change")
+    dt.add_argument("--out", default="output/tools")
+    dt.add_argument("--uploads", help="folder that bare file names are looked up in")
+    dt.set_defaults(func=cmd_tools)
 
     return p
 

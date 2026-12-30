@@ -14,6 +14,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 from studio3d.bambu import state  # noqa: E402
+from studio3d.bambu import discover as finder  # noqa: E402
 from studio3d.bambu.discover import parse  # noqa: E402
 from studio3d.bambu.link import CAM, FTPS, MQTT, PrinterError  # noqa: E402
 from studio3d.easy import printer  # noqa: E402
@@ -42,7 +43,7 @@ class FakePrinter:
 
     def __init__(self, tmp, serial=SERIAL, code=CODE):
         self.code, self.report, self.got, self.files, self.signed_only = code, a1_report(), [], {}, False
-        self.logins = []
+        self.logins, self.slow = [], 0
         cert, key = str(tmp / f"{serial}.pem"), str(tmp / f"{serial}.key")
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert,
                         "-days", "2", "-subj", f"/CN={serial}"], check=True, capture_output=True)
@@ -57,6 +58,7 @@ class FakePrinter:
 
     def serve(self, srv, fn):
         def one(raw):
+            time.sleep(self.slow)
             try:
                 with self.ctx.wrap_socket(raw, server_side=True) as c:
                     fn(c)
@@ -176,7 +178,6 @@ class FakePrinter:
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     f = FakePrinter(tmp_path)
     save(f)
     yield f
@@ -245,6 +246,52 @@ def test_discovery_reads_announcements_only():
     assert parse(msg, "10.0.0.5") == {"name": "Big One", "serial": "32X123", "host": "10.0.0.5", "model": "h3c",
                                       "model_code": "N10", "network_mode": "cloud"}
     assert parse(b"NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice\r\nUSN: x\r\n", "10.0.0.5") is None
+
+
+def test_an_address_is_enough_to_identify_a_printer(fake, monkeypatch):
+    before = len(fake.logins)
+    p = finder.identify("127.0.0.1", fake.ports[MQTT])
+    assert (p["serial"], p["model"]) == (SERIAL, "a1") and len(fake.logins) == before
+    with socket.create_server(("127.0.0.1", 0)) as other:
+        assert finder.identify("127.0.0.1", other.getsockname()[1], 0.5) is None
+    with pytest.raises(ValueError, match="home network"):
+        finder.at("8.8.8.8")
+    with pytest.raises(ValueError, match="looks like"):
+        finder.at("printer; rm")
+
+
+def test_a_slow_printer_with_a_long_serial_is_found_and_connects(tmp_path):
+    """The first real H3C has an 18-character serial number; the first real A1 took over a second to introduce itself."""
+    long = "32X" + "A9A99A9A9999999"
+    f = FakePrinter(tmp_path, serial=long)
+    f.slow = 1.3
+    try:
+        p = finder.identify("127.0.0.1", f.ports[MQTT], reach=1.0)
+        assert (p["serial"], p["model"]) == (long, "h3c")
+        save(f, "Long", "h3c", serial=p["serial"])
+        assert printer.read("Long", "status")
+    finally:
+        printer.close_all()
+        f.close()
+
+
+def test_finding_works_without_announcements(monkeypatch):
+    monkeypatch.setattr(finder, "listen", lambda: [])
+    monkeypatch.setattr(finder.os.path, "exists", lambda p: True)          # as inside Docker
+    asked = []
+
+    def fake_identify(host, port, reach):
+        asked.append(host)
+        return {"name": "H3C", "serial": "32X" + "0" * 12, "host": host, "model": "h3c"} if host == "192.168.7.40" else None
+    monkeypatch.setattr(finder, "identify", fake_identify)
+    assert [p["host"] for p in finder.find(("192.168.7.2",))] == ["192.168.7.40"] and len(asked) == 254
+    monkeypatch.setattr(finder, "listen", lambda: [{"name": "Big One", "serial": "32X" + "0" * 12, "host": "192.168.7.40", "model": None}])
+    assert [(p["name"], p["model"]) for p in finder.find(("192.168.7.2",))] == [("Big One", "h3c")]
+
+
+def test_tests_never_reach_the_real_settings(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert printer._cfg_path().startswith(str(tmp_path))
 
 
 # ---- the live link

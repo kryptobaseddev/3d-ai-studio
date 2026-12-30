@@ -1,22 +1,24 @@
 import { Disc, Plus } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { api } from "../../lib/api";
-import type { Feature } from "../../lib/feature";
-import { go, useAction, useApi, useRoute } from "../../lib/hooks";
+import { api, call, load } from "../../lib/api";
+import { useAction } from "../../lib/hooks";
 import { Button, Choices, Empty, ErrorNote, Page, Sheet, Skeleton } from "../../ui";
 import { Address, Detail, qr } from "./Detail";
 import { Left, Reel, SpoolForm, SpoolRow } from "./parts";
 import "./spools.css";
-import { ago, grams, isIn, titleOf, type Data, type PrinterView, type Question, type Slot, type Spool } from "./types";
+import { ago, grams, isIn, titleOf, Data, Spool, type PrinterView, type Question, type Slot } from "./types";
 
 type Result = { id?: number; added?: number[]; warning?: string };
 type Synced = { refreshed: { which_spool_is_in: string[] }[]; problems: { printer: string; problem: string }[] };
 
 function SlotCard({ p, x, d, pick }: { p: PrinterView; x: Slot; d: Data; pick: () => void }) {
+  const navigate = useNavigate();
   const s = d.spools.find((o) => o.id === x.spool);
   if (!x.present) return <div className="slot none"><span>{x.label}</span><span className="soft">Empty</span></div>;
   return (
-    <button type="button" className={s ? "slot" : "slot ask"} onClick={() => (s ? go(`/spools/${s.id}`) : pick())} aria-label={`${p.name}, ${x.label}: ${s ? `${titleOf(s)}, ${grams(s.left_g)} left` : "which spool is this?"}`}>
+    <button type="button" className={s ? "slot" : "slot ask"} onClick={() => (s ? void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }) : pick())} aria-label={`${p.name}, ${x.label}: ${s ? `${titleOf(s)}, ${grams(s.left_g)} left` : "which spool is this?"}`}>
       <span className="slot-head"><span>{x.label}</span><Reel of={s ?? x} size={32} /></span>
       <b>{s ? titleOf(s) : x.material ?? "Unknown"}</b>
       {s ? <><span className={s.low ? "low" : "soft"}>{grams(s.left_g)} left</span><Left s={s} /></> : <span className="which">Which spool is this?</span>}
@@ -74,23 +76,21 @@ function Labels({ d, reload }: { d: Data; reload: () => Promise<unknown> }) {
   );
 }
 
-function Screen() {
-  const { data: d, error, reload } = useApi<Data>("/api/spools");
-  const { path } = useRoute();
+export function Spools({ spool: ref }: { spool?: string }) {
+  const navigate = useNavigate();
+  const { data: d, error, refetch: reload } = useQuery({ ...load("/api/spools", Data), refetchInterval: 30_000 });
   const [only, setOnly] = useState("");
   const [adding, setAdding] = useState(false);
   const [slot, setSlot] = useState<{ p: string; x: Slot } | null>(null);
   const [said, say] = useState("");
   const [gone, setGone] = useState<Spool | null>(null);
-  const ref = path.match(/^\/(?:spools|s)\/(\w+)$/)?.[1];
   const known = d?.spools.find((s) => ref && (String(s.id) === ref || s.key === ref));
 
   // a label can outlive its spool on the list
   useEffect(() => {
     setGone(null);
-    if (d && ref && ref !== "labels" && !known) api<Spool>("/api/spools/get", { spool: ref }).then(setGone, (e: Error) => { say(e.message); go("/spools", true); });
-  }, [d, ref, known]);
-  useEffect(() => { const t = setInterval(() => { if (!document.hidden) void reload(); }, 30_000); return () => clearInterval(t); }, [reload]);
+    if (d && ref && ref !== "labels" && !known) call(Spool, "/api/spools/get", { spool: ref }).then(setGone, (e: Error) => { say(e.message); void navigate({ to: "/spools", replace: true }); });
+  }, [d, ref, known, navigate]);
 
   const act = async (action: string, body: Record<string, unknown>) => {
     const r = await api<Result>(`/api/spools/${action}`, body);
@@ -105,25 +105,25 @@ function Screen() {
     if (r.problems.length) throw new Error(r.problems.map((x) => `${x.printer}: ${x.problem}.`).join(" "));
     say(!r.refreshed.length ? "Add a printer first, on the Printers screen." : n ? `${n} ${n > 1 ? "slots need" : "slot needs"} you to say which spool is in.` : "Every slot is accounted for.");
   });
-  if (!d) return <Page title="Spools">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
+  if (!d) return <Page title="Filament" intro="Every spool you own, how much is left, and which printer it is in.">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
   if (ref === "labels") return <Labels d={d} reload={reload} />;
 
   const materials = [...new Set(d.spools.map((s) => s.material))].sort();
   const shown = d.spools.filter((s) => !materials.includes(only) || s.material === only);
   const open = known ?? (ref ? gone : null);
   const live = slot && d.printers.find((p) => p.name === slot.p);
-  const close = () => { say(""); go("/spools", true); };
+  const close = () => { say(""); void navigate({ to: "/spools", replace: true }); };
   return (
-    <Page title="Spools" action={<span className="row"><Button onClick={() => void check.run()} busy={check.busy}>Check printers</Button><Button kind="main" icon={<Plus size={20} aria-hidden />} onClick={() => { say(""); setAdding(true); }}>Add spools</Button></span>}>
+    <Page title="Filament" intro="Every spool you own, how much is left, and which printer it is in." action={<span className="row"><Button onClick={() => void check.run()} busy={check.busy}>Refresh</Button><Button kind="main" icon={<Plus size={20} aria-hidden />} onClick={() => { say(""); setAdding(true); }}>Add spools</Button></span>}>
       <ErrorNote>{check.error}</ErrorNote>
       {said && !open && <p className="note" role="status">{said}</p>}
       {d.questions.map((q) => <Ask key={q.print} q={q} d={d} act={act} />)}
       {d.printers.map((p) => <PrinterSlots key={p.name} p={p} d={d} pick={(x) => { say(""); setSlot({ p: p.name, x }); }} />)}
       {d.spools.length === 0
         ? <Empty icon={<Disc />} title="No spools yet" action={<Button onClick={() => setAdding(true)}>Add spools</Button>}>Bambu spools with a tag add themselves when a printer sees them. Add the others here.</Empty>
-        : <section className="stack"><div className="page-head"><h2>All spools</h2><Button kind="quiet" onClick={() => go("/spools/labels")}>Print labels</Button></div>
+        : <section className="stack"><div className="page-head"><h2>All spools</h2><Button kind="quiet" onClick={() => void navigate({ to: "/spools/$ref", params: { ref: "labels" } })}>Print labels</Button></div>
           {materials.length > 1 && <Choices label="Material" value={materials.includes(only) ? only : ""} onChange={setOnly} options={[{ value: "", label: "All" }, ...materials.map((m) => ({ value: m, label: m }))]} />}
-          <div className="spools">{shown.map((s) => <SpoolRow key={s.id} s={s} d={d} onClick={() => { say(""); go(`/spools/${s.id}`); }} />)}</div></section>}
+          <div className="spools">{shown.map((s) => <SpoolRow key={s.id} s={s} d={d} onClick={() => { say(""); void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }); }} />)}</div></section>}
       {open && <Detail key={open.id} s={open} d={d} act={act} reload={reload} onClose={close} note={said} />}
       {adding && <Sheet title="Add spools" onClose={() => setAdding(false)}><SpoolForm start={{}} mode="many" submit="Add" brands={d.spools.flatMap((s) => s.brand ?? [])}
         onSubmit={async (b) => { const r = await act("add", b) as Result; const n = r.added ?? []; setAdding(false);
@@ -132,5 +132,3 @@ function Screen() {
     </Page>
   );
 }
-
-export default { id: "spools", title: "Spools", path: "/spools", also: ["/s"], icon: Disc, order: 5, Screen } satisfies Feature;

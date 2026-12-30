@@ -1,23 +1,26 @@
 import { MagnifyingGlass, UploadSimple } from "@phosphor-icons/react";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { api } from "../../lib/api";
-import { useAction, useApi } from "../../lib/hooks";
+import { call, load } from "../../lib/api";
+import { useAction } from "../../lib/hooks";
 import { Button, Choices, ErrorNote, Page, Skeleton } from "../../ui";
 import { TokenForm } from "./Connect";
 import { DownloadCard, LinkView, ModelSheet, ResultCard, SiteList } from "./parts";
-import type { Download, Downloads, Licence, Result, Search, Status } from "./types";
+import { Download, Licences, Search, downloads, status as statusQuery, type Licence, type Result, type Sort } from "./types";
 import "./find.css";
 
 const IDEAS = ["Phone stand", "Cable clip", "Wall hook", "Plate holder", "Drawer divider", "Plant pot"];
 const SORTS = [{ value: "relevant", label: "Best match" }, { value: "popular", label: "Popular" }, { value: "makes", label: "Most printed" }, { value: "newest", label: "Newest" }] as const;
-export type Sort = (typeof SORTS)[number]["value"];
 
-/** `q` and `sort` come from the address, so Back works and a search can be shared. */
-export function Find({ q, sort, search }: { q: string; sort: Sort; search: (q: string, sort: Sort) => void }) {
-  const { data: status, reload } = useApi<Status>("/api/find");
+/** `q` and `sort` live in the address, so Back works and a search can be shared. */
+export function Find({ q = "", sort = "relevant" }: { q?: string; sort?: Sort }) {
+  const navigate = useNavigate();
+  const search = (q: string, sort: Sort) => void navigate({ to: "/find", search: { q, sort: sort === "relevant" ? undefined : sort } });
+  const { data: status, error } = useQuery(statusQuery);
   const [text, setText] = useState(q);
   useEffect(() => setText(q), [q]);
-  const offer = status && !status.thingiverse.connected && <Offer url={status.thingiverse.get_a_token} done={() => void reload()} />;
+  const offer = status && !status.thingiverse.connected && <Offer url={status.thingiverse.get_a_token} />;
   return (
     <Page title="Find a model" intro="Search the big model sites, or paste a link to a model.">
       <form className="find-bar" role="search" onSubmit={(e) => { e.preventDefault(); search(text.trim(), sort); }}>
@@ -25,7 +28,8 @@ export function Find({ q, sort, search }: { q: string; sort: Sort; search: (q: s
         <input type="search" aria-label="What are you looking for?" value={text} onChange={(e) => setText(e.target.value)} placeholder="Phone stand" enterKeyHint="search" autoCapitalize="off" required />
         <Button kind="main" type="submit">Search</Button>
       </form>
-      {q ? status && <Results key={q + sort + status.thingiverse.connected} q={q} sort={sort} setSort={(s) => search(q, s)} /> : (
+      <ErrorNote>{error?.message}</ErrorNote>
+      {q ? <Results key={q + sort} q={q} sort={sort} setSort={(s) => search(q, s)} /> : (
         <section className="stack"><h2 className="sr">Ideas</h2>
           <div className="row">{IDEAS.map((i) => <Button key={i} onClick={() => search(i, sort)}>{i}</Button>)}</div>
         </section>
@@ -38,28 +42,27 @@ export function Find({ q, sort, search }: { q: string; sort: Sort; search: (q: s
   );
 }
 
-function Offer({ url, done }: { url: string; done: () => void }) {
-  return <details className="card find-offer"><summary><span><b>See Thingiverse models right here</b><small>Free, and takes about two minutes, once.</small></span></summary><TokenForm url={url} done={done} /></details>;
+function Offer({ url }: { url: string }) {
+  return <details className="card find-offer"><summary><span><b>See Thingiverse models right here</b><small>Free, and takes about two minutes, once.</small></span></summary><TokenForm url={url} /></details>;
 }
 
 function Results({ q, sort, setSort }: { q: string; sort: Sort; setSort: (s: Sort) => void }) {
-  const [d, setD] = useState<Search | null>(null);
-  const [items, setItems] = useState<Result[]>([]);
-  const [licences, setLicences] = useState<Record<string, Licence | null>>({});
   const [open, setOpen] = useState<Result | null>(null);
-  const page = useAction(async (n: number) => {
-    const r = await api<Search>(`/api/find/search?${new URLSearchParams({ q, sort, page: String(n) })}`);
-    setD(r);
-    if (!r.results?.length) return;
-    setItems((old) => [...old, ...r.results.filter((x) => !old.some((o) => o.id === x.id))]);
-    const ids = r.results.map((x) => x.id);
-    api<{ licences: Record<string, Licence | null> }>(`/api/find/licences?ids=${ids}`)
-      .then((l) => setLicences((o) => ({ ...o, ...l.licences })), () => setLicences((o) => ({ ...o, ...Object.fromEntries(ids.map((i) => [i, null])) })));
+  // kept five minutes, because Thingiverse counts requests
+  const found = useInfiniteQuery({
+    queryKey: ["/api/find/search", q, sort], staleTime: 300_000, initialPageParam: 1, retry: false, refetchOnWindowFocus: false,
+    queryFn: ({ pageParam, signal }) => call(Search, `/api/find/search?${new URLSearchParams({ q, sort, page: String(pageParam) })}`, undefined, { signal }),
+    getNextPageParam: (p) => (!p.link && p.more ? p.page + 1 : undefined),
   });
-  const started = useRef(false);
-  useEffect(() => { if (!started.current) { started.current = true; void page.run(1); } });
-  if (!d) return page.error ? <ErrorNote>{page.error}</ErrorNote> : <Skeleton rows={2} height={180} />;
-  if (d.link) return <LinkView l={d.link} />;
+  const pages = found.data?.pages.flatMap((p) => (p.link ? [] : [p])) ?? [];
+  const items = [...new Map(pages.flatMap((p) => p.results).map((r) => [r.id, r])).values()];
+  const asked = useQueries({ queries: pages.filter((p) => p.results.length).map((p) => ({ ...load(`/api/find/licences?ids=${p.results.map((r) => r.id)}`, Licences), staleTime: 3_600_000, retry: false })) });
+  const licences: Record<string, Licence | null> = Object.assign({}, ...asked.map((a) => a.data?.licences));
+  const licence = (r: Result) => licences[r.id] ?? (asked.some((a) => a.isPending) ? undefined : null);
+  const first = found.data?.pages[0];
+  if (!first) return found.error ? <ErrorNote>{found.error.message}</ErrorNote> : <Skeleton rows={2} height={180} />;
+  if (first.link) return <LinkView l={first.link} />;
+  const d = pages[pages.length - 1];
   const others = d.sites.filter((s) => !(s.inside && d.connected && !d.problem));
   const elsewhere = <section className="stack"><h2>{d.connected ? "Look on the other sites too" : "Where to look"}</h2><SiteList sites={others} q={q} /></section>;
   return (
@@ -67,10 +70,10 @@ function Results({ q, sort, setSort }: { q: string; sort: Sort; setSort: (s: Sor
       {d.connected && (
         <section className="stack">
           <div className="find-head"><h2>From Thingiverse</h2>{items.length > 0 && <Choices label="Show first" value={sort} options={[...SORTS]} onChange={setSort} />}</div>
-          <ErrorNote>{d.problem ?? page.error}</ErrorNote>
+          <ErrorNote>{d.problem ?? found.error?.message}</ErrorNote>
           {!d.problem && items.length === 0 && <p className="soft">Nothing there for "{q}". Try fewer or simpler words, or one of the sites below.</p>}
-          <div className="grid">{items.map((r) => <ResultCard key={r.id} r={r} licence={licences[r.id]} open={() => setOpen(r)} />)}</div>
-          {d.more && <div className="row"><Button busy={page.busy} onClick={() => void page.run(d.page + 1)}>Show more</Button></div>}
+          <div className="grid">{items.map((r) => <ResultCard key={r.id} r={r} licence={licence(r)} open={() => setOpen(r)} />)}</div>
+          {found.hasNextPage && <div className="row"><Button busy={found.isFetchingNextPage} onClick={() => void found.fetchNextPage()}>Show more</Button></div>}
         </section>
       )}
       {elsewhere}
@@ -81,12 +84,11 @@ function Results({ q, sort, setSort }: { q: string; sort: Sort; setSort: (s: Sor
 
 /** Watches the Downloads folder of the computer that runs the app, and takes files from this device. */
 function Arrivals() {
-  const { data, reload } = useApi<Downloads>("/api/find/downloads");
+  const { data } = useQuery({ ...downloads, refetchInterval: 3000 });
   const [added, setAdded] = useState<Download[]>([]);
   const [since] = useState(() => Date.now() / 1000);
   const [all, setAll] = useState(false);
-  useEffect(() => { const t = setInterval(() => { if (!document.hidden) void reload(); }, 3000); return () => clearInterval(t); }, [reload]);
-  const add = useAction(async (f?: File) => { if (f) { const d = await api<Download>("/api/find/add", f); setAdded((o) => [d, ...o.filter((x) => x.file !== d.file)]); } });
+  const add = useAction(async (f?: File) => { if (f) { const d = await call(Download, "/api/find/add", f); setAdded((o) => [d, ...o.filter((x) => x.file !== d.file)]); } });
   const drop = useRef(add.run);
   drop.current = add.run;
   useEffect(() => {

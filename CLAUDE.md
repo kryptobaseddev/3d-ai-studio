@@ -32,6 +32,8 @@ benchmark. A static React + three.js app previews results.
   - `spec.py` — `ModelSpec` + `PRINTER_PROFILES`
   - `maker/` — the chat: words, photos and sliders to a printable model, with optional Meshy and Blender. Read
     `docs/MAKER.md` first. Paid steps need the person's yes; never give an agent a way to answer. Tests: `tests/test_maker.py`.
+  - `tools/` — 93 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
+    definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job), `sources`, `printer` (saved printers, controls,
     print tickets). Screens and API are in `app/`. `printer.approve` may only be called
@@ -84,7 +86,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
 `gen` · `gen-script` (`--params`/`--no-slice`) · `run-script` · `validate` (`--slice`/`--parts`) ·
 `slice` · `slicer {status,install,profiles}` · `step` · `tweak` · `orient` · `certify` · `kb` ·
 `muse` · `render` · `manifest` · `printers` · `profile {list,show,use,add}` · `import` · `history` · `examples` · `doctor` ·
-`easy {prepare,serve,open,links,downloads,printers,status,filaments,camera,discover,pause,resume,cancel,speed,light,dry,set-filament,request-print}`
+`tools {list,show,make}` · `easy {prepare,serve,open,downloads,printers,status,filaments,camera,discover,pause,resume,cancel,speed,light,dry,set-filament,request-print}`
 
 ## v0.4 modules (the "beat Meshy" moat — see docs/V3-COMPETE-WITH-MESHY.md)
 - `slicer.py` — real headless slice for D2 (Orca/Bambu/Prusa/Super/Cura; native/AppImage/.app/flatpak),

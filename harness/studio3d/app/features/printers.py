@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 
-from ...bambu.discover import discover
+from ...bambu.discover import at, find
 from ...easy import printer
 from ..web import Feature, Request, Response
 
@@ -44,8 +44,28 @@ def _video(req: Request) -> Response:
 
 
 def _save(req: Request) -> dict:
+    """The printer must accept the access code first, or nothing changes."""
     d = req.json()
-    return printer.save_printer(d["name"], d["model"], d["host"], d["serial"], d["access_code"], bool(d.get("allow_start")))
+    name, before = str(d["name"]).strip(), printer.load_config()
+    if name in before["printers"]:
+        raise ValueError(f"you already have a printer called {name}. Pick another name")
+    r = printer.save_printer(name, d["model"], d["host"], d["serial"], d["access_code"])
+    try:
+        printer.read(name, "status")
+    except Exception:
+        printer.remove_printer(name)
+        raise
+    return r
+
+
+def _allow(req: Request) -> dict:
+    """A person lets this app start prints on a printer. Every print still needs their yes."""
+    d = req.json()
+    printer._get(d["name"])
+    cfg = printer.load_config()
+    cfg["printers"][d["name"]]["allow_start"] = d.get("on") is True
+    printer._write(cfg)
+    return {"allow_start": d.get("on") is True}
 
 
 def _read(req: Request) -> dict:
@@ -73,15 +93,24 @@ def _filament(req: Request) -> dict:
     return printer.set_filament(d["name"], int(d["unit"]), int(d["slot"]), d["material"], d["color"])
 
 
+def _discover(req: Request) -> dict:
+    """Everything found on the network, or the one printer at an address. Never needs the access code."""
+    host = req.json().get("host")
+    hint = (req.headers.get("X-Forwarded-Host") or "").rsplit(":", 1)[0]       # how the person's browser reaches us, useful in Docker
+    known = printer.saved_serials()
+    return {"printers": [{**p, "saved": p["serial"] in known} for p in ([at(host)] if host else find((hint,)))]}
+
+
 FEATURE = Feature("printers", {
     "GET /api/printers": lambda r: {"printers": printer.list_printers(), "materials": sorted(printer.FILAMENT_IDS)},
     "POST /api/printer/remove": lambda r: printer.remove_printer(r.json()["name"]),
     "GET /api/printer/live": _live,
     "GET /api/printer/camera.mjpg": _video,
     "POST /api/printer/save": _save,
+    "POST /api/printer/allow": _allow,
     "POST /api/printer/read": _read,
     "POST /api/printer/stop": _stop,
     "POST /api/printer/control": _control,
     "POST /api/printer/filament": _filament,
-    "POST /api/printer/discover": lambda r: {"printers": discover()},
+    "POST /api/printer/discover": _discover,
 })
