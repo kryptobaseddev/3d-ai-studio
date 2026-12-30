@@ -7,7 +7,7 @@ import { useAction } from "../../lib/hooks";
 import { Button, Empty, ErrorNote, Page, Skeleton } from "../../ui";
 import { Kind, KIND } from "../../ui/Kind";
 import { Menu } from "../../ui/Menu";
-import { ModelPage, type Action } from "../../ui/ModelPage";
+import { ModelPage, type ModelAction } from "../../ui/ModelPage";
 import { ScrollRow } from "../../ui/ScrollRow";
 import { Controls, filled, start, useLiveWork, type Values } from "./Controls";
 import { AddTemplate, DeleteTemplate, EditTemplate, SaveTemplate } from "./Keep";
@@ -91,14 +91,14 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
   const pieces = made?.files?.pieces ?? [];
   const model = tool.makes === "model";
   const icon = { size: 20, "aria-hidden": true } as const;
-  const actions: Action[] = [
+  const actions: ModelAction[] = [
     ...(tool.mine ? [{ label: "Edit", icon: <PencilSimple {...icon} />, run: () => setSheet("edit") }] : []),
     { label: tool.hide ? "Show" : "Hide", icon: tool.hide ? <Eye {...icon} /> : <EyeSlash {...icon} />, run: () => void mark.run(tool.id, { hide: !tool.hide }) },
     ...(tool.mine ? [{ label: "Delete", icon: <Trash {...icon} />, danger: true, run: () => setSheet("delete") }] : []),
     { label: "Star", icon: <Star size={20} weight={tool.star ? "fill" : "regular"} aria-hidden />, pressed: !!tool.star, run: () => void mark.run(tool.id, { star: !tool.star }) }];
   const notes = made ? [...(made.warnings ?? []), ...(made.notes ?? [])] : [];
   return (
-    <ModelPage back={{ to: "/tools", label: "Templates" }} name={tool.name} actions={actions} view={
+    <ModelPage back={{ to: "/tools", label: "Templates" }} name={tool.name} actions={actions} fit view={
       <div className="live" aria-busy={live.busy}>
         {live.busy && <span className="pill"><CircleNotch className="spin" size={16} aria-hidden />Updating</span>}
         {!made && tool.picture && <div className="preview"><Picture tool={tool} /></div>}

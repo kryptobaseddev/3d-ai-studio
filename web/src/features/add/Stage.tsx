@@ -180,7 +180,7 @@ function Around({ told, item, m, onScreen, onChange }: { told: Told; item: Item;
   const held = useRef<{ mid: Vector2; go: ReturnType<typeof grip>; last?: Partial<Item> } | null>(null);
   const ring = told.outline!;
   const knob = useRef<HTMLButtonElement>(null);
-  const { gl } = useThree();
+  const { gl, invalidate } = useThree();
   // just outside the corner so it never covers a small item, and always inside the frame
   useFrame(() => {
     if (!knob.current) return;
@@ -199,6 +199,6 @@ function Around({ told, item, m, onScreen, onChange }: { told: Told; item: Item;
   const up = () => { const h = held.current; held.current = null; if (h?.last) onChange(h.last, true); };
   return <>
     <Line points={[...ring, ring[0]]} color="#ff6b35" lineWidth={2} depthTest={false} transparent renderOrder={5} raycast={() => null} />
-    <Html position={ring[24]} zIndexRange={[5, 5]}><button ref={knob} type="button" className="add-grip" tabIndex={-1} aria-hidden onPointerDown={press} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><ArrowsClockwise size={16} weight="bold" /></button></Html>
+    <Html position={ring[24]} zIndexRange={[5, 5]}><button ref={(el) => { knob.current = el; if (el) invalidate(); }} type="button" className="add-grip" tabIndex={-1} aria-hidden onPointerDown={press} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><ArrowsClockwise size={16} weight="bold" /></button></Html>
   </>;
 }

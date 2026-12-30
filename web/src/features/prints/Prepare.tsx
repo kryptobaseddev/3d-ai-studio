@@ -1,4 +1,4 @@
-import { ArrowLeft, TextT, UploadSimple } from "@phosphor-icons/react";
+import { TextT, UploadSimple } from "@phosphor-icons/react";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -9,6 +9,7 @@ import { useAction } from "../../lib/hooks";
 import { home, Job, jobs, type Changes, type PrintSearch, type Slot } from "../../lib/schemas";
 import { nice } from "../../lib/text";
 import { Button, ErrorNote, Field, Options, Page, Skeleton, Switch } from "../../ui";
+import { ModelPage } from "../../ui/ModelPage";
 import { useLive } from "../printers/live";
 import { none, Tune } from "./Tune";
 import { FILES, useUpload } from "./upload";
@@ -88,9 +89,9 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
   const seen = again ? { url: `/files/${again.job}/print.stl?view=${again.made}`, kind: "stl" as const }
     : search.upload && /\.(stl|glb|3mf)$/i.test(file) ? { url: `/api/upload?name=${encodeURIComponent(file)}`, kind: file.split(".").pop()!.toLowerCase() as "stl" } : undefined;
   return (
-    <Page title={again?.name ?? nice(file)} action={again && <Link className="btn quiet" to="/prints/$job" params={{ job: again.job }}><ArrowLeft size={20} aria-hidden /><span>Back to the print</span></Link> || search.upload && <Link className="btn quiet" to="/add" search={{ from: `file:${search.upload}` }}><TextT size={20} aria-hidden /><span>Add text or an image</span></Link>}>
-      <div className="split">
-        {seen && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={seen.url} kind={seen.kind} /></Suspense></div>}
+    <ModelPage name={again?.name ?? nice(file)} back={again ? { to: "/prints/$job", params: { job: again.job }, label: "Back to the print" } : undefined}
+      actions={!again && search.upload ? [{ label: "Add text or an image", icon: <TextT size={20} aria-hidden />, run: () => void navigate({ to: "/add", search: { from: `file:${search.upload}` } }) }] : []}
+      view={seen && <Suspense fallback={<div className="viewer-wait" />}><Viewer url={seen.url} kind={seen.kind} /></Suspense>}>
         <form className="card prepare" onSubmit={(e) => { e.preventDefault(); form.setFieldValue("spool", spool ? slotId(spool) : ""); void form.handleSubmit(); }}>
           <form.Field name="on">{(f) => <Options tight label="Which printer?" value={f.state.value} onChange={(x) => { f.handleChange(x); form.setFieldValue("spool", ""); setOther(false); }}
             options={places.map((p) => ({ value: p.id, label: p.id, fact: p.saved && p.id !== p.model ? `Bambu Lab ${p.model}` : undefined }))} />}</form.Field>
@@ -104,7 +105,7 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
           <details>
             <summary>More options</summary>
             <div className="stack">
-              <form.Field name="fins">{(f) => <Switch label="Supports that snap off" help="Thin walls that hold up overhanging parts while printing. You break them off by hand." checked={f.state.value} onChange={f.handleChange} />}</form.Field>
+              <form.Field name="fins">{(f) => <Switch label="Snap-off fins" help="Thin walls that hold up overhanging parts while printing. You break them off by hand." checked={f.state.value} onChange={f.handleChange} />}</form.Field>
               <form.Field name="pull">{(f) => <Field label="Pulled or pushed which way?" help="A print is weakest between its layers. This turns the part so the force runs along them.">
                 {(id, d) => <select id={id} aria-describedby={d} value={f.state.value} onChange={(e) => f.handleChange(e.target.value)}>{Object.entries(PULLS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}</Field>}</form.Field>
               {h.brands.length > 0 && <form.Field name="brand">{(f) => <Field label="Filament brand" help="The settings follow what the maker says. A spool the app knows is picked by itself.">
@@ -115,7 +116,6 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
           <Button kind="main" type="submit" busy={make.busy}>{make.busy ? "Getting it ready" : "Get it ready"}</Button>
           <p className="sr" role="status">{make.busy ? "Getting it ready" : ""}</p>
         </form>
-      </div>
-    </Page>
+    </ModelPage>
   );
 }

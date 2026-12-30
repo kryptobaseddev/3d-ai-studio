@@ -1,7 +1,7 @@
 import { ArrowCounterClockwise, CopySimple, Cube, Image as Photo, TextT, Trash } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { z } from "zod";
 import { call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
@@ -118,10 +118,10 @@ function Editor({ from, start, plate }: { from: string; start: Start; plate?: st
     const photo = !now.picture?.toLowerCase().endsWith(".svg");
     return [style, ...(photo ? [{ name: "look", type: "choice", label: "Use", choices: [{ value: "dark", label: "Dark parts" }, { value: "shape", label: "Outline" }, { value: "relief", label: "Photo relief" }] } as Param, { name: "invert", type: "bool", label: "Swap dark and light" } as Param] : []), ...sizes, ...color];
   }, [now?.id, now?.style, now?.text != null, now?.depth, fonts, big]);      // eslint-disable-line react-hooks/exhaustive-deps
-  const back = plate ? { to: "/plate", label: "Plate" } : from.startsWith("print:") ? { to: `/prints/${from.slice(6)}`, label: "Print" } : { to: "/prints", label: "My prints" };
+  const back: ComponentProps<typeof ModelPage>["back"] = plate ? { to: "/plate" as "/", label: "Plate" } : from.startsWith("print:") ? { to: "/prints/$job", params: { job: from.slice(6) }, label: "Print" } : { to: "/prints", label: "My prints" };
   const wrong = told?.error ? [told.error] : told?.warnings ?? [];
   return (
-    <ModelPage back={back} name={start.name} actions={[]} view={
+    <ModelPage back={back} name={start.name} fit view={
       <div className="live"><div className="job-view"><div className="viewer add-stage" role="application" tabIndex={0} onKeyDown={nudge} aria-label="The model. Arrow keys move the picked item.">
         {base && <Suspense fallback={null}><Stage ref={stage} base={base} tint={start.color} items={items} drawn={drawn} picked={picked} onPick={setPicked} onChange={(id, c, done) => change(id, c, done)} /></Suspense>}
       </div></div>

@@ -73,7 +73,7 @@ export async function agents(request: Request): Promise<Response> {
   if (body && body.byteLength > 24 * 1024 * 1024) return Response.json({ error: "too big" }, { status: 413 });
   const h: Record<string, string> = { "X-Engine-Secret": engineSecret(), "X-App-Url": appUrl(request) };
   for (const k of FOR_MCP) { const v = request.headers.get(k); if (v) h[k] = v; }
-  const r = await fetch(`${engineUrl()}/mcp`, { method: request.method, body, headers: h });
+  const r = await fetch(`${engineUrl()}/mcp${new URL(request.url).searchParams.get("tools") === "all" ? "?tools=all" : ""}`, { method: request.method, body, headers: h });
   return new Response(r.status === 202 ? null : r.body, { status: r.status, headers: { "content-type": "application/json", ...(r.status === 401 && { "www-authenticate": "Bearer" }) } });
 }
 

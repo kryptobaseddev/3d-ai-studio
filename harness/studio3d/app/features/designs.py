@@ -118,8 +118,12 @@ def _t_get(call: Call, design: str) -> list:
     if os.path.isfile(os.path.join(d, "design.json")):
         with open(os.path.join(d, "design.json"), encoding="utf-8") as f:
             made = json.load(f)
-        hide = {p.name for p in T.get(made["tool"]).params if p.type in core.FILES}          # paths on the app's computer
-        out |= {"tool": made["tool"], "params": core.with_paths(T.get(made["tool"]), {k: v for k, v in made["params"].items() if k not in hide}, os.path.basename), "size_mm": made["size_mm"]}
+        try:
+            known = T.get(made["tool"]).params
+        except ValueError:                               # its template is gone
+            known, made["params"] = (), {}
+        hide = {p.name for p in known if p.type in core.FILES}          # paths on the app's computer
+        out |= {"tool": made["tool"], "params": core.with_paths(T.get(made["tool"]), {k: v for k, v in made["params"].items() if k not in hide}, os.path.basename) if known else {}, "size_mm": made["size_mm"]}
     return [words(out), *([picture(_thumb(d))] if _thumb(d) else [])]
 
 

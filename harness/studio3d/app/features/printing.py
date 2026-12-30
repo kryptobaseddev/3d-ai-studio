@@ -232,7 +232,7 @@ BRIEF = ("job", "name", "note", "printer", "material", "goal", "changes", "size_
 
 def _t_overview(call: Call) -> dict:
     from ...find import thingiverse
-    from ...maker import asks, keys, shop
+    from ...maker import asks, engines, keys, shop
     jobs = _all_jobs(call.app.out)
     return {
         "printers": shop.my_printers(None)["printers"],
@@ -240,6 +240,8 @@ def _t_overview(call: Call) -> dict:
         "waiting_for_the_person": {"prints": [{"job": j["job"], **j["waiting"]} for j in jobs if j["waiting"]],
                                    "questions": asks.pending(os.path.join(call.app.out, "_maker")), "answer_at": call.page("/")},
         "connected": {**{k: v["connected"] for k, v in keys.status().items()}, "thingiverse": thingiverse.connected()},
+        "shape_model_engines": {"sculta": True, "blender": "ready" if engines.ready("blender") else "the first use asks the person to set it up"
+                                if engines.blender_kind() else False},
         "can_slice": pipeline.slicer_status()["ready"],
         "can_open": [n for n, on in (("studio", pipeline.can_open()), ("connect", pipeline.can_connect())) if on],
         "choices": {"goal": {k: g["about"] for k, g in settings.GOALS.items()},
@@ -360,7 +362,8 @@ FEATURE = Feature("printing", {
          {"job": text()}, ("job",), "read"),
     Tool("print_request", "Print a sliced job. If the person lets you start prints, it starts now; otherwise they see a Print button in the "
          "app and nothing starts until they press it. The result says which. Needs Developer Mode on the printer and prints "
-         "switched on for it in the app; without them use print_open.",
+         "switched on for it in the app; without them use print_open. Always look at a fresh printer_camera picture first: is the build "
+         "plate on the bed, and empty?",
          _t_request, {"job": text(), "printer": text(), "unit": whole("with slot, when more than one slot fits"), "slot": whole(),
                       "plate_is_ready": yes("true only if the person said so, or you saw it with printer_camera just now: the build plate is on the bed, "
                                              "empty and clean. A bare black bed with markings means the plate is missing")},

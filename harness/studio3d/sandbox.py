@@ -165,7 +165,7 @@ _RUNNER_TEMPLATE = textwrap.dedent(
     # topology survives the cross-process handoff.
     solid.mesh.export({out_path!r})
     # AMS multicolor: serialize the separate colored parts as sidecar PLYs so the
-    # 3MF exporter can write them as distinct objects (per-object filament colour).
+    # 3MF exporter can write them as distinct objects (per-object filament color).
     _parts = getattr(solid, "_parts", None)
     if _parts:
         import os as _os

@@ -1,4 +1,4 @@
-"""What a licence lets someone do, in plain words. Never a guess: an unknown licence says so."""
+"""What a license lets someone do, in plain words. Never a guess: an unknown license says so."""
 from __future__ import annotations
 
 import re
@@ -18,7 +18,7 @@ def explain(text: str | None) -> dict | None:
         if change is False:
             parts.append("Don't share changed versions.")
         elif change == "same":
-            parts.append("Share changed versions under this same licence.")
+            parts.append("Share changed versions under this same license.")
         if credit:
             parts.append("Name the creator when you share it.")
         return {"name": name, "sell": sell, "change": bool(change), "credit": credit, "plain": " ".join(parts)}
@@ -36,4 +36,4 @@ def explain(text: str | None) -> dict | None:
         return {"name": name, "sell": False, "change": False, "credit": True,
                 "plain": "Print it for yourself only. Don't sell prints, and don't share the file or changed versions."}
     return {"name": name, "sell": None, "change": None, "credit": None,
-            "plain": "Read this licence on the model's page before you sell or share anything."}
+            "plain": "Read this license on the model's page before you sell or share anything."}

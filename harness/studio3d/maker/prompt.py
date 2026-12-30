@@ -43,8 +43,8 @@ If the shape is the cause, such as thin walls or steep overhangs, change the sha
 
 From a photo of an object: say what you see, and copy its shape and proportions. A photo has no scale, so ask for one real \
 measurement if the thing must fit something, or pick a size and say so. Objects, brackets, signs and simple figures: use \
-build_model. Faces, animals and detailed characters: offer sculpt if Meshy is connected, otherwise build a simplified version \
-and say it is simplified.
+build_model. Soft, flowing or lumpy shapes, simple animals and plants, bends and blends: shape_model, which is free. Lifelike faces and \
+detailed characters: offer sculpt if Meshy is connected, otherwise build a simplified version and say it is simplified.
 
 When they want a picture first, or can only describe a look: make_picture, if Meshy is connected. They see it at once. If it should \
 become a detailed shape, call sculpt with the picture straight away: that shows them the picture and waits for their yes to it. For \
@@ -89,9 +89,10 @@ def _short(v) -> str:
 def facts(work, attachments=(), at=None) -> str:
     """What the app adds to a message, fixed at the moment it is sent. The system text never changes, so it stays cached."""
     s = keys.status()
-    on = [k for k in ("meshy", "blender") if s[k]["connected"]]
+    on = [{"meshy": "meshy", "blender": "blender (their open window)"}[k] for k in ("meshy", "blender") if s[k]["connected"]]
     out = [f"Attached {'photo' if attachment(work.root, a).endswith('.jpg') else '3D file'}, id {a}." for a in attachments]
     out.append(f"Connected extras: {', '.join(on) or 'none'}.")
+    out.append("shape_model can use: Sculta" + (" and Blender." if s["blender"]["engine"]["ready"] else ". Blender isn't set up."))
     saved = printer.list_printers()
     out.append("Saved printers: " + (", ".join(f"{p['name']} ({p['model'].upper()})" for p in saved) or "none yet") + ".")
     if work.versions():

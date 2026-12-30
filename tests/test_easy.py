@@ -359,7 +359,7 @@ def test_mcp_lists_easy_tools_and_none_of_them_starts_a_print():
     import subprocess
     msgs = [{"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "find_models", "arguments": {"query": "hook"}}}]
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py")], input="\n".join(map(json.dumps, msgs)),
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py"), "--all-tools"], input="\n".join(map(json.dumps, msgs)),
                        capture_output=True, text=True, timeout=90)
     a, b = sorted((json.loads(x) for x in r.stdout.splitlines()), key=lambda x: x["id"])
     names = {t["name"] for t in a["result"]["tools"]}
