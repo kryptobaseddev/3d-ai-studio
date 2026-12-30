@@ -19,6 +19,7 @@ Public API:
 """
 from __future__ import annotations
 
+import ast
 import builtins as _builtins
 import os
 import subprocess
@@ -52,6 +53,34 @@ _SAFE_BUILTIN_NAMES = {
 _BLOCKED_MESSAGE = "blocked in studio3d sandbox: {name!r} is not available to authored geometry scripts"
 
 
+# Names that reach files, the network or the interpreter through numpy, trimesh or the DSL
+# module. A photo or web page could talk the author into using them, so they are refused.
+_BLOCKED_ATTRS = {
+    "tofile", "fromfile", "save", "savez", "savez_compressed", "savetxt", "load", "loadtxt", "genfromtxt", "fromregex",
+    "memmap", "open_memmap", "DataSource", "ctypeslib", "ctypes", "f2py", "lib", "testing", "dump", "export", "open",
+    "os", "sys", "io", "subprocess", "builtins", "importlib", "trimesh", "shutil", "socket", "exchange",
+}
+
+
+def _blocked(name) -> bool:
+    return not isinstance(name, str) or name.startswith("_") or name in _BLOCKED_ATTRS
+
+
+def _safe_getattr(obj, name, *default):
+    if _blocked(name):
+        raise AttributeError(_BLOCKED_MESSAGE.format(name=name))
+    return getattr(obj, name, *default)
+
+
+def _refuse_escapes(code: str) -> None:
+    for n in ast.walk(ast.parse(code, "<authored-model>")):
+        names = [n.attr] if isinstance(n, ast.Attribute) else \
+            [a.name.split(".")[-1] for a in n.names] if isinstance(n, ast.ImportFrom) else []
+        for name in names:
+            if name != "*" and _blocked(name):
+                raise RuntimeError(_BLOCKED_MESSAGE.format(name=name))
+
+
 def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
     root = name.split(".")[0]
     if name in _ALLOWED_IMPORTS or root in _ALLOWED_IMPORTS:
@@ -65,6 +94,7 @@ def restricted_globals() -> dict:
 
     safe_builtins = {n: getattr(_builtins, n) for n in _SAFE_BUILTIN_NAMES if hasattr(_builtins, n)}
     safe_builtins["__import__"] = _guarded_import
+    safe_builtins["getattr"] = _safe_getattr
 
     g: dict = {"__builtins__": safe_builtins, "__name__": "__studio3d_model__"}
     # inject every public DSL symbol
@@ -88,6 +118,7 @@ def execute_in_process(code: str, params: dict | None = None):
 
     g = restricted_globals()
     g["P"] = dict(params or {})
+    _refuse_escapes(code)
     compiled = compile(code, "<authored-model>", "exec")
     exec(compiled, g)  # noqa: S102 - intentional, sandboxed globals
 
@@ -176,7 +207,8 @@ def run_script_text(code: str, timeout: float = 30.0, cpu_seconds: int = 25,
         # Inherit the parent env (so library/locale discovery works) but pin
         # thread pools to 1 (avoids OpenBLAS deadlocks under subprocess) and
         # point caches/HOME at the throwaway tempdir.
-        env = dict(os.environ)
+        env = {k: v for k, v in os.environ.items()
+               if not any(w in k.upper() for w in ("KEY", "TOKEN", "SECRET", "PASSWORD"))}
         env.update({
             "PYTHONPATH": harness_root,
             "MPLBACKEND": "Agg",

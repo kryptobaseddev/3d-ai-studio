@@ -24,15 +24,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=studio /opt/bambustudio /opt/bambustudio
 WORKDIR /app
 COPY harness/requirements.txt harness/requirements.txt
-RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir -r harness/requirements.txt
+RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir -r harness/requirements.txt mcp-for-blender==2.7.1
 COPY . .
 COPY --from=web /app/web/dist web/dist
 RUN mkdir -p /data/config /data/work && chown -R ubuntu:ubuntu /data
 USER ubuntu
 ENV HOME=/home/ubuntu \
     XDG_CONFIG_HOME=/data/config \
-    PATH=/app/bin:/usr/local/bin:/usr/bin:/bin \
+    PATH=/app/bin:/app/.venv/bin:/usr/local/bin:/usr/bin:/bin \
     PYTHONUNBUFFERED=1 \
+    STUDIO3D_APP_OUT=/data/work \
+    BLENDER_HOST=host.docker.internal \
     STUDIO3D_BAMBU=/app/docker/bambu-studio \
     STUDIO3D_BBL_PROFILES=/opt/bambustudio/resources/profiles/BBL
 VOLUME /data

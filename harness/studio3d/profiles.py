@@ -11,7 +11,7 @@ Two layers:
    active. Cross-platform via XDG:
      - Linux:   $XDG_CONFIG_HOME/studio3d  (default ~/.config/studio3d)
      - macOS:   ~/Library/Application Support/studio3d
-     - Windows: %APPDATA%\studio3d
+     - Windows: %APPDATA%\\studio3d
 
 A `profiles.json` manifest tracks the active profile. The active profile drives
 bed-fit validation, the process profile (nozzle → wall minimums), and AMS color

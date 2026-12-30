@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api";
 
 export interface Param { name: string; label: string; value: number; min: number; max: number; step?: number; unit?: string }
-export interface Model { version: number; preview?: string; stl?: string; glb?: string; size_mm?: number[]; params?: Param[]; checks?: string[]; upload?: string }
+export interface Model { version: number; preview?: string; stl?: string; glb?: string; size_mm?: number[]; params?: Param[]; checks?: string[]; upload?: string | null }
 type Body =
-  | { type: "user"; text: string; attachments: { name: string; url?: string }[] }
+  | { type: "user"; text: string; attachments: { name: string; url?: string | null }[] }
   | { type: "text"; id: string; text: string }
   | { type: "model"; model: Model }
-  | { type: "ask"; ask: string; text: string; cost?: string; answer?: boolean }
-  | { type: "job"; upload: string }
+  | { type: "ask"; ask: string; text: string; cost?: string | null; answer?: boolean }
+  | { type: "job"; upload: string; printer?: string; material?: string; goal?: string }
   | { type: "error"; text: string };
 export type Item = Body & { key: string };
 type Event = { n: number; type: string } & Record<string, any>;
@@ -26,7 +26,7 @@ export function fold(items: Item[], e: Event): Item[] {
     case "model": return [...items, { key, type: "model", model: e as unknown as Model }];
     case "ask": return [...items, { key, type: "ask", ask: e.ask, text: e.text, cost: e.cost }];
     case "answered": return items.map((i) => (i.type === "ask" && i.ask === e.ask ? { ...i, answer: !!e.yes } : i));
-    case "job": return [...items, { key, type: "job", upload: e.upload }];
+    case "job": return [...items, { key, type: "job", upload: e.upload, printer: e.printer, material: e.material, goal: e.goal }];
     case "error": return [...items, { key, type: "error", text: e.text }];
     default: return items;
   }
@@ -81,9 +81,13 @@ export function useChat() {
     setBusy(true);
     if (r.chat !== id) { localStorage.setItem(KEY, r.chat); setId(r.chat); }
   }, [id]);
+  const show = (c: string | null) => {
+    if (c) localStorage.setItem(KEY, c); else localStorage.removeItem(KEY);
+    setId(c); setItems([]); setBusy(false); setWorking(null); setError(null);
+  };
   return {
-    items, busy, working, error, send,
-    fresh: () => { localStorage.removeItem(KEY); setId(null); setItems([]); setBusy(false); setError(null); },
+    id, items, busy, working, error, send,
+    fresh: () => show(null), open: show,
     stop: () => api("/api/maker/stop", { chat: id }).catch((e) => setError(e.message)),
     answer: (ask: string, yes: boolean) => api("/api/maker/answer", { ask, yes, chat: id }),
     adjust: (params: Record<string, number>) => api("/api/maker/adjust", { chat: id, params }),

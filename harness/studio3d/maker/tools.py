@@ -1,0 +1,391 @@
+"""What Claude can do in a chat. The app's chat and the MCP server share these definitions."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import time
+
+from .. import kb
+from ..easy import pipeline, settings
+from ..sandbox import run_script_text
+from ..spec import slugify
+from . import asks, extras, keys, meshy, shape
+
+PHOTOS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif")
+NUM = {"type": "number"}
+STR = {"type": "string"}
+
+
+def _tool(name, description, props, required=()):
+    return {"name": name, "description": description,
+            "input_schema": {"type": "object", "properties": props, "required": list(required),
+                             "additionalProperties": False}}
+
+
+TOOLS = [
+    _tool("build_model", "Build a new version of the model from a studio3d script. Returns four views and a print check. "
+          "Look at the views and compare them with what was asked before you reply. Use this for anything with straight "
+          "sides, holes, fits or measurements, and for simple figures.",
+          {"name": {**STR, "description": "short name, like 'desk hook'"},
+           "script": {**STR, "description": "defines build() returning a Solid. Read adjustable sizes from P, e.g. P['width']"},
+           "sliders": {"type": "array", "maxItems": 8, "description": "the few sizes a person would want to change",
+                       "items": {"type": "object", "additionalProperties": False,
+                                 "properties": {"key": STR, "label": {**STR, "description": "plain words, like 'Hook width'"},
+                                                "value": NUM, "min": NUM, "max": NUM, "unit": STR},
+                                 "required": ["key", "label", "value", "min", "max"]}},
+           "pieces": {"type": "integer", "minimum": 1, "description": "separate parts on purpose; default 1"}},
+          ["name", "script"]),
+    _tool("set_sliders", "Rebuild the current model with new slider values, keeping its script.",
+          {"values": {"type": "object", "additionalProperties": NUM}}, ["values"]),
+    _tool("use_file", "Make an attached 3D file the current model, or a file Blender exported into this chat's folder. "
+          "Repairs it if needed. Returns four views and a print check.",
+          {"file": {**STR, "description": "attachment id, or the exported file's name"},
+           "longest_mm": {**NUM, "description": "scale so the longest side is this; leave out to keep its size"}}, ["file"]),
+    _tool("sculpt", "Make an organic shape (person, animal, character, plant) with Meshy, from an attached photo or from words. "
+          "Spends the person's Meshy credits, so they are asked first. Only when a script can't do it well.",
+          {"attachment": {**STR, "description": "photo id"}, "words": {**STR, "description": "used when there is no photo"},
+           "longest_mm": {**NUM, "description": "how big to print it"},
+           "task": {**STR, "description": "continue a task already paid for"}}, ["longest_mm"]),
+    _tool("resize_model", "Scale the current model so its longest side is this many mm. For scripts, prefer sliders.",
+          {"longest_mm": NUM}, ["longest_mm"]),
+    _tool("look_up", "Search the printing and modelling rules: wall sizes, clearances for fits, script recipes and fixes.",
+          {"question": STR}, ["question"]),
+    _tool("extra_tools", "List what a connected extra can do, with inputs and cost.",
+          {"service": {"type": "string", "enum": ["meshy", "blender"]}}, ["service"]),
+    _tool("use_extra", "Use one Meshy or Blender tool. Paid ones ask the person first.",
+          {"service": {"type": "string", "enum": ["meshy", "blender"]}, "tool": STR, "inputs": {"type": "object"}},
+          ["service", "tool", "inputs"]),
+    _tool("get_ready_to_print", "Turn the current model the best way up, add supports, pick settings and slice it. Never prints. "
+          "Models that fail the print check are refused unless the person says to carry on.",
+          {"printer": {"type": "string", "enum": sorted(settings.PRINTERS)},
+           "material": {"type": "string", "enum": sorted(settings.MATERIALS)},
+           "goal": {"type": "string", "enum": list(settings.GOALS)},
+           "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3,
+                    "description": "direction of the main force on the model, if it carries load"}},
+          ["printer", "material", "goal"]),
+]
+
+
+def attach(root: str, name: str, data: bytes) -> dict:
+    """Store a photo (shrunk, turned upright, location data removed) or a 3D file."""
+    ext = os.path.splitext(name.lower())[1]
+    d = os.path.join(root, "_attached")
+    os.makedirs(d, exist_ok=True)
+    aid = secrets.token_hex(6)
+    label = re.sub(r"[^\w .()-]", "_", os.path.basename(name))[:80]
+    if ext in PHOTOS:
+        import io
+        from PIL import Image, ImageOps
+        if ext in (".heic", ".heif"):
+            try:
+                from pillow_heif import register_heif_opener
+                register_heif_opener()
+            except ImportError:
+                raise ValueError("this computer can't read HEIC photos; save it as JPEG first") from None
+        try:
+            im = Image.open(io.BytesIO(data))
+            im.draft("RGB", (1568, 1568))
+            im = ImageOps.exif_transpose(im).convert("RGBA")
+        except Exception:
+            raise ValueError("that picture couldn't be opened") from None
+        im.thumbnail((1568, 1568))
+        flat = Image.new("RGB", im.size, "white")
+        flat.paste(im, mask=im.getchannel("A"))
+        flat.save(os.path.join(d, aid + ".jpg"), quality=90)
+        return {"attachment": aid, "kind": "photo", "name": label}
+    if ext not in shape.EXTS:
+        raise ValueError("attach a photo, or an STL, 3MF, OBJ, PLY or GLB file")
+    with open(os.path.join(d, aid + ext), "wb") as f:
+        f.write(data)
+    return {"attachment": aid, "kind": "model", "name": label}
+
+
+def attachment(root: str, aid: str) -> str:
+    d = os.path.join(root, "_attached")
+    if re.fullmatch(r"[0-9a-f]{12}", aid or "") and os.path.isdir(d):
+        for n in os.listdir(d):
+            if n.startswith(aid + "."):
+                return os.path.join(d, n)
+    raise ValueError(f"no attachment {aid!r}")
+
+
+def picture(path: str) -> dict:
+    with open(path, "rb") as f:
+        b = base64.b64encode(f.read()).decode()
+    return {"type": "image", "source": {"type": "base64",
+            "media_type": "image/png" if path.endswith(".png") else "image/jpeg", "data": b}}
+
+
+class Work:
+    """One chat's folder of versions, and the tools that act on it."""
+
+    def __init__(self, root: str, chat: str, out: str, emit=lambda **e: None, stopped=lambda: False,
+                 lock=None, wait_for_yes: bool = True):
+        import contextlib
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", chat or ""):
+            raise ValueError("unknown chat")
+        self.root, self.chat, self.out = os.path.abspath(root), chat, out
+        self.dir = os.path.join(self.root, chat)
+        self.emit, self.stopped, self.wait = emit, stopped, wait_for_yes
+        self.lock = lock or contextlib.nullcontext()
+        os.makedirs(self.dir, exist_ok=True)
+
+    # ---- versions
+
+    def versions(self) -> list[int]:
+        return sorted(int(n[1:]) for n in os.listdir(self.dir) if re.fullmatch(r"v\d+", n)
+                      and os.path.exists(os.path.join(self.dir, n, "info.json")))
+
+    def info(self, version: int | None = None) -> dict:
+        vs = self.versions()
+        if not vs or (version is not None and version not in vs):
+            raise ValueError("there is no model yet" if not vs else f"there is no version {version}")
+        with open(os.path.join(self.dir, f"v{version or vs[-1]}", "info.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def path(self, info: dict, name: str = "model.stl") -> str:
+        return os.path.join(self.dir, f"v{info['version']}", name)
+
+    def _keep(self, mesh, name: str, how: str, pieces: int = 1, notes=(), script: str | None = None, sliders=()) -> dict:
+        shape.on_bed(mesh)
+        v = (self.versions() or [0])[-1] + 1
+        folder = os.path.join(self.dir, f"v{v}")
+        shape.save(mesh, folder)
+        if script:
+            with open(os.path.join(folder, "script.py"), "w", encoding="utf-8") as f:
+                f.write(script)
+        bed = max((p["bed"] for p in settings.PRINTERS.values()), key=lambda b: b[0] * b[1] * b[2])
+        check = shape.check(mesh, bed, pieces=pieces)
+        info = {"version": v, "name": name[:60], "how": how, "pieces": pieces, "notes": [n for n in notes if n],
+                "sliders": list(sliders), "check": check}
+        with open(os.path.join(folder, "info.json"), "w", encoding="utf-8") as f:
+            json.dump(info, f, indent=2)
+        self.emit(type="model", **self.card(info))
+        return info
+
+    def card(self, info: dict) -> dict:
+        """A version as the page shows it. `upload` is only there once it has passed the print check."""
+        c, f = info["check"], f"/api/maker/file?chat={self.chat}&name=v{info['version']}/"
+        checks = [p.split(": ", 1)[-1] for p in c["problems"] + c["warnings"]] + info["notes"]
+        return {"version": info["version"], "name": info["name"], "preview": f + "preview.png", "stl": f + "model.stl",
+                "glb": f + "model.glb", "size_mm": c["size_mm"], "ready": c["ready"], "checks": checks,
+                "upload": self._upload(info) if c["ready"] else None,
+                "params": [{"name": s["key"], "label": s["label"], "value": s["value"], "min": s["min"], "max": s["max"],
+                            "step": 1 if s["max"] - s["min"] >= 20 else 0.1, "unit": s.get("unit", "mm")}
+                           for s in info["sliders"]]}
+
+    def _upload(self, info: dict) -> str:
+        """Hand the STL to the app's shared print screen."""
+        d = os.path.join(self.out, "_uploads")
+        os.makedirs(d, exist_ok=True)
+        name = f"{slugify(info['name']) or 'model'}-{self.chat[:6]}-v{info['version']}.stl"
+        shutil.copyfile(self.path(info), os.path.join(d, name))
+        return name
+
+    def _show(self, info: dict) -> list[dict]:
+        seen = {k: v for k, v in info.items() if k != "sliders"}
+        seen["file"] = self.path(info)
+        return [{"type": "text", "text": json.dumps(seen)}, picture(self.path(info, "views.png"))]
+
+    # ---- tools
+
+    def run(self, name: str, args: dict) -> list[dict]:
+        import jsonschema
+        t = next((t for t in TOOLS if t["name"] == name), None)
+        if not t:
+            raise ValueError(f"no tool called {name}")
+        try:
+            jsonschema.validate(args, t["input_schema"])
+        except jsonschema.ValidationError as e:
+            raise ValueError(f"bad input at {'/'.join(map(str, e.path)) or 'top level'}: {e.message}"[:500]) from None
+        r = getattr(self, "_" + name)(**args)
+        return r if isinstance(r, list) else [{"type": "text", "text": json.dumps(r)}]
+
+    def _yes(self, text: str, what: str, cost: str | None = None, once: bool = True) -> None:
+        """Return only when the person said yes. In a chat this waits; over MCP it raises NeedsYes."""
+        while True:
+            try:
+                asks.raise_or_use(self.root, self.chat, text, what, cost, once)
+                return
+            except asks.NeedsYes as e:
+                if not self.wait:
+                    raise
+                aid = e.ask["id"]
+                self.emit(type="ask", ask=aid, text=text, cost=cost)
+            while (st := asks.state(self.root, aid)) == "waiting":
+                if self.stopped():
+                    asks.answer(self.root, aid, False)
+                    st = "no"
+                    break
+                time.sleep(0.2)
+            self.emit(type="answered", ask=aid, yes=st == "yes")
+            if st != "yes":
+                raise PermissionError("The question expired without an answer." if st == "expired" else
+                                      "The person said no. Don't ask again; suggest another way.")
+
+    def _build_model(self, name, script, sliders=(), pieces=1):
+        self.emit(type="working", text=f"Building {name}")
+        for s in sliders:
+            if not s["min"] <= s["value"] <= s["max"]:
+                raise ValueError(f"slider {s['key']}: the value must sit between min and max")
+        mesh = run_script_text(script, timeout=90, cpu_seconds=80, params={s["key"]: s["value"] for s in sliders})
+        return self._show(self._keep(mesh, name, "script", pieces, script=script, sliders=sliders))
+
+    def _set_sliders(self, values):
+        return self._show(self.adjust(values))
+
+    def adjust(self, values: dict) -> dict:
+        now = self.info()
+        if not now["sliders"]:
+            raise ValueError("this model has no sliders")
+        known = {s["key"]: s for s in now["sliders"]}
+        for k, v in values.items():
+            if k not in known or isinstance(v, bool) or not isinstance(v, (int, float)):
+                raise ValueError(f"no slider {k!r}; there are {sorted(known)}")
+            if not known[k]["min"] <= v <= known[k]["max"]:
+                raise ValueError(f"{known[k]['label']} goes from {known[k]['min']:g} to {known[k]['max']:g}")
+        sliders = [{**s, "value": values.get(s["key"], s["value"])} for s in now["sliders"]]
+        with open(self.path(now, "script.py"), encoding="utf-8") as f:
+            script = f.read()
+        mesh = run_script_text(script, timeout=90, cpu_seconds=80, params={s["key"]: s["value"] for s in sliders})
+        return self._keep(mesh, now["name"], "sliders", now["pieces"], script=script, sliders=sliders)
+
+    def _import(self, path: str, name: str, how: str, longest_mm=None, fuse=False):
+        mesh = shape.load(path)
+        if longest_mm:
+            shape.resize(mesh, longest_mm)
+        mesh, n1 = shape.make_solid(mesh)
+        n2 = None
+        if fuse:
+            mesh, n2 = shape.one_piece(mesh)
+        pieces = 1 if fuse else max(1, int(mesh.body_count))
+        notes = [n1, n2]
+        if max(mesh.extents) < 5:
+            notes.append("This is tiny. It was probably saved in metres or inches: ask how big it should be, then resize.")
+        return self._show(self._keep(mesh, name, how, pieces, notes))
+
+    def _use_file(self, file, longest_mm=None):
+        self.emit(type="working", text="Opening the 3D file")
+        if re.fullmatch(r"[0-9a-f]{12}", file):
+            path = attachment(self.root, file)
+        else:
+            path = os.path.join(self.dir, "blender", os.path.basename(file))
+            if not os.path.isfile(path):
+                raise ValueError(f"no file called {os.path.basename(file)} was exported into {self._blender_folder()}")
+        return self._import(path, os.path.splitext(os.path.basename(file))[0], "file", longest_mm)
+
+    def _sculpt(self, longest_mm, attachment=None, words=None, task=None):
+        if not 1 <= longest_mm <= 2000:
+            raise ValueError("the longest side must be between 1 and 2000 mm")
+        if not keys.get("meshy"):
+            raise RuntimeError("Meshy isn't connected. Offer a simpler version built with a script, or tell the person "
+                               "that Meshy can be added in settings (it needs a paid Meshy plan).")
+        if not task:
+            photo = None
+            if attachment:
+                photo = _attachment(self.root, attachment)
+                if not photo.endswith(".jpg"):
+                    raise ValueError("that attachment is a 3D file; use use_file")
+                with open(photo, "rb") as f:
+                    what = asks.digest("sculpt", hashlib.sha256(f.read()).hexdigest())
+            elif words and words.strip():
+                what = asks.digest("sculpt", words)
+            else:
+                raise ValueError("give a photo or words")
+            left = meshy.balance()
+            self._yes("Make this shape with Meshy?" + (" Your photo is sent to Meshy." if photo else ""), what,
+                      cost=f"{meshy.CREDITS} Meshy credits" + (f" of the {left} you have" if left is not None else ""))
+            self.emit(type="working", text="Meshy is sculpting. This takes a few minutes")
+            task = meshy.start(photo, words)
+            with open(os.path.join(self.dir, "meshy-tasks.txt"), "a", encoding="utf-8") as f:
+                f.write(task + "\n")
+        last = [-25]
+
+        def progress(p):
+            if p >= last[0] + 25:
+                last[0] = p
+                self.emit(type="working", text=f"Meshy is sculpting: {p}% done")
+        glb = os.path.join(self.dir, f"meshy-{re.sub(r'[^A-Za-z0-9-]', '', task)}.glb")
+        try:
+            meshy.wait(task, glb, progress, self.stopped)
+        except RuntimeError as e:
+            raise RuntimeError(f"{e} (task {task})") from None
+        self.emit(type="working", text="Making the shape solid enough to print")
+        return self._import(glb, (words or "sculpture")[:40], "meshy", longest_mm, fuse=True)
+
+    def _resize_model(self, longest_mm):
+        now = self.info()
+        mesh = shape.resize(shape.load(self.path(now)), longest_mm)
+        return self._show(self._keep(mesh, now["name"], "resized", now["pieces"]))
+
+    def _look_up(self, question):
+        return kb.search(question, 4)
+
+    def _blender_folder(self) -> str:
+        """This chat's exchange folder, as Blender sees it (it may be outside our container)."""
+        d = os.path.join(self.dir, "blender")
+        os.makedirs(d, exist_ok=True)
+        host = os.environ.get("STUDIO3D_BLENDER_SHARED")
+        return os.path.join(host, self.chat, "blender") if host else d
+
+    def _extra_tools(self, service):
+        r = {"tools": extras.list_tools(service)}
+        if service == "blender":
+            r["how"] = (f"Export the finished part as STL, in millimetres, into {self._blender_folder()} and then call use_file "
+                        "with its name. Work in a new collection and leave the person's own objects alone.")
+        return r
+
+    def _use_extra(self, service, tool, inputs):
+        if not extras.allowed(service, tool):
+            raise ValueError(f"{tool} isn't available here")
+        if not keys.status()[service]["connected"]:
+            raise RuntimeError(f"{service.title()} isn't connected. The person can turn it on in settings.")
+        if service == "blender":
+            self._yes("Let the assistant work in your open Blender file? Save your work first.", "blender", once=False)
+        elif tool not in extras.FREE["meshy"]:
+            brief = ", ".join(f"{k}: {str(v)[:60]}" for k, v in inputs.items())
+            self._yes(f"Use Meshy's {tool.replace('_', ' ')}? ({brief[:300]})",
+                      asks.digest("extra", tool, inputs), cost=f"{extras.COST[tool]} Meshy credits")
+        self.emit(type="working", text=f"Working in {service.title()}")
+        return extras.call(service, tool, inputs)
+
+    def _get_ready_to_print(self, printer, material, goal, pull=None):
+        now = self.info()
+        c = shape.check(shape.load(self.path(now)), settings.PRINTERS[printer]["bed"], material, now["pieces"])
+        if not c["ready"]:
+            if any("build volume" in p for p in c["problems"]):
+                raise ValueError(f"It doesn't fit the {settings.PRINTERS[printer]['tag']}: {c['size_mm']} mm. Resize or split it.")
+            self._yes("This model failed the print check: " + "; ".join(p.split(": ", 1)[-1] for p in c["problems"])[:400]
+                      + ". Get it ready anyway?", asks.digest("print anyway", now["version"], printer))
+        self.emit(type="working", text="Getting it ready to print")
+        with self.lock:
+            plan = pipeline.prepare(self.path(now), printer, material, goal, pull=pull, out=self.out,
+                                    name=f"{slugify(now['name']) or 'model'}-{self.chat[:6]}")
+        plan["check"] = c
+        self.emit(type="job", job=plan["job"], version=now["version"], upload=self._upload(now), printer=printer,
+                  material=material, goal=goal, plan=plan)
+        return {k: plan[k] for k in ("job", "printer", "material", "goal", "size_mm", "notes", "issues", "warnings", "slice", "check")}
+
+
+_attachment = attachment      # `attachment` is also an input name above
+
+
+def add_from_disk(root: str, path: str) -> dict:
+    """MCP only: attach a photo or model by its path on this computer."""
+    path = os.path.expanduser(path)
+    if not path.lower().endswith(PHOTOS + shape.EXTS):
+        raise ValueError("attach a photo or a 3D file")
+    if os.path.getsize(path) > 200 * 1024 * 1024:
+        raise ValueError("that file is too big")
+    with open(path, "rb") as f:
+        return attach(root, os.path.basename(path), f.read())
+
+
+def clear(root: str, chat: str) -> None:
+    w = Work(root, chat, root)
+    shutil.rmtree(w.dir)

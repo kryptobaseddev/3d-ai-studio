@@ -10,8 +10,10 @@ services:
       STUDIO3D_URL: ${STUDIO3D_URL:-}
       STUDIO3D_HOSTS: ${STUDIO3D_HOSTS:-}
       STUDIO3D_HTTPS: ${STUDIO3D_HTTPS:-}
+      STUDIO3D_BLENDER_SHARED: ${STUDIO3D_BLENDER_SHARED:-}
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
-      - data:/data
+      - ${APP_DATA:-data}:/data
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 volumes:

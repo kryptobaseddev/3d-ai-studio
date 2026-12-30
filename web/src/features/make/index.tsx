@@ -4,7 +4,8 @@ import { api } from "../../lib/api";
 import type { Feature } from "../../lib/feature";
 import { go, useAction, useApi, useRoute } from "../../lib/hooks";
 import { A, Button, ErrorNote, Sheet } from "../../ui";
-import { Connect } from "./Connect";
+import { Connect, type Status } from "./Connect";
+import { Asks, History } from "./Asides";
 import "./make.css";
 import { useChat, type Item, type Model, type Param } from "./chat";
 
@@ -14,7 +15,7 @@ const IDEAS = ["A hook for headphones that clips on a 25 mm desk", "A box for 40
 function Make() {
   const chat = useChat();
   const { query } = useRoute();
-  const { data: status } = useApi<{ claude: boolean }>("/api/maker/status");
+  const { data: status } = useApi<Status>("/api/maker/status");
   const [text, setText] = useState(query.get("say") ?? "");
   const models = chat.items.filter((i): i is Item & { type: "model" } => i.type === "model");
   const latest = models.at(-1);
@@ -23,16 +24,18 @@ function Make() {
   const empty = chat.items.length === 0;
   useEffect(() => { if (query.has("say")) go("/", true); }, [query]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [chat.items.length, chat.busy]);
-  const off = status && !status.claude;
+  const off = status && !status.claude.connected;
 
   const composer = <Composer text={text} setText={setText} chat={chat} disabled={!!off} />;
   if (empty) return (
     <div className="make-start">
       <h1>What should we make?</h1>
       <p className="soft">Describe it, or add a photo or sketch. You get a model you can turn, tweak and print.</p>
+      <Asks />
       {off && <Connect />}
       {composer}
       {!off && <ul className="ideas">{IDEAS.map((i) => <li key={i}><button type="button" onClick={() => setText(i)}>{i}</button></li>)}</ul>}
+      <History open={chat.open} />
     </div>
   );
   return (
@@ -40,6 +43,7 @@ function Make() {
       <section className="talk" aria-label="Chat">
         <div className="talk-top"><Button kind="quiet" icon={<NotePencil size={20} />} onClick={chat.fresh}>New chat</Button></div>
         <div className="lines" aria-live="polite">
+          <Asks not={chat.id} />
           {chat.items.map((i) => <Line key={i.key} item={i} latest={i === latest} chat={chat} open={() => setBig(true)} />)}
           {chat.busy && <p className="working"><Cube size={20} aria-hidden /><span>{chat.working ?? "Thinking"}</span></p>}
           <ErrorNote>{chat.error}</ErrorNote>
@@ -52,6 +56,12 @@ function Make() {
     </div>
   );
 }
+
+const printUrl = (j: { upload: string; printer?: string; material?: string; goal?: string }) => {
+  const q = new URLSearchParams({ upload: j.upload });
+  for (const k of ["printer", "material", "goal"] as const) if (j[k]) q.set(k, k === "goal" ? j[k] : j[k].toUpperCase());
+  return `/print?${q}`;
+};
 
 type Chat = ReturnType<typeof useChat>;
 
@@ -101,7 +111,7 @@ function Line({ item, latest, chat, open }: { item: Item; latest: boolean; chat:
       <section className="card ask"><p>{item.text}</p>{item.cost && <p className="soft">Cost: {item.cost}</p>}
         {item.answer === undefined ? <div className="row"><Button kind="main" busy={answer.busy} onClick={() => void answer.run(true)}>Yes, go ahead</Button><Button disabled={answer.busy} onClick={() => void answer.run(false)}>No</Button></div>
           : <p className="soft">You said {item.answer ? "yes" : "no"}.</p>}<ErrorNote>{answer.error}</ErrorNote></section>);
-    case "job": return <div><A className="btn main" to={`/print?upload=${encodeURIComponent(item.upload)}`}><Printer size={20} />Get it ready to print</A></div>;
+    case "job": return <div><A className="btn main" to={printUrl(item)}><Printer size={20} />Get it ready to print</A></div>;
     case "error": return <ErrorNote>{item.text}</ErrorNote>;
   }
 }

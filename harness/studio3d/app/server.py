@@ -285,6 +285,7 @@ def certificate() -> tuple[str, str] | None:
 
 def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -> None:
     app = App(port, out, host=host, tls=certificate())
+    os.environ["STUDIO3D_APP_OUT"] = app.out             # the MCP tools use the same jobs and chats
     scheme = "https" if app.secure else "http"
     base = os.environ.get("STUDIO3D_URL") or f"{scheme}://127.0.0.1:{app.server_address[1]}"
     info = {"ok": True, "url": base + "/"}

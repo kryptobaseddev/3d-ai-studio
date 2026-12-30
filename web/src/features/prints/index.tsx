@@ -13,7 +13,7 @@ const FILES = ".stl,.3mf,.obj,.ply,.glb";
 
 function Prints() {
   const { path, query } = useRoute();
-  if (path === "/print") return <Prepare key={query.toString()} upload={query.get("upload")} />;
+  if (path === "/print") return <Prepare key={query.toString()} upload={query.get("upload")} given={Object.fromEntries(query)} />;
   const job = path.split("/")[2];
   return job ? <OneJob id={decodeURIComponent(job)} /> : <List />;
 }
@@ -78,11 +78,12 @@ function Find({ onClose }: { onClose: () => void }) {
 const PULLS = { "": null, "1,0,0": "Left to right", "0,1,0": "Front to back", "0,0,1": "Up and down" } as const;
 
 /** One question per line, sensible answers already chosen. */
-function Prepare({ upload }: { upload: string | null }) {
+function Prepare({ upload, given }: { upload: string | null; given: Record<string, string> }) {
   const { data: home, error: loadError } = useApi<Home>("/api/home");
   const [pick, setPick] = useState<{ upload?: string; download?: string } | null>(upload ? { upload } : null);
   const saved = (() => { try { return JSON.parse(localStorage.getItem("print-choices") || "{}"); } catch { return {}; } })();
-  const [c, setC] = useState({ goal: "everyday", printer: "H3C", material: "PLA", brand: "", ...saved, pull: "" as keyof typeof PULLS, fins: true });
+  const [c, setC] = useState({ goal: "everyday", printer: "H3C", material: "PLA", brand: "", ...saved,
+    ...Object.fromEntries(["goal", "printer", "material"].filter((k) => given[k]).map((k) => [k, given[k]])), pull: "" as keyof typeof PULLS, fins: true });
   const set = (v: Partial<typeof c>) => setC((o: typeof c) => ({ ...o, ...v }));
   const up = useUpload();
   const make = useAction(async () => {
@@ -162,7 +163,7 @@ function OneJob({ id }: { id: string }) {
           </section>
           {[...j.issues, ...j.notes].length > 0 && <section className="card"><h2>What was done</h2><ul className="notes">{[...j.issues, ...j.notes].map((n) => <li key={n}>{n}</li>)}</ul></section>}
           <div className="row">
-            <A className="btn quiet" to={`/print?upload=${encodeURIComponent(j.source)}`}>Change settings</A>
+            <A className="btn quiet" to={`/print?${new URLSearchParams({ upload: j.source, printer: j.printer, material: j.material, goal: j.goal })}`}>Change settings</A>
             <a className="btn quiet" href={`/files/${id}/print.stl`}>Model file</a>
             <a className="btn quiet" href={`/files/${id}/bambu-settings.zip`}>Settings file</a>
           </div>
