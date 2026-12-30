@@ -139,17 +139,18 @@ server and the Python engine. It checks the secret and passes every route that h
 
 Until an area has moved, add to it in Python as described above.
 
-**Moved so far:** filament (`rust/spools`) and print settings (`rust/settings`: goals, single settings, saved sets, the files for
-the slicer). The engine answers those screens itself. The rest of the app, which is still Python, reaches the same Rust functions
+**Moved so far:** filament (`rust/spools`), print settings (`rust/settings`: goals, single settings, saved sets, the files for
+the slicer) and finding models (`rust/find`). The engine answers those screens itself. The rest of the app, which is still Python, reaches the same Rust functions
 through `harness/native`: `@either` in `rust.py` marks each function that has a Rust twin.
 
-- Change both. `tests/test_spools.py` and `tests/test_settings.py` run against each version, and the `_match` tests make the same
+- Change both. `tests/test_spools.py`, `test_settings.py` and `test_find.py` run against each version, and the `_match` tests make the same
   random calls to both and compare every answer and the files they leave. The Python goes once Rust has held up in daily use.
 - After changing a table in `easy/settings.py`, `options.py` or `brands.py`, run `scripts/print_tables.py`; Rust reads what it writes.
 - Run `bin/build-native` after changing the Rust. The JSON files are read as they are, with nothing to build.
 - One program must not open `spools.db` from both Python and Rust: two copies of SQLite can undo each other's locks. So don't call
   `store.db()` from outside `spools/`; add an `@either` function instead.
-- Still Python: asking a printer, reading a photo of a barcode, and reading the grams out of a sliced file.
+- A person's own folder comes from `X-Home`, checked in `moved.rs` as `app/people.py` does. Rights are the web server's job (`rights.ts`).
+- Still Python: asking a printer, reading a photo of a barcode, reading the grams out of a sliced file, and a zip an agent sends.
 - `STUDIO3D_RUST=0` goes back to Python for all of it. Both use the same files.
 
 ## The Rust part

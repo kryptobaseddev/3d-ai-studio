@@ -1,7 +1,8 @@
 # Finding models
 
 The Find screen (`/find`) searches model sites, takes a pasted link, and picks up downloads. Agents get the same through
-`find_models` and `find_import`. Code: `harness/studio3d/find/`, `app/features/find.py`, `web/src/features/find/`.
+`find_models` and `find_import`. Code: `rust/find`, with its Python twin in
+`harness/studio3d/find/` (change both, see docs/APP.md), `app/features/find.py`, `web/src/features/find/`.
 
 ## What each site allows (checked 2026-12-30)
 

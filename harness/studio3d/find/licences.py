@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import re
 
+from ..rust import either
 
+
+@either
 def explain(text: str | None) -> dict | None:
     """{name, sell, change, credit, plain}. True yes, False no, None unknown."""
     name = " ".join((text or "").split())[:200]

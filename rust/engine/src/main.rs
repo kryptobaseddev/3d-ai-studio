@@ -13,7 +13,7 @@ use tokio::io::AsyncReadExt;
 struct App {
     secret: String,
     python: pass::Python,
-    places: Option<studio3d_spools::Ctx>,
+    places: Option<moved::Places>,
 }
 
 #[tokio::main]
@@ -56,7 +56,7 @@ async fn any(State(app): State<Arc<App>>, request: Request<Body>) -> Response {
         return pass::error(403, "not allowed");
     }
     match &app.places {
-        Some(ctx) if moved::ours(ctx, &request) => moved::answer(ctx.clone(), request).await,
+        Some(places) if moved::ours(places, &request) => moved::answer(places.clone(), request).await,
         _ => app.python.ask(request).await,
     }
 }

@@ -16,6 +16,7 @@ import time
 import zipfile
 
 from ..easy.pipeline import EXTS
+from ..rust import either
 from . import licences, sites
 
 DAYS = 14
@@ -86,6 +87,7 @@ def _wanted(name: str) -> bool:
     return not n.startswith(".") and not n.endswith(".gcode.3mf") and n.endswith((*EXTS, ".zip"))
 
 
+@either
 def describe(path: str, where: str) -> dict | None:
     """One card for the screen, or None for a zip with no models in it."""
     st = os.stat(path)
@@ -113,6 +115,7 @@ def describe(path: str, where: str) -> dict | None:
     return dict(_known[key])
 
 
+@either
 def recent(downloads: str | None, days: float = DAYS, limit: int = 12) -> dict:
     where = folder(downloads)
     try:
@@ -173,6 +176,7 @@ def _same_as(path: str):
     return same
 
 
+@either
 def bring_in(path: str, inside: str | None, uploads: str) -> str:
     """Copy a model, or one model out of a zip, to where printing reads from. Returns its new name."""
     os.makedirs(uploads, exist_ok=True)

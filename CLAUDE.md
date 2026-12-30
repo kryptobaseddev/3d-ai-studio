@@ -48,7 +48,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   - `plate/` — the build plate editor's engine: arrange, cut, paint, and slice what's on it. `plate.change(out, id, ops)` does every change. Painting
     and packing are Rust in `harness/plate-core`, built to `plate/core.wasm` by `bin/build-plate`; the browser runs the same file. Screen:
     `web/src/features/plate`. See docs/APP.md. Tests: `tests/test_plate.py`.
-  - `find/`: search model sites and bring a model in with its creator and license (docs/FIND.md)
+  - `find/`: search model sites and bring a model in with its creator and license (docs/FIND.md). Has a Rust twin (`rust/find`): change both
 - `registry/skills/` + `registry/agents/`: the reference skills (print-readiness, cad-authoring, 3d-modeling-foundations, printer-setup, easy-printing)
   and specialist agents, served on demand by the MCP server and searched by `kb.py`.
 - `mcp/server.py` only starts `studio3d mcp`: the app's tools over stdio. The running app serves the same list at

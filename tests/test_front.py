@@ -7,6 +7,7 @@ import signal
 import socket
 import threading
 import time
+import zipfile
 
 import pytest
 
@@ -45,7 +46,7 @@ def both(tmp_path):
     app = App(0, str(tmp_path / "out"), str(tmp_path / "downloads"), SECRET)
     app.features.append(ECHO)
     threading.Thread(target=app.serve_forever, daemon=True).start()
-    f = front.start(app.server_address[1], SECRET)
+    f = front.start(app.server_address[1], SECRET, app)
     assert f
     yield app.server_address[1], f
     f.close()
@@ -220,6 +221,59 @@ def test_print_settings_answer_the_same(both):
     assert len(json.loads(same(both, "GET", "/api/print-settings/saved")[2])["saved"]) == 1
     assert ask(port, "POST", "/api/print-settings/delete", b'{"name": "Hooks"}')[0] == 200
     assert json.loads(same(both, "GET", "/api/print-settings/saved")[2]) == {"saved": []}
+
+
+def test_finding_models_answers_the_same(both, tmp_path):
+    port = both[1].port
+    (tmp_path / "downloads").mkdir()
+    with zipfile.ZipFile(tmp_path / "downloads" / "set.zip", "w") as z:
+        z.writestr("a/left.stl", b"solid left")
+        z.writestr("right.STL", b"solid right")
+    with zipfile.ZipFile(tmp_path / "downloads" / "plate.3mf", "w") as z:
+        z.writestr("3D/3dmodel.model", '<model><metadata name="Title">Plate</metadata><metadata name="License">BY-NC</metadata></model>')
+        z.writestr("Metadata/plate_1.png", b"PNG")
+    other = {"X_Home": "someoneElse1"}
+    for path in ("", "/search", "/search?q=", "/search?q=phone+stand", "/search?q=hook&page=x", "/search?q=https://www.printables.com/model/1-x", "/licences", "/licences?ids=1,x",
+                 "/model?id=1", "/downloads", "/picture", "/picture?where=downloads&file=plate.3mf", "/picture?where=downloads&file=set.zip", "/picture?u=https://evil.example/a.png",
+                 "/picture?where=downloads&file=..%2Fplate.3mf", "/source?upload=nothing.stl"):
+        for who in ({}, other):
+            same(both, "GET", "/api/find" + path, **who)
+    for path, d in (("/use", {"where": "downloads", "file": "set.zip"}), ("/use", {"where": "downloads", "file": "set.zip", "inside": "a/left.stl"}), ("/use", {}),
+                    ("/use", {"where": "downloads", "file": "plate.3mf"}), ("/fetch", {}), ("/fetch", {"model": "1"}), ("/fetch", {"model": "1", "file": "2"}), ("/connect", {"token": "a b"}),
+                    ("/connect", {})):
+        same(both, "POST", "/api/find" + path, json.dumps(d).encode())
+    same(both, "GET", "/api/find/source?upload=plate.3mf")
+    for name, body in (("my%20set.zip", (tmp_path / "downloads" / "set.zip").read_bytes()), ("b%C3%A9.stl", os.urandom(3_000_000)), ("a.exe", b"x"), ("bad.zip", b"x"), ("", b"x")):
+        a, b = (json.loads(ask(p, "POST", "/api/find/add", body, X_File_Name=name)[2]) for p in (both[0], port))
+        assert {**a, "modified": 0} == {**b, "modified": 0}
+
+
+def test_one_persons_files_stay_theirs_in_rust(both, tmp_path):
+    port, mine, theirs = both[1].port, {}, {"X_Home": "someoneElse1"}
+    (tmp_path / "downloads").mkdir()
+    (tmp_path / "downloads" / "hook.stl").write_bytes(b"solid hook")
+    get = lambda path, **who: json.loads(ask(port, "GET", path, **who)[2])                          # noqa: E731
+    assert [f["file"] for f in get("/api/find/downloads", **mine)["files"]] == ["hook.stl"]
+    assert get("/api/find/downloads", **theirs)["files"] == []
+    use = json.dumps({"where": "downloads", "file": "hook.stl"}).encode()
+    assert ask(port, "POST", "/api/find/use", use, **theirs)[0] == 400
+    assert ask(port, "POST", "/api/find/add", b"solid mine", X_File_Name="mine.stl", **theirs)[0] == 200
+    assert os.listdir(tmp_path / "out" / "_people" / "someoneElse1" / "_find" / "added") == ["mine.stl"]
+    assert not (tmp_path / "out" / "_find" / "added").exists()
+    for home in (None, "", "../main", "a/b/c/d/e/f", "short", "MAIN", "x" * 65):
+        for path in ("/api/find/downloads", "/api/spools", "/api/print-settings/saved"):
+            assert same(both, "GET", path, X_Home=home)[0] == 403, home
+
+
+def test_a_file_that_stops_halfway_is_not_kept(both, tmp_path):
+    with socket.create_connection(("127.0.0.1", both[1].port), timeout=5) as s:
+        s.sendall(b"POST /api/find/add HTTP/1.1\r\nHost: x\r\nX-Person: a\r\nX-Home: main\r\nX-File-Name: a.stl\r\nX-Engine-Secret: " + SECRET.encode()
+                  + b"\r\nContent-Length: 1000\r\n\r\nhalf")
+    added = tmp_path / "out" / "_find" / "added"
+    end = time.monotonic() + 5
+    while time.monotonic() < end and not (added.exists() and not os.listdir(added)):
+        time.sleep(0.05)
+    assert added.exists() and not os.listdir(added)
 
 
 def test_filament_answers_without_python():
