@@ -16,7 +16,6 @@ button.slot, .spool { cursor: pointer; } .slot > *, .spool .about { overflow-wra
 .spool:hover { border-color: var(--soft); } .about { display: grid; } .about b { font-weight: 600; } .about span { font-size: .9375rem; } .about span:last-child { color: var(--soft); }
 .spool .left, .spool-top .left { grid-column: 1 / -1; }
 .spool-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; align-items: center; } .spool-top b { font-size: 1.125rem; font-weight: 600; }
-.pair { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); } .pair:empty { display: none; }
 .tight { gap: 6px; } .slot-picks { display: flex; flex-wrap: wrap; gap: 8px; } .slot-picks .btn { min-width: 52px; padding: 0 14px; }
 .qr { display: flex; gap: 16px; align-items: center; } .qr img { width: 148px; border-radius: var(--r); } code { overflow-wrap: anywhere; font-size: .9375rem; }
 .ask-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 110px; gap: 12px; align-items: center; }

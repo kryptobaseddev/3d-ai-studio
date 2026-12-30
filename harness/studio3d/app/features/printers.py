@@ -154,6 +154,7 @@ _printer = printer          # `printer` is also what the tools call their input
 
 FEATURE = Feature("printers", {
     "GET /api/printers": lambda r: {"printers": printer.list_printers(), "materials": sorted(printer.FILAMENT_IDS)},
+    "GET /api/printers/now": lambda r: {"printers": printer.now()},
     "POST /api/printer/remove": lambda r: printer.remove_printer(r.json()["name"]),
     "GET /api/printer/live": _live,
     "GET /api/printer/camera.mjpg": _video,

@@ -1,16 +1,16 @@
-import { CaretRight, MagnifyingGlass, Printer, Shapes, UploadSimple, X } from "@phosphor-icons/react";
+import { CaretRight, MagnifyingGlass, Shapes, UploadSimple, X } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { duration } from "../../lib/text";
-import { jobs, printers, type Found, type Saved } from "../../lib/schemas";
+import { jobs, now, type Found } from "../../lib/schemas";
 import { Button, ErrorNote, Sheet } from "../../ui";
 import { Asks, Recent } from "../chat/Asides";
 import { begin as startChat, type Attachment } from "../chat/chat";
 import { Composer } from "../chat/Composer";
 import { Connect, status } from "../chat/Connect";
 import { ConnectPrinter, FoundRow, nearby } from "../printers/Connect";
-import { useLive } from "../printers/live";
+import { PrinterRow } from "../printers/Printing";
+import { Running } from "../printers/Running";
 import { ApprovePrint } from "../prints/Approve";
 import { FILES, useUpload } from "../prints/upload";
 import "./home.css";
@@ -19,6 +19,7 @@ const IDEAS = ["A hook that clips on my desk for headphones", "A box for 40 AA b
 
 export function Home({ start }: { start?: string }) {
   const navigate = useNavigate();
+  const { data: live } = useQuery(now);
   const { data: maker } = useQuery(status);
   const { data: work, refetch } = useQuery({ ...jobs, refetchInterval: 15_000 });
   const [text, setText] = useState(start ?? "");
@@ -33,6 +34,7 @@ export function Home({ start }: { start?: string }) {
     <div className="page home">
       <h1>What do you want to print?</h1>
       {work?.jobs.filter((j) => j.waiting).map((j) => <ApprovePrint key={j.waiting!.ticket} job={j} ask={j.waiting!} done={() => void refetch()} />)}
+      {live?.printers.filter((p) => p.busy).map((p) => <Running key={p.name} name={p.name} />)}
       <Asks />
       <section className="stack" aria-label="Describe it">
         <Composer label="Describe what you want" placeholder="Describe it, or add a photo of it" text={text} setText={setText} send={send} />
@@ -52,21 +54,13 @@ export function Home({ start }: { start?: string }) {
   );
 }
 
-/** Your printers at a glance, or the shortest way to connect the first one. */
+/** The printers that aren't printing, or the shortest way to connect the first one. */
 function Mine() {
-  const { data } = useQuery(printers);
+  const { data } = useQuery(now);
   if (!data) return null;
   if (!data.printers.length) return <First />;
-  return <section className="stack"><h2>Your printers</h2><div className="mine-list">{data.printers.map((p) => <Now key={p.name} p={p} />)}</div></section>;
-}
-
-function Now({ p }: { p: Saved }) {
-  const { live: s, error } = useLive(p.name);
-  const line = error ? "Can't reach it right now" : !s ? "Checking" : s.busy ? `${s.state === "PAUSE" ? "Paused at" : "Printing,"} ${s.progress_percent ?? 0}%${s.minutes_left ? `, ${duration(s.minutes_left)} left` : ""}` : s.state_text;
-  return (
-    <Link to="/printers" className="way"><Printer size={28} aria-hidden /><span><b>{p.name}</b><small>{s?.problems.length ? "Needs a look" : line}</small>
-      {s?.busy && <progress max={100} value={s.progress_percent ?? 0} aria-label={`${p.name} progress`} />}</span><CaretRight size={20} aria-hidden /></Link>
-  );
+  const idle = data.printers.filter((p) => !p.busy);
+  return idle.length ? <section className="stack"><h2>Your printers</h2><div className="mine-list">{idle.map((p) => <PrinterRow key={p.name} p={p} />)}</div></section> : null;
 }
 
 const LATER = "printer-later";

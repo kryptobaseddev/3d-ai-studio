@@ -12,3 +12,7 @@
 .loaded b { font-weight: 600; overflow-wrap: anywhere; } .loaded small { color: var(--soft); }
 .heat { align-items: end; } .heat input { width: 7rem; }
 .moves { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 260px; }
+.far { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; } .far strong { font-size: 1.75rem; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; }
+.running .p-head { align-items: center; } .running .p-head .btn { margin: -6px -10px -6px 0; }
+.mine-list { display: grid; gap: 10px; }
+@media (min-width: 900px) { .running.watch:has(.eye) { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; align-items: center; } .mine-list { grid-template-columns: repeat(2, 1fr); } }

@@ -85,6 +85,7 @@ def _get(name: str) -> dict:
 
 _links: dict[str, tuple] = {}
 _lock = threading.Lock()                       # for the tables; never held while waiting on a printer
+_tried: dict[str, float] = {}                   # when now() last tried a printer that is out of reach
 _opening: dict[str, threading.Lock] = {}       # so one switched-off printer never holds up another
 
 
@@ -107,6 +108,30 @@ def link(name: str) -> Link:
         with _lock:
             _links[name] = (key, new)
         return new
+
+
+def now() -> list[dict]:
+    """Every saved printer at a glance. Never waits: one that isn't connected is tried in the background."""
+    out = []
+    for name in load_config()["printers"]:
+        with _lock:
+            held = _links.get(name)
+            up = held is not None and held[1].online
+            if not up and time.time() - _tried.get(name, 0) > 15:
+                _tried[name] = time.time()
+                threading.Thread(target=_try_link, args=(name,), daemon=True).start()
+        s = held[1].summary() if up else {}
+        out.append({"name": name, "online": up, "busy": bool(s.get("busy")), "state": s.get("state", ""), "state_text": s.get("state_text", ""),
+                    "job": s.get("job"), "progress_percent": s.get("progress_percent"), "minutes_left": s.get("minutes_left"),
+                    "problems": len(s.get("problems", ()))})
+    return out
+
+
+def _try_link(name: str) -> None:
+    try:
+        link(name)
+    except Exception:            # noqa: BLE001  (off or out of reach; the printer's own page says why)
+        pass
 
 
 def close_all() -> None:

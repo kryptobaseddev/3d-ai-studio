@@ -23,6 +23,12 @@ export const Saved = z.object({ name: z.string(), model: z.string(), allow_start
 export type Saved = z.infer<typeof Saved>;
 export const printers = load("/api/printers", z.object({ printers: z.array(Saved), materials: z.array(z.string()) }));
 
+/** Every printer at a glance, from one light request. */
+export const Glance = z.object({ name: z.string(), online: z.boolean(), busy: z.boolean(), state: z.string(), state_text: z.string(), job: z.string().nullable(), progress_percent: z.number().nullable(), minutes_left: z.number().nullable(), problems: z.number() });
+export type Glance = z.infer<typeof Glance>;
+export const now = { ...load("/api/printers/now", z.object({ printers: z.array(Glance) })),
+  refetchInterval: (q: { state: { data?: { printers: Glance[] } } }) => (q.state.data?.printers.some((p) => p.busy || !p.online) ? 5_000 : 12_000) };
+
 export const Found = z.object({ printers: z.array(z.object({ saved: z.boolean(), name: z.string(), serial: z.string(), host: z.string(), model: z.string().nullable() })) });
 export type Found = z.infer<typeof Found>["printers"][number];
 
