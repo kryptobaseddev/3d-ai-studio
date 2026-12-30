@@ -312,3 +312,36 @@ def test_it_remembers_between_chats_and_the_person_can_delete_it(app):
     assert fake.seen[0][0]["system"] == fake.seen[6][0]["system"]       # so it stays cached
     stranger = Person(me.url, "no one")
     assert stranger.ask("/api/memory")[0] == 401
+
+
+FOUND = claude.pages(("https://makerworld.com/en/models/717070-phone-stand?from=search", "Phone Stand by night - Free 3D Print Model - MakerWorld"),
+                     ("https://makerworld.com/en/collections/3597564-phone-holders", "Phone Holders"),
+                     ("https://www.printables.com/model/187125-phone-stand", "Phone Stand by PlatinumStars"),
+                     ("https://www.printables.com/model/187125-phone-stand", "Phone Stand by PlatinumStars"),
+                     ("https://www.myminifactory.com/object/3d-print-phone-stand-74557", "3D Printable Phone Stand by R3D Art Studios"),
+                     ("https://makerworld.com.evil.example/en/models/1", "Bad"), ("http://www.printables.com/model/2-x", "Not safe"))
+
+
+def test_find_lists_models_from_sites_the_app_never_opens(app):
+    me, fake = app.me, app.fake
+    fake.script = [FOUND, claude.pages("unavailable")]
+    st, r = me.ask("/api/find/web", {"q": "phone stand"})
+    assert st == 200 and r["connected"]
+    assert [(x["site"], x["title"], x["creator"]) for x in r["results"]] == [
+        ("makerworld", "Phone Stand by night", None), ("printables", "Phone Stand", "PlatinumStars"), ("myminifactory", "Phone Stand", "R3D Art Studios")]
+    assert r["results"][0]["page"] == "https://makerworld.com/en/models/717070-phone-stand"
+    asked = fake.seen[0][0]
+    assert asked["model"] == "claude-opus-5-6" and asked["tools"][0]["max_uses"] == 1 and "makerworld.com" in asked["tools"][0]["allowed_domains"]
+    assert me.ask("/api/find/web", {"q": "Phone  Stand"})[1] == r and len(fake.seen) == 1       # paid for once
+    st, bad = me.ask("/api/find/web", {"q": "vase"})
+    assert st == 400 and "didn't work" in bad["error"]
+    assert me.ask("/api/find/web", {"q": "x"}, {"X-App": "0"})[0] == 403 and Person(me.url, "x").ask("/api/find/web", {"q": "x"})[0] == 401
+    keys.save("claude", "")
+    assert me.ask("/api/find/web", {"q": "hook"})[1] == {"connected": False, "results": []}
+
+
+def test_the_chat_can_search_the_sites(app):
+    app.fake.script = [[tool("t1", "search_model_sites", words="phone stand")], FOUND, [text("Here are three.")]]
+    ev = app.me.say(app.me.new(), "find me a phone stand")
+    assert words(ev) == "Here are three." and not errors(ev)
+    assert "makerworld.com/en/models/717070" in json.dumps(app.fake.seen[2][0]["messages"][-1])

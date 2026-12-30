@@ -12,6 +12,7 @@ services:
       STUDIO3D_LAN_IP: ${STUDIO3D_LAN_IP:?the address of this NAS at home, needed to find printers}
       STUDIO3D_MODELS_NAME: ${MODELS_DIR:-}            # shown in Settings, so you know which folder is which
       STUDIO3D_TEMPLATES_NAME: ${TEMPLATES_DIR:-}
+      STUDIO3D_KEEP_DAYS: ${KEEP_DAYS:-30}            # added zips and downloads nobody used are cleared after this many days. 0: never
       STUDIO3D_DATA_NAME: ${DATA_DIR:-}
       STUDIO3D_IMAGE: *image     # what "Update available" looks at
       STUDIO3D_PROXIES: ${STUDIO3D_PROXIES:-172.16.0.0/12,192.168.0.0/16}   # Docker's own networks, where the proxy is

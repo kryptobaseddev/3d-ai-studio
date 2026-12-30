@@ -42,6 +42,13 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
   const ok = (now: Values) => tool.params.every((p) => !p.required || now[p.name]);
   const change = (k: string, x: unknown) => { const now = { ...v, [k]: x }; setV(now); if (ok(now)) live.push(now, 50); else live.drop(); };
   useEffect(() => { if (ok(v)) live.push(v, 0); }, []);
+  // Parts that have a setting for where they are can be dragged in the picture too.
+  const places = tool.params.filter((p) => p.moves);
+  const move = (part: string, dx: number, dy: number) => {
+    const now = { ...v };
+    for (const p of places) if (p.moves![0] === part) now[p.name] = Math.round(Math.min(p.max!, Math.max(p.min!, Number(now[p.name] ?? 0) + (p.moves![1] === "x" ? dx : dy))));
+    setV(now); live.push(now, 0);
+  };
   const url = (f: string, at: string | number = n) => `/api/tools/file?name=${encodeURIComponent(made?.name ?? "")}&file=${encodeURIComponent(f)}&v=${at}`;
   // What follows someone's hand is only the shape to look at. The files to print are written when they are wanted.
   const done = useRef<{ of: Values; files: Made } | null>(null);
@@ -74,7 +81,7 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
       <div className="live" aria-busy={live.busy}>
         {live.busy && <span className="pill"><CircleNotch className="spin" size={16} aria-hidden />Updating</span>}
         {!made && tool.picture && <div className="tool-picture"><Picture tool={tool} /></div>}
-        {made?.files?.glb && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={url(made.files.glb)} glb /></Suspense></div>}
+        {made?.files?.glb && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={url(made.files.glb)} glb parts={places.map((p) => p.moves![0])} onMove={move} /></Suspense></div>}
         {made?.files?.photo && <img className="tool-photo" src={url(made.files.photo)} alt="Your finished photo" />}
         {made?.result != null && <section className="card"><h2>Answer</h2>{typeof made.result === "string" ? <p>{made.result}</p>
           : <dl className="stats">{Object.entries(made.result).map(([k, x]) => <div key={k}><dt>{k.replace(/_/g, " ")}</dt><dd>{typeof x === "object" ? JSON.stringify(x) : String(x)}</dd></div>)}</dl>}</section>}

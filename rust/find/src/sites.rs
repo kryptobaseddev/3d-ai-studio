@@ -1,7 +1,7 @@
 //! The model sites: what each one allows, its search address, and how to read a link to it.
 //!
-//! `inside` sites have a public API and show results in the app. The others publish none, and MakerWorld's terms forbid
-//! automatic reading, so a person opens those and the app picks up what they download.
+//! `inside` sites have a public API that lets the app fetch the file. The others don't, and MakerWorld's terms forbid
+//! automatic reading, so the app never opens those: a person downloads there and adds the file.
 
 use regex::Regex;
 use serde_json::{Value, json};
@@ -20,7 +20,7 @@ struct Site {
     model: Option<&'static str>,
 }
 
-const SITES: [Site; 4] = [
+const SITES: [Site; 6] = [
     Site {
         key: "makerworld",
         name: "MakerWorld",
@@ -50,6 +50,26 @@ const SITES: [Site; 4] = [
         inside: true,
         tip: "On the model's page, press Download all files.",
         model: Some(r"^/thing:(\d+)"),
+    },
+    Site {
+        key: "cults3d",
+        name: "Cults",
+        home: "https://cults3d.com/en",
+        search: Some("https://cults3d.com/en/search?q={q}"),
+        about: "Free and paid models from independent designers.",
+        inside: false,
+        tip: "On the model's page, sign in and press Download. Some models cost money.",
+        model: Some(r"^/[a-z]{2}/3d-model/[\w-]+/([\w-]+)"),
+    },
+    Site {
+        key: "myminifactory",
+        name: "MyMiniFactory",
+        home: "https://www.myminifactory.com",
+        search: Some("https://www.myminifactory.com/search/?query={q}"),
+        about: "Figures, props and useful parts. Some cost money.",
+        inside: false,
+        tip: "On the model's page, sign in and press Download.",
+        model: Some(r"^/object/[\w-]*?(\d+)/?$"),
     },
     Site {
         key: "stlbuddy",
@@ -98,7 +118,7 @@ pub fn read_link(url: &str) -> Res {
     let full: String = full.chars().filter(|c| !matches!(c, '\t' | '\r' | '\n')).collect();
     let Some((s, path)) = site(&full) else {
         return no(
-            "That link isn't from MakerWorld, Printables, Thingiverse or STLBuddy. Download the file there and add it here.",
+            "That isn't a model site the app knows. Paste the address of the file itself, or download it and add it here.",
         );
     };
     let id = s
@@ -112,7 +132,7 @@ pub fn read_link(url: &str) -> Res {
 
 pub fn looks_like_link(text: &str) -> bool {
     static LINK: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(r"(?i)^(https?://\S+|(www\.)?(makerworld|printables|thingiverse|stlbuddy)\.com\b\S*)$").ok()
+        Regex::new(r"(?i)^(https?://\S+|(www\.)?(makerworld|printables|thingiverse|cults3d|myminifactory|stlbuddy)\.com\b\S*)$").ok()
     });
     LINK.as_ref().is_some_and(|r| r.is_match(text.trim()))
 }

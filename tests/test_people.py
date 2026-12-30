@@ -262,7 +262,7 @@ def test_nobody_becomes_admin_by_signing_up_with_the_admins_address(tmp_path, mo
         assert go("/api/auth/sign-up/email", {**ME, "email": "someone@example.com"})[0] == 200
 
 
-OPEN = """account/agent designs/use account/agent/allow account/agent/remove add/look add/done add/open fins/place fins/try find/add find/fetch find/use job/edit jobs/delete jobs/hide
+OPEN = """account/agent designs/use account/agent/allow account/agent/remove add/look add/done add/open fins/place fins/try find/add find/fetch find/link find/temp/clear find/use job/edit jobs/delete jobs/hide
     library/use plates/start plates/paint plates/save plates/change plates/upload plates/ready plates/delete
     maker/* prepare shelf/add shelf/copy shelf/delete shelf/edit shelf/keep shelf/mark shelf/share shelf/use print-settings print-settings/check print/refuse templates/bring templates/delete templates/edit templates/mark templates/save
     tools/make tools/piece tools/upload upload""".split()

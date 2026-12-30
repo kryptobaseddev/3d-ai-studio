@@ -155,11 +155,11 @@ function Move({ ids, start, known, onClose, done }: { ids: string[]; start: stri
 }
 
 /** The person's models, to start a print from. */
-export function PickModel({ onPick, busy }: { onPick: (id: string) => void; busy: boolean }) {
+export function PickModel({ onPick, busy, empty }: { onPick: (id: string) => void; busy: boolean; empty?: string }) {
   const { data } = useQuery(shelf);
   const [q, setQ] = useState("");
   const models = data?.models.filter((m) => !m.hide) ?? [];
-  if (!models.length) return null;
+  if (!models.length) return data && empty ? <p className="soft">{empty}</p> : null;
   const hits = models.map(ofItem).filter((r) => q.toLowerCase().split(/\s+/).every((w) => r.words.toLowerCase().includes(w)));
   return (
     <section className="card"><h2>Your Library</h2>

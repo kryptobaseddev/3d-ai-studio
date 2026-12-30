@@ -28,7 +28,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     `docs/MAKER.md` first. Paid steps need the person's yes; never give an agent a way to answer. The conversation itself is
     TanStack AI in `web/src/server/ai/`. `maker/engines/` runs Sculta and Blender with no window; the app fetches both.
     Tests: `tests/test_maker.py`, `tests/test_engines.py`, `tests/test_chat.py` (needs the built screens).
-  - `tools/` — 95 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
+  - `tools/` — 96 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
     definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
     `tools/onto.py` puts words and pictures on any finished model; its screen is `/add` (docs/APP.md). Tests: `tests/test_onto.py`.
   - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.

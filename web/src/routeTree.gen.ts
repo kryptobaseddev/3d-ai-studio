@@ -44,6 +44,7 @@ import { Route as AppToolsIdRouteImport } from './routes/_app/tools.$id'
 import { Route as AppToolsManageRouteImport } from './routes/_app/tools.manage'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiChatStopRouteImport } from './routes/api/chat_.stop'
+import { Route as ApiFindWebRouteImport } from './routes/api/find.web'
 import { Route as McpFilesSplatRouteImport } from './routes/mcp_.files.$'
 
 const AppRoute = AppRouteImport.update({
@@ -220,6 +221,11 @@ const ApiChatStopRoute = ApiChatStopRouteImport.update({
   path: '/api/chat/stop',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFindWebRoute = ApiFindWebRouteImport.update({
+  id: '/api/find/web',
+  path: '/api/find/web',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const McpFilesSplatRoute = McpFilesSplatRouteImport.update({
   id: '/mcp_/files/$',
   path: '/mcp/files/$',
@@ -256,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/tools/manage': typeof AppToolsManageRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/stop': typeof ApiChatStopRoute
+  '/api/find/web': typeof ApiFindWebRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
   '/library/': typeof AppLibraryIndexRoute
   '/plate/': typeof AppPlateIndexRoute
@@ -293,6 +300,7 @@ export interface FileRoutesByTo {
   '/tools/manage': typeof AppToolsManageRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/stop': typeof ApiChatStopRoute
+  '/api/find/web': typeof ApiFindWebRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
   '/library': typeof AppLibraryIndexRoute
   '/plate': typeof AppPlateIndexRoute
@@ -332,6 +340,7 @@ export interface FileRoutesById {
   '/_app/tools/manage': typeof AppToolsManageRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat_/stop': typeof ApiChatStopRoute
+  '/api/find/web': typeof ApiFindWebRoute
   '/mcp_/files/$': typeof McpFilesSplatRoute
   '/_app/library/': typeof AppLibraryIndexRoute
   '/_app/plate/': typeof AppPlateIndexRoute
@@ -371,6 +380,7 @@ export interface FileRouteTypes {
     | '/tools/manage'
     | '/api/auth/$'
     | '/api/chat/stop'
+    | '/api/find/web'
     | '/mcp/files/$'
     | '/library/'
     | '/plate/'
@@ -408,6 +418,7 @@ export interface FileRouteTypes {
     | '/tools/manage'
     | '/api/auth/$'
     | '/api/chat/stop'
+    | '/api/find/web'
     | '/mcp/files/$'
     | '/library'
     | '/plate'
@@ -446,6 +457,7 @@ export interface FileRouteTypes {
     | '/_app/tools/manage'
     | '/api/auth/$'
     | '/api/chat_/stop'
+    | '/api/find/web'
     | '/mcp_/files/$'
     | '/_app/library/'
     | '/_app/plate/'
@@ -470,6 +482,7 @@ export interface RootRouteChildren {
   FilesSplatRoute: typeof FilesSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiChatStopRoute: typeof ApiChatStopRoute
+  ApiFindWebRoute: typeof ApiFindWebRoute
   McpFilesSplatRoute: typeof McpFilesSplatRoute
 }
 
@@ -720,6 +733,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChatStopRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/find/web': {
+      id: '/api/find/web'
+      path: '/api/find/web'
+      fullPath: '/api/find/web'
+      preLoaderRoute: typeof ApiFindWebRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/mcp_/files/$': {
       id: '/mcp_/files/$'
       path: '/mcp/files/$'
@@ -794,6 +814,7 @@ const rootRouteChildren: RootRouteChildren = {
   FilesSplatRoute: FilesSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiChatStopRoute: ApiChatStopRoute,
+  ApiFindWebRoute: ApiFindWebRoute,
   McpFilesSplatRoute: McpFilesSplatRoute,
 }
 export const routeTree = rootRouteImport

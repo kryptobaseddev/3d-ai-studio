@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 
 export interface Param {
-  name: string; label: string; type: "number" | "integer" | "text" | "bool" | "choice" | "color" | "image" | "model" | "svg" | "audio" | "list" | "items";
+  name: string; label: string; type: "number" | "integer" | "text" | "bool" | "choice" | "color" | "image" | "model" | "svg" | "logo" | "audio" | "list" | "items"; moves?: [string, "x" | "y"];
   default?: unknown; min?: number | null; max?: number | null; step?: number | null; unit?: string | null; choices?: { value: string; label: string }[] | null;
   accept?: string | null; help?: string | null; example?: string; advanced?: boolean; required?: boolean; show_if?: Record<string, unknown[]>;
 }

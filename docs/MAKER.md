@@ -95,6 +95,14 @@ what changes goes in `facts()`, which travels with the message.
 a before-and-after or a live printer. It picks from our parts and never sends code. A press sends its words as the person's next message; `live` fields
 change the model directly. `show` ends the turn. It can't start a print or spend credits: those keep their own cards.
 
+**Files people add:** `web/src/lib/files.ts` looks at a picked file's first bytes and gives it the right name. No file button for models may have an
+`accept`: iPhones gray out STL and 3MF when it is there. `maker/incoming.py` keeps a model in `_uploads` with its creator and license, like every other
+model, and `_maker/_attached/ID.json` only points to it, so clearing uploads is safe: a chat keeps its own copy of what it opened. A zip with several
+models waits until one is chosen. Turning a 3MF into the chat's model drops its colors and separate objects; `use_file` says so and the plate keeps them.
+
+**Finding models:** the chat's `find_models` and `get_model` call `studio3d.find` and follow its rules, see [FIND.md](FIND.md). Results show as a card
+(`FoundCard.tsx`); sites that only let people download open beside the app.
+
 **The plate:** the chat's `plate` and `plate_ready` tools use the same actions as the plate page and the outside agents (`plate.OPS`). "current" is the chat's
 own model. The page picks up changes by itself, and the person can undo them. Opening a plate from a chat takes the talk along.
 

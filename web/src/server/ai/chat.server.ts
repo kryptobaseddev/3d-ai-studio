@@ -9,6 +9,7 @@ import { refusal, type Person } from "../rights";
 import { addCost, listChats, loadChat, saveChat, startChat } from "./store.server";
 import { forget, forgetAll, memories, memoryTools, recall } from "./memory.server";
 import { endedWithShow, showTool, toolbox } from "./tools.server";
+import { siteSearchTool } from "../find.server";
 
 /** The engine names the newest Opus for each message. This one shapes the request, and steps in if a new one refuses it. */
 const KNOWN = { id: "claude-opus-5-6", name: "Claude Opus 5.6" } as const;
@@ -35,7 +36,7 @@ const answer = (fn: (request: Request, who: Person) => Promise<Response>) => asy
 };
 
 const CHAT = /^[a-z0-9][a-z0-9-]{0,47}$/;
-const FILE = /^\/api\/maker\/file\?attachment=([0-9a-f]{12})$/;
+const FILE = /^\/api\/maker\/file\?attachment=([0-9a-f]{12})(#[\w%.!~*'()-]{1,400})?$/;
 
 /** The person's newest message, rebuilt from what a message may hold. The rest of what the browser sends is not trusted. */
 function newest(messages: readonly unknown[]) {
@@ -44,8 +45,8 @@ function newest(messages: readonly unknown[]) {
   const given = (Array.isArray(m.parts) ? m.parts : Array.isArray(m.content) ? m.content : [{ type: "text", content: m.content }]) as { type: string; content?: unknown; source?: { value?: unknown } }[];
   const text = given.filter((p) => p.type === "text" && typeof p.content === "string").map((p) => p.content).join("\n").trim().slice(0, 20_000);
   const files = given.filter((p) => p.type === "image" || p.type === "document").flatMap((p) => {
-    const id = FILE.exec(String(p.source?.value))?.[1];
-    return id ? [{ id, photo: p.type === "image" }] : [];
+    const [, id, name = ""] = FILE.exec(String(p.source?.value)) ?? [];
+    return id ? [{ id, name, photo: p.type === "image" }] : [];
   }).slice(0, 8);
   if (!text && !files.length) throw new Error("say what you want to make");
   return { text, files };
@@ -161,17 +162,17 @@ export const send = answer(async (request, who) => {
       engine<{ key: string | null; model: Use | null }>("/api/maker/claude-key", { for: "nobody" }), toolbox(id, who),
       engine<{ text: string }>("/api/maker/facts", { for: who, body: { chat: id, attachments: files.map((f) => f.id), at: p.forwardedProps?.at } })]);
     if (!key) throw new Error("Claude isn't connected yet. Add a Claude API key in Settings.");
-    startChat(id, who.id, text || "From a photo");
+    startChat(id, who.id, text || (files[0]?.name ? decodeURIComponent(files[0].name.slice(1)) : "From a photo"));
     const known = recall(who.id, id);
     const message: ModelMessage = { role: "user", content: [
-      ...files.map(({ id: a, photo }): ContentPart => ({ type: photo ? "image" : "document", source: { type: "url", value: `/api/maker/file?attachment=${a}` } } as ContentPart)),
+      ...files.map(({ id: a, photo, name }): ContentPart => ({ type: photo ? "image" : "document", source: { type: "url", value: `/api/maker/file?attachment=${a}${photo ? "" : name}` } } as ContentPart)),
       { type: "text", content: `[App: ${facts.text}${known.text}]` },
       ...(text ? [{ type: "text", content: text } as ContentPart] : [])] };
     const use = { ...(model ?? KNOWN) };
     let shown = false;
     const stream = chat({
       adapter: claude(key, use, who), messages: [...old.messages, message], threadId: id, runId: p.runId, abortController: abort,
-      systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who.id, id)], reasoning: { level: EFFORT, summary: false },
+      systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who.id, id), siteSearchTool()], reasoning: { level: EFFORT, summary: false },
       // the adapter sends `fallbacks` for this model but its types do not list it yet
       modelOptions: { max_tokens: 64_000, ...({ fallbacks: "default" } as object) }, promptCache: "short",
       agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, use, known.told)],

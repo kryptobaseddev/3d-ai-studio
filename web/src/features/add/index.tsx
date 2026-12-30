@@ -6,10 +6,10 @@ import { z } from "zod";
 import { call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { jobs, Uploaded } from "../../lib/schemas";
+import { ModelInput, sendModel } from "../../lib/upload";
 import { Button, Empty, ErrorNote, Page, Skeleton } from "../../ui";
 import { ModelPage } from "../../ui/ModelPage";
 import { ScrollRow } from "../../ui/ScrollRow";
-import { FILES } from "../prints/upload";
 import { Controls, useLiveWork } from "../tools/Controls";
 import { catalogQuery, type Param } from "../tools/catalog";
 import { frame, plain, shapes, type Item, type P3 } from "./shape";
@@ -37,9 +37,9 @@ export function Add({ from, back }: { from?: string; back?: string }) {
 
 function Pick() {
   const navigate = useNavigate();
-  const up = useAction(async (f: File | undefined) => { if (f) await navigate({ to: "/add", search: { from: `file:${(await call(Uploaded, "/api/upload", f)).upload}` } }); });
+  const up = useAction(async (f: File | undefined) => { if (f) await navigate({ to: "/add", search: { from: `file:${await sendModel(f)}` } }); });
   return <Page title="Add text or an image"><Empty icon={<Cube />} title="Which model?" action={
-    <label className="btn main">{up.busy ? "Opening it" : "Choose a file"}<input type="file" accept={FILES} disabled={up.busy} onChange={(e) => void up.run(e.target.files?.[0])} /></label>} />
+    <label className="btn main">{up.busy ? "Opening it" : "Choose a file"}<ModelInput run={up.run} disabled={up.busy} /></label>} />
     <ErrorNote>{up.error}</ErrorNote></Page>;
 }
 

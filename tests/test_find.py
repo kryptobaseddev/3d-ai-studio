@@ -4,6 +4,7 @@ import os
 import plistlib
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -18,7 +19,7 @@ sys.path.insert(0, os.path.join(ROOT, "harness"))
 from conftest import HOME
 from studio3d import rust                                         # noqa: E402
 from studio3d.app.server import App                              # noqa: E402
-from studio3d.find import api, inbox, licences, sites, thingiverse  # noqa: E402
+from studio3d.find import api, inbox, licences, link, sites, thingiverse, tidy  # noqa: E402
 
 STL = trimesh.creation.box((10, 10, 10)).export(file_type="stl")
 TOKEN = "good-token"
@@ -115,6 +116,8 @@ def test_links_to_each_site_are_understood():
     assert (r["site"], r["id"], r["page"]) == ("makerworld", "2194826", "https://makerworld.com/en/models/2194826-bed-scraper")
     assert sites.read_link("https://www.printables.com/model/781165-box-for-your-tools")["id"] == "781165"
     assert sites.read_link("https://www.thingiverse.com/thing:763622/files")["id"] == "763622"
+    assert sites.read_link("https://www.myminifactory.com/object/3d-print-phone-stand-74557")["id"] == "74557"
+    assert sites.read_link("https://cults3d.com/en/3d-model/tool/phone-stand-smartphone-holder")["id"] == "phone-stand-smartphone-holder"
     assert sites.read_link("https://stlbuddy.com/tools/box")["id"] is None
 
 
@@ -151,7 +154,7 @@ def test_no_licence_is_not_made_up():
 
 def test_without_a_token_the_other_sites_still_work(world):
     r = api.search("hook")
-    assert not r["connected"] and r["results"] == [] and not r["problem"] and len(r["sites"]) == 4 and not world.calls
+    assert not r["connected"] and r["results"] == [] and not r["problem"] and len(r["sites"]) == 6 and not world.calls
 
 
 def test_a_wrong_token_is_not_saved(world):
@@ -174,14 +177,14 @@ def test_search_and_licences(world):
 def test_a_busy_site_does_not_hide_the_others(world):
     api.connect(TOKEN)
     r = api.search("busy")
-    assert "5 minutes" in r["problem"] and len(r["sites"]) == 4
+    assert "5 minutes" in r["problem"] and len(r["sites"]) == 6
 
 
 def test_a_robot_check_is_explained_and_left_alone(world):
     api.connect(TOKEN)
     n = len(world.calls)
     r = api.search("robot")
-    assert "in your browser" in r["problem"] and len(r["sites"]) == 4 and len(world.calls) == n + 1
+    assert "in your browser" in r["problem"] and len(r["sites"]) == 6 and len(world.calls) == n + 1
 
 
 def test_a_file_is_fetched_with_its_credit(world, tmp_path):
@@ -329,3 +332,123 @@ def test_agents_can_search_and_import_but_not_connect(world, tmp_path):
     assert os.path.isfile(got["path"]) and got["source"]["creator"] == "ada"
     with pytest.raises(ValueError):
         api.run("connect", {"token": "x"}, str(tmp_path))
+
+
+# ---- a file's own address
+
+class Said:
+    """One answer from a website."""
+
+    def __init__(self, body=b"", status=200, kind="application/octet-stream", **head):
+        import email.message
+        self.status, self.body, self.headers = status, io.BytesIO(body), email.message.Message()
+        self.headers["Content-Type"] = kind
+        for k, v in head.items():
+            self.headers[k.replace("_", "-")] = v
+
+    def read(self, n):
+        return self.body.read(n)
+
+
+@pytest.fixture
+def internet(monkeypatch):
+    import contextlib
+    pages, asked = {}, []
+
+    @contextlib.contextmanager
+    def get(url):
+        asked.append(url)
+        yield pages[url]
+    monkeypatch.setattr(link, "_get", get)
+    pages["asked"] = asked
+    return pages
+
+
+def test_a_file_link_becomes_a_model(internet, tmp_path):
+    internet["https://github.com/a/b/raw/main/my%20hook.stl"] = Said(status=302, Location="https://raw.example.org/x?y=1")
+    internet["https://raw.example.org/x?y=1"] = Said(STL, Content_Disposition='attachment; filename="../my hook.STL"')
+    r = api.run("import", {"link": "https://github.com/a/b/blob/main/my hook.stl"}, str(tmp_path))
+    assert r["upload"] == "my hook.stl" and open(r["path"], "rb").read() == STL
+    assert r["source"]["page"].startswith("https://github.com/a/b/") and not os.listdir(tmp_path / "_find" / "added")
+
+
+def test_a_linked_zip_with_several_asks_which(internet, tmp_path):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("one.stl", STL)
+        z.writestr("two.stl", STL)
+    internet["https://x.org/set.zip"] = Said(b.getvalue())
+    r = api.run("import", {"link": "https://x.org/set.zip"}, str(tmp_path))
+    assert r["choose"]["inside"] == ["one.stl", "two.stl"] and not (tmp_path / "_uploads").exists()
+
+
+@pytest.mark.parametrize("url,answer,why", [
+    ("https://x.org/a.stl", Said(b"<!DOCTYPE html>"), "web page"), ("https://x.org/a", Said(b"x", kind="text/html"), "web page"),
+    ("https://x.org/a.exe", Said(b"x"), "isn't a model"), ("https://x.org/a.stl", Said(status=403), "doesn't let"),
+    ("https://x.org/a.stl", Said(status=302, Location="http://x.org/b.stl"), "https"), ("https://x.org/a.stl", Said(b""), "empty"),
+    ("https://x.org/a.stl", Said(status=302, Location="https://files.printables.com/b.stl"), "only lets people")])
+def test_what_is_no_model_is_refused(internet, tmp_path, url, answer, why):
+    answer.body.seek(0)
+    internet[url] = answer
+    with pytest.raises((ValueError, RuntimeError), match=why):
+        api.run("import", {"link": url}, str(tmp_path))
+    assert not any(f for _, _, f in os.walk(tmp_path))
+
+
+@pytest.mark.parametrize("url", ["https://makerworld.com/en/models/1-x", "https://cdn.makerworld.com/a.3mf", "https://makerworld.bblmw.com/a.3mf",
+                                 "https://www.printables.com/model/1-x", "https://MEDIA.printables.com./a.stl"])
+def test_sites_for_people_only_are_never_asked(internet, tmp_path, url):
+    with pytest.raises(ValueError, match="only lets people"):
+        api.run("import", {"link": url}, str(tmp_path))
+    assert not internet["asked"]
+
+
+@pytest.mark.parametrize("ip,ok", [("8.8.8.8", True), ("192.168.1.20", False), ("127.0.0.1", False), ("169.254.169.254", False), ("100.64.1.1", False),
+                                   ("::1", False), ("::ffff:10.0.0.1", False), ("64:ff9b::c0a8:114", False), ("fd00::1", False), ("224.0.0.1", False),
+                                   ("2606:4700::1111", True)])
+def test_the_home_network_is_out_of_reach(ip, ok, monkeypatch):
+    monkeypatch.setattr(link.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", (ip, 443))])
+    if ok:
+        assert link._addresses("x.org") == [ip]
+    else:
+        with pytest.raises(ValueError, match="private network"):
+            link._addresses("x.org")
+
+
+def test_the_page_someone_came_from_is_kept_as_credit(tmp_path):
+    p = api.Place(str(tmp_path))
+    card = api.add(p, "part.stl", STL)
+    r = api.use(p, "added", card["file"], page="https://makerworld.com/en/models/55-part?from=search")
+    assert (r["source"]["site"], r["source"]["page"]) == ("makerworld", "https://makerworld.com/en/models/55-part")
+
+
+# ---- clearing out
+
+def test_only_old_files_nothing_uses_are_cleared(tmp_path, monkeypatch):
+    out = str(tmp_path / "out")
+    up, added, job = (os.path.join(out, x) for x in ("_uploads", os.path.join("_find", "added"), "a-print"))
+    other = os.path.join(out, "_people", "abcdefgh", "_find", "added")
+    for d in (up, added, job, other):
+        os.makedirs(d)
+    for p, days in ((os.path.join(up, "used.stl"), 90), (os.path.join(up, "h\u00e9.stl"), 90), (os.path.join(up, "loose.stl"), 90), (os.path.join(up, "loose.stl.origin"), 90),
+                    (os.path.join(up, "today.stl"), 0), (os.path.join(added, "set.zip"), 40), (os.path.join(added, "new.zip"), 2), (os.path.join(other, "x.zip"), 40)):
+        with open(p, "wb") as f:
+            f.write(STL)
+        os.utime(p, (time.time() - days * 86400,) * 2)
+    with open(os.path.join(job, "plan.json"), "w") as f:
+        json.dump({"source": "used.stl", "extra": "h\u00e9.stl"}, f)
+    assert tidy.look(out) == (4, 4 * len(STL))
+    monkeypatch.setenv("STUDIO3D_KEEP_DAYS", "0")
+    tidy.sweep(out)
+    assert len(os.listdir(added)) == 2
+    monkeypatch.setenv("STUDIO3D_KEEP_DAYS", "30")
+    tidy.sweep(out)                                      # by itself: only what was waiting, for everyone
+    assert os.listdir(added) == ["new.zip"] and not os.listdir(other) and "loose.stl" in os.listdir(up)
+    assert tidy.clear(out)[0] == 3
+    assert sorted(os.listdir(up)) == ["h\u00e9.stl", "today.stl", "used.stl"] and not os.listdir(added)
+
+
+def test_clearing_through_the_app(web):
+    assert json.loads(web("/api/find/temp")[1]) == {"files": 0, "bytes": 0, "days": 30.0}
+    assert json.loads(web("/api/find/temp/clear", {})[1])["cleared"] == 0
+    assert web("/api/find/link", {"link": "https://localhost/a.stl"})[0] == 400
