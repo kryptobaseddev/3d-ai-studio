@@ -288,8 +288,8 @@ def test_agents_can_add_and_manage_templates(tmp_path):
     assert first(call("template_share", ids=["cup"]))["link"]
     [shared] = (tmp_path / "out" / "_shared").iterdir()
     assert first(call("template_delete", id="cup"))["deleted"] == "cup" and not X.folder("cup")
-    (tmp_path / "out" / "_shared").joinpath(shared.name).replace(os.path.join(ws.uploads, "cup.zip"))
-    assert first(call("template_bring", file="cup.zip"))["added"] and X.folder("mug")
+    shared.replace(os.path.join(ws.uploads, "cup.zip"))
+    assert first(call("template_bring", file="cup.zip"))["added"][0]["name"] == "Mug" and X.folder("cup")
 
 
 def test_the_guide_is_true():

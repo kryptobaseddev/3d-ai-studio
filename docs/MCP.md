@@ -14,6 +14,7 @@ What needs the person:
 | Starting a print | A yes on the job's page, unless "Start prints without asking me" is on for that agent. It must also say the build plate is on and empty. The printer needs Developer Mode and its own "Start prints from this app" switch |
 | Spending Meshy credits | A yes in the app, unless "Spend Meshy credits without asking me" is on for that agent |
 | Working in an open Blender file | A yes in the app |
+| Heating, fans, moving, homing, loading, unloading and calibrating | Only in the app for now: tried only on a simulated printer |
 | Adding or removing printers, access codes, API keys, these switches | Only in the app. There is no tool for them |
 
 ## Adding a tool

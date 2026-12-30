@@ -309,7 +309,8 @@ FEATURE = Feature("printing", {
          {"job": text()}, ("job",), "read"),
     Tool("print_request", "Print a sliced job. If the person lets you start prints, it starts now; otherwise they see a Print button in the "
          "app and nothing starts until they press it. The result says which. Needs Developer Mode on the printer and prints "
-         "switched on for it in the app; without them use print_open.",
+         "switched on for it in the app; without them use print_open. Always look at a fresh printer_camera picture first: is the build "
+         "plate on the bed, and empty?",
          _t_request, {"job": text(), "printer": text(), "unit": whole("with slot, when more than one slot fits"), "slot": whole(),
                       "plate_is_ready": yes("true only if the person said so, or you saw it with printer_camera just now: the build plate is on the bed, "
                                              "empty and clean. A bare black bed with markings means the plate is missing")},

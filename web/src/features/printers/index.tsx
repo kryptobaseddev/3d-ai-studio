@@ -8,6 +8,7 @@ import { duration } from "../../lib/text";
 import { Button, Choices, Empty, ErrorNote, Field, Page, Sheet, Skeleton, Switch } from "../../ui";
 import { CameraView } from "./CameraView";
 import { ConnectPrinter } from "./Connect";
+import { Hands } from "./Hands";
 import { useLive } from "./live";
 import "./printers.css";
 
@@ -68,6 +69,7 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
           </div>
           {s.state === "RUNNING" && s.speed && <Choices label="Speed" value={s.speed} onChange={(v) => void act.run("speed", v)}
             options={[["silent", "Quiet"], ["standard", "Normal"], ["sport", "Fast"], ["ludicrous", "Fastest"]].map(([value, label]) => ({ value, label }))} />}
+          {!s.busy && <Hands p={p} s={s} />}
         </> : null}
         <Start p={p} s={s} />
       </>}
