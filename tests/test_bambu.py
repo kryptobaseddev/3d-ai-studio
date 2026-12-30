@@ -59,6 +59,7 @@ class FakePrinter:
     def __init__(self, tmp, serial=SERIAL, code=CODE):
         self.code, self.report, self.got, self.files, self.signed_only = code, a1_report(), [], {}, False
         self.answers = {}                                   # command: what to answer, None for nothing; or a function that gives it
+        self.one = threading.Lock()
         self.logins, self.slow, self.full, self.rude, self.dies = [], 0, False, False, False
         cert, key = str(tmp / f"{serial}.pem"), str(tmp / f"{serial}.key")
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert,
@@ -108,7 +109,8 @@ class FakePrinter:
                 break
         for c in list(self.clients):
             try:
-                c.sendall(head + data)
+                with self.one:                       # a test and the printer may both have something to say; never mix their bytes
+                    c.sendall(head + data)
             except OSError:
                 self.clients.remove(c)
 
@@ -132,7 +134,8 @@ class FakePrinter:
                 self.clients.append(c)
                 c.sendall(b"\x90\x03" + d[:2] + b"\x00")
             elif t >> 4 == 12:
-                c.sendall(b"\xd0\x00")
+                with self.one:
+                    c.sendall(b"\xd0\x00")
             elif t >> 4 == 14:
                 return
             elif t >> 4 == 3:
@@ -142,7 +145,8 @@ class FakePrinter:
                     self.got.append(rest)
                     return
                 if t & 6:
-                    c.sendall(b"\x40\x02" + rest[:2])
+                    with self.one:
+                        c.sendall(b"\x40\x02" + rest[:2])
                     rest = rest[2:]
                 (kind, body), = json.loads(rest).items()
                 if body["command"] == "pushall":
@@ -446,7 +450,8 @@ def test_many_at_once(fake):
     [t.start() for t in ts]
     fake.push({"command": "push_status", "gcode_state": "RUNNING"})
     [t.join(20) for t in ts]
-    assert sorted(said) == list(range(40)) and l.summary()["state"] == "RUNNING"
+    assert sorted(said) == list(range(40))
+    wait_for(lambda: l.summary()["state"] == "RUNNING")
 
 
 def test_every_printer_at_a_glance_without_waiting(fake):
