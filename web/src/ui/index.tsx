@@ -1,10 +1,14 @@
 import { CircleNotch, Question, WarningCircle, X } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { brand } from "../lib/api";
+import { useReach } from "../lib/reach";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "main" | "plain" | "quiet" | "danger"; busy?: boolean; icon?: ReactNode };
+/** `busy` marks a button that asks the server for something, so it rests while the server is away. */
 export function Button({ kind = "plain", busy, icon, children, className = "", disabled, ...p }: ButtonProps) {
+  const { away } = useReach();
   return (
-    <button type="button" className={`btn ${kind} ${className}`} disabled={disabled || busy} aria-busy={busy || undefined} {...p}>
+    <button type="button" className={`btn ${kind} ${className}`} disabled={disabled || busy || (busy !== undefined && !!away)} aria-busy={busy || undefined} {...p}>
       {busy ? <CircleNotch className="spin" size={20} aria-hidden /> : icon}
       {children && <span>{children}</span>}
     </button>
@@ -30,6 +34,8 @@ export function Empty({ icon, title, children, action }: { icon: ReactNode; titl
 }
 
 export function Skeleton({ rows = 3, height = 72 }: { rows?: number; height?: number }) {
+  const { away } = useReach();
+  if (away) return <p className="soft">This shows when {brand.name} is back.</p>;
   return <div className="stack" role="status" aria-label="Loading">{Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton" style={{ height }} />)}</div>;
 }
 

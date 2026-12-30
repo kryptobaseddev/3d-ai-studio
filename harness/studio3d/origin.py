@@ -12,6 +12,8 @@ import hashlib
 import json
 import os
 
+from . import keep as whole
+
 END = ".origin"
 PLAIN = ("This is a plain 3D file: only the finished shape, with no sizes to change. You can resize, cut or add to it, "
          "or ask for a copy with settings.")
@@ -29,8 +31,7 @@ def digest(path: str) -> str:
 def note(path: str, made: dict | None) -> None:
     """Keep `made` beside a model file, or forget what was there."""
     if made:
-        with open(path + END, "w", encoding="utf-8") as f:
-            json.dump({**made, "of": digest(path)}, f)
+        whole.write_json(path + END, {**made, "of": digest(path)})
     elif os.path.exists(path + END):
         os.remove(path + END)
 
@@ -48,8 +49,7 @@ def keep(job: str, made: dict | None) -> None:
     """The same, for a print's folder."""
     p = os.path.join(job, "origin.json")
     if made:
-        with open(p, "w", encoding="utf-8") as f:
-            json.dump(made, f)
+        whole.write_json(p, made)
     elif os.path.exists(p):
         os.remove(p)
 

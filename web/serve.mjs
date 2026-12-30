@@ -52,6 +52,7 @@ const server = serve({
 await server.ready();
 console.log(JSON.stringify({ ok: true, url: process.env.STUDIO3D_URL || `${cert ? "https" : "http"}://localhost:${port}/` }));
 for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => process.exit(0));
+if (process.env.APP_PARENT) process.stdin.on("end", () => process.exit(0)).on("error", () => process.exit(0)).resume();      // the engine is gone, so there is nothing to serve
 // a phone that drops its connection mid-answer must never stop the app for everyone else
 const left = (e) => e?.code === "ECONNRESET" || e?.name === "AbortError" || e?.code === "ERR_STREAM_PREMATURE_CLOSE";
 process.on("unhandledRejection", (e) => { if (!left(e)) console.error(e); });

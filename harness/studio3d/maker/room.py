@@ -13,15 +13,22 @@ import os
 import queue
 import re
 import secrets
+import sys
 import threading
 import time
 
+from .. import keep
 from ..app.people import RIGHTS
 from . import asks
 from .tools import Work, seen
 
 CHAT = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
+CALL = re.compile(r"[\w-]{1,120}")
 QUIET = 15          # seconds between signs of life while a tool works
+
+
+def _said(text: str) -> dict:
+    return {"content": [{"type": "text", "text": text}], "error": True}
 
 
 class Chat:
@@ -49,8 +56,58 @@ class Chat:
         except FileNotFoundError:
             return []
 
+    # ---- so a restart never makes a tool run twice
+
+    def _kept(self, call: str) -> str:
+        if not CALL.fullmatch(call):
+            raise ValueError("bad request")
+        return os.path.join(self.work.dir, "calls", call + ".json")
+
+    def _write(self, call: str, d: dict) -> None:
+        path = self._kept(call)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        keep.write_json(path, d)
+
+    def _tidy(self) -> None:
+        d = os.path.join(self.work.dir, "calls")
+        for n in os.listdir(d) if os.path.isdir(d) else ():
+            p = os.path.join(d, n)
+            if time.time() - os.path.getmtime(p) > 2 * 24 * 3600:
+                os.remove(p)
+
+    def _ended(self, call: str) -> dict:
+        """How a call from before a restart ended, as its result. It is never run again from here."""
+        try:
+            with open(self._kept(call), encoding="utf-8") as f:
+                d = json.load(f)
+        except FileNotFoundError:
+            return _said("The app restarted before this began, so nothing was done. Call it again if it is still wanted.")
+        if d.get("result"):
+            return d["result"]
+        mine = [e for e in self.events() if e.get("call") == call]
+        if task := next((e["task"] for e in reversed(mine) if e["type"] == "task"), None):
+            return _said(f"The app restarted while Meshy was working. It is already paid for: call {d.get('tool')} again with the same inputs and "
+                         f"task {task} to pick it up for free. Without the task it would be charged twice.")
+        asked = [e["ask"] for e in mine if e["type"] == "ask"]
+        if asked and not any(e["type"] == "answered" and e["ask"] == asked[-1] for e in mine):
+            return _said("The app restarted while this waited for the person's yes, so nothing was done. Call it again with the same inputs if it is still wanted.")
+        return _said("The app restarted while this was running, so it is unclear if it finished. Look first at what is there now: the current model, the printer or "
+                     "the prints. Repeat it only if it clearly didn't happen. If it cost money or told a printer to do something, ask the person before you repeat it.")
+
+    def again(self, call: str):
+        """Like run, for a call that was already made: its result, once it has one."""
+        self._kept(call)
+        while not self.turn.acquire(timeout=QUIET):          # only the web server restarted, and the tool is still at work
+            yield {"type": "waiting"}
+        try:
+            r = self._ended(call)
+        finally:
+            self.turn.release()
+        yield {"type": "result", **r}
+
     def run(self, call: str, tool: str, inputs: dict):
         """Yields events, then one {"type": "result", content, error}. The tool finishes even if nobody is listening."""
+        self._kept(call)
         out: queue.SimpleQueue = queue.SimpleQueue()
         stops = self._stops
 
@@ -58,6 +115,8 @@ class Chat:
             with self.turn:
                 self._call, self._out, self._mine = call, out, stops
                 try:
+                    self._tidy()
+                    self._write(call, {"tool": tool, "at": time.time()})
                     if self.work.stopped():
                         raise RuntimeError("The person pressed stop before this ran.")
                     r = {"content": [self._light(b) for b in self.work.run(tool, inputs)], "error": False}
@@ -65,6 +124,10 @@ class Chat:
                     r = {"content": [{"type": "text", "text": (str(e) or type(e).__name__)[-3000:]}], "error": True}
                 finally:
                     self._call = self._out = None
+                try:
+                    self._write(call, {"tool": tool, "at": time.time(), "result": r})
+                except OSError as e:
+                    print(f"a tool's result was not kept: {e}", file=sys.stderr)
             out.put({"type": "result", **r})
         threading.Thread(target=contextvars.copy_context().run, args=(go,), daemon=True).start()
         while True:

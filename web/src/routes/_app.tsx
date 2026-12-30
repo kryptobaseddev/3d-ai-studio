@@ -1,22 +1,47 @@
 import { GearSix } from "@phosphor-icons/react";
 import { createFileRoute, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { brand } from "../lib/api";
 import { Dock } from "../features/chat/Dock";
 import { UpdateDot } from "../features/settings/Updates";
 import { LivePill } from "../features/printers/LivePill";
 import { nav } from "../nav";
+import { Away } from "../lib/Away";
+import { kept } from "../lib/kept";
+import { look, openedAway, reach, useReach, useWatch } from "../lib/reach";
 import { moveOn, useNewest } from "../lib/updated";
 import { getMe } from "../server/me";
+
+type Me = Awaited<ReturnType<typeof getMe>>;
+type Known = NonNullable<Me["user"]> & { session: Me["session"]; agentsSignIn: Me["agentsSignIn"] };
+let known: Known | null = null;
+
+/** Who this device knows, for when the server is away. The server still decides everything once it is back. */
+async function without(qc: QueryClient): Promise<Known | null> {
+  if (known) return known;
+  known = await kept.who<Known>();
+  if (known) openedAway(await kept.open(qc));
+  return known;
+}
 
 /** Everything except signing in lives below this route. The server checks who is asking before any of it loads. */
 export const Route = createFileRoute("/_app")({
   ssr: "data-only",
-  beforeLoad: async ({ location }) => {
-    const me = await getMe();
+  beforeLoad: async ({ location, context }) => {
+    if (reach().away) { const was = await without(context.queryClient); if (was) return { me: was }; }
+    let me: Me;
+    try { me = await getMe(); } catch (e) {
+      const was = typeof window !== "undefined" && !(await look(true)) && await without(context.queryClient);
+      if (was) return { me: was };
+      throw e;
+    }
     if (moveOn(me.build)) throw redirect({ href: location.href, reloadDocument: true });
+    if (!me.user && typeof window !== "undefined") { known = null; void kept.forget(); }
     if (!me.user) throw redirect({ to: "/welcome", search: location.href === "/" ? {} : { to: location.href } });
-    return { me: { ...me.user, session: me.session, agentsSignIn: me.agentsSignIn } };
+    const it = { ...me.user, session: me.session, agentsSignIn: me.agentsSignIn };
+    if (typeof window !== "undefined") known = it;
+    return { me: it };
   },
   component: Shell,
 });
@@ -30,7 +55,12 @@ function Shell() {
     addEventListener("signed-out", out);
     return () => removeEventListener("signed-out", out);
   }, [router]);
+  useWatch(useQueryClient());
   useNewest(path);
+  const { away } = useReach();
+  useEffect(() => { known = me; void kept.me(me); }, [me]);
+  useEffect(() => { const back = () => void router.invalidate(); addEventListener("server-back", back); return () => removeEventListener("server-back", back); }, [router]);
+  useEffect(() => { document.documentElement.toggleAttribute("data-away", !!away); }, [away]);
   const on = (t: (typeof nav)[number]) => [t.to!, ...(t.also ?? [])].some((b) => path === b || (b !== "/" && path.startsWith(`${b}/`)));
   const here = nav.find(on);
   useEffect(() => { const t = path === "/printing" ? "Printing" : here && here.to !== "/" ? here.title : ""; document.title = t ? `${t} - ${brand.name}` : brand.name; }, [here, path]);
@@ -50,6 +80,7 @@ function Shell() {
         <div className="top-end"><LivePill here={path === "/printing"} />
         <Link to="/settings" className="gear" aria-current={path === "/settings" ? "page" : undefined}><GearSix size={24} aria-hidden /><span className="sr">Settings</span><UpdateDot /></Link></div>
       </header>
+      <Away />
       <main id="main" key={here?.to ?? path}><Outlet /></main>
       {me.may.includes("chat") && <Dock />}
     </>

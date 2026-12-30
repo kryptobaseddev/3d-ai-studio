@@ -7,6 +7,7 @@ import { load } from "../../lib/api";
 import { changePassword, endSession, sessions, signOut, startPairing } from "../../lib/auth";
 import { useAction, useMay } from "../../lib/hooks";
 import { waiting } from "../../lib/install";
+import { kept } from "../../lib/kept";
 import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
@@ -98,7 +99,7 @@ function Me() {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState({ now: "", next: "" });
   const save = useAction(async () => { await changePassword(v.now, v.next); setOpen(false); setV({ now: "", next: "" }); });
-  const leave = useAction(async () => { await signOut(); qc.clear(); await router.invalidate(); });
+  const leave = useAction(async () => { await signOut(); await kept.forget(); qc.clear(); await router.invalidate(); });
   const box = (k: keyof typeof v, label: string, help?: string) => <Field label={label} help={help}>{(id, h) =>
     <input id={id} aria-describedby={h} type="password" autoComplete={k === "now" ? "current-password" : "new-password"} required minLength={k === "next" ? 8 : undefined} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />}</Field>;
   return (

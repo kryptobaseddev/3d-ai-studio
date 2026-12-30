@@ -15,6 +15,7 @@ Private, for the conversation in the web server:
 GET  /api/maker/tools -> {system, tools}     /api/maker/claude-key -> {key, model}
 POST /api/maker/facts {chat, attachments, at} -> {text}      `at` is what is on screen, see screen.py
      /api/maker/tool {chat, call, tool, inputs} -> one JSON object per line, see room.Chat.run
+                     {chat, call, again: true} -> how a call from before a restart ended, without running it
 """
 from __future__ import annotations
 
@@ -150,5 +151,6 @@ def facts(room: Room, d: dict) -> dict:
 
 def run_tool(room: Room, d: dict):
     """One JSON object per line, as things happen."""
-    for e in room.get(d["chat"]).run(str(d["call"]), d["tool"], d.get("inputs") or {}):
+    chat, call = room.get(d["chat"]), str(d["call"])
+    for e in chat.again(call) if d.get("again") is True else chat.run(call, d["tool"], d.get("inputs") or {}):
         yield (json.dumps(e) + "\n").encode()

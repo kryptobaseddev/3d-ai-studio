@@ -10,7 +10,7 @@ import secrets
 import shutil
 import time
 
-from .. import kb, origin
+from .. import kb, keep, origin
 from ..app import people
 from ..easy import about, colors, pipeline, settings
 from ..sandbox import run_script_text
@@ -294,8 +294,7 @@ class Work:
             more["by_hand"] = self._hand
         info = {"version": v, "name": name[:60], "how": how, "pieces": pieces, "notes": [n for n in notes if n],
                 "sliders": list(sliders), "check": check, **more}
-        with open(os.path.join(folder, "info.json"), "w", encoding="utf-8") as f:
-            json.dump(info, f, indent=2)
+        keep.write_json(os.path.join(folder, "info.json"), info, indent=2)
         self.emit(type="model", **self.card(info))
         return info
 
@@ -578,6 +577,7 @@ class Work:
                       cost=self._credits(meshy.CREDITS), **({"picture": f"/api/maker/file?attachment={attachment}"} if photo else {}))
             self.emit(type="working", text="Meshy is sculpting. This takes a few minutes")
             task = meshy.start(photo, words)
+            self.emit(type="task", task=task)                # kept, so a restart can't lose what was paid for
             with open(os.path.join(self.dir, "meshy-tasks.txt"), "a", encoding="utf-8") as f:
                 f.write(task + "\n")
         last = [-25]
@@ -621,6 +621,7 @@ class Work:
                       asks.digest("picture", words, start), cost=self._credits(meshy.PICTURE), **({"picture": f"/api/maker/file?attachment={start}"} if first else {}))
             self.emit(type="working", text="Making the picture")
             task = meshy.start_picture(words, first)
+            self.emit(type="task", task=task)
         try:
             data = meshy.wait_picture(task, self.stopped)
         except RuntimeError as e:

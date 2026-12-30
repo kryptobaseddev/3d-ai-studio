@@ -1,7 +1,7 @@
 import { TextPart } from "@tanstack/ai-react/ui";
 import { CircleNotch, Cube, NotePencil, PaintBrush, Printer, SlidersHorizontal } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { jobs } from "../../lib/schemas";
 import { ApprovePrint } from "../prints/Approve";
@@ -21,8 +21,12 @@ import { setDock } from "./dockState";
 import { useDials } from "./useDials";
 
 export function Conversation({ id }: { id: string }) {
-  const chat = useChat(id);
-  const [text, setText] = useState("");
+  const [n, again] = useReducer((x: number) => x + 1, 0);
+  return <Open key={`${id} ${n}`} id={id} again={again} />;
+}
+
+function Open({ id, again }: { id: string; again: () => void }) {
+  const chat = useChat(id, again, id);
   const [big, setBig] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const now = modelsOf(chat.items).at(-1);
@@ -33,7 +37,7 @@ export function Conversation({ id }: { id: string }) {
       <section className="talk" aria-label="Chat">
         <div className="talk-top"><Link to="/" className="btn quiet"><NotePencil size={20} /><span>New design</span></Link><Using /></div>
         <Lines chat={chat} pick={(v) => setPicked(v === now?.version ? null : v)} />
-        <Composer label="Ask for a change" placeholder="Ask for a change, like: make it taller" text={text} setText={setText} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
+        <Composer label="Ask for a change" placeholder="Ask for a change, like: make it taller" draft={id} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
       </section>
       {now && <aside className="stage" aria-label="Model">{!big && view}
         <Options m={now} chat={chat} /></aside>}
@@ -58,9 +62,16 @@ export function Lines({ chat, pick }: { chat: Chat; pick: (version: number) => v
       <Asks not={chat.id} />
       {chat.items.map((i, n) => <Line key={i.key} item={i} over={n < asked} models={models} chat={chat} pick={pick} />)}
       {chat.busy && <p className="working"><Cube size={20} aria-hidden /><span>{chat.working ?? "Thinking"}</span></p>}
+      {chat.cut && <Cut chat={chat} />}
       <ErrorNote>{chat.error}</ErrorNote>
     </div>
   );
+}
+
+/** An answer that a restart cut off a while ago, or more than once, waits for a person. */
+function Cut({ chat }: { chat: Chat }) {
+  const go = useAction(chat.carryOn);
+  return <div className="card"><p>The last answer was cut off.</p><ErrorNote>{go.error}</ErrorNote><div><Button kind="main" busy={go.busy} onClick={() => void go.run()}>Finish it</Button></div></div>;
 }
 
 /** Answers are Markdown. Links open beside the app, and a picture can only come from the app itself. */

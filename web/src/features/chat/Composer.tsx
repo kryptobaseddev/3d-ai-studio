@@ -1,22 +1,26 @@
 import { ArrowUp, Cube, Plus, Stop, X } from "@phosphor-icons/react";
 import { useState } from "react";
 import { api } from "../../lib/api";
+import { useDraft } from "../../lib/draft";
 import { isPhoto, modelFile } from "../../lib/files";
 import { useAction } from "../../lib/hooks";
 import { ErrorNote } from "../../ui";
 import { AddFiles } from "./AddFiles";
-import type { Attachment } from "./chat";
+import { link, type Attachment } from "./chat";
 import "./chat.css";
 
-interface Props { text: string; setText: (s: string) => void; placeholder: string; label: string; send: (text: string, attachments: Attachment[]) => Promise<unknown>; busy?: boolean; stop?: () => void }
-export function Composer({ text, setText, placeholder, label, send: post, busy, stop }: Props) {
-  const [files, setFiles] = useState<(Attachment & { url?: string })[]>([]);
+/** `draft` names the box, so what is typed in it stays until it is sent. */
+interface Props { draft: string; placeholder: string; label: string; send: (text: string, attachments: Attachment[]) => Promise<unknown>; busy?: boolean; stop?: () => void }
+const NONE: Attachment[] = [];
+export function Composer({ draft, placeholder, label, send: post, busy, stop }: Props) {
+  const [text, setText] = useDraft(draft, "");
+  const [files, setFiles] = useDraft<Attachment[]>(`${draft}-files`, NONE);
   const [adding, setAdding] = useState(false);
   const attach = useAction(async (list: FileList | File[]) => {
     for (const given of [...list]) {
       const f = isPhoto(given) ? given : await modelFile(given, true);
       const { attachment, kind } = await api<{ attachment: string; kind: string }>("/api/maker/attach", f);
-      setFiles((o) => [...o, { id: attachment, photo: kind === "photo", name: f.name, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined }]);
+      setFiles((o) => [...o, { id: attachment, photo: kind === "photo", name: f.name }]);
     }
   });
   const send = useAction(async () => {
@@ -28,7 +32,7 @@ export function Composer({ text, setText, placeholder, label, send: post, busy, 
     <form className="composer" onSubmit={(e) => { e.preventDefault(); void send.run(); }}
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void attach.run(e.dataTransfer.files); }}>
       <ErrorNote>{attach.error ?? send.error}</ErrorNote>
-      {files.length > 0 && <ul className="attached">{files.map((f) => <li key={f.id}>{f.url ? <img src={f.url} alt={f.name} /> : <span><Cube size={18} aria-hidden />{f.name}</span>}
+      {files.length > 0 && <ul className="attached">{files.map((f) => <li key={f.id}>{f.photo ? <img src={link(f)} alt={f.name} /> : <span><Cube size={18} aria-hidden />{f.name}</span>}
         <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((o) => o.filter((x) => x !== f))}><X size={16} /></button></li>)}</ul>}
       <textarea aria-label={label} placeholder={placeholder} rows={1} value={text}
         onChange={(e) => setText(e.target.value)} onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void attach.run(e.clipboardData.files); } }}

@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { z } from "zod";
+import { look, reach } from "./reach";
 
 export const brand = __BRAND__;
 
@@ -17,13 +18,17 @@ export async function api<T>(path: string, body?: Body, opts: Opts = {}): Promis
     init.body = body;
     if (body instanceof File) (init.headers as Record<string, string>)["X-File-Name"] = encodeURIComponent(body.name);
   } else if (body) init.body = JSON.stringify(body);
+  // a command must never go out late, or twice, because the server was away for a moment
+  if (body && reach().away) throw new ApiError(`Can't reach ${brand.name} right now, so nothing was done.`, 0);
   let r: Response;
   try {
     r = await fetch(path, init);
   } catch (e) {
     if (e instanceof DOMException) throw e;
-    throw new ApiError("Can't reach the app. Check that it is still running.", 0);
+    void look();
+    throw new ApiError(body ? `The connection to ${brand.name} was lost before it answered. It may still have done this, so check before you try again.` : `Can't reach ${brand.name}.`, 0);
   }
+  if ([502, 503, 504].includes(r.status)) void look();
   const d = await r.json().catch(() => ({}));
   opts.signal?.throwIfAborted();            // left halfway: not an empty answer
   if (r.status === 401) dispatchEvent(new Event("signed-out"));

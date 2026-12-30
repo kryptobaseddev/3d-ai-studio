@@ -17,6 +17,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlparse
@@ -286,6 +287,62 @@ def web_entry() -> str:
     return os.path.join(ROOT, "web", "serve.mjs")
 
 
+class Web:
+    """The web server beside us. If it stops or no longer answers it is started again, while prints, models and printer connections
+    in here carry on. If it can't stay up, we give up, and whatever started us (Docker) starts everything afresh."""
+
+    EVERY, MISSES, WAIT = 15, 4, 10        # a look every so many seconds, how many may fail in a row, and how long one may take
+
+    def __init__(self, cmd: list[str], env: dict, health: str):
+        self._cmd, self._env, self._health = cmd, env, health
+        self._closed, self._lock = threading.Event(), threading.Lock()
+        self._run: subprocess.Popen | None = None
+
+    def run(self) -> int:
+        falls: list[float] = []
+        while True:
+            with self._lock:
+                if self._closed.is_set():
+                    return 0
+                # it stops by itself when its input closes, so it can't outlive us and keep the port
+                self._run = run = subprocess.Popen(self._cmd, env=self._env, stdin=subprocess.PIPE)
+            threading.Thread(target=self._watch, args=(run,), daemon=True).start()
+            code = run.wait()
+            if self._closed.is_set():
+                return 0
+            falls = [t for t in falls if time.monotonic() - t < 120] + [time.monotonic()]
+            if len(falls) >= 5 or (len(falls) == 1 and not self._answered):
+                return code or 1
+            print(f"the web server stopped ({code}); starting it again", file=sys.stderr)
+            if self._closed.wait(min(5, len(falls) - 1)):
+                return 0
+
+    _answered = False
+
+    def _watch(self, run: subprocess.Popen) -> None:
+        import ssl
+        import urllib.request
+        ctx = ssl._create_unverified_context() if self._health.startswith("https") else None      # our own certificate, on this machine
+        web = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx))
+        misses, up = 0, False
+        while run.poll() is None and not self._closed.wait(self.EVERY if up else 0.25):
+            try:
+                web.open(self._health, timeout=self.WAIT).close()
+                misses, up, self._answered = 0, True, True
+            except OSError:
+                misses += up                           # a slow first start is not a failure
+            if misses >= self.MISSES and run.poll() is None:
+                print("the web server no longer answers", file=sys.stderr)
+                run.kill()
+                return
+
+    def close(self) -> None:
+        self._closed.set()
+        run = self._run
+        if run and run.poll() is None:
+            run.terminate()
+
+
 def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -> int:
     """Run the engine here and the web server beside it, until either stops."""
     node = shutil.which("node")
@@ -303,12 +360,12 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
     for f in app.features:
         if f.start:
             f.start(app)
-    web = subprocess.Popen([node, "--disable-warning=ExperimentalWarning", web_entry()], env=env)
-    signal.signal(signal.SIGTERM, lambda *_: web.terminate())
+    web = Web([node, "--disable-warning=ExperimentalWarning", web_entry()], {**env, "APP_PARENT": "1"}, f"http{'s' if tls else ''}://127.0.0.1:{port}/health")
+    signal.signal(signal.SIGTERM, lambda *_: web.close())
     try:
-        return web.wait()
+        return web.run()
     except KeyboardInterrupt:
-        web.wait(5)
+        web.close()
         return 0
     finally:
         if rust:

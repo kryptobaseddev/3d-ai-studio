@@ -19,6 +19,7 @@ import time
 from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError
 from ..bambu.state import SPEEDS, describe_filaments, print_slot
 from . import brands, colors
+from .. import keep
 from ..profiles import config_dir
 from .about import read as about
 
@@ -43,10 +44,7 @@ def load_config() -> dict:
 
 
 def _write(cfg: dict) -> None:
-    fd = os.open(_cfg_path(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, indent=2)
-    os.chmod(_cfg_path(), 0o600)
+    keep.write_json(_cfg_path(), cfg, 0o600, indent=2)
 
 
 def save_printer(name: str, model: str, host: str, serial: str, access_code: str, allow_start: bool = False) -> dict:
@@ -282,7 +280,9 @@ def hands_on(name: str, action: str, value=None) -> dict:
         _heat(l, action, int(value), fun, extruder)
         if value:
             said = f"Heating to {int(value)} °C. It goes off by itself after {HEAT_MINUTES} minutes if nothing is printing."
-            _cool_later(name, l, action, fun, extruder)
+            _cool_later(name, action)
+        else:
+            _cooled(name, action)
     elif action == "fan":
         fan, percent = (value or {}).get("fan"), (value or {}).get("percent")
         if fan not in FANS or isinstance(percent, bool) or not isinstance(percent, (int, float)) or not 0 <= percent <= 100:
@@ -343,18 +343,68 @@ def _heat(l: Link, part: str, temp: int, fun: int, extruder: dict | None) -> Non
 _cooling: dict[tuple, threading.Timer] = {}
 
 
-def _cool_later(name: str, l: Link, part: str, fun: int, extruder: dict | None) -> None:
+# When heat must go off is also kept in a file, so a restart in between never leaves it on
+_COOL = "cooling.json"
+
+
+def _cool_later(name: str, part: str, seconds: float = HEAT_MINUTES * 60, tries: int = 30) -> None:
     def off():
         try:
+            l = link(name)
             if not l.summary()["busy"]:
-                _heat(l, part, 0, fun, extruder)
+                _heat(l, part, 0, int(str(l.raw.get("fun") or "0"), 16), (l.raw.get("device") or {}).get("extruder"))
+        except ValueError:
+            pass                                             # no longer a saved printer
         except PrinterError:
-            pass                                             # out of reach; its own idle timeout is all that is left
+            if tries > 1 and _cooling.get((name, part)) is t:        # out of reach just now, or switched off
+                _cool_later(name, part, 60, tries - 1)
+                return
+        if _cooling.get((name, part)) is t:
+            _cooled(name, part)
+    t = threading.Timer(seconds, off)
+    t.daemon = True
     if old := _cooling.pop((name, part), None):
         old.cancel()
-    t = _cooling[(name, part)] = threading.Timer(HEAT_MINUTES * 60, off)
-    t.daemon = True
+    _cooling[(name, part)] = t
+    _cool_note(name, part, time.time() + seconds)
     t.start()
+
+
+def _cooled(name: str, part: str) -> None:
+    if old := _cooling.pop((name, part), None):
+        old.cancel()
+    _cool_note(name, part, None)
+
+
+def _cool_note(name: str, part: str, at: float | None) -> None:
+    with _cool_lock:
+        mine = _notes(_COOL).get(name)
+        mine = {k: v for k, v in (mine if isinstance(mine, dict) else {}).items() if k != part}
+        _note(_COOL, name, {**mine, **({part: at} if at else {})} or None)
+
+
+_cool_lock, _noting = threading.Lock(), threading.Lock()
+
+
+def _notes(file: str) -> dict:
+    try:
+        with open(os.path.join(config_dir(), file), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _note(file: str, key: str, value) -> None:
+    """Remember something small across a restart, or forget it with None."""
+    with _noting:
+        d = _notes(file)
+        if value is None and key not in d:
+            return
+        d.pop(key, None)
+        if value is not None:
+            d[key] = value
+        keep.write_json(os.path.join(config_dir(), file), d)
 
 
 FILAMENT_IDS = {"PLA": ("GFL99", 190, 240), "PETG": ("GFG99", 220, 270)}   # Bambu's "Generic" entries
@@ -401,8 +451,7 @@ def _ticket(job_dir: str) -> dict:
 
 
 def _save_ticket(job_dir: str, t: dict) -> None:
-    with open(os.path.join(job_dir, "ticket.json"), "w", encoding="utf-8") as f:
-        json.dump(t, f)
+    keep.write_json(os.path.join(job_dir, "ticket.json"), t)
 
 
 def _pick_slot(filaments: list[dict], material: str, want: list | None) -> dict:
@@ -619,6 +668,16 @@ def _start(job_dir: str) -> dict:
     else:
         colored = [({"filament": 1}, _choose(s, t["material"], t["slot"]))]
     title = about(job_dir)["name"]
+    going = {"printer": t["printer"], "job": os.path.basename(os.path.abspath(job_dir)), "title": title, "at": time.time()}
+    try:
+        return _send_and_start(job_dir, t, p, l, s, colored, title, going)
+    finally:                                              # the person gets an answer. Only a restart leaves the note behind
+        _note(_SENDING, t["printer"], None)
+
+
+def _send_and_start(job_dir: str, t: dict, p: dict, l: Link, s: dict, colored: list, title: str, going: dict) -> dict:
+    sliced = os.path.join(job_dir, "print.gcode.3mf")
+    _note(_SENDING, t["printer"], {**going, "step": "file"})
     remote = f"{os.path.basename(os.path.abspath(job_dir))}-{t['sha256'][:8]}.gcode.3mf"
     built_in = s["storage"] == "built-in"
     (l.keep(sliced, remote) if built_in else l.upload(sliced, "/" + remote))
@@ -629,17 +688,66 @@ def _start(job_dir: str) -> dict:
     flat, pairs = [-1] * t.get("filaments_in_file", 1), [{"ams_id": 255, "slot_id": 255} for _ in range(t.get("filaments_in_file", 1))]
     for m, f in colored:                                  # one place for each filament in the file, also those it doesn't use
         [flat[m["filament"] - 1]], [pairs[m["filament"] - 1]] = print_slot(f)
+    _count(t["printer"], title, sliced, colored)
+    _note(_SENDING, t["printer"], {**going, "step": "start"})
     task = str(int(time.time()) % 2_000_000_000)          # a fresh number, or the printer may see a repeat of the last job
-    l.command("print", "project_file", {
-        "param": "Metadata/plate_1.gcode", "url": ("brtc://emmc/" if built_in else STARTS[p["model"]]) + remote, "file": remote, "md5": "",
-        "project_id": task, "profile_id": "0", "task_id": task, "subtask_id": task, "subtask_name": title,
-        "bed_type": "auto", "bed_leveling": True, "auto_bed_leveling": 1, "flow_cali": False, "extrude_cali_flag": 2,
-        "vibration_cali": True, "layer_inspect": False, "timelapse": False,
-        "use_ams": any(f["unit"] != 254 for _, f in colored), "ams_mapping": flat, "ams_mapping2": pairs}, timeout=30)
+    try:
+        l.command("print", "project_file", {
+            "param": "Metadata/plate_1.gcode", "url": ("brtc://emmc/" if built_in else STARTS[p["model"]]) + remote, "file": remote, "md5": "",
+            "project_id": task, "profile_id": "0", "task_id": task, "subtask_id": task, "subtask_name": title,
+            "bed_type": "auto", "bed_leveling": True, "auto_bed_leveling": 1, "flow_cali": False, "extrude_cali_flag": 2,
+            "vibration_cali": True, "layer_inspect": False, "timelapse": False,
+            "use_ams": any(f["unit"] != 254 for _, f in colored), "ams_mapping": flat, "ams_mapping2": pairs}, timeout=30)
+    except PrinterError as e:
+        if "did not confirm" not in str(e):                # a clear no. Without an answer it may well be printing
+            _count(t["printer"], None, sliced, colored)
+        raise
+    return {"started": title, "text": f"{t['printer']} accepted the print, using {' and '.join(f['label'] for _, f in colored)}. Watch the first layer."}
+
+
+def _count(name: str, title: str | None, sliced: str, colored: list) -> None:
+    """Tell the filament records what this print will use, before it starts, so a restart in between can't lose it. None takes it back."""
     try:
         from ..spools import api, track
+        if title is None:
+            track.expect(name, "", [])             # replaces what was expected; no print is ever called nothing
+            return
         fed = {m["filament"]: track.slot_key(f) for m, f in colored}
-        track.expect(t["printer"], title, [{"slot": fed.get(u["filament"], track.slot_key(colored[0][1])), "grams": u["grams"]} for u in api.usage_in_file(sliced)])
-    except Exception as e:                  # the print is running; counting filament must not say otherwise
+        track.expect(name, title, [{"slot": fed.get(u["filament"], track.slot_key(colored[0][1])), "grams": u["grams"]} for u in api.usage_in_file(sliced)])
+    except Exception as e:                  # counting filament must not stop a print
         print(f"filament use will not be counted: {e}", file=sys.stderr)
-    return {"started": title, "text": f"{t['printer']} accepted the print, using {' and '.join(f['label'] for _, f in colored)}. Watch the first layer."}
+
+
+# ---- after a restart
+
+_SENDING = "sending.json"            # {printer: {job, title, at, step}} while a file is on its way
+_left: dict[str, dict] = {}          # the ones a restart cut off. Nothing is ever sent again by itself
+
+
+def recover() -> None:
+    """Called once when the app itself starts, never by the command line or an agent's own process: heat still goes off, and a print that was being sent is not forgotten."""
+    _left.clear()
+    _left.update({k: v for k, v in _notes(_SENDING).items() if isinstance(v, dict)})
+    for name, parts in _notes(_COOL).items():
+        for part, at in (parts if isinstance(parts, dict) else {}).items():
+            if part in ("nozzle", "bed") and isinstance(at, (int, float)):
+                _cool_later(name, part, max(1.0, min(at - time.time(), HEAT_MINUTES * 60)))
+
+
+def cut_off() -> list[dict]:
+    """Prints a restart interrupted while they were sent. `started` is "no", or "unclear" when the printer may have got the command."""
+    out = []
+    for name, x in list(_left.items()):
+        with _lock:
+            held = _links.get(name)
+        s = held[1].summary() if held and held[1].online else {}
+        if x.get("step") == "start" and s.get("busy") and s.get("job") == x.get("title"):
+            seen_cut_off(name)                                # it did start, and shows as printing
+            continue
+        out.append({"printer": name, "job": x.get("job"), "title": x.get("title"), "at": x.get("at"), "started": "unclear" if x.get("step") == "start" else "no"})
+    return out
+
+
+def seen_cut_off(name: str) -> None:
+    if _left.pop(name, None):
+        _note(_SENDING, name, None)
