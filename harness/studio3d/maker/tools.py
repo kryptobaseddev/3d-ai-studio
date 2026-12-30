@@ -14,7 +14,7 @@ from .. import kb
 from ..easy import pipeline, settings
 from ..sandbox import run_script_text
 from ..spec import slugify
-from . import asks, extras, keys, meshy, shape
+from . import asks, extras, keys, meshy, shape, shop
 
 PHOTOS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif")
 NUM = {"type": "number"}
@@ -65,9 +65,15 @@ TOOLS = [
           {"printer": {"type": "string", "enum": sorted(settings.PRINTERS)},
            "material": {"type": "string", "enum": sorted(settings.MATERIALS)},
            "goal": {"type": "string", "enum": list(settings.GOALS)},
+           "brand": {**STR, "description": "filament maker, if known"},
            "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3,
-                    "description": "direction of the main force on the model, if it carries load"}},
+                    "description": "direction of the main force on the model, if it carries load"},
+           "fins": {"type": "boolean", "description": "false leaves out the snap-off supports"},
+           "tweaks": {"type": "object", "additionalProperties": False, "description":
+                      "only to fix a fault seen in a print, or when asked. Change one or two at a time",
+                      "properties": {k: {"type": "boolean"} if k == "slicer_supports" else NUM for k in settings.TWEAKS}}},
           ["printer", "material", "goal"]),
+    *shop.TOOLS,
 ]
 
 
@@ -151,7 +157,7 @@ class Work:
     def path(self, info: dict, name: str = "model.stl") -> str:
         return os.path.join(self.dir, f"v{info['version']}", name)
 
-    def _keep(self, mesh, name: str, how: str, pieces: int = 1, notes=(), script: str | None = None, sliders=()) -> dict:
+    def _keep(self, mesh, name: str, how: str, pieces: int = 1, notes=(), script: str | None = None, sliders=(), **more) -> dict:
         shape.on_bed(mesh)
         v = (self.versions() or [0])[-1] + 1
         folder = os.path.join(self.dir, f"v{v}")
@@ -162,7 +168,7 @@ class Work:
         bed = max((p["bed"] for p in settings.PRINTERS.values()), key=lambda b: b[0] * b[1] * b[2])
         check = shape.check(mesh, bed, pieces=pieces)
         info = {"version": v, "name": name[:60], "how": how, "pieces": pieces, "notes": [n for n in notes if n],
-                "sliders": list(sliders), "check": check}
+                "sliders": list(sliders), "check": check, **more}
         with open(os.path.join(folder, "info.json"), "w", encoding="utf-8") as f:
             json.dump(info, f, indent=2)
         self.emit(type="model", **self.card(info))
@@ -173,7 +179,7 @@ class Work:
         c, f = info["check"], f"/api/maker/file?chat={self.chat}&name=v{info['version']}/"
         checks = [p.split(": ", 1)[-1] for p in c["problems"] + c["warnings"]] + info["notes"]
         return {"version": info["version"], "name": info["name"], "preview": f + "preview.png", "stl": f + "model.stl",
-                "glb": f + "model.glb", "size_mm": c["size_mm"], "ready": c["ready"], "checks": checks,
+                "glb": f + "model.glb", "color_3mf": f + "color.3mf" if info.get("colors", 1) > 1 else None, "size_mm": c["size_mm"], "ready": c["ready"], "checks": checks,
                 "upload": self._upload(info) if c["ready"] else None,
                 "params": [{"name": s["key"], "label": s["label"], "value": s["value"], "min": s["min"], "max": s["max"],
                             "step": 1 if s["max"] - s["min"] >= 20 else 0.1, "unit": s.get("unit", "mm")}
@@ -185,10 +191,12 @@ class Work:
         os.makedirs(d, exist_ok=True)
         name = f"{slugify(info['name']) or 'model'}-{self.chat[:6]}-v{info['version']}.stl"
         shutil.copyfile(self.path(info), os.path.join(d, name))
+        if pipeline.is_laid_out(self.path(info)):
+            pipeline.keep_as_laid(os.path.join(d, name))
         return name
 
     def _show(self, info: dict) -> list[dict]:
-        seen = {k: v for k, v in info.items() if k != "sliders"}
+        seen = {k: v for k, v in info.items() if k not in ("sliders", "design")}
         seen["file"] = self.path(info)
         return [{"type": "text", "text": json.dumps(seen)}, picture(self.path(info, "views.png"))]
 
@@ -203,7 +211,7 @@ class Work:
             jsonschema.validate(args, t["input_schema"])
         except jsonschema.ValidationError as e:
             raise ValueError(f"bad input at {'/'.join(map(str, e.path)) or 'top level'}: {e.message}"[:500]) from None
-        r = getattr(self, "_" + name)(**args)
+        r = shop.RUN[name](self, **args) if name in shop.RUN else getattr(self, "_" + name)(**args)
         return r if isinstance(r, list) else [{"type": "text", "text": json.dumps(r)}]
 
     def _yes(self, text: str, what: str, cost: str | None = None, once: bool = True) -> None:
@@ -250,6 +258,8 @@ class Work:
             if not known[k]["min"] <= v <= known[k]["max"]:
                 raise ValueError(f"{known[k]['label']} goes from {known[k]['min']:g} to {known[k]['max']:g}")
         sliders = [{**s, "value": values.get(s["key"], s["value"])} for s in now["sliders"]]
+        if now.get("design"):
+            return shop.remake(self, now, values)
         with open(self.path(now, "script.py"), encoding="utf-8") as f:
             script = f.read()
         mesh = run_script_text(script, timeout=90, cpu_seconds=80, params={s["key"]: s["value"] for s in sliders})
@@ -324,7 +334,7 @@ class Work:
         return self._show(self._keep(mesh, now["name"], "resized", now["pieces"]))
 
     def _look_up(self, question):
-        return kb.search(question, 4)
+        return {"rules": kb.search(question, 4)}
 
     def _blender_folder(self) -> str:
         """This chat's exchange folder, as Blender sees it (it may be outside our container)."""
@@ -354,7 +364,7 @@ class Work:
         self.emit(type="working", text=f"Working in {service.title()}")
         return extras.call(service, tool, inputs)
 
-    def _get_ready_to_print(self, printer, material, goal, pull=None):
+    def _get_ready_to_print(self, printer, material, goal, pull=None, brand=None, fins=True, tweaks=None):
         now = self.info()
         c = shape.check(shape.load(self.path(now)), settings.PRINTERS[printer]["bed"], material, now["pieces"])
         if not c["ready"]:
@@ -365,6 +375,7 @@ class Work:
         self.emit(type="working", text="Getting it ready to print")
         with self.lock:
             plan = pipeline.prepare(self.path(now), printer, material, goal, pull=pull, out=self.out,
+                                    brand=brand, fins=fins, tweaks=tweaks,
                                     name=f"{slugify(now['name']) or 'model'}-{self.chat[:6]}")
         plan["check"] = c
         self.emit(type="job", job=plan["job"], version=now["version"], upload=self._upload(now), printer=printer,
@@ -384,8 +395,3 @@ def add_from_disk(root: str, path: str) -> dict:
         raise ValueError("that file is too big")
     with open(path, "rb") as f:
         return attach(root, os.path.basename(path), f.read())
-
-
-def clear(root: str, chat: str) -> None:
-    w = Work(root, chat, root)
-    shutil.rmtree(w.dir)

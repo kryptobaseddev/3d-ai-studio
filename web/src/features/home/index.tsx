@@ -6,7 +6,7 @@ import { duration } from "../../lib/text";
 import { jobs, printers, type Found, type Saved } from "../../lib/schemas";
 import { Button, ErrorNote, Sheet } from "../../ui";
 import { Asks, Recent } from "../chat/Asides";
-import { say } from "../chat/chat";
+import { begin as startChat, type Attachment } from "../chat/chat";
 import { Composer } from "../chat/Composer";
 import { Connect, status } from "../chat/Connect";
 import { ConnectPrinter, FoundRow, nearby } from "../printers/Connect";
@@ -22,10 +22,10 @@ export function Home({ start }: { start?: string }) {
   const { data: maker } = useQuery(status);
   const { data: work, refetch } = useQuery({ ...jobs, refetchInterval: 15_000 });
   const [text, setText] = useState(start ?? "");
-  const [held, setHeld] = useState<{ text: string; files: string[] }>();
+  const [held, setHeld] = useState<{ text: string; files: Attachment[] }>();
   const up = useUpload();
-  const begin = async (t: string, files: string[]) => navigate({ to: "/chat/$chatId", params: { chatId: await say(t, files) } });
-  const send = async (t: string, files: string[]) => {
+  const begin = async (t: string, files: Attachment[]) => navigate({ to: "/chat/$chatId", params: { chatId: await startChat(t, files) } });
+  const send = async (t: string, files: Attachment[]) => {
     if (maker?.claude.connected === false) { setHeld({ text: t, files }); throw new Error("Connect Claude first. What you wrote is kept."); }
     await begin(t, files);
   };

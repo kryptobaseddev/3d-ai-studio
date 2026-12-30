@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import threading
 
-from ...maker import api
-from ...maker.chat import Room
+from ...maker import api, keys
+from ...maker.room import Room
 from ..web import Feature, Request, Response
 
 _rooms: dict[str, Room] = {}
@@ -32,4 +32,15 @@ def _post(req: Request) -> dict:
     return api.post(room(req.app), req.path, req.json())
 
 
-FEATURE = Feature("maker", {"GET /api/maker/*": _get, "POST /api/maker/*": _post})
+def _tool(req: Request) -> Response:
+    return Response(b"", "application/x-ndjson", stream=api.run_tool(room(req.app), req.json()))
+
+
+FEATURE = Feature("maker", {"GET /api/maker/*": _get, "POST /api/maker/*": _post}, private={
+    "GET /api/maker/tools": lambda r: api.toolbox(),
+    "GET /api/maker/claude-key": lambda r: {"key": keys.get("claude")},
+    "GET /api/maker/file": _get,
+    "POST /api/maker/facts": lambda r: api.facts(room(r.app), r.json()),
+    "POST /api/maker/tool": _tool,
+    "POST /api/maker/stop": _post,
+})

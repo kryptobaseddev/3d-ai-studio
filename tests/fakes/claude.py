@@ -1,0 +1,68 @@
+"""A stand-in for Claude's streaming API. `script` holds the replies to give, in order; `seen` the requests it got."""
+import json
+import re
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+KEY = "sk-ant-test-1"
+
+
+def tool(tid, use, /, **inp):
+    return {"type": "tool_use", "id": tid, "name": use, "input": inp}
+
+
+def text(t):
+    return {"type": "text", "text": t}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        f, body = self.server, json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        f.seen.append((body, dict(self.headers)))
+        if KEY not in (self.headers.get("x-api-key"), (self.headers.get("Authorization") or "").removeprefix("Bearer ")):
+            b = json.dumps({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}).encode()
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
+        blocks = f.script.pop(0)
+        stop = blocks.pop() if isinstance(blocks[-1], str) else "tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn"
+        ev = [("message_start", {"message": {"id": f"msg_{len(f.seen)}", "type": "message", "role": "assistant", "model": body["model"],
+                                             "content": [], "stop_reason": None, "stop_sequence": None,
+                                             "usage": {"input_tokens": 1000, "output_tokens": 1}}})]
+        for i, b in enumerate([{"type": "thinking", "thinking": "", "signature": ""}] + blocks):
+            start = dict(b)
+            if b["type"] == "tool_use":
+                start["input"], d = {}, [{"type": "input_json_delta", "partial_json": json.dumps(b["input"])}]
+            elif b["type"] == "text":
+                start["text"], d = "", [{"type": "text_delta", "text": w} for w in re.findall(r"\S+\s*", b["text"])] if f.slow else [{"type": "text_delta", "text": b["text"]}]
+            else:
+                d = [{"type": "signature_delta", "signature": f"sig-{len(f.seen)}"}]
+            ev += [("content_block_start", {"index": i, "content_block": start}),
+                   *(("content_block_delta", {"index": i, "delta": x}) for x in d), ("content_block_stop", {"index": i})]
+        ev += [("message_delta", {"delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 500}}), ("message_stop", {})]
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        try:
+            for n, d in ev:
+                self.wfile.write(f"event: {n}\ndata: {json.dumps({'type': n, **d})}\n\n".encode())
+                self.wfile.flush()
+                if f.slow and n == "content_block_delta":
+                    time.sleep(f.slow)
+        except OSError:
+            f.hung_up += 1
+
+
+def start():
+    import threading
+    s = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    s.seen, s.script, s.slow, s.hung_up = [], [], 0, 0
+    s.url = f"http://127.0.0.1:{s.server_address[1]}"
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return s

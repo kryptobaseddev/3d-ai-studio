@@ -745,15 +745,17 @@ def cmd_spools(args) -> int:
 
 def cmd_maker(args) -> int:
     """The chat's own tools, for agents outside the app (the MCP server uses this)."""
-    from .maker import asks, keys, tools
+    from .maker import asks, keys, shop, tools
     root = os.path.join(args.out, "_maker")
     try:
         if args.action == "status":
             return _emit({"extras": keys.status()})
         if args.action == "tools":
-            return _emit({"tools": tools.TOOLS})
+            return _emit({"tools": [t for t in tools.TOOLS if t["name"] not in shop.RUN]})     # those have MCP tools of their own
         if args.action == "attach":
             return _emit(tools.add_from_disk(root, args.target))
+        if args.target in shop.RUN:
+            raise ValueError(f"no tool called {args.target}")
         w = tools.Work(root, args.project, args.out, wait_for_yes=False)
         return _emit({"content": w.run(args.target, json.loads(sys.stdin.read() or "{}"))})
     except asks.NeedsYes as e:

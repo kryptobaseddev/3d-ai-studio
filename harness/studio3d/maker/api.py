@@ -1,25 +1,30 @@
 """Web interface, independent of the server that hosts it.
 
-The host must check that a signed-in person sent the request before calling `post`.
-`answer` in particular spends money, so it must never be reachable by an agent.
+`get` and `post` are for a signed-in person's browser. `answer` spends money, so nothing a model steers may reach it.
 
-GET  /api/maker/status | chats | asks | chat?chat=&after=&wait= | file?chat=&name=
-POST /api/maker/chat {chat?, text, attachments?, printer?, material?} -> {chat}
-     /api/maker/attach (raw file, X-File-Name)    /api/maker/answer {ask, yes}
-     /api/maker/adjust {chat, params}             /api/maker/stop {chat}
-     /api/maker/keys {service, key}               /api/maker/blender {on}
+For the page:
+GET  /api/maker/status | asks | previews | made?chat= | file?chat=&name= | file?attachment=
+POST /api/maker/new {} -> {chat}          /api/maker/attach (raw file, X-File-Name)
+     /api/maker/answer {ask, yes}         /api/maker/adjust {chat, params}
+     /api/maker/stop {chat}               /api/maker/keys {service, key}      /api/maker/blender {on}
+
+Private, for the conversation in the web server:
+GET  /api/maker/tools -> {system, tools}     /api/maker/claude-key -> {key}
+POST /api/maker/facts {chat, attachments} -> {text}
+     /api/maker/tool {chat, call, tool, inputs} -> one JSON object per line, see room.Chat.run
 """
 from __future__ import annotations
 
+import json
 import mimetypes
 import os
 import re
 from urllib.parse import unquote
 
-from . import asks, keys, tools
-from .chat import Room
+from . import asks, keys, prompt, tools
+from .room import Room
 
-FILE = re.compile(r"v\d+/(model\.stl|model\.glb|preview\.png|views\.png)")
+FILE = re.compile(r"v\d+/(model\.stl|model\.glb|color\.3mf|preview\.png|views\.png)|seen/[0-9a-f]{40}\.(png|jpg|webp)")
 
 
 def get(room: Room, path: str, q: dict):
@@ -27,12 +32,12 @@ def get(room: Room, path: str, q: dict):
     what = path.removeprefix("/api/maker/")
     if what == "status":
         return keys.status()
-    if what == "chats":
-        return {"chats": room.list()}
+    if what == "previews":
+        return {"previews": room.previews()}
     if what == "asks":
         return {"asks": room.questions()}
-    if what == "chat":
-        return room.get(q.get("chat", "")).since(int(q.get("after") or 0), float(q.get("wait") or 0))
+    if what == "made":
+        return {"events": room.get(q.get("chat", "")).events()}
     if what == "file":
         return _file(room, q)
     raise FileNotFoundError("not found")
@@ -52,8 +57,8 @@ def _file(room: Room, q: dict):
         raise FileNotFoundError("not found")
     with open(p, "rb") as f:
         body = f.read()
-    kind = {".stl": "model/stl", ".glb": "model/gltf-binary"}.get(p[-4:]) or mimetypes.guess_type(p)[0]
-    return body, kind, os.path.basename(p) if p.endswith(".stl") else None
+    kind = {".stl": "model/stl", ".glb": "model/gltf-binary", ".3mf": "model/3mf"}.get(p[-4:]) or mimetypes.guess_type(p)[0]
+    return body, kind, os.path.basename(p) if p.endswith((".stl", ".3mf")) else None
 
 
 def attach(room: Room, name: str, body: bytes) -> dict:
@@ -62,20 +67,32 @@ def attach(room: Room, name: str, body: bytes) -> dict:
 
 def post(room: Room, path: str, d: dict) -> dict:
     what = path.removeprefix("/api/maker/")
-    if what == "chat":
-        c = room.get(d["chat"]) if d.get("chat") else room.new()
-        c.say(d.get("text", ""), d.get("attachments") or [], d.get("printer"), d.get("material"))
-        return {"chat": c.id}
+    if what == "new":
+        return {"chat": room.new().id}
     if what == "answer":
         a = asks.answer(room.root, d["ask"], d.get("yes") is True)
         return {"ask": a["id"], "yes": a["state"] == "yes"}
     if what == "adjust":
         return room.get(d["chat"]).adjust(d["params"])
     if what == "stop":
-        room.get(d["chat"]).stop_now.set()
-        return {"stopping": True}
+        room.get(d["chat"]).stop()
+        return {"stopped": True}
     if what == "keys":
         return keys.save(d["service"], d.get("key", ""))
     if what == "blender":
         return keys.set_blender(d.get("on") is True)
     raise FileNotFoundError("not found")
+
+
+def toolbox() -> dict:
+    return {"system": prompt.system_text(), "tools": tools.TOOLS}
+
+
+def facts(room: Room, d: dict) -> dict:
+    return {"text": prompt.facts(room.get(d["chat"]).work, d.get("attachments") or [])}
+
+
+def run_tool(room: Room, d: dict):
+    """One JSON object per line, as things happen."""
+    for e in room.get(d["chat"]).run(str(d["call"]), d["tool"], d.get("inputs") or {}):
+        yield (json.dumps(e) + "\n").encode()

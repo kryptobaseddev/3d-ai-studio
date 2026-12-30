@@ -8,7 +8,7 @@ import { Button, ErrorNote } from "../../ui";
 
 const Open = z.object({ id: z.string(), chat: z.string().nullish(), text: z.string(), cost: z.string().nullish() });
 const asks = load("/api/maker/asks", z.object({ asks: z.array(Open) }));
-const chats = load("/api/maker/chats", z.object({ chats: z.array(z.object({ chat: z.string(), title: z.string(), at: z.number(), preview: z.string().nullable() })) }));
+const chats = load("/api/chats", z.object({ chats: z.array(z.object({ chat: z.string(), title: z.string(), at: z.number(), preview: z.string().nullable() })) }));
 
 /** Questions from agents outside this chat. They wait here because only a person may answer. */
 export function Asks({ not }: { not?: string | null }) {

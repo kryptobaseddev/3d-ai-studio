@@ -57,13 +57,6 @@ def get(service: str) -> str | None:
     return _load().get(service) or os.environ.get(SERVICES[service]) or None
 
 
-def _claude_sign_in() -> bool:
-    """`ant auth login`, or a token in the environment, which the SDK picks up by itself."""
-    base = os.environ.get("ANTHROPIC_CONFIG_DIR") or os.path.expanduser("~/.config/anthropic")
-    creds = os.path.join(base, "credentials")
-    return bool(os.environ.get("ANTHROPIC_AUTH_TOKEN") or (os.path.isdir(creds) and os.listdir(creds)))
-
-
 def blender_command() -> list[str] | None:
     raw = os.environ.get("STUDIO3D_BLENDER_MCP")
     if raw:
@@ -75,7 +68,7 @@ def blender_command() -> list[str] | None:
 
 def status() -> dict:
     return {
-        "claude": {"connected": bool(get("claude")) or _claude_sign_in(),
+        "claude": {"connected": bool(get("claude")),
                    "needs": "a Claude API key from platform.claude.com (paid per use)"},
         "meshy": {"connected": bool(get("meshy")), "optional": True,
                   "needs": "a Meshy API key, which needs their Pro plan. Best for faces, animals and characters"},
