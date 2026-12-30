@@ -11,6 +11,7 @@ import { waiting } from "../../lib/install";
 import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
+import { Memory } from "./Memory";
 import { Agents, Outsider } from "./Agent";
 
 const Account = z.object({
@@ -28,6 +29,7 @@ export function Settings() {
         <div className="split">
           <div className="stack">
             <Connect />
+            <Memory />
             <FindSettings />
             <Agents list={data.agents} reload={reload} />
           </div>
