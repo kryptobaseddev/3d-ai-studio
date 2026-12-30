@@ -25,6 +25,7 @@ ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/ca
 RUN pip install --no-cache-dir "maturin>=1.9,<2"
 WORKDIR /src
 COPY rust/ rust/
+COPY harness/engine/ harness/engine/
 COPY harness/native/ harness/native/
 RUN maturin build --release --locked --manifest-path harness/native/Cargo.toml --out /wheels
 RUN cargo build --release --locked --manifest-path rust/Cargo.toml

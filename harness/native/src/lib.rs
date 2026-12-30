@@ -3,6 +3,7 @@
 mod lay;
 mod mesh;
 mod raster;
+mod recipe;
 mod spools;
 
 use numpy::{
@@ -170,6 +171,8 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(score_turns, m)?)?;
     m.add_function(wrap_pyfunction!(broken_edges, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_xml, m)?)?;
+    m.add_function(wrap_pyfunction!(recipe::recipe, m)?)?;
+    m.add_function(wrap_pyfunction!(recipe::recipe_step, m)?)?;
     m.add_function(wrap_pyfunction!(lay_on, m)?)?;
     m.add_function(wrap_pyfunction!(spools::spools, m)?)?;
     Ok(())

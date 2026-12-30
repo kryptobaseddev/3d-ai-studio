@@ -40,7 +40,7 @@ There are two ways to make one.
 
 ## Numbers
 
-Millimetres and degrees. Any number can be a sum: settings and `sums` by name, `+ - * / %`, comparisons, `and or not`, `a if b else c`,
+Millimeters and degrees. Any number can be a sum: settings and `sums` by name, `+ - * / %`, comparisons, `and or not`, `a if b else c`,
 and `min max abs round floor ceil sqrt sin cos tan`. Words can hold settings in braces: `"Hello {text}"`.
 
 ## Shapes
@@ -61,6 +61,8 @@ Every shape stands on z = 0 and is centered in x and y.
 | thread | width, pitch, height | |
 | join, hull, overlap | of [shapes] | |
 | cut | from (shape), take [shapes] | |
+| round, bevel | from (shape), by | edges (all, top, bottom, upright) |
+| hollow | from (shape), wall | open (top, bottom, none) |
 
 `edge` rounds the top edge. Any shape can also have `turn` [x, y, z], then `at` [x, y, z]; `mirror` "x", "y" or "z"; `size_by`; `if`; and
 `repeat` with a counter `i` (or the name in `as`) to use in its sums.

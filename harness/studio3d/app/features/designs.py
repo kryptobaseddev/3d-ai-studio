@@ -114,7 +114,7 @@ def _t_get(call: Call, design: str) -> list:
     d = find(call.app, design)
     r = _report(d)
     out = {"design": design, "ready": bool(r.get("print_ready")), "issues": r.get("issues", []), "file": _hand_over(call.app, design),
-           "links": {n: call.link(os.path.join(d, n), f"{design}-{n}") for n in ("model.stl", "model.3mf", "model.glb") if os.path.isfile(os.path.join(d, n))}}
+           "links": {n: call.link(os.path.join(d, n), f"{design}-{n}") for n in ("model.stl", "model.3mf", "model.glb", "model.step") if os.path.isfile(os.path.join(d, n))}}
     if os.path.isfile(os.path.join(d, "design.json")):
         with open(os.path.join(d, "design.json"), encoding="utf-8") as f:
             made = json.load(f)
