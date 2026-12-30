@@ -87,6 +87,21 @@ can build an adjustable copy and say how close it is.
 
 Adding other MCP servers in Settings is not built.
 
+**Who it is:** `maker/prompt.py` says it is the app itself (the name comes from `brand.json`), what it can do here, and never to send people to
+another slicer. Keep the "What you can do here" part true when a feature lands. This text is cached, so it must not change from message to message;
+what changes goes in `facts()`, which travels with the message.
+
+**Controls in an answer:** the `show` tool (`web/src/features/chat/show.ts`, drawn by `ShowCard.tsx`) lets it put together buttons, colors, sizes, facts,
+a before-and-after or a live printer. It picks from our parts and never sends code. A press sends its words as the person's next message; `live` fields
+change the model directly. `show` ends the turn. It can't start a print or spend credits: those keep their own cards.
+
+**Memory:** `web/src/server/ai/memory.server.ts` keeps short facts per person in `chats.db`, with the tools `remember`, `forget` and `past_chats`. They are
+told at the start of a chat, and again only after they change. The person reads and deletes them in Settings.
+
+**TanStack AI:** used for the agent loop, tools, streaming and reconnecting, and Markdown (`TextPart` from `@tanstack/ai-react/ui`). Not used, checked 2026-12-30:
+`@tanstack/ai-memory` (no SQLite, and it edits the system text on every recall, which breaks the cache), `@tanstack/ai-generative-ui` (in the docs, not on npm),
+and its approvals (ours are checked in the engine, where a changed browser can't skip them).
+
 ## Rules
 
 - A tool that needs a yes waits inside the engine until a signed-in person answers. Nothing Claude or the web server sends

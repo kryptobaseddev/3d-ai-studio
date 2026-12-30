@@ -1,12 +1,13 @@
 import {
-  chat, chatParamsFromRequest, maxIterations, memoryStream, modelMessagesToUIMessages, resumeServerSentEventsResponse, RUN_CANCEL_REASON,
+  chat, chatParamsFromRequest, combineStrategies, maxIterations, memoryStream, modelMessagesToUIMessages, resumeServerSentEventsResponse, RUN_CANCEL_REASON,
   toServerSentEventsResponse, type ChatMiddleware, type ContentPart, type ModelMessage, type StreamChunk,
 } from "@tanstack/ai";
 import { createAnthropicChat } from "@tanstack/ai-anthropic";
 import { whoIs } from "../auth.server";
 import { engine, engineRaw } from "../engine.server";
 import { addCost, listChats, loadChat, saveChat, startChat } from "./store.server";
-import { toolbox } from "./tools.server";
+import { forget, forgetAll, memories, memoryTools, recall } from "./memory.server";
+import { endedWithShow, showTool, toolbox } from "./tools.server";
 
 /** The engine names the newest Opus for each message. This one shapes the request, and steps in if a new one refuses it. */
 const KNOWN = { id: "claude-opus-5-6", name: "Claude Opus 5.6" } as const;
@@ -93,7 +94,7 @@ function claude(key: string, use: Use) {
   return adapter;
 }
 
-function keep(id: string, use: Use): ChatMiddleware {
+function keep(id: string, use: Use, told: () => void): ChatMiddleware {
   return {
     name: "keep",
     onConfig(ctx, c) { if (ctx.phase === "beforeModel") saveChat(id, c.messages); },
@@ -106,7 +107,9 @@ function keep(id: string, use: Use): ChatMiddleware {
       ctx.emitCustomEvent("cost", { usd });
     },
     onFinish(ctx, f) {
-      if (f.finishReason !== "content_filter") saveChat(id, ctx.messages);
+      if (f.finishReason === "content_filter") return;
+      saveChat(id, ctx.messages);
+      told();
     },
   };
 }
@@ -124,7 +127,7 @@ function plain(message: string, code?: string | number) {
 
 const note = (text: string) => ({ type: "CUSTOM", name: "note", value: { text }, timestamp: Date.now() }) as StreamChunk;
 
-async function* told(stream: AsyncIterable<StreamChunk>, stopped: AbortSignal, done: () => void): AsyncGenerator<StreamChunk> {
+async function* told(stream: AsyncIterable<StreamChunk>, ended: () => boolean, done: () => void): AsyncGenerator<StreamChunk> {
   let why: string | undefined;                         // each call to Claude ends with its own RUN_FINISHED
   try {
     for await (const c of stream) {
@@ -135,7 +138,7 @@ async function* told(stream: AsyncIterable<StreamChunk>, stopped: AbortSignal, d
       }
       yield c;
     }
-    if (why === "tool_calls" && !stopped.aborted) yield note("That took too many tries, so I stopped. Tell me what to change and I'll carry on.");
+    if (why === "tool_calls" && !ended()) yield note("That took too many tries, so I stopped. Tell me what to change and I'll carry on.");
   } finally { done(); }
 }
 
@@ -156,19 +159,21 @@ export const send = answer(async (request, who) => {
       engine<{ text: string }>("/api/maker/facts", { body: { chat: id, attachments: files.map((f) => f.id), at: p.forwardedProps?.at } })]);
     if (!key) throw new Error("Claude isn't connected yet. Add a Claude API key in Settings.");
     startChat(id, who, text || "From a photo");
+    const known = recall(who, id);
     const message: ModelMessage = { role: "user", content: [
       ...files.map(({ id: a, photo }): ContentPart => ({ type: photo ? "image" : "document", source: { type: "url", value: `/api/maker/file?attachment=${a}` } } as ContentPart)),
-      { type: "text", content: `[App: ${facts.text}]` },
+      { type: "text", content: `[App: ${facts.text}${known.text}]` },
       ...(text ? [{ type: "text", content: text } as ContentPart] : [])] };
     const use = { ...(model ?? KNOWN) };
+    let shown = false;
     const stream = chat({
       adapter: claude(key, use), messages: [...old.messages, message], threadId: id, runId: p.runId, abortController: abort,
-      systemPrompts: [box.system], tools: box.tools, reasoning: { level: EFFORT, summary: false },
+      systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who, id)], reasoning: { level: EFFORT, summary: false },
       // the adapter sends `fallbacks` for this model but its types do not list it yet
       modelOptions: { max_tokens: 64_000, ...({ fallbacks: "default" } as object) }, promptCache: "short",
-      agentLoopStrategy: maxIterations(ROUNDS), middleware: [keep(id, use)],
+      agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, use, known.told)],
     });
-    return toServerSentEventsResponse(told(stream as AsyncIterable<StreamChunk>, abort.signal, done), { abortController: abort, durability: { adapter: memoryStream(request) } });
+    return toServerSentEventsResponse(told(stream as AsyncIterable<StreamChunk>, () => abort.signal.aborted || shown, done), { abortController: abort, durability: { adapter: memoryStream(request) } });
   } catch (e) { done(); throw e; }
 });
 
@@ -198,4 +203,13 @@ export const stop = answer(async (request, who) => {
 export const list = answer(async (_request, who) => {
   const { previews } = await engine<{ previews: Record<string, string> }>("/api/maker/previews", { person: who });
   return Response.json({ chats: listChats(who).map((c) => ({ ...c, at: c.at / 1000, busy: running.has(c.chat), preview: previews[c.chat] ?? null })) });
+});
+
+/** What it remembers about the person: read it, or delete one or all of it. */
+export const memory = answer(async (request, who) => {
+  if (request.method === "GET") return Response.json({ memories: memories(who) });
+  const { forget: what } = (await request.json()) as { forget: unknown };
+  if (what === "all") forgetAll(who);
+  else if (typeof what !== "number" || !forget(who, what)) throw new Error("that is already gone");
+  return Response.json({ memories: memories(who) });
 });

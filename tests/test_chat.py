@@ -266,3 +266,49 @@ def test_strangers_and_the_browser_cannot_reach_what_is_private(app):
     assert app.me.ask("/api/chat", {}, {"X-App": "0"})[0] == 403
     assert "key" not in app.me.ask("/api/maker/claude-key")[1]
     assert app.me.ask("/api/maker/tool", {"chat": chat, "call": "x", "tool": "look_up", "inputs": {"question": "x"}})[0] == 400
+
+
+SHOWN = {"title": "Print it now?", "fields": [{"name": "ink", "label": "Letters", "type": "color", "choices": [{"value": "#042f56", "label": "Navy"}]}],
+         "buttons": [{"label": "Print it"}, {"label": "Not yet"}]}
+
+
+def test_controls_end_the_answer_and_a_bad_one_goes_back(app):
+    chat = app.me.new()
+    app.fake.script = [[text("Your tag is ready."), tool("s1", "show", **SHOWN)], [text("On its way.")]]
+    ev = app.me.say(chat, "a tag")
+    assert not errors(ev) and not custom(ev, "note") and len(app.fake.seen) == 1          # Claude isn't asked to add to it
+    opened = json.dumps(app.me.ask(f"/api/chat?threadId={chat}")[1])
+    assert "Print it now?" in opened
+    assert words(app.me.say(chat, "Print it\nLetters: Navy (#042f56)", run="r2")) == "On its way."
+    kinds = [[b["type"] for b in m["content"]] for m in app.fake.seen[1][0]["messages"] if isinstance(m["content"], list)]
+    assert any("tool_result" in k for k in kinds)
+
+    app.fake.script = [[tool("s2", "show", title="Nothing in it")], [text("Never mind.")]]
+    assert words(app.me.say(app.me.new(), "x")) == "Never mind."
+
+
+def test_it_remembers_between_chats_and_the_person_can_delete_it(app):
+    me, fake = app.me, app.fake
+    fake.script = [[tool("m1", "remember", text="Likes navy on white"), tool("m2", "remember", text="Their Meshy key is msy_abcdef")], [text("Noted.")],
+                   [text("Hi.")], [text("Yes.")], [text("Gone.")], [tool("m3", "past_chats", words="navy tag")], [text("Found it.")]]
+    first = me.new()
+    me.say(first, "I always want a navy tag")
+    answers = [b for b in fake.seen[1][0]["messages"][-1]["content"] if b["type"] == "tool_result"]
+    assert "kept" in json.dumps(answers[0]) and answers[1]["is_error"]
+    kept, = me.ask("/api/memory")[1]["memories"]
+    assert kept["text"] == "Likes navy on white"
+
+    said = lambda i: json.dumps(fake.seen[i][0]["messages"][-1])
+    second = me.new()
+    me.say(second, "hello", run="r2")
+    assert "Likes navy on white" in said(2) and "Likes navy" not in json.dumps(fake.seen[2][0]["system"])
+    me.say(second, "still?", run="r3")
+    assert "Likes navy" not in said(3)                                  # told once, and it hasn't changed
+    assert me.ask("/api/memory", {"forget": kept["id"]})[1] == {"memories": []}
+    me.say(second, "and now?", run="r4")
+    assert "nothing now" in said(4)
+    me.say(second, "like last time", run="r5")
+    assert "always want a navy tag" in said(6)
+    assert fake.seen[0][0]["system"] == fake.seen[6][0]["system"]       # so it stays cached
+    stranger = Person(me.url, "no one")
+    assert stranger.ask("/api/memory")[0] == 401
