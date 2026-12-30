@@ -783,11 +783,44 @@ def cmd_tools(args) -> int:
         if args.action == "show":
             return _emit(t.public())
         params = json.loads(sys.stdin.read() if args.params == "-" else args.params)
-        for p in core.TOOLS[t.id].params if t else ():        # a bare name is a file sent to the app
+        for p in t.params if t else ():        # a bare name is a file sent to the app
             v = params.get(p.name)
             if p.type in core.FILES and v and os.path.basename(v) == v and not os.path.exists(v):
                 params[p.name] = os.path.join(args.uploads or "", v)
         return _emit(T.make(t.id if t else None, params, out=args.out, name=args.name, change=args.change))
+    except Exception as e:
+        return _emit({"error": (str(e) or type(e).__name__)[-2000:]}, ok=False)
+
+
+def cmd_templates(args) -> int:
+    """Templates people make, ship and share. Data only."""
+    from . import templates as X
+    try:
+        if args.action == "guide":
+            with open(os.path.join(os.path.dirname(X.__file__), "GUIDE.md"), encoding="utf-8") as f:
+                return _emit({"guide": f.read()})
+        if args.action == "list":
+            return _emit({"templates": [X.details(i) for i in X.tools()]})
+        if args.action == "save":
+            d = json.loads(sys.stdin.read())
+            keep = ("name", "base", "values", "ask", "recipe", "params", "group", "blurb", "keywords", "change")
+            for k, v in (d.get("values") or {}).items():
+                if isinstance(v, str) and args.uploads and os.path.basename(v) == v and os.path.isfile(os.path.join(args.uploads, v)):
+                    d["values"][k] = os.path.join(args.uploads, v)
+            r = X.save(**{k: d[k] for k in keep if d.get(k) is not None})
+            return _emit({**r, "picture": X.picture(r["id"])})
+        if args.action == "add":
+            if args.target.lower().endswith((".stl", ".3mf", ".obj", ".ply", ".glb")):
+                return _emit({"added": [X.from_model(args.target, os.path.splitext(os.path.basename(args.target))[0])]})
+            with open(args.target, "rb") as f:
+                return _emit(X.bring_in(f.read()))
+        if args.action == "share":
+            name, body = X.share([x for x in args.target.split(",") if x])
+            with open(name, "wb") as f:
+                f.write(body)
+            return _emit({"file": os.path.abspath(name)})
+        X.delete(args.target)
+        return _emit({"deleted": args.target})
     except Exception as e:
         return _emit({"error": (str(e) or type(e).__name__)[-2000:]}, ok=False)
 
@@ -1025,6 +1058,12 @@ def build_parser() -> argparse.ArgumentParser:
     mk.add_argument("--project", default="shared", help="keeps versions of one model together")
     mk.add_argument("--out", default="output/easy")
     mk.set_defaults(func=cmd_maker)
+
+    tp = sub.add_parser("templates", help="templates you make, bring in and share (save reads JSON on stdin)")
+    tp.add_argument("action", choices=["list", "guide", "save", "add", "share", "delete"])
+    tp.add_argument("target", nargs="?", default="", help="a template file or model to add, ids to share, or an id to delete")
+    tp.add_argument("--uploads", help="folder that bare file names are looked up in")
+    tp.set_defaults(func=cmd_templates)
 
     dt = sub.add_parser("tools", help="93 ready-made design tools: name signs, boxes, charms, threads, jigsaws and more")
     dt.add_argument("action", choices=["list", "show", "make"])

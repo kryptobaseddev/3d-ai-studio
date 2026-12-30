@@ -1,0 +1,213 @@
+{
+ "format": 1,
+ "id": "key-rack",
+ "name": "Key rack",
+ "blurb": "A name plate for the wall with hooks for keys.",
+ "group": "home",
+ "keywords": "keys hooks hallway family entry wall",
+ "params": [
+  {
+   "name": "text",
+   "type": "text",
+   "label": "Words",
+   "default": "Home",
+   "max": 24
+  },
+  {
+   "name": "hooks",
+   "type": "integer",
+   "label": "Hooks",
+   "default": 4,
+   "min": 1,
+   "max": 10,
+   "step": 1
+  },
+  {
+   "name": "gap",
+   "type": "number",
+   "label": "Space between hooks",
+   "default": 38,
+   "min": 24,
+   "max": 80,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "height",
+   "type": "number",
+   "label": "Plate height",
+   "default": 60,
+   "min": 40,
+   "max": 120,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "screw",
+   "type": "number",
+   "label": "Screw width",
+   "default": 4.5,
+   "min": 2,
+   "max": 10,
+   "unit": "mm",
+   "step": 0.1
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#264653"
+  },
+  {
+   "name": "ink",
+   "type": "color",
+   "label": "Lettering colour",
+   "default": "#e9c46a"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "rack",
+    "color": "{color}",
+    "shape": {
+     "op": "cut",
+     "from": {
+      "op": "join",
+      "of": [
+       {
+        "op": "plate",
+        "kind": "rounded",
+        "width": "w",
+        "depth": "height",
+        "height": 5,
+        "edge": 1
+       },
+       {
+        "op": "join",
+        "of": [
+         {
+          "op": "hull",
+          "of": [
+           {
+            "op": "cylinder",
+            "width": 9,
+            "height": 1
+           },
+           {
+            "op": "cylinder",
+            "width": 7,
+            "height": 1,
+            "at": [
+             0,
+             3,
+             18
+            ]
+           }
+          ]
+         },
+         {
+          "op": "hull",
+          "of": [
+           {
+            "op": "cylinder",
+            "width": 7,
+            "height": 1,
+            "at": [
+             0,
+             3,
+             18
+            ]
+           },
+           {
+            "op": "cylinder",
+            "width": 9,
+            "height": 1.6,
+            "at": [
+             0,
+             9,
+             24
+            ]
+           }
+          ]
+         }
+        ],
+        "repeat": "hooks",
+        "at": [
+         "(i-(hooks-1)/2)*gap",
+         "-height*0.3",
+         4.9
+        ]
+       }
+      ]
+     },
+     "take": [
+      {
+       "op": "join",
+       "of": [
+        {
+         "op": "cylinder",
+         "width": "screw",
+         "height": 20,
+         "at": [
+          0,
+          0,
+          -5
+         ]
+        },
+        {
+         "op": "cylinder",
+         "width": "screw",
+         "height": "screw/2+0.6",
+         "top": "screw*2+1",
+         "at": [
+          0,
+          0,
+          "5-screw/2-0.59"
+         ]
+        }
+       ],
+       "repeat": 2,
+       "at": [
+        "(i-0.5)*(w-2*screw-10)",
+        "height*0.28",
+        0
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "lettering",
+    "color": "{ink}",
+    "shape": {
+     "op": "text",
+     "text": "{text}",
+     "size": "height*0.3",
+     "height": 1,
+     "max_width": "w-6*screw-16",
+     "at": [
+      0,
+      "height*0.2",
+      4.99
+     ]
+    }
+   }
+  ],
+  "sums": {
+   "w": "hooks*gap+14"
+  },
+  "checks": [
+   {
+    "if": "w > 250",
+    "say": "That rack is {w} mm wide, too big for the plate. Use fewer hooks or less space."
+   }
+  ],
+  "notes": [
+   "The hooks lean gently, so they print without supports."
+  ],
+  "warnings": [
+   "For keys and light things only."
+  ]
+ }
+}

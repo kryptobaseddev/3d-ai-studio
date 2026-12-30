@@ -1,0 +1,190 @@
+{
+ "format": 1,
+ "id": "wall-hook",
+ "name": "Wall hook",
+ "blurb": "A strong hook for coats, bags or keys. It prints on its side.",
+ "group": "home",
+ "keywords": "coat bag towel hanger key wall mount",
+ "params": [
+  {
+   "name": "reach",
+   "type": "number",
+   "label": "How far it sticks out",
+   "default": 40,
+   "min": 15,
+   "max": 90,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "height",
+   "type": "number",
+   "label": "Back height",
+   "default": 80,
+   "min": 45,
+   "max": 180,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "width",
+   "type": "number",
+   "label": "Width",
+   "default": 18,
+   "min": 10,
+   "max": 60,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "wall",
+   "type": "number",
+   "label": "Thickness",
+   "default": 7,
+   "min": 4,
+   "max": 14,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "screw",
+   "type": "number",
+   "label": "Screw width",
+   "default": 4.5,
+   "min": 2,
+   "max": 10,
+   "unit": "mm",
+   "step": 0.1
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#ee6c4d"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "part",
+    "color": "{color}",
+    "shape": {
+     "op": "cut",
+     "from": {
+      "op": "outline",
+      "height": "width",
+      "edge": 0.6,
+      "round": 1.2,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        "reach+wall",
+        0
+       ],
+       [
+        "reach+wall+4",
+        "reach*0.55+8"
+       ],
+       [
+        "reach+4",
+        "reach*0.55+8"
+       ],
+       [
+        "reach-1",
+        "wall"
+       ],
+       [
+        "wall+reach*0.25",
+        "wall"
+       ],
+       [
+        "wall",
+        "wall+reach*0.25"
+       ],
+       [
+        "wall",
+        "height"
+       ],
+       [
+        0,
+        "height"
+       ]
+      ]
+     },
+     "take": [
+      {
+       "op": "join",
+       "repeat": 2,
+       "at": [
+        "wall",
+        "height-10 if i==0 else low",
+        "width/2"
+       ],
+       "turn": [
+        0,
+        -90,
+        0
+       ],
+       "of": [
+        {
+         "op": "cylinder",
+         "width": "screw",
+         "height": "wall+4",
+         "at": [
+          0,
+          0,
+          -2
+         ]
+        },
+        {
+         "op": "cylinder",
+         "width": "screw*2+1",
+         "height": "screw/2+0.6",
+         "top": "screw",
+         "at": [
+          0,
+          0,
+          -0.01
+         ]
+        },
+        {
+         "op": "cylinder",
+         "width": "screw*2+1",
+         "height": 60,
+         "at": [
+          0,
+          0,
+          -60
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "sums": {
+   "low": "reach*0.55+screw+12",
+   "least": "ceil(low+screw*2+18)"
+  },
+  "checks": [
+   {
+    "if": "height < least",
+    "say": "The back is too short for two screws. Make it at least {least} mm tall."
+   },
+   {
+    "if": "screw*2+1 > width-2",
+    "say": "The screws are too wide for this hook."
+   }
+  ],
+  "notes": [
+   "Print it lying on its side, as it comes. That is the strong way."
+  ],
+  "warnings": [
+   "Use wall plugs or a stud for anything heavy."
+  ]
+ }
+}

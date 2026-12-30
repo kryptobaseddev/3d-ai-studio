@@ -1,0 +1,166 @@
+{
+ "format": 1,
+ "id": "cable-comb",
+ "name": "Cable comb",
+ "blurb": "Keeps a row of cables tidy and evenly spaced.",
+ "group": "parts",
+ "keywords": "wire management desk pc sleeve organizer",
+ "params": [
+  {
+   "name": "cables",
+   "type": "integer",
+   "label": "Cables",
+   "default": 6,
+   "min": 2,
+   "max": 24,
+   "step": 1
+  },
+  {
+   "name": "cable",
+   "type": "number",
+   "label": "Cable width",
+   "default": 4.2,
+   "min": 1.5,
+   "max": 14,
+   "unit": "mm",
+   "step": 0.1
+  },
+  {
+   "name": "gap",
+   "type": "number",
+   "label": "Wall between",
+   "default": 2,
+   "min": 1.2,
+   "max": 8,
+   "unit": "mm",
+   "step": 0.1
+  },
+  {
+   "name": "height",
+   "type": "number",
+   "label": "Thickness",
+   "default": 5,
+   "min": 2,
+   "max": 20,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "closed",
+   "type": "bool",
+   "label": "Two rows",
+   "default": false
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#212529"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "part",
+    "color": "{color}",
+    "shape": {
+     "op": "cut",
+     "from": {
+      "op": "box",
+      "size": [
+       "cables*(cable+gap)+gap",
+       "depth",
+       "height"
+      ],
+      "corner": 1.2,
+      "edge": 0.5
+     },
+     "take": [
+      {
+       "op": "join",
+       "of": [
+        {
+         "op": "hull",
+         "of": [
+          {
+           "op": "cylinder",
+           "width": "cable",
+           "height": "height+2",
+           "at": [
+            0,
+            0,
+            -1
+           ]
+          },
+          {
+           "op": "cylinder",
+           "width": "cable*0.8",
+           "height": "height+2",
+           "at": [
+            0,
+            "cable*0.9",
+            -1
+           ]
+          }
+         ],
+         "repeat": "cables",
+         "at": [
+          "(i-(cables-1)/2)*(cable+gap)",
+          "depth/2-cable*0.95",
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "op": "join",
+       "of": [
+        {
+         "op": "hull",
+         "of": [
+          {
+           "op": "cylinder",
+           "width": "cable",
+           "height": "height+2",
+           "at": [
+            0,
+            0,
+            -1
+           ]
+          },
+          {
+           "op": "cylinder",
+           "width": "cable*0.8",
+           "height": "height+2",
+           "at": [
+            0,
+            "-cable*0.9",
+            -1
+           ]
+          }
+         ],
+         "repeat": "cables",
+         "at": [
+          "(i-(cables-1)/2)*(cable+gap)",
+          "-depth/2+cable*0.95",
+          0
+         ]
+        }
+       ],
+       "if": "closed"
+      }
+     ]
+    }
+   }
+  ],
+  "sums": {
+   "depth": "(cable*3.4+gap) if closed else (cable*1.7+gap+1)"
+  },
+  "checks": [
+   {
+    "if": "cables*(cable+gap)+gap > 250",
+    "say": "Too long for the plate. Use fewer cables."
+   }
+  ]
+ }
+}

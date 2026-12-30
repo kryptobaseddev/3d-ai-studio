@@ -10,7 +10,7 @@ import math
 import os
 import re
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace  # noqa: F401
 
 import numpy as np
 import trimesh
@@ -53,7 +53,7 @@ class Param:
     def read(self, v):
         bad = lambda why: ValueError(f"{self.label}: {why}")
         if v is None or v == "":
-            if self.required:
+            if self.required and not (v is None and self.default):
                 raise bad("this is needed")
             if v is None or self.type not in ("text", "list"):
                 return self.default
@@ -143,6 +143,7 @@ class Tool:
     keywords: str = ""
     covers: tuple = ()               # the STL Buddy tools whose job this one does
     makes: str = "model"             # "model" or "answer"
+    free: bool = False               # the person's own model: the app may turn it to its best side
 
     def public(self) -> dict:
         return {"id": self.id, "name": self.name, "group": self.group, "blurb": self.blurb, "makes": self.makes,
@@ -152,7 +153,7 @@ class Tool:
 def tool(id, name, group, blurb, params, keywords="", covers=(), makes="model"):
     def deco(fn):
         assert id not in TOOLS and group in GROUPS
-        TOOLS[id] = Tool(id, name, group, blurb, params, fn, keywords, tuple(covers), makes)
+        TOOLS[id] = Tool(id, name, group, blurb, params, fn, keywords, tuple(covers), makes, group == "change" and id != "make_flexi")
         return fn
     return deco
 
@@ -173,9 +174,15 @@ class Build:
     warnings: list = field(default_factory=list)
 
 
+def every() -> dict[str, Tool]:
+    """The built-in tools and the data templates (studio3d/templates)."""
+    from .. import templates
+    return {**TOOLS, **templates.tools()}
+
+
 def catalog() -> dict:
     return {"groups": [{"id": k, "name": v} for k, v in GROUPS.items()],
-            "tools": [t.public() for t in TOOLS.values()]}
+            "tools": [t.public() for t in every().values()]}
 
 
 def find(query: str = "", group: str | None = None) -> list[dict]:
@@ -183,8 +190,10 @@ def find(query: str = "", group: str | None = None) -> list[dict]:
     q = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if w not in
          {"a", "an", "the", "for", "my", "me", "to", "of", "with", "make", "i", "want", "and", "it", "3d", "print"}]
     hits = []
-    for t in TOOLS.values():
-        if group and t.group != group:
+    from .. import templates
+    hidden = set(templates.marks()["hide"])
+    for t in every().values():
+        if t.id in hidden or group and t.group != group:
             continue
         score = 0
         for w in q:
@@ -200,6 +209,9 @@ def find(query: str = "", group: str | None = None) -> list[dict]:
 
 def get(tool_id: str) -> Tool:
     if tool_id not in TOOLS:
+        from .. import templates
+        if t := templates.tool(tool_id):
+            return t
         near = ", ".join(h["id"] for h in find(tool_id.replace("_", " "))[:5])
         raise ValueError(f"there is no tool called {tool_id!r}" + (f"; try {near}" if near else ""))
     return TOOLS[tool_id]
@@ -299,8 +311,8 @@ def make(tool_id: str, params: dict | None = None, out: str = "output/tools", na
     meshes = [(S.to_trimesh(x.solid), x) for x in b.parts]
     files = export.write(meshes, folder, slug)
     mark = os.path.join(folder, "model.stl.as-is")
-    if t.group == "change" and len({x.piece for x in b.parts}) == 1 and t.id != "make_flexi":
-        if os.path.exists(mark):                 # the person's own model: the app may turn it to its best side
+    if t.free and len({x.piece for x in b.parts}) == 1:
+        if os.path.exists(mark):
             os.remove(mark)
     else:
         pipeline.keep_as_laid(mark[:-6])
@@ -352,6 +364,9 @@ def file_path(out: str, name: str, file: str) -> str:
 
 
 def picture_path(tool_id: str) -> str:
+    if tool_id not in TOOLS:
+        from .. import templates
+        return templates.picture(tool_id) or ""
     return os.path.join(os.path.dirname(__file__), "data", "pictures", f"{tool_id}.webp")
 
 

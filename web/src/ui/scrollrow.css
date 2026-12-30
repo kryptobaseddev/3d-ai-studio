@@ -1,0 +1,8 @@
+.scroll-row { position: relative; min-width: 0; }
+.scroll-in { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 4px; margin: 0 -4px; user-select: none; }
+.scroll-in::-webkit-scrollbar { display: none; }
+.scroll-in > button { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--r); background: var(--sunk); font-weight: 500; cursor: pointer; }
+.scroll-in > button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.scroll-go { position: absolute; z-index: 1; top: 4px; width: 60px; height: 44px; display: flex; align-items: center; border: 0; padding: 0 10px; cursor: pointer; color: var(--ink); }
+.scroll-go.left { left: -4px; background: linear-gradient(to left, transparent, var(--bg) 45%); }
+.scroll-go.right { right: -4px; justify-content: flex-end; background: linear-gradient(to right, transparent, var(--bg) 45%); }

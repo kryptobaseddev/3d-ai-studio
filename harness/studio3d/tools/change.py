@@ -388,6 +388,17 @@ def mold(p):
     return Build([Part("front half", front.rotate((90, 0, 0)), p.base_color, "front half"), Part("back half", back.rotate((-90, 0, 0)), p.base_color, "back half")], notes, ["Do not use printed molds for food or for hot metal."])
 
 
+@tool("any_model", "Any model", "change", "Prints a model you already have, at the size and number you pick.",
+      [MODEL, num("tall", "Height", 0, 0, 500, help="0 keeps the size."), whole("copies", "How many", 1, 1, 30), BASE],
+      "copy copies several scale resize stl 3mf import", ())
+def any_model(p):
+    s, notes = opened(p)
+    if p.tall:
+        k = p.tall / S.size(s)[2]
+        s = s.scale((k, k, k))
+    return Build([Part("model" if p.copies == 1 else f"model {i + 1}", s, p.base_color, f"model {i + 1}") for i in range(p.copies)], notes)
+
+
 @tool("flat_base", "Flat bottom", "change", "Slices the bottom flat so a model stands up, and can add dangling legs to sit on a shelf.",
       [MODEL, num("cut", "Cut this much off the bottom", 1, 0, 300, step=.1), num("tall", "Resize to this height first", 0, 0, 500, help="0 keeps the size."), yes("plinth", "Add a round base under it"), yes("legs", "Add dangling legs"), num("leg", "Leg length", 35, 10, 120, show_if={"legs": [True]}), num("apart", "Distance between legs", 22, 8, 150, show_if={"legs": [True]}), color("base_color", "Colour", "#8ecae6"), color("ink_color", "Leg colour", "#fb8500")],
       "stand shelf sitter level cut stable legs", ("Shelf Sitter Maker",))
