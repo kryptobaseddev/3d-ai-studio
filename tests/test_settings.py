@@ -237,6 +237,10 @@ def test_fins_a_person_placed_stay_with_the_print(tmp_path):
     line = [[x, y0, z], [x, y1, z]]
     tried = fins.draw(str(tmp_path / "jobs" / "table" / "part.stl"), [line, [[x, y0, z], [x + 0.5, y0, z]]], 0.2, "PLA")
     assert tried[0]["height"] > 3 and "triangles" in tried[0] and "too short" in tried[1]["reason"]
+    beside = [[x + 60, y0, z], [x + 60, y1, z]]
+    half = [[x, y0, z], [x + 60, y0, z]]
+    loose = fins.draw(str(tmp_path / "jobs" / "table" / "part.stl"), [beside, half], 0.2, "PLA")
+    assert all("reason" in w for w in loose)                                                      # never a wall that holds nothing
     mine = pipeline.prepare(src, "h3c", "PLA", fins=False, into="table", own_fins=[line], **kw)
     assert mine["fins"]["own"] == mine["fins"]["fins"] == 1 and first["fins"]["fins"] == 0
     again = pipeline.prepare(src, "h3c", "PETG", fins=False, into="table", **kw)                # another filament keeps them
