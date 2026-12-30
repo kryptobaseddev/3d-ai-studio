@@ -68,11 +68,7 @@ def _report(req: Request) -> Response:
 def _allow(req: Request) -> dict:
     """A person lets this app start prints on a printer. Every print still needs their yes."""
     d = req.json()
-    printer._get(d["name"])
-    cfg = printer.load_config()
-    cfg["printers"][d["name"]]["allow_start"] = d.get("on") is True
-    printer._write(cfg)
-    return {"allow_start": d.get("on") is True}
+    return printer.allow(d["name"], d.get("on") is True)
 
 
 def _read(req: Request) -> dict:

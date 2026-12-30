@@ -4,12 +4,16 @@ import json
 import os
 import random
 import sys
+import time
+import zipfile
 
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 from studio3d import native, rust  # noqa: E402
 from studio3d.bambu import discover, state  # noqa: E402
+from studio3d.easy import printer  # noqa: E402
+from test_bambu import FakePrinter, save  # noqa: E402
 
 pytestmark = pytest.mark.skipif(not (rust.on() and native.has("Connection")), reason="the Rust part is not built")
 SEEDS = int(os.environ.get("PRINTER_SEEDS", "3000"))
@@ -113,3 +117,130 @@ def test_random_announcements_read_the_same():
             lines += ["NT: " + values[0], "USN: 32X123"]
         data = r.choice(["\r\n", "\n"]).join(lines)
         same(ask("discover.parse", data=data, sender="10.0.0.5"), discover.parse(data.encode(), "10.0.0.5"))
+
+
+# ---- controls and print requests, on two connections to one simulated printer
+
+COLORS = ["#ffffff", "#000000", "#042f56", "#fafafa", "#ff0000", "", None]
+
+
+def machine(r):
+    """A report a printer could send."""
+    kind = r.choice([1, 3, 6, 6, 4, 2])
+    uid = {4: 128, 6: 32}.get(kind, 0)
+    n = {4: 1, 6: 9}.get(kind, 4)
+    trays = [{"id": str(i), "tray_type": r.choice(["PLA", "PETG", "PETG", "ABS", ""]), "tray_color": r.choice(["FFFFFFFF", "042F56FF", "000000FF", "FF0000FF", ""]),
+              "tag_uid": "0" * 16, "tray_info_idx": r.choice(["GFL99", "GFG99", ""]), "tray_sub_brands": "", "remain": 0} for i in range(n)]
+    zones = [{"zone_id": 0, "zone_slots": [0, 1, 2, 3, 4, 6, 8]}, {"zone_id": 1, "zone_slots": [5, 7]}] if kind == 6 else []
+    now = r.choice([255, 0, 1, 254])
+    return {"gcode_state": r.choice(["IDLE"] * 5 + ["FINISH", "RUNNING", "RUNNING", "PAUSE"]), "subtask_name": "thing", "nozzle_diameter": r.choice(["0.4"] * 9 + ["0.6"]),
+            "hms": r.choice([[]] * 6 + [[{"attr": 0x05000500, "code": 0x00010007}]]), "print_error": 0, "sdcard": r.choice([True] * 6 + [False]), "home_flag": r.choice([256] * 6 + [0x300]),
+            "fun": r.choice([hex(r.getrandbits(8) << 32)[2:]] * 9 + ["20000000"]), "fun2": r.choice(["0", "0", "1"]),
+            "ams": {"tray_now": str(now), "tray_exist_bits": hex(r.getrandbits(9) | r.getrandbits(9) << 16 | r.getrandbits(9) << 28)[2:],
+                    "ams": [{"id": str(uid), "info": hex(kind)[2:], "tray": trays, "zone_info": zones}]},
+            "vt_tray": {"id": "254", "tray_type": r.choice(["", "", "PETG", "PLA"]), "tray_color": "112233FF", "tag_uid": "0"},
+            "device": {"airduct": r.choice([{}, {"modeCur": 0}]), "extruder": r.choice([{}, {"state": r.choice([0, 1, 0x11]), "info": []}]),
+                       "nozzle": {"info": [{"id": 16 + i, "diameter": r.choice(["0.4"] * 5 + ["0.6"])} for i in range(9)]}}}
+
+
+def deed(r, uid):
+    """Something to ask, as a function of the job folder."""
+    unit, slot = r.choice([uid, uid, 254, 5]), r.randint(0, 8)
+    control = ("control", r.choice([("pause", None), ("resume", None), ("cancel", None), ("speed", r.choice([*state.SPEEDS.values(), "warp", None])), ("light", r.choice(["on", "off", True])),
+                                    ("dry", r.choice(["PETG", "stop", "PLA"])), ("gcode", "G28")]))
+    move = {"axis": r.choice(["X", "Y", "Z", "E"]), "mm": r.choice([1, -1, 10, -10, 5, 1.0])}
+    hands = ("hands_on", r.choice([("nozzle", r.choice([0, 200, 220.7, 300, 301, -1, True, "200", None])), ("bed", r.choice([0, 60, 100, 110, 121])), ("home", None), ("move", move), ("move", None),
+                                   ("fan", {"fan": r.choice(["part", "side", "chamber", "x"]), "percent": r.choice([0, 25, 35, 50, 99.5, 100, 101, True, None])}), ("fan", None),
+                                   ("load", [unit, slot]), ("load", None), ("unload", None), ("calibrate", None), ("melt", 1)]))
+    slot_ = ("set_filament", (unit, slot, r.choice(["pla", "PETG", "ABS"]), r.choice(["#aabbcc", "AABBCC", "red", "##aabbc"])))
+    return r.choice([control, control, hands, hands, slot_, ("request_start", None), ("request_start", None), ("request_start", None)])
+
+
+def make(r, folder, model, uid):
+    os.makedirs(folder)
+    material, several = r.choice(["PLA", "PETG", "PETG"]), r.random() < .6
+    plan = {"printer": r.choice([model.upper()] * 9 + ["A1" if model == "h3c" else "H3C"]), "material": material, "tuned_for": r.choice([None, "SUNLU PETG", "Generic PETG"]), "name": r.choice(["model", "Été"])}
+    spot = lambda: r.choice([[uid, r.randint(0, 8)], [254, 0]])  # noqa: E731
+    slot, slots = r.choice([None, spot(), [str(uid), "1"]]), None
+    if several:
+        ids = sorted(r.sample(range(1, 5), r.randint(1, 3)))
+        plan |= {"filaments_in_file": 4, "colors": [{"filament": i, "color": r.choice(COLORS), "material": material, "slot": r.choice([None, None, spot()]), "tuned_for": r.choice([None, "SUNLU PETG"])} for i in ids]}
+        slots = r.choice([None, None, {str(r.choice([*ids, *ids, 9])): spot() for _ in range(2)}])
+    with open(os.path.join(folder, "plan.json"), "w") as f:
+        json.dump(plan, f)
+    if r.random() < .95:
+        used = "".join(f'<filament id="{i}" type="{material}" used_g="{r.choice(["2", "5.25", ""])}"/>' for i in range(1, 5))
+        with zipfile.ZipFile(os.path.join(folder, "print.gcode.3mf"), "w") as z:
+            z.writestr(zipfile.ZipInfo("Metadata/slice_info.config"), r.choice([f'<config><plate><metadata key="index" value="1"/>{used}</plate></config>'] * 6 + ["<config/>", "<!DOCTYPE x><config/>"]))
+    return slot, slots
+
+
+def outcome(fn):
+    try:
+        return "ok", json.loads(json.dumps(fn()))
+    except Exception as e:  # noqa: BLE001  (the kind and the words must be the same)
+        return type(e).__name__, str(e)
+
+
+def test_random_controls_and_requests_do_the_same(tmp_path, monkeypatch):
+    from studio3d.spools import store
+    fake = FakePrinter(tmp_path, serial="32XTESTCAMERA01")
+    ways, last, done = ("0", "1"), [0, 0], set()
+    try:
+        for seed in range(int(os.environ.get("DEED_SEEDS", "1500"))):
+            r = random.Random(seed)
+            model, report = r.choice(["h3c", "h3c", "a1"]), machine(r)
+            save(fake, "Big", model=model, serial="32XTESTCAMERA01", allow_start=r.random() < .95)
+            if not seed:
+                fake.report = report
+            links = []
+            for n, way in enumerate(ways):
+                monkeypatch.setenv("STUDIO3D_RUST", way)
+                links.append(printer.link("Big"))
+                last[n] = links[n].version
+            assert [type(x).__name__ for x in links] == ["Link", "RustLink"]
+            fake.push({"command": "push_status", **report})
+            for n, link in enumerate(links):
+                assert link.wait_change(last[n], 5) != last[n], seed
+            uid = int(report["ams"]["ams"][0]["id"])
+            name, args = deed(r, uid)
+            state_of_r, got = r.getstate(), []
+            for way in ways:
+                monkeypatch.setenv("STUDIO3D_RUST", way)
+                r.setstate(state_of_r)
+                fake.got.clear(), fake.files.clear()
+                folder = str(tmp_path / way / f"job-{seed}")
+                said = []
+                if name != "request_start":
+                    said.append(outcome(lambda: getattr(printer, name)("Big", *args)))
+                else:
+                    slot, slots = make(r, folder, model, uid)
+                    said.append(outcome(lambda: printer.request_start("Big", folder, slot, slots)))
+                    ticket = said[0][1].pop("ticket") if said[0][0] == "ok" else "none"
+                    said.append(outcome(lambda: printer.waiting(folder)))
+                    if said[1][1]:
+                        assert said[1][1].pop("ticket") == ticket
+                    said.append(outcome(lambda: printer.start(folder)))
+                    said.append(outcome(lambda: printer.approve(folder, r.choice([ticket, ticket, ticket, "x"]))))
+                    said.append(outcome(lambda: printer.start(folder)))
+                    said.append(os.path.exists(os.path.join(folder, "ticket.json")))
+                    if said[4][0] == "ok":
+                        with store.db() as c:
+                            said.append([(*x[:3], json.loads(x[3])) for x in c.execute("SELECT printer, title, state, usage FROM prints")])
+                orders = [{k: v for k, v in g.items() if k not in ("sequence_id", "project_id", "task_id", "subtask_id")} for g in fake.got]
+                got.append([said, orders, [(k, len(v)) for k, v in fake.files.items()]])
+                done.add((name, args[0] if name in ("control", "hands_on") else "", said[-1][0] if name != "request_start" else said[4][0]))
+                printer.hold(False)
+            for a, b in zip(*(["\n".join(map(json.dumps, [*g[0], *g[1], g[2]])).split("\n") for g in got]), strict=True):
+                assert a == b, f"seed {seed}: {name} {args}"
+            printer.unfinished()
+        # it must have tried the things that matter, not only refusals
+        assert {("request_start", "", "ok"), ("control", "pause", "ok"), ("hands_on", "nozzle", "ok"), ("set_filament", "", "ok")} <= done
+    finally:
+        for way in ways:
+            monkeypatch.setenv("STUDIO3D_RUST", way)
+            printer.close_all()
+        while printer._cooling:
+            printer._cooling.popitem()[1].cancel()
+        printer._sent = 0.0
+        fake.close()

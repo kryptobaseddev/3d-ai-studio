@@ -20,6 +20,7 @@ import struct
 import sys
 import threading
 import time
+import weakref
 
 from .. import native, rust
 from . import state as st
@@ -294,12 +295,22 @@ class RustLink:
     """The same connection, run by Rust. It has what `Link` has."""
 
     def __init__(self, host: str, serial: str, code: str, ident: Identity, ports: dict | None = None, timeout: float = 12):
-        with _said():
+        with said():
             self._c = native.module().Connection(host, serial, code, ports or {}, ident.pins, ident._save, timeout)
 
     @property
     def raw(self) -> dict:
         return json.loads(self._c.raw())
+
+    @classmethod
+    def of(cls, c) -> "RustLink":
+        """The one for this connection, so that asking twice gives the same."""
+        with _known_lock:
+            me = _known.get(c.id)
+            if me is None:
+                me = _known[c.id] = cls.__new__(cls)
+                me._c = c
+            return me
 
     def report(self) -> str:
         """What the printer says, as text, with everything personal left out."""
@@ -325,27 +336,27 @@ class RustLink:
         return self._c.wait_change(version, timeout)
 
     def command(self, kind: str, command: str, body: dict | None = None, timeout: float = 10) -> dict:
-        with _said():
+        with said():
             return json.loads(self._c.command(kind, command, json.dumps(body or {}), timeout))
 
     def upload(self, path: str, remote: str) -> None:
-        with _said():
+        with said():
             self._c.upload(path, remote)
 
     def keep(self, path: str, name: str) -> None:
-        with _said():
+        with said():
             self._c.keep(path, name)
 
     def stored(self) -> dict:
-        with _said():
+        with said():
             return json.loads(self._c.stored())
 
     def video(self, model: str):
-        with _said():
+        with said():
             camera = self._c.pictures(model)
         try:
             while True:
-                with _said():
+                with said():
                     img = camera.picture()
                 yield img
         finally:
@@ -354,8 +365,12 @@ class RustLink:
     snapshot = Link.snapshot
 
 
+_known: weakref.WeakValueDictionary = weakref.WeakValueDictionary()
+_known_lock = threading.Lock()
+
+
 @contextlib.contextmanager
-def _said():
+def said():
     try:
         yield
     except RuntimeError as e:

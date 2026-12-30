@@ -247,6 +247,7 @@ def fake(tmp_path, monkeypatch):
     f = FakePrinter(tmp_path)
     save(f)
     yield f
+    printer._sent = 0.0
     while printer._cooling:                                 # a timer left behind would hold up the update tests
         printer._cooling.popitem()[1].cancel()
     printer.close_all()
@@ -535,13 +536,45 @@ def test_heating_and_moving_stay_inside_limits(fake):
     printer.hands_on("Small", "bed", 0)
     printer.hands_on("Small", "move", {"axis": "Z", "mm": 10})
     assert [g["param"].strip() for g in fake.got[:2]] == ["M104 S200", "M140 S0"] and "G1 Z-10.0 F900" in fake.got[2]["param"]
-    assert ("Small", "nozzle") in printer._cooling and ("Small", "bed") not in printer._cooling
+    assert printer.unfinished() == "the heating to go off"
+    printer.hands_on("Small", "nozzle", 0)
+    assert printer.unfinished() is None                        # nothing left to switch off
     printer.hands_on("Small", "load", [0, 1])
     assert fake.got[-1]["target"] == 1 and fake.got[-1]["slot_id"] == 1
     fake.push({"command": "push_status", "gcode_state": "RUNNING"})
     printer.link("Small").wait_change(1, 5)
     with pytest.raises(PrinterError, match="print is over"):
         printer.hands_on("Small", "nozzle", 200)
+
+
+def test_nothing_starts_while_the_app_is_replaced(fake, tmp_path):
+    j = str(job(tmp_path))
+    printer.hold(True)
+    try:
+        for go in (lambda: printer.start(j), lambda: printer.request_start("Small", j), lambda: printer.hands_on("Small", "bed", 60)):
+            with pytest.raises(PrinterError, match="being updated"):
+                go()
+    finally:
+        printer.hold(False)
+    assert fake.got == [] and printer.unfinished() is None
+    printer.read("Small", "status")
+    fake.push({"command": "push_status", "gcode_state": "RUNNING"})
+    printer.link("Small").wait_change(1, 5)
+    assert printer.unfinished() == "the print on Small"
+    fake.push({"command": "push_status", "gcode_state": "IDLE"})
+    printer.link("Small").wait_change(2, 5)
+    printer.approve(j, printer.request_start("Small", j)["ticket"])
+    printer.start(j)
+    assert printer.unfinished() == "a print that is being sent"            # until the printer itself says that it prints
+
+
+def test_only_the_person_can_read_the_file(fake):
+    printer.allow("Small", False)
+    assert os.stat(printer._cfg_path()).st_mode & 0o777 == 0o600 and printer.list_printers()[0]["allow_start"] is False
+    with pytest.raises(ValueError, match="saved printers: .*Small"):
+        printer.allow("Nope", True)
+    printer.read("Small", "status")
+    assert printer.load_config()["printers"]["Small"]["pins"].keys() == {"8883"}
 
 
 def test_newer_printers_get_the_newer_commands(fake):

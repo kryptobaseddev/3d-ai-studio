@@ -4,7 +4,7 @@ use crate::words::explain;
 use serde_json::{Map, Value, json};
 use studio3d_spools::py;
 
-const SPEEDS: [&str; 4] = ["silent", "standard", "sport", "ludicrous"];
+pub const SPEEDS: [&str; 4] = ["silent", "standard", "sport", "ludicrous"];
 
 fn unit_name(kind: i64) -> &'static str {
     match kind {
@@ -63,13 +63,13 @@ pub fn merge(old: &mut Value, new: Value) {
     }
 }
 
-fn hex(v: &Value) -> Option<i128> {
+pub fn hex(v: &Value) -> Option<i128> {
     let s = py::text(v);
     let s = s.trim().to_lowercase();
     i128::from_str_radix(s.strip_prefix("0x").unwrap_or(&s), 16).ok()
 }
 
-fn list(v: &Value) -> &[Value] {
+pub fn list(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
 
