@@ -88,6 +88,7 @@ def app(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     fake = claude.start()
     monkeypatch.setenv("ANTHROPIC_BASE_URL", fake.url)
+    monkeypatch.setenv("STUDIO3D_MESHY_URL", "http://127.0.0.1:9")
     keys._newest.clear()
     engine = App(0, str(tmp_path / "out"))
     threading.Thread(target=engine.serve_forever, daemon=True).start()
