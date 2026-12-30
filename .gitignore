@@ -23,3 +23,4 @@ output/*/
 output/manifest.json
 # build caches
 *.tsbuildinfo
+harness/plate-core/target/
