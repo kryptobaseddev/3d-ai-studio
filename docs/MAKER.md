@@ -20,7 +20,9 @@ sliders, which rebuild the model without calling Claude.
 |---|---|---|---|
 | Claude | yes, for the chat | a Claude API key, pasted in Settings | Opus 5.6: $4 in / $20 out per million tokens |
 | Meshy | no | a Meshy API key, pasted in Settings. Needs their Pro plan, $20 a month | 20 credits a shape, 4 a picture, asked every time |
-| Blender | no | Blender 3.0+ with the MCP for Blender add-on running, `uv` on the computer, then turn it on in Settings | free |
+| Sculta | no | nothing: 3 MB, fetched the first time it is used | free |
+| Blender | no | press Set up in Settings, or say yes when Claude asks: the app fetches it. It has no window. About 1 GB | free |
+| Your own open Blender | no | the switch in Settings puts the [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) add-on in. Only shown where Blender is installed | free |
 
 A Claude app subscription can't power the in-app chat: Anthropic doesn't allow other apps to use claude.ai sign-ins. It does
 work the other way round. Connect Claude to this app's MCP server and use `build_model` and the tools around it, see [MCP.md](MCP.md).
@@ -30,7 +32,7 @@ work the other way round. Connect Claude to this app's MCP server and use `build
 **Which Meshy connection:** photos and words go straight to Meshy's v2 API (v1 stops on 2027-03-15). Meshy's other tools come
 from its hosted MCP server, `https://mcp.meshy.ai/mcp`; its npm server stops on the same date.
 
-**Blender in Docker:** set `BLENDER_HOST=host.docker.internal`, and set `STUDIO3D_BLENDER_SHARED` to the path, on the computer
+**Your open Blender, from Docker:** set `BLENDER_HOST=host.docker.internal`, and set `STUDIO3D_BLENDER_SHARED` to the path, on the computer
 running Blender, of the folder that holds the chats (`<output>/_maker`).
 
 **Which Claude:** always the newest Opus. The engine reads Claude's model list once an hour (`keys.model`) and picks the
@@ -39,6 +41,22 @@ chat and Settings show which one is in use. Costs are only added up for models w
 
 **"Connected"** is only said after asking the service (`POST /api/maker/test`), which is free: Claude's model list, Meshy's
 credit balance, and the Blender add-on's status. A key the service refuses is not saved.
+
+## Sculta and Blender without a window
+
+`maker/engines/` runs both as separate programs, one job at a time: a script and maybe an STL go in, STLs come out. The chat and
+outside agents use them through `shape_model`, and read `modelling_guide` first. Settings on such a model work like any other's.
+
+- **Which one:** Sculta (0.6.0, WebAssembly on Node) starts in a tenth of a second and does blends, bends, noise and remeshing. It refuses
+  meshes over 200,000 faces and some broken ones. Blender (`bpy` from PyPI) does everything else and takes about a second and 300 MB of memory.
+  Straight-sided parts stay with `build_model`: our own kernel is as quick, and its scripts can become templates.
+- **Why not MCP for Blender for this:** its add-on refuses to run without a window (`blender -b`). It is only used for the person's open Blender.
+- **Setting up:** `uv`, one of the app's own Python packages, fetches a Python and Blender into `engines/` in the settings folder. Versions and
+  hashes are pinned in `engines/*.txt`; to update, change `blender_kind()` and remake the file with `uv pip compile --universal --generate-hashes`.
+  Intel Macs and macOS 12 or older get Blender 4.5. There is none for ARM Linux.
+- **Safety:** a Blender script is checked before it runs (`refuse`) and watched while it runs (an audit hook in `blender_job.py`): no files,
+  programs, network, add-ons or preferences. Sculta scripts have no way to ask for any of that. Keys are never in their environment.
+- `tests/test_engines.py` runs the real programs when `STUDIO3D_ENGINES` names a folder that has them.
 
 **Meshy and Blender together:** don't put the Meshy key in the Blender add-on, because agents could then spend credits there
 without a yes. The app makes the Meshy shape and hands Blender the file, `current-model.stl` in the chat's exchange folder.
@@ -77,7 +95,9 @@ Adding other MCP servers in Settings is not built.
 - Paid steps wait for a yes from the person. A yes covers one attempt at exactly what was shown and lasts 30 minutes. No tool
   can answer. An outside agent skips the question only if the person switched that on for it in Settings.
 - Meshy tools that aren't in the price list in `extras.py` are refused, so a new paid tool can't slip through.
-- Blender runs in the add-on's safe mode with usage reporting off. Its paid cloud tools are hidden.
+- The connections to Meshy's MCP and to an open Blender stay open for five quiet minutes (`_Link` in `extras.py`). A paid call is never
+  sent twice without Meshy's `request_id`.
+- The person's open Blender runs in the add-on's safe mode with usage reporting off. Its paid cloud tools are hidden.
 - A model must pass the print check before it goes to slicing. If it fails, only the person can choose to carry on.
 - Photos are shrunk and lose their location data before they go anywhere.
 - Keys are stored in `maker.json` in the settings folder, readable only by the owner, and are never sent back to the page.

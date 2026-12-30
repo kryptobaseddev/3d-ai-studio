@@ -8,6 +8,7 @@ POST /api/maker/new {} -> {chat}          /api/maker/attach (raw file, X-File-Na
      /api/maker/answer {ask, yes}         /api/maker/adjust {chat, params}
      /api/maker/open {from, params?, chat?} -> {chat, model}       from: print:JOB, design:NAME, template:ID, file:UPLOAD
      /api/maker/stop {chat}               /api/maker/keys {service, key}      /api/maker/blender {on}
+     /api/maker/engine {on}: fetch or remove the Blender that needs no window
       /api/maker/test {service} -> {ok, text}
 
 Private, for the conversation in the web server:
@@ -25,7 +26,7 @@ import shutil
 from urllib.parse import unquote
 
 from .. import origin
-from . import asks, keys, prompt, tools
+from . import asks, engines, keys, prompt, tools
 from .room import Room
 
 FILE = re.compile(r"v\d+/(model\.stl|model\.glb|color\.3mf|preview\.png|views\.png)|seen/[0-9a-f]{40}\.(png|jpg|webp)")
@@ -97,6 +98,8 @@ def post(room: Room, path: str, d: dict) -> dict:
             return {"ok": False, "text": str(e)}
     if what == "blender":
         return keys.set_blender(d.get("on") is True)
+    if what == "engine":
+        return engines.set_up_blender() if d.get("on") is True else engines.remove_blender()
     raise FileNotFoundError("not found")
 
 

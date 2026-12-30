@@ -32,7 +32,8 @@ benchmark. A static React + three.js app previews results.
   - `spec.py` — `ModelSpec` + `PRINTER_PROFILES`
   - `maker/` — the chat: words, photos and sliders to a printable model, with optional Meshy and Blender. Read
     `docs/MAKER.md` first. Paid steps need the person's yes; never give an agent a way to answer. The conversation itself is
-    TanStack AI in `web/src/server/ai/`. Tests: `tests/test_maker.py`, `tests/test_chat.py` (needs the built screens).
+    TanStack AI in `web/src/server/ai/`. `maker/engines/` runs Sculta and Blender with no window; the app fetches both.
+    Tests: `tests/test_maker.py`, `tests/test_engines.py`, `tests/test_chat.py` (needs the built screens).
   - `tools/` — 94 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
     definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
   - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.

@@ -159,6 +159,23 @@ def one_piece(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, str | None]:
     return out, f"{len(parts) - len(big)} loose crumbs were removed." if len(parts) > len(big) else None
 
 
+def join(parts: list, pieces: int = 1) -> tuple[trimesh.Trimesh, str | None]:
+    """What a modelling program left on its table, as one solid, or as separate ones when that is wanted."""
+    solid = [make_solid(p) for p in parts]
+    note = next((n for _, n in solid if n), None)
+    parts = []
+    for m, _ in solid:
+        shells = m.split(only_watertight=False) if m.body_count > 1 else [m]
+        parts += [m] if any(x.volume <= 0 for x in shells) else list(shells)             # an inside-out shell is a hollow: keep it
+    if len(parts) > 1:
+        try:
+            joined = trimesh.boolean.union(parts)
+        except Exception:
+            joined = rebuild(trimesh.util.concatenate(parts))
+        return joined, note
+    return parts[0], note
+
+
 def check(mesh: trimesh.Trimesh, bed, material: str = "PLA", pieces: int = 1) -> dict:
     r = validate(mesh.copy(), material=material.upper(), bed_mm=tuple(bed), do_repair=False, expected_components=pieces)
     k = r.metrics["kernel_metrics"]
@@ -172,6 +189,17 @@ def check(mesh: trimesh.Trimesh, bed, material: str = "PLA", pieces: int = 1) ->
 VIEWS = {"front": (-90, 8), "right": (0, 8), "top": (-90, 89.9), "corner": (-55, 28)}
 
 
+def _first_faces(mesh, toward, right, up, mid, k, px):
+    """The face each pixel looks at, or -1; None without the fast ray library. ``k`` is for half this many pixels."""
+    if type(mesh.ray).__module__ != "trimesh.ray.ray_pyembree":
+        return None
+    at = (np.arange(px) + 0.5 - px / 2) / (2 * k)
+    x, y = np.meshgrid(at + mid[0], at[::-1] + mid[1])
+    far = (mesh.vertices @ toward).max() + 1
+    rays = x.reshape(-1, 1) * right + y.reshape(-1, 1) * up + far * toward
+    return mesh.ray.intersects_first(rays, np.broadcast_to(-toward, rays.shape))
+
+
 def draw(mesh: trimesh.Trimesh, view: str = "corner", px: int = 720):
     """Shaded picture with true hidden surfaces and no graphics card. Returns a PIL image."""
     from PIL import Image, ImageFilter
@@ -183,14 +211,21 @@ def draw(mesh: trimesh.Trimesh, view: str = "corner", px: int = 720):
     v = mesh.vertices @ basis
     mid, span = (v.min(0) + v.max(0)) / 2, max(np.ptp(v, axis=0).max(), 1e-6)
     k = 0.86 * px / span
+    light = right * -0.35 + up * 0.55 + toward * 0.76
+    light /= np.linalg.norm(light)
+    if (seen := _first_faces(mesh, toward, right, up, mid, k, 2 * px)) is not None:
+        img = np.full((4 * px * px, 3), 255, np.uint8)
+        hit = seen >= 0
+        shade = 0.3 + 0.7 * np.clip(mesh.face_normals[seen[hit]] @ light, 0, 1)
+        img[hit] = (np.array([120, 170, 235]) * shade[:, None]).astype(np.uint8)
+        return Image.fromarray(img.reshape(2 * px, 2 * px, 3)).reduce(2)
     # spread the points by how big each face LOOKS from here, so every pixel gets its share
     facing = mesh.area_faces * np.clip(mesh.face_normals @ toward, 0, None)
     pts, face = trimesh.sample.sample_surface(mesh, 5 * px * px, face_weight=facing, seed=1)
     n = mesh.face_normals[face]
     xy = np.clip(((pts @ basis - mid) * k + px / 2).astype(int), 0, px - 1)
     order = np.argsort(pts @ toward)
-    light = right * -0.35 + up * 0.55 + toward * 0.76
-    shade = 0.3 + 0.7 * np.clip(n @ (light / np.linalg.norm(light)), 0, 1)
+    shade = 0.3 + 0.7 * np.clip(n @ light, 0, 1)
     img = np.full((px, px, 3), 255, np.uint8)
     img[px - 1 - xy[order, 1], xy[order, 0]] = (np.array([120, 170, 235]) * shade[order, None]).astype(np.uint8)
     return Image.fromarray(img).filter(ImageFilter.MedianFilter(5))

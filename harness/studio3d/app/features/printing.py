@@ -200,7 +200,7 @@ BRIEF = ("job", "name", "note", "printer", "material", "goal", "changes", "size_
 
 def _t_overview(call: Call) -> dict:
     from ...find import thingiverse
-    from ...maker import asks, keys, shop
+    from ...maker import asks, engines, keys, shop
     jobs = _all_jobs(call.app.out)
     return {
         "printers": shop.my_printers(None)["printers"],
@@ -208,6 +208,8 @@ def _t_overview(call: Call) -> dict:
         "waiting_for_the_person": {"prints": [{"job": j["job"], **j["waiting"]} for j in jobs if j["waiting"]],
                                    "questions": asks.pending(os.path.join(call.app.out, "_maker")), "answer_at": call.page("/")},
         "connected": {**{k: v["connected"] for k, v in keys.status().items()}, "thingiverse": thingiverse.connected()},
+        "shape_model_engines": {"sculta": True, "blender": "ready" if engines.ready("blender") else "the first use asks the person to set it up"
+                                if engines.blender_kind() else False},
         "can_slice": pipeline.slicer_status()["ready"],
         "can_open": [n for n, on in (("studio", pipeline.can_open()), ("connect", pipeline.can_connect())) if on],
         "choices": {"goal": {k: g["about"] for k, g in settings.GOALS.items()},

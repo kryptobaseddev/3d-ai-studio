@@ -14,7 +14,7 @@ from .. import kb, origin
 from ..easy import pipeline, settings
 from ..sandbox import run_script_text
 from ..spec import slugify
-from . import asks, extras, keys, measure, meshy, shape, shop
+from . import asks, engines, extras, keys, measure, meshy, shape, shop
 
 CURRENT = "current-model.stl"      # what Blender finds in the exchange folder
 PHOTOS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif")
@@ -52,24 +52,39 @@ def _tool(name, description, props, required=()):
                              "additionalProperties": False}}
 
 
+TOPICS = ("patterns", "deform", "curves", "remesh", "scene", "stdlib", "limits")
+SLIDERS = {"type": "array", "maxItems": 24, "description": "what a person can change without you: the few that matter most first. "
+           "Derive every other size from them in the script, so any mix in range still works. A size needs min and max; "
+           "words, a choice (with choices) or a switch need type",
+           "items": {"type": "object", "additionalProperties": False,
+                     "properties": {"key": {**STR, "pattern": "^[a-z][a-z0-9_]{0,30}$"}, "label": {**STR, "description": "plain words, like 'Hook width'"},
+                                    "type": {"type": "string", "enum": list(KINDS)},
+                                    "value": {"type": ["number", "string", "boolean"]}, "min": NUM, "max": NUM, "unit": STR,
+                                    "choices": {"type": "array", "items": STR, "minItems": 2, "maxItems": 40},
+                                    "advanced": {"type": "boolean", "description": "true tucks it under More choices"}},
+                     "required": ["key", "label", "value"]}}
 TOOLS = [
     _tool("build_model", "Build a new version of the model from a studio3d script. Returns four views and a print check. "
           "Look at the views and compare them with what was asked before you reply. Use this for anything with straight "
           "sides, holes, fits or measurements, and for simple figures.",
           {"name": {**STR, "description": "short name, like 'desk hook'"},
            "script": {**STR, "description": "defines build() returning a Solid. Read adjustable sizes from P, e.g. P['width']"},
-           "sliders": {"type": "array", "maxItems": 24, "description": "what a person can change without you: the few that matter most first. "
-                       "Derive every other size from them in the script, so any mix in range still works. A size needs min and max; "
-                       "words, a choice (with choices) or a switch need type",
-                       "items": {"type": "object", "additionalProperties": False,
-                                 "properties": {"key": {**STR, "pattern": "^[a-z][a-z0-9_]{0,30}$"}, "label": {**STR, "description": "plain words, like 'Hook width'"},
-                                                "type": {"type": "string", "enum": list(KINDS)},
-                                                "value": {"type": ["number", "string", "boolean"]}, "min": NUM, "max": NUM, "unit": STR,
-                                                "choices": {"type": "array", "items": STR, "minItems": 2, "maxItems": 40},
-                                                "advanced": {"type": "boolean", "description": "true tucks it under More choices"}},
-                                 "required": ["key", "label", "value"]}},
+           "sliders": SLIDERS,
            "pieces": {"type": "integer", "minimum": 1, "description": "separate parts on purpose; default 1"}},
           ["name", "script"]),
+    _tool("shape_model", "Build or change an organic, soft or freeform shape with a script for Sculta or Blender. Free, no window, nothing opens on the "
+          "person's screen. Sculta is always there and answers in about a second: blends that flow together, bends, twists, noise, remeshing, gears, "
+          "threads. Blender is for what Sculta can't do: sculpt brushes, cloth and soft folds, geometry like skin and "
+          "displacement, and big or broken meshes over 200,000 faces. Read `modelling_guide` for the engine once before your first script. "
+          "Returns four views and a print check, like build_model.",
+          {"engine": {"type": "string", "enum": ["sculta", "blender"]}, "name": {**STR, "description": "short name, like 'garden frog'"},
+           "script": {**STR, "description": "millimetres, Z up. Settings are variables in Sculta and P['key'] in Blender"},
+           "change_current": {"type": "boolean", "description": "true to work on the current model: load(\"current.stl\") in Sculta, the object `current` in Blender"},
+           "sliders": {"type": "array", "items": {"type": "object"}, "description": "settings, written as in build_model"},
+           "pieces": {"type": "integer", "minimum": 1, "description": "separate parts on purpose; default 1"}},
+          ["engine", "name", "script"]),
+    _tool("modelling_guide", "How to write scripts for shape_model: the language, what is allowed, and a working example. For Sculta, a topic goes deeper.",
+          {"engine": {"type": "string", "enum": ["sculta", "blender"]}, "topic": {"type": "string", "enum": list(TOPICS)}}, ["engine"]),
     _tool("set_sliders", "Rebuild the current model with new values for its settings, keeping its script.",
           {"values": {"type": "object"}}, ["values"]),
     _tool("open_model", "Make something the person already has the current model, to change it: a print, a finished design, a template, a file "
@@ -101,9 +116,10 @@ TOOLS = [
           {"longest_mm": NUM}, ["longest_mm"]),
     _tool("look_up", "Search the printing and modelling rules: wall sizes, clearances for fits, script recipes and fixes.",
           {"question": STR}, ["question"]),
-    _tool("extra_tools", "List what a connected extra can do, with inputs and cost.",
+    _tool("extra_tools", "List what a connected extra can do, with inputs and cost: Meshy's other tools, or the person's own open Blender window. "
+          "To model in Blender without their window, use shape_model.",
           {"service": {"type": "string", "enum": ["meshy", "blender"]}}, ["service"]),
-    _tool("use_extra", "Use one Meshy or Blender tool. Paid ones ask the person first.",
+    _tool("use_extra", "Use one tool from extra_tools. Paid ones, and the first use of their open Blender, ask the person first.",
           {"service": {"type": "string", "enum": ["meshy", "blender"]}, "tool": STR, "inputs": {"type": "object"}},
           ["service", "tool", "inputs"]),
     _tool("get_ready_to_print", "Turn the current model the best way up, add supports, pick settings and slice it. Never prints. "
@@ -120,6 +136,42 @@ TOOLS = [
           ["printer", "material", "goal"]),
     *shop.TOOLS,
 ]
+
+
+SCULTA_GUIDE = """Millimetres are already set: don't call units(). Every named part whose name has no leading _ is printed, so join them with add() or
+smooth_add(), or start helpers with _. Round things have 32 flat sides unless you say segs=96. smooth_add(b, at=, k=) is the way to make a
+body flow into a head or a handle into a cup; a smaller voxel_size keeps more detail. In bad meshes, use remesh() before cutting.
+Example: _body = sphere(20, segs=64) | scale(1.35, 1, 0.85)
+duck = _body | smooth_add(sphere(12), at=(18, 0, 24), k=8) | smooth_add(sphere(5), at=(31, 0, 22), k=3)
+Topics to read when needed: """ + ", ".join(TOPICS) + "\n\n"
+BLENDER_GUIDE = """Blender's Python, with no window. 1 unit is 1 mm, Z up, the scene starts empty. Ready to use: bpy, bmesh, math, mathutils, Vector, np, random,
+P (the settings) and `current` (with change_current). print() comes back to you. Everything visible at the end is taken as it looks with its
+modifiers, and joined into one solid; hide helpers with hide_render = True. Overlap parts by a millimetre, and finish soft shapes with a
+voxel Remesh (voxel_size 0.4 to 1) so they are solid. bpy.ops works for object, mesh, curve, sculpt, transform, mball, node, cloth and paint.
+Files, rendering, preferences, add-ons, other modules and getattr are off. No sculpt strokes from a mouse: use modifiers, bmesh, metaballs, or
+move vertices with np. For cloth, step the frames with bpy.context.scene.frame_set.
+Example:
+bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=P['size'] / 2)
+body = bpy.context.object
+tex = bpy.data.textures.new('bumps', 'CLOUDS'); tex.noise_scale = 8
+d = body.modifiers.new('bumps', 'DISPLACE'); d.texture = tex; d.strength = 3
+r = body.modifiers.new('solid', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = 0.6
+"""
+
+
+def modelling_guide(engine: str, topic: str | None = None) -> str:
+    if engine == "sculta":
+        return engines.sculta_guide(topic) if topic else SCULTA_GUIDE + engines.sculta_guide()
+    return BLENDER_GUIDE if engines.ready("blender") else \
+        "Blender isn't set up yet. Your first shape_model call with it asks the person, and then the app sets it up by itself.\n\n" + BLENDER_GUIDE
+
+
+def _fits(given, schema: dict) -> None:
+    import jsonschema
+    try:
+        jsonschema.validate(given, schema)
+    except jsonschema.ValidationError as e:
+        raise ValueError(f"bad input at {'/'.join(map(str, e.path)) or 'top level'}: {e.message}"[:500]) from None
 
 
 def attach(root: str, name: str, data: bytes) -> dict:
@@ -220,6 +272,8 @@ class Work:
         v = (self.versions() or [0])[-1] + 1
         folder = os.path.join(self.dir, f"v{v}")
         shape.save(mesh, folder)
+        if start := more.pop("start", None):
+            shutil.copyfile(start, os.path.join(folder, "start.stl"))
         if script:
             with open(os.path.join(folder, "script.py"), "w", encoding="utf-8") as f:
                 f.write(script)
@@ -276,14 +330,10 @@ class Work:
     # ---- tools
 
     def run(self, name: str, args: dict) -> list[dict]:
-        import jsonschema
         t = next((t for t in TOOLS if t["name"] == name), None)
         if not t:
             raise ValueError(f"no tool called {name}")
-        try:
-            jsonschema.validate(args, t["input_schema"])
-        except jsonschema.ValidationError as e:
-            raise ValueError(f"bad input at {'/'.join(map(str, e.path)) or 'top level'}: {e.message}"[:500]) from None
+        _fits(args, t["input_schema"])
         r = shop.RUN[name](self, **args) if name in shop.RUN else getattr(self, "_" + name)(**args)
         return r if isinstance(r, list) else [{"type": "text", "text": json.dumps(r)}]
 
@@ -321,6 +371,40 @@ class Work:
         mesh = run_script_text(script, timeout=90, cpu_seconds=80, params={s["key"]: s["value"] for s in sliders})
         return self._show(self._keep(mesh, name, "script", pieces, script=script, sliders=sliders))
 
+    def _run_script(self, made: dict):
+        """A script to a mesh, in the engine it was written for."""
+        params = {s["key"]: s["value"] for s in made["sliders"]}
+        if not made.get("engine"):
+            return run_script_text(made["script"], timeout=90, cpu_seconds=80, params=params), None, {}
+        parts, said = engines.run(made["engine"], made["script"], params, made.get("start"))
+        if not parts:
+            raise ValueError("the script ran but left no solid to print" + (f". It printed: {said[:500]}" if said else ""))
+        mesh, note = shape.join(parts, made["pieces"])
+        return mesh, note, {k: v for k, v in (("engine", made["engine"]), ("start", made.get("start")), ("printed", said.strip()[:3000])) if v}
+
+    def _shape_model(self, engine, name, script, change_current=False, sliders=(), pieces=1):
+        self.emit(type="working", text=f"Shaping {name} in {engines.NAMES[engine]}")
+        _fits(list(sliders), SLIDERS)
+        for s in sliders:
+            s["value"] = _read(s, s["value"])
+        if len({s["key"] for s in sliders}) < len(sliders):
+            raise ValueError("two settings have the same key")
+        if engine == "blender" and not engines.ready("blender") and engines.blender_kind():
+            self._yes("Set up Blender on the computer running this app? It downloads about 430 MB and takes 1 GB. It works by itself, with no window.",
+                      "set up blender")
+            self.emit(type="working", text="Setting up Blender. This takes a few minutes")
+            engines.set_up_blender(wait=True)
+            if not engines.ready("blender"):
+                raise RuntimeError(engines.status()["text"] or "Blender couldn't be set up")
+            self.emit(type="working", text=f"Shaping {name} in Blender")
+        start = self.path(self.info()) if change_current else None
+        made = {"script": script, "sliders": list(sliders), "pieces": pieces, "engine": engine, "start": start}
+        mesh, note, more = self._run_script(made)
+        return self._show(self._keep(mesh, name, "script", pieces, [note], script=script, sliders=sliders, **more))
+
+    def _modelling_guide(self, engine, topic=None):
+        return [{"type": "text", "text": modelling_guide(engine, topic)}]
+
     def _set_sliders(self, values):
         return self._show(self.adjust(values))
 
@@ -334,10 +418,9 @@ class Work:
         if now.get("design"):
             return shop.remake(self, now, values)
         sliders = [{**s, "value": _read(s, values[s["key"]])} if s["key"] in values else s for s in now["sliders"]]
-        with open(self.path(now, "script.py"), encoding="utf-8") as f:
-            script = f.read()
-        mesh = run_script_text(script, timeout=90, cpu_seconds=80, params={s["key"]: s["value"] for s in sliders})
-        return self._keep(mesh, now["name"], "sliders", now["pieces"], script=script, sliders=sliders)
+        made = {**origin.of_folder(os.path.dirname(self.path(now))), "sliders": sliders}
+        mesh, note, more = self._run_script(made)
+        return self._keep(mesh, now["name"], "sliders", now["pieces"], [note], script=made["script"], sliders=sliders, **more)
 
     def _import(self, path: str, name: str, how: str, longest_mm=None, fuse=False):
         mesh = shape.load(path)
@@ -395,9 +478,9 @@ class Work:
             if "version" not in r:
                 raise ValueError("that one gives an answer, not a model")
             return r
-        if made and made.get("script"):
-            mesh = run_script_text(made["script"], timeout=90, cpu_seconds=80, params={s["key"]: s["value"] for s in made["sliders"]})
-            return self._keep(mesh, name, "script", made["pieces"], script=made["script"], sliders=made["sliders"], opened=opened)
+        if made and made.get("script") and os.path.exists(made.get("start") or "."):
+            mesh, note, more = self._run_script(made)
+            return self._keep(mesh, name, "script", made["pieces"], [note], script=made["script"], sliders=made["sliders"], opened=opened, **more)
         mesh, note = shape.make_solid(shape.load(path))
         info = self._keep(mesh, name, how, max(1, int(mesh.body_count)), [note, origin.GONE if made else None], opened=opened)
         if pipeline.is_laid_out(path):
@@ -415,7 +498,7 @@ class Work:
         if info.get("design"):
             more["change_with"] = f"use_design with id {info['design']['tool']!r} and only the settings that change"
         elif os.path.isfile(self.path(info, "script.py")):
-            more["change_with"] = "set_sliders for its settings, or build_model with a changed copy of the script"
+            more["change_with"] = f"set_sliders for its settings, or {'shape_model' if info.get('engine') else 'build_model'} with a changed copy of the script"
             with open(self.path(info, "script.py"), encoding="utf-8") as f:
                 more["script"] = f.read()
         r[0]["text"] = json.dumps({**json.loads(r[0]["text"]), **{k: v for k, v in more.items() if v is not None}})

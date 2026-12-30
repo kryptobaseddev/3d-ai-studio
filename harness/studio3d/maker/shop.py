@@ -134,6 +134,8 @@ def save_template(work, name="", blurb="", group=None, ask=None, guide=False, re
         from .tools import as_params
         if not os.path.isfile(work.path(now, "script.py")):
             raise ValueError("this is a plain shape with no settings. Rebuild it with build_model and sliders first, or keep it as it is from the Templates screen")
+        if now.get("engine"):
+            raise ValueError("a shape made in Sculta or Blender can't become a template with settings yet. The person can keep it as it is from the Templates screen")
         with open(work.path(now, "script.py"), encoding="utf-8") as f:
             script = f.read()
         ps = [{**p, "advanced": p["name"] not in ask} if ask is not None else p for p in as_params(now["sliders"])]

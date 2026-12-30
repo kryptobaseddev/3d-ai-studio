@@ -38,7 +38,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-venv ca-certificates openssl ffmpeg tini libstdc++6 libatomic1 \
       fontconfig fonts-dejavu-core fonts-dancingscript fonts-comfortaa fonts-lobster fonts-open-sans \
-      $([ "$TARGETARCH" = amd64 ] && echo libgtk-3-0t64 libwebkit2gtk-4.1-0 libgl1 libegl1 libsecret-1-0 libhwy1t64 \
+      $([ "$TARGETARCH" = amd64 ] && echo libgtk-3-0t64 libsm6 libxi6 libxfixes3 libxrender1 libxkbcommon0 libwebkit2gtk-4.1-0 libgl1 libegl1 libsecret-1-0 libhwy1t64 \
         libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 libgstreamer-gl1.0-0) \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/bin/node /usr/local/bin/node

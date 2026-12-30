@@ -94,6 +94,25 @@ def test_every_feature_loaded_and_tools_are_well_formed(engine):
     assert len(names) == len(set(names)) and all(re.fullmatch(r"[a-z_]{3,40}", n) for n in names)
 
 
+def test_the_daily_list_is_short_and_the_rest_can_be_found_and_used(engine):
+    async def go(c):
+        names = {t.name for t in (await c.list_tools()).tools}
+        assert len(names) == len(agents.DAILY) < 40 and "prints_delete" not in names
+        assert "prints_delete" in data(await c.call_tool("find_tools", {}))["tools"]
+        found = data(await c.call_tool("find_tools", {"words": "spools_places"}))["tools"]
+        assert [t["name"] for t in found] == ["spools_places"] and "new" in found[0]["inputs"]
+        data(await c.call_tool("use_tool", {"name": "spools_places", "inputs": {"new": "Shelf"}}))
+        data(await c.call_tool("use_tool", {"name": "use_tool", "inputs": {}}), error=True)
+        data(await c.call_tool("use_tool", {"name": "nothing"}), error=True)
+        data(await c.call_tool("printers_list", {}))                     # its own name works too
+    engine(go)
+    head = {"X-Engine-Secret": engine.app.secret}
+
+    async def all_of(c):
+        return {t.name for t in (await c.list_tools()).tools}
+    assert talk(engine.base + "/mcp?tools=all", auth.new_agent("All")["key"], all_of, **head) == set(engine.app.agents.tools)
+
+
 def test_messages_that_break_the_protocol_are_refused(engine):
     def post(msg, **h):
         r = urllib.request.Request(engine.base + "/mcp", json.dumps(msg).encode(), {
@@ -254,3 +273,12 @@ def test_stdio_serves_the_same_tools_to_a_real_client(tmp_path):
             assert os.path.isfile(here)
             assert data(await c.call_tool("model_check", {"file": here}))
     asyncio.run(go())
+
+
+def test_an_opened_model_comes_back_with_the_apps_name_for_it(engine):
+    async def go(c):
+        await c.call_tool("build_model", {"project": "peg", "name": "peg", "script": "result = box(9, 9, P['h'])",
+                                          "sliders": [{"key": "h", "label": "Height", "value": 9, "min": 5, "max": 20}]})
+        r = data(await c.call_tool("open_model", {"project": "peg"}))
+        assert r["file"].startswith("peg") and "/" not in r["file"] and r["adjustable"] and "box(9" in r["script"]
+    engine(go)

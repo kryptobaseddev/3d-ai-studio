@@ -10,6 +10,7 @@ import base64
 import json
 import mimetypes
 import os
+import re
 import secrets
 import sys
 import threading
@@ -26,6 +27,12 @@ META = "io.modelcontextprotocol/"
 MAX_MESSAGE = 24 * 1024 * 1024
 HOLD = 45                      # most agents give up on a call after 60 seconds, so long work is handed over before that
 LINK_LIFE, WORK_LIFE = 3600, 3600
+# What tools/list shows. An agent reads that list before every conversation, and some apps stop at 40 tools, so the rest are
+# found with find_tools and used with use_tool. Every tool also answers to its own name, and ?tools=all lists them all.
+DAILY = ("overview", "find_tools", "use_tool", "work_wait", "file_send", "design_tools", "design_tool_details", "design_make", "find_models",
+         "find_import", "build_model", "shape_model", "modelling_guide", "set_sliders", "open_model", "sculpt", "load_skill", "print_prepare",
+         "print_request", "prints_list", "print_get", "printer_status", "printer_control", "printer_camera", "printer_set_slot", "settings_list",
+         "spools_list", "spools_save")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 GUIDE = """{app} runs the person's Bambu Lab printers, print jobs, filament and 3D models. Start with `overview`.
@@ -34,6 +41,8 @@ Making something: search `design_tools` for a common object, `find_models` for o
 model it yourself; read `load_skill` "cad-authoring" before your first script, and look at every picture you get back. \
 Then `print_prepare` with the model's `file`, check its notes, and `print_request`.
 Files: tools take a file's name in the app. Send one in with `file_send`; results carry `links` to fetch from.
+There are more tools than the ones listed: `find_tools` finds them, for example for templates, saved settings, pictures, measuring, \
+storage places or deleting, and `use_tool` runs them.
 Long work returns `working`: call `work_wait` with it.
 Starting a print or spending Meshy credits needs the person's yes on the app's own page, unless they switched that on \
 for you in Settings. When a tool says it waits for them, tell them what to press, then carry on. Only they can type \
@@ -60,6 +69,7 @@ class Call:
     key: dict = field(default_factory=dict)      # its entry in auth.py, or empty over stdio
     base: str = ""                 # the app's own address, for links
     local: bool = False            # an agent on this computer, over stdio
+    every: bool = False            # it asked for the whole list of tools at once
 
     def may(self, what: str) -> bool:
         """Has a person let this agent do this without asking each time? Looked up afresh, so switching it off works at once."""
@@ -103,7 +113,7 @@ def picture(path: str) -> dict:
 
 
 def words(data) -> dict:
-    return {"type": "text", "text": data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)}
+    return {"type": "text", "text": data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, separators=(",", ":"))}
 
 
 class Files:
@@ -160,7 +170,11 @@ class Agents:
     def __init__(self, app):
         self.app, self.files = app, Files()
         self.tools: dict[str, Tool] = {}
-        for t in [Tool("work_wait", "Wait for work that was still going when its tool answered with `working`. "
+        for t in [Tool("find_tools", "Find tools that aren't in your list: managing prints, templates, saved settings, spools and files, measuring and "
+                       "comparing models, pictures, Meshy's extras, printing rules. Without words it names every tool; with words, or exact names, "
+                       "it gives their inputs. Run one with use_tool.", self._find, {"words": {"type": "string"}}, (), "read"),
+                  Tool("use_tool", "Run a tool from find_tools.", None, {"name": {"type": "string"}, "inputs": {"type": "object"}}, ("name",), "careful"),
+                  Tool("work_wait", "Wait for work that was still going when its tool answered with `working`. "
                        "Returns that tool's result, or `working` again.", self._wait,
                        {"id": {"type": "string"}}, ("id",), "read"),
                   *(t for f in app.features for t in f.tools)]:
@@ -170,21 +184,48 @@ class Agents:
         self._work: dict[str, tuple] = {}
         self._lock = threading.Lock()
 
-    def listing(self) -> list[dict]:
-        return [{"name": t.name, "description": t.description,
+    def listing(self, every: bool = True) -> list[dict]:
+        return [self._shown(t) for t in (self.tools.values() if every else (self.tools[n] for n in DAILY if n in self.tools))]
+
+    @staticmethod
+    def _shown(t: Tool) -> dict:
+        return {"name": t.name, "description": t.description,
                  "inputSchema": {"type": "object", "properties": t.inputs, "additionalProperties": False,
                                  **({"required": list(t.required)} if t.required else {})},
                  "annotations": {"readOnlyHint": t.kind == "read", "destructiveHint": t.kind == "careful"}}
-                for t in self.tools.values()]
+
+    def _find(self, call: Call, words: str = "") -> dict:
+        asked = [w for w in re.findall(r"[a-z0-9_]+", words.lower()) if len(w) > 1]
+        rest = [t for t in self.tools.values() if t.name not in ("find_tools", "use_tool")]
+        if not asked:
+            return {"tools": {t.name: re.split(r"(?<=[.:?]) ", t.description)[0] for t in rest}}
+        named = [t for t in rest if t.name in asked]
+
+        def score(t):
+            name, about = t.name.lower(), f"{t.description} {' '.join(t.inputs)}".lower()
+            return sum(3 * (w.rstrip("s") in name) + (w.rstrip("s") in about) for w in asked)
+        best = named or [t for t in sorted(rest, key=score, reverse=True) if score(t)][:6]
+        if not best:
+            return {"tools": [], "next": "Nothing matches. Call this without words to see every tool."}
+        return {"tools": [{"name": t.name, "description": t.description, "inputs": t.inputs, "required": list(t.required),
+                           **({"careful": "can't be undone"} if t.kind == "careful" else {})} for t in best]}
 
     # ---- running a tool
 
     def call(self, name: str, inputs: dict, call: Call) -> list[dict]:
         """MCP content blocks. Work that takes long carries on by itself, and work_wait picks up its result."""
+        if name == "use_tool" and isinstance(inputs.get("name"), str) and inputs["name"] != "use_tool" and not set(inputs) - {"name", "inputs"}:
+            name, inputs = inputs["name"], inputs.get("inputs") or {}
+            if not isinstance(inputs, dict):
+                raise ValueError("inputs must be an object")
+            if name not in self.tools:
+                raise ValueError(f"no tool called {name}; find_tools without words names them all")
         t = self.tools.get(name)
         if not t:
             raise Rejected(-32602, f"no tool called {name}")
         check(t, inputs)
+        if name == "use_tool":
+            raise ValueError("use_tool can't run itself")
         if name == "work_wait":
             return t.run(call, **inputs)
         done: Future = Future()
@@ -260,7 +301,7 @@ class Agents:
         if method == "ping" and not modern:
             return {}
         if method == "tools/list":
-            return {"tools": self.listing()}
+            return {"tools": self.listing(call.every)}
         if method == "tools/call":
             inputs = params.get("arguments") or {}
             if not isinstance(inputs, dict):
@@ -287,7 +328,7 @@ class Agents:
 
     # ---- the two ways in
 
-    def http(self, body: bytes, headers, key: dict) -> tuple[int, dict | None]:
+    def http(self, body: bytes, headers, key: dict, every: bool = False) -> tuple[int, dict | None]:
         """One POST: (status, reply). `key` is the agent's entry, which the caller has checked."""
         from . import auth
         rid, old = None, headers.get("MCP-Protocol-Version") in (None, "", *OLD)
@@ -306,13 +347,13 @@ class Agents:
                 for head, want in (("MCP-Protocol-Version", inside), ("Mcp-Method", msg.get("method")), ("Mcp-Name", named)):
                     if want is not None and _plain(headers.get(head)) != want:
                         raise Rejected(-32020, f"the {head} header doesn't match the message")
-            reply = self.answer(msg, Call(self.app, key["name"], key, headers.get("X-App-Url") or ""))
+            reply = self.answer(msg, Call(self.app, key["name"], key, headers.get("X-App-Url") or "", every=every))
             auth.saw(key["id"], client_name(msg))
             return (202, None) if reply is None else (200, reply)
         except Rejected as e:
             return (200 if old and rid is not None else e.status), refusal(rid, e)
 
-    def stdio(self, lines=None, out=None) -> int:
+    def stdio(self, lines=None, out=None, every: bool = False) -> int:
         """Messages one per line, answered as they finish. Nothing else may be written to `out`."""
         lines, out = lines or sys.stdin, out or sys.stdout
         lock, running = threading.Lock(), []
@@ -325,7 +366,7 @@ class Agents:
                 except ValueError:
                     raise Rejected(-32700, "that is not JSON") from None
                 rid = msg.get("id") if isinstance(msg, dict) else None
-                reply = self.answer(msg, Call(self.app, "this computer", local=True))
+                reply = self.answer(msg, Call(self.app, "this computer", local=True, every=every))
             except Rejected as e:
                 reply = refusal(rid, e)
             except Exception:

@@ -358,7 +358,7 @@ class Printer:
         f = {"unit": 0, "slot": 0, "label": "AMS slot 1", "kind": 1, "loaded": True, "material": "PETG", "name": None, "color": "#112233",
              "active": False, "remaining_percent": None}
         return {"state": "RUNNING", "state_text": "Printing", "text": "Printing: cup", "busy": True, "problems": [], "developer_mode": True,
-                "filaments": [f], "filament_units": [], "speed": "standard", "light": "on", "nozzle_mm": 0.4, "hotends": {}}
+                "filaments": [f], "filament_units": [], "speed": "standard", "light": "on", "nozzle_mm": 0.4, "hotends": {}, "storage": None}
 
     def command(self, *a, **k):
         self.sent.append(a[1])
