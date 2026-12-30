@@ -63,7 +63,7 @@ def test_a_failed_set_up_says_why_and_leaves_nothing_half_done(tmp_path, monkeyp
     monkeypatch.setattr(engines, "blender_kind", lambda: ("5.3.1", "3.13", "blender-5.3.txt"))
     monkeypatch.setattr(engines, "uv", lambda: "uv")
     said = subprocess.CompletedProcess([], 1, "", "error: Failed to fetch: dns error")
-    monkeypatch.setattr(engines.subprocess, "run", lambda *a, **k: said)
+    monkeypatch.setattr(engines.helper, "run", lambda *a, **k: said)
     s = engines.set_up_blender(wait=True)
     assert s["state"] == "failed" and "internet" in s["text"] and not s["ready"]
     monkeypatch.setattr(engines.shutil, "disk_usage", lambda p: type("D", (), {"free": 10}))
@@ -160,7 +160,7 @@ def test_switching_on_the_persons_blender_puts_the_add_on_in(monkeypatch):
     def run(cmd, **k):
         assert cmd[:4] == ["uv", "tool", "run", "--from"] and "setup_addon" in cmd[-1]
         return subprocess.CompletedProcess(cmd, 0, "noise\nRESULT " + json.dumps(answer) + "\n", "")
-    monkeypatch.setattr(extras.subprocess, "run", run)
+    monkeypatch.setattr(extras.helper, "run", run)
     s = keys.set_blender(True)
     assert not s["blender"]["connected"] and "Quit it" in s["said"]["text"]
     answer = {"open": False, "installed": True, "enabled": True, "lines": []}

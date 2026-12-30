@@ -691,9 +691,9 @@ def test_scripts_cannot_see_keys(monkeypatch):
     from studio3d.sandbox import run_script_text
     monkeypatch.setenv("ANTHROPIC_API_KEY", CLAUDE_KEY)
     seen = {}
-    import subprocess
-    real = subprocess.run
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: seen.update(k["env"]) or real(*a, **k))
+    from studio3d import helper
+    real = helper.run
+    monkeypatch.setattr(helper, "run", lambda *a, **k: seen.update(k["env"]) or real(*a, **k))
     run_script_text("result = box(5,5,5)")
     assert "ANTHROPIC_API_KEY" not in seen and "PATH" in seen
 
