@@ -404,6 +404,31 @@ def test_a_photo_of_a_barcode_is_read():
             store.find_photo(bad)
 
 
+def test_the_start_of_a_sunlu_number_only_suggests():
+    for code, line, name in (("02860311Z", "PLA Twinkling", "Twinkling Blue"), ("1136 0408 Z", "PLA Rainbow", "02"), ("10660407z", "Silk PLA+ Dual-Color", "Black Purple")):
+        r = store.find(code)
+        assert not r["sure"] and [(h["line"], h["name"]) for h in r["found"]] == [(line, name)]
+    with pytest.raises(ValueError):
+        store.add({"code": "02860311Z"})                      # nobody confirmed it
+    store.add({"brand": "SUNLU", "line": "PLA Twinkling", "name": "Twinkling Blue", "code": "02860311Z"})
+    assert store.find("02860311Z")["sure"] and not store.find("02860912Z")["sure"]
+    store.add({"brand": "SUNLU", "line": "PETG", "name": "Midnight", "code": "77770101Z"})
+    assert [h["name"] for h in store.find("77770202Z")["found"]] == ["Midnight"]
+    assert store.find("88880202Z")["found"] == [] and store.find("77770202")["found"] == []
+
+
+def test_places_are_the_persons_own():
+    s = store.add({**CERAMIC, "location": "Dry box"})
+    assert store.set_place(new="Shelf")["places"] == ["Dry box", "Shelf"]
+    store.set_place("Dry box", "Big dry box")
+    assert store.get(s["id"])["location"] == "Big dry box" and store.overview()["places"] == ["Big dry box", "Shelf"]
+    for bad in ((None, "shelf"), ("Attic", None), (None, None)):
+        with pytest.raises(ValueError):
+            store.set_place(*bad)
+    store.set_place("Big dry box")
+    assert store.get(s["id"])["location"] is None and store.places() == ["Shelf"]
+
+
 def test_our_own_label_opens_its_spool():
     s = store.add(CERAMIC)
     assert store.find(f"http://my-mac.local:8765/s/{s['key']}")["spool"] == s["id"]

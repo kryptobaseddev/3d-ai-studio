@@ -2,5 +2,15 @@
 {"brand": "Bambu Lab", "lines": [
 {"line": "PLA Palette", "colors": [
   {"name": "Magenta", "codes": {"18200": 1000}}]}
+]},
+{"brand": "SUNLU", "lines": [
+{"line": "PLA Twinkling", "colors": [
+  {"name": "Twinkling Blue", "stems": ["0286"]}]},
+{"line": "PLA Rainbow", "colors": [
+  {"name": "02", "stems": ["1136"]},
+  {"name": "Rainbow02", "drop": true},
+  {"name": "Rainbow03", "drop": true}]},
+{"line": "Silk PLA+ Dual-Color", "colors": [
+  {"name": "Black Purple", "stems": ["1066"]}]}
 ]}
 ]

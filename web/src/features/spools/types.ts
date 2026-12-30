@@ -18,7 +18,7 @@ export type Catalog = z.infer<typeof Catalog>;
 export const Found = z.object({ brand: z.string().nullable(), line: z.string().nullable(), material: z.string(), name: z.string().nullable(), color: z.string(), more_colors: z.array(z.string()), finish: Finish,
   net_g: z.number(), empty_g: z.number().nullable(), label: Print.nullish() });
 export type Found = z.infer<typeof Found>;
-export const Finds = z.object({ code: z.string().nullable(), found: z.array(Found), spool: z.number().nullable() });
+export const Finds = z.object({ code: z.string().nullable(), found: z.array(Found), spool: z.number().nullable(), sure: z.boolean() });
 export type Finds = z.infer<typeof Finds>;
 
 export const Spool = z.object({
@@ -37,13 +37,36 @@ export const PrinterView = z.object({ name: z.string(), seen: z.number(), slots:
 export type PrinterView = z.infer<typeof PrinterView>;
 export const Question = z.object({ print: z.number(), printer: z.string(), title: z.string(), at: z.number(), done: z.number(), spools: z.array(z.number()) });
 export type Question = z.infer<typeof Question>;
-export const Data = z.object({ spools: z.array(Spool), printers: z.array(PrinterView), low: z.array(z.number()), questions: z.array(Question), address: z.string().nullable() });
+export const Data = z.object({ spools: z.array(Spool), printers: z.array(PrinterView), low: z.array(z.number()), places: z.array(z.string()), questions: z.array(Question), address: z.string().nullable() });
 export type Data = z.infer<typeof Data>;
 
 export const titleOf = (s: Pick<Spool, "brand" | "line" | "material" | "name">) => {
   const kind = !s.line ? s.material : s.line.toUpperCase().includes(s.material.split("-")[0]!) ? s.line : `${s.material} ${s.line}`;
   return [s.brand ?? "Unknown brand", kind, s.name].filter(Boolean).join(" ");
 };
+/** Brand and type, without the color. */
+export const kindOf = (s: Pick<Spool, "brand" | "line" | "material">) => titleOf({ ...s, name: null });
+
+const HUES: [number, string][] = [[14, "Red"], [40, "Orange"], [66, "Yellow"], [165, "Green"], [200, "Light blue"], [255, "Blue"], [292, "Purple"], [345, "Pink"], [361, "Red"]];
+/** A plain word for a hex value: for slots where the printer gives nothing but a number, and for filtering. */
+export const hueOf = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+  if (max < .16) return "Black";
+  if (d < .1) return l > .88 ? "White" : l < .2 ? "Black" : "Gray";
+  const h = ((max === r ? (g - b) / d : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 + 360) % 360;
+  if (h >= 10 && h < 48 && l < .42) return "Brown";
+  const word = HUES.find(([to]) => h < to)![1];
+  return word === "Light blue" ? "Blue" : word;
+};
+export const colorWords = (s: { color: string | null; more_colors?: string[]; finish?: Finish }) => {
+  if (!s.color) return "No color set";
+  const all = [...new Set([s.color, ...(s.more_colors ?? [])].map(hueOf))], l = near(s.color, "#000000") / 195075;
+  if (all.length > 1) return all.length > 3 ? "Rainbow" : all.join(" and ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+  const w = all[0]!;
+  return ["White", "Black"].includes(w) ? w : l > .55 ? `Light ${w.toLowerCase()}` : l < .12 ? `Dark ${w.toLowerCase()}` : w;
+};
+export const nameOf = (s: Pick<Spool, "name" | "color" | "more_colors" | "finish">) => (s.name && /[a-z]{2}/i.test(s.name) ? s.name : s.name ? `Color ${s.name}` : colorWords(s));
 const plain = (s: string | null | undefined) => (s ?? "").toLowerCase().replace("grey", "gray").replace(/[^a-z0-9+]/g, "");
 export const same = (a: string | null | undefined, b: string | null | undefined) => plain(a) !== "" && plain(a) === plain(b);
 /** How far apart two #RRGGBB colors are. */

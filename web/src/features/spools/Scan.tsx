@@ -24,9 +24,9 @@ export function Scan({ onFound, onOwn }: { onFound: (f: Found | null, code: stri
     if (r.spool) { if (onOwn) return onOwn(r.spool); return say(`That is your spool no. ${r.spool}.`); }
     if (!r.code) return say("That code is a web address, not a product code. Try the striped barcode.");
     setCode(r.code);
-    if (r.found.length > 1) { setSeveral({ code: r.code, found: r.found }); return say("This code is on more than one filament. Which is yours?"); }
+    if (r.found.length > 1) { setSeveral({ code: r.code, found: r.found }); return say(r.sure ? "This code is on more than one filament. Which is yours?" : "It could be one of these. Which is yours?"); }
     onFound(r.found[0] ?? null, r.code);
-    say(r.found[0] ? `Found: ${titleOf(r.found[0])}.` : "New code. Fill in the rest once and it will be remembered.");
+    say(r.found[0] ? r.sure ? `Found: ${titleOf(r.found[0])}.` : `Probably ${titleOf(r.found[0])}. Check it against the spool, then add it.` : "New code. Fill in the rest once and it will be remembered.");
   };
   const look = useAction(async (c: string) => take(await call(Finds, "/api/spools/find", { code: c })));
   const photo = useAction(async (f: Blob) => take(await call(Finds, "/api/spools/photo", f)));
