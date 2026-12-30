@@ -1,4 +1,4 @@
-//! Filament records (rust/spools), print settings (rust/settings) and finding models (rust/find) for the parts of the app that are still Python.
+//! Filament records (rust/spools), print settings (rust/settings), finding models (rust/find) and My Prints (rust/prints) for the parts of the app that are still Python.
 
 use pyo3::{exceptions::PyValueError, prelude::*};
 use serde_json::Value;
@@ -14,7 +14,11 @@ pub fn run(py: Python<'_>, places: &str, name: &str, args: &str) -> PyResult<(&'
         return Err(PyValueError::new_err("bad request"));
     };
     Ok(
-        match py.detach(|| studio3d_find::call(&ctx, name, args).unwrap_or_else(|| call(&ctx, name, args))) {
+        match py.detach(|| {
+            studio3d_find::call(&ctx, name, args)
+                .or_else(|| studio3d_prints::call(&ctx.data, name, args))
+                .unwrap_or_else(|| call(&ctx, name, args))
+        }) {
             Ok(v) => ("", v.to_string()),
             Err(Fail::Value(why)) => ("value", why),
             Err(Fail::Missing(what)) => ("missing", what),
