@@ -695,7 +695,6 @@ def cmd_easy(args) -> int:
     return _emit({"error": f"unknown action {a!r}"}, ok=False)
 
 
-<<<<<<< HEAD
 def cmd_spools(args) -> int:
     """Filament inventory. Values are key=value pairs, or one JSON object with --json."""
     from .spools import api
@@ -709,7 +708,8 @@ def cmd_spools(args) -> int:
         return _emit(api.run(args.action, d))
     except Exception as e:
         return _emit({"error": str(e) or type(e).__name__}, ok=False)
-=======
+
+
 def cmd_maker(args) -> int:
     """The chat's own tools, for agents outside the app (the MCP server uses this)."""
     from .maker import asks, keys, tools
@@ -728,7 +728,6 @@ def cmd_maker(args) -> int:
                                f"({e.ask['cost'] or 'free'}). Once they have, call this again with the same inputs."}, ok=False)
     except Exception as e:
         return _emit({"error": (str(e) or type(e).__name__)[-3000:]}, ok=False)
->>>>>>> origin/claude/project-thread-4lmyez
 
 
 def _read_script(args) -> str:
