@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { brand } from "../../lib/api";
 import { saveDraft } from "../../lib/draft";
+import { dockWas } from "../../lib/place";
 import { Sheet } from "../../ui";
 import { Change, Lines, Options } from ".";
 import { begin, useChat, type Attachment } from "./chat";
@@ -19,6 +20,7 @@ export function Dock() {
   const { open, busy, say, carry } = useDock();
   const [id, setId] = useState<string | null>(null);
   const [used, setUsed] = useState(false);
+  const [n, again] = useReducer((x: number) => x + 1, 0);
   const panel = useRef<HTMLElement>(null), button = useRef<HTMLButtonElement>(null);
   const away = place.pathname === "/" || place.pathname.startsWith("/chat/");      // the chat is the page there
   const shown = open && !away;
@@ -29,7 +31,7 @@ export function Dock() {
   useEffect(() => { setId(localStorage.getItem(KEY)); }, []);
   useEffect(() => { if (carry) { pick(carry); setDock({ carry: "" }); } }, [carry]);      // the talk goes along to the page it led to
   useEffect(() => { if (say) { saveDraft(id ?? "new", say); setDock({ say: "" }); } }, [say]);
-  useEffect(() => { if (matchMedia(SMALL).matches) setDock({ open: false }); }, [place.pathname]);        // a link in the chat leads to a page behind it
+  useEffect(() => { const was = dockWas(place.pathname); if (was || matchMedia(SMALL).matches) setDock({ open: was }); }, [place.pathname]);        // a link in the chat leads to a page behind it
   useEffect(() => {
     if (!shown) return;
     setUsed(true);
@@ -42,7 +44,6 @@ export function Dock() {
   }, [shown]);
 
   if (away) return null;
-  const [n, again] = useReducer((x: number) => x + 1, 0);
   const start = async (t: string, files: Attachment[]) => pick(await begin(t, files, seen?.at));
   const box = { label: `Ask ${brand.name}`, placeholder: "Ask or tell me what to change", draft: id ?? "new" };
   return <>

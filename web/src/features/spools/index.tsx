@@ -78,13 +78,14 @@ function Labels({ d, reload }: { d: Data; reload: () => Promise<unknown> }) {
   );
 }
 
-export function Spools({ spool: ref }: { spool?: string }) {
+/** `add` is in the address, so the form is open again when a phone has closed the app in between. */
+export function Spools({ spool: ref, add: adding = false }: { spool?: string; add?: boolean }) {
   const may = useMay();
   const navigate = useNavigate();
   const { data: d, error, refetch: reload } = useQuery({ ...load("/api/spools", Data), refetchInterval: 30_000 });
   const [shownPrinter, setPrinter] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem("spools-printer") ?? ""));
   const [arranging, arrange] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const setAdding = (on: boolean) => void navigate({ to: "/spools", search: on ? { add: true } : {}, replace: true, resetScroll: false });
   const [slot, setSlot] = useState<{ p: string; x: Slot } | null>(null);
   const [said, say] = useState("");
   const [gone, setGone] = useState<Spool | null>(null);
@@ -131,7 +132,7 @@ export function Spools({ spool: ref }: { spool?: string }) {
           action={<span className="row">{mine && <Button kind="quiet" onClick={() => arrange(true)}>Storage places</Button>}<Button kind="quiet" onClick={() => void navigate({ to: "/spools/$ref", params: { ref: "labels" } })}>Print labels</Button></span>} />}
       {arranging && <Places d={d} act={act} onClose={() => { say(""); arrange(false); }} />}
       {open && <Detail key={open.id} s={open} d={d} act={act} reload={reload} onClose={close} note={said} />}
-      {adding && <SpoolForm sheet={{ title: "Add spools", onClose: () => setAdding(false) }} start={{}} mode="many" submit="Add" own={d.spools} places={d.places} onOwn={(id) => { setAdding(false); void navigate({ to: "/spools/$ref", params: { ref: String(id) } }); }}
+      {adding && mine && <SpoolForm sheet={{ title: "Add spools", onClose: () => setAdding(false) }} start={{}} mode="many" submit="Add" own={d.spools} places={d.places} onOwn={(id) => { void navigate({ to: "/spools/$ref", params: { ref: String(id) } }); }}
         onSubmit={async (b) => { const r = await act("add", b) as Result; const n = r.added ?? []; setAdding(false);
           say(n.length > 1 ? `Added spools no. ${n[0]} to ${n.at(-1)}. Write each number on its spool, or print labels.` : `Added spool no. ${n[0]}.`); }} />}
       {slot && live && <Which p={live} x={live.slots.find((x) => x.slot === slot.x.slot) ?? slot.x} d={d} onClose={() => setSlot(null)} act={async (a, b) => { await act(a, b); setSlot(null); }} />}

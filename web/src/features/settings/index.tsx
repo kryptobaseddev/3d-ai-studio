@@ -8,10 +8,12 @@ import { changePassword, endSession, sessions, signOut, startPairing } from "../
 import { useAction, useMay } from "../../lib/hooks";
 import { waiting } from "../../lib/install";
 import { kept } from "../../lib/kept";
+import { installed } from "../../lib/place";
 import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
 import { Memory } from "./Memory";
+import { Kept } from "./Kept";
 import { Agents, Outsider } from "./Agent";
 import { People } from "./People";
 import { Qr } from "./Qr";
@@ -42,7 +44,7 @@ export function Settings() {
             {may("admin") && <FindSettings />}
             <Agents list={data.agents} reload={reload} />
           </div>
-          <div className="stack"><Phone account={data} /><Install /><Me /><TwoStep /><Devices />{may("admin") && <Storage />}<Temporary /></div>
+          <div className="stack"><Phone account={data} /><Install /><Kept /><Me /><TwoStep /><Devices />{may("admin") && <Storage />}<Temporary /></div>
         </div>
       )}
     </Page>
@@ -117,7 +119,7 @@ function Me() {
 function Install() {
   const [ask, setAsk] = useState(waiting);
   useEffect(() => { const f = () => setAsk(waiting); addEventListener("installable", f); return () => removeEventListener("installable", f); }, []);
-  if (matchMedia("(display-mode: standalone)").matches) return null;
+  if (installed()) return null;
   const ua = navigator.userAgent;
   const how = /iPhone|iPad/.test(ua) ? "In Safari, tap Share, then Add to Home Screen." : /Android/.test(ua) ? "In Chrome, open the menu, then Add to Home screen." : /Mac/.test(ua) && !/Chrome|Firefox/.test(ua) ? "In Safari, open the File menu, then Add to Dock." : "In Chrome or Edge, use the install button at the end of the address bar.";
   return (
