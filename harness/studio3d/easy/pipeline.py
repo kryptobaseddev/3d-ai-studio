@@ -1,0 +1,166 @@
+"""One call: any model file -> oriented, supported, explained and ready to slice."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+
+import numpy as np
+import trimesh
+
+from ..spec import slugify
+from ..validate import heal, validate
+from . import settings, strength
+from .fins import FinSpec, add_fins
+
+EXTS = (".stl", ".3mf", ".obj", ".ply", ".glb")
+
+
+def load(path: str) -> tuple[trimesh.Trimesh, list[str]]:
+    if not path.lower().endswith(EXTS):
+        raise ValueError(f"can't read {os.path.basename(path)}; use one of {', '.join(EXTS)}")
+    mesh = trimesh.load(path, force="mesh")
+    if not isinstance(mesh, trimesh.Trimesh) or not len(mesh.faces):
+        raise ValueError("no printable shape was found in that file")
+    mesh.merge_vertices()
+    notes = []
+    if not mesh.is_watertight:
+        heal(mesh)
+        notes.append("The model had holes, which were repaired." if mesh.is_watertight else
+                     "The model has holes that could not be repaired. It may still slice, but check the preview.")
+    if max(mesh.extents) < 1.0:
+        notes.append("This model is under 1 mm across. It was probably saved in metres or inches; scale it first.")
+    return mesh, notes
+
+
+def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = "everyday",
+            pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
+            name: str | None = None, do_slice: bool = True) -> dict:
+    """Build a job folder and return its plan. Nothing is ever sent to a printer here."""
+    p = settings.printer(printer)
+    preset = settings.build(printer, material, goal)
+    mesh, notes = load(path)
+    slug = slugify(name or os.path.splitext(os.path.basename(path))[0]) or "model"
+    job = os.path.join(out, slug)
+    os.makedirs(job, exist_ok=True)
+    for stale in ("print.gcode.3mf", "ticket.json"):   # never leave an old slice beside a new model
+        if os.path.exists(os.path.join(job, stale)):
+            os.remove(os.path.join(job, stale))
+
+    if orient:
+        o = strength.choose(mesh, bed=p["bed"], pull=pull, goal=goal)
+        mesh.apply_transform(o.pop("transform"))
+        b = o.pop("before")
+        o["before"] = {k: b[k] for k in ("overhang_mm2", "height_mm", "across_layers")}
+        if o["as_is"]:
+            notes.append("The model was already facing the best way.")
+        else:
+            notes.append(f"Turned the model: overhangs went from {b['overhang_mm2']:g} to "
+                         f"{o['overhang_mm2']:g} mm².")
+        if o["pull"] is not None:
+            how = ("along the layers, which is the strong way" if o["across_layers"] < 0.35 else
+                   "partly across the layers, which is weaker" if o["across_layers"] < 0.8 else
+                   "across the layers, which is the weak way; tell me where the force goes, or split the part")
+            notes.append(f"The main pull ({o['pull_source']}) runs {how}.")
+    else:
+        lo, hi = mesh.bounds
+        mesh.apply_translation([-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]])
+        o = {"as_is": True}
+        if any(e > b for e, b in zip(mesh.extents, p["bed"])):
+            raise ValueError("the part is too big for this printer")
+
+    fin_info = {"fins": 0}
+    model = mesh
+    if fins:
+        try:
+            fin_info = add_fins(mesh, FinSpec(layer=preset["layer_mm"]))
+            model = fin_info.pop("mesh")
+            if fin_info["fins"]:
+                notes.append(f"Added {fin_info['fins']} snap-off fins covering {fin_info['covered']:.0%} of the overhang. "
+                             "Leave slicer supports off unless a warning says otherwise.")
+            notes += fin_info["warnings"]
+        except ValueError as e:
+            fin_info = {"fins": 0, "warnings": [str(e)]}
+            notes.append(f"No fins added: {e}.")
+    if any(model.extents[i] > p["bed"][i] for i in range(3)):
+        raise ValueError("the part with its fins is too big for this printer")
+
+    rep = validate(mesh.copy(), material=material.upper(), bed_mm=p["bed"],
+                   expected_components=max(1, mesh.body_count))
+    files = {"model": "print.stl", "settings": "bambu-settings.zip"}
+    model.export(os.path.join(job, files["model"]))
+    settings.write_bundle([preset], os.path.join(job, files["settings"]))
+    try:
+        draw_preview(model, os.path.join(job, "preview.png"))
+        files["preview"] = "preview.png"
+    except Exception as e:  # a missing picture must not fail the job
+        notes.append(f"No preview picture ({type(e).__name__}).")
+
+    sliced = slice_job(job, printer, preset) if do_slice else {"sliced": False, "reason": "skipped"}
+    if sliced["sliced"]:
+        files["sliced"] = "print.gcode.3mf"
+    plan = {"job": slug, "dir": os.path.abspath(job), "source": os.path.basename(path), "printer": p["tag"],
+            "material": material.upper(), "goal": goal, "size_mm": [round(float(x), 1) for x in mesh.extents],
+            "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
+            "settings": {"process": preset["process"]["name"], "filament": preset["filament"]["name"]},
+            "notes": notes + preset["notes"], "issues": rep.issues, "warnings": rep.warnings}
+    with open(os.path.join(job, "plan.json"), "w", encoding="utf-8") as f:
+        json.dump(plan, f, indent=2)
+    return plan
+
+
+def draw_preview(mesh: trimesh.Trimesh, path: str, width: int = 720) -> None:
+    """Shaded picture with true hidden surfaces: dense surface points, nearest one wins each pixel."""
+    from PIL import Image
+    a, e = np.radians(-55), np.radians(24)
+    toward = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])   # part -> viewer
+    right = np.array([-np.sin(a), np.cos(a), 0.0])
+    up = np.cross(toward, right)
+    v = mesh.vertices @ np.column_stack([right, up])
+    lo, span = v.min(0), np.ptp(v, axis=0)
+    k = 0.88 * width / max(span)
+    w, h = (np.ceil(span * k) + 0.06 * width * 2).astype(int)
+    pts, face = trimesh.sample.sample_surface(mesh, 3_000_000, seed=1)
+    n = mesh.face_normals[face]
+    front = n @ toward > 0
+    pts, n = pts[front], n[front]
+    xy = ((pts @ np.column_stack([right, up]) - lo) * k + 0.06 * width).astype(int)
+    order = np.argsort(pts @ toward)                       # far to near, so near overwrites
+    light = np.array([0.35, -0.55, 0.76])
+    shade = 0.35 + 0.65 * np.clip(n @ light, 0, 1)
+    img = np.full((h, w, 3), 255, np.uint8)
+    img[h - 1 - xy[order, 1], xy[order, 0]] = (np.array([58, 134, 255]) * shade[order, None]).astype(np.uint8)
+    Image.fromarray(img).save(path)
+
+
+def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dict:
+    """Slice with the installed Bambu Studio, keeping OUR orientation."""
+    from ..slicer import _macos_app_path, _parse_gcode_text, _read_gcode_from_3mf, _run
+    exe = os.environ.get("STUDIO3D_BAMBU") or _macos_app_path("bambustudio")
+    if not exe or not os.path.exists(exe) or not settings.profiles_dir():
+        return {"sliced": False, "reason": "Bambu Studio was not found on this computer."}
+    job = os.path.abspath(job)
+    prof = settings.write_slicer_profiles(printer, preset, job)
+    out = os.path.join(job, "print.gcode.3mf")
+    res = _run([exe, "--load-settings", f"{prof['machine']};{prof['process']}", "--load-filaments", prof["filament"],
+                "--arrange", "1", "--orient", "0", "--slice", "0", "--export-3mf", out,
+                os.path.join(job, "print.stl")], timeout, dict(os.environ))
+    text = _read_gcode_from_3mf(out) if os.path.exists(out) else ""
+    if not text:
+        if os.path.exists(out):
+            os.remove(out)
+        return {"sliced": False, "reason": (res.get("tail") or "Bambu Studio made no print file.")[-500:]}
+    return {"sliced": True, **_parse_gcode_text(text, preset["filament"]["name"].split()[1])}
+
+
+def open_in_studio(job_dir: str) -> dict:
+    """Hand the job to Bambu Studio. The person checks it and presses Print there."""
+    names = ("print.gcode.3mf", "print.stl")
+    path = next((os.path.join(job_dir, n) for n in names if os.path.exists(os.path.join(job_dir, n))), None)
+    if not path:
+        raise FileNotFoundError("prepare the model first")
+    if not shutil.which("open"):
+        return {"opened": False, "path": path, "reason": "open this file in Bambu Studio yourself"}
+    r = subprocess.run(["open", "-a", "BambuStudio", path], capture_output=True, text=True, timeout=30)
+    return {"opened": r.returncode == 0, "path": path, **({"reason": r.stderr[-300:]} if r.returncode else {})}

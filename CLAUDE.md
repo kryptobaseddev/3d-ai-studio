@@ -30,6 +30,10 @@ benchmark. A static React + three.js app previews results.
   - `exporters.py` — STL/3MF/GLB/thumbnail/manifest. 3MF is a hand-authored OPC zip (mm units + color) so it carries AMS color; trimesh's 3MF can't.
   - `generative.py` — Meshy async backend + deterministic mock fallback (no key needed)
   - `spec.py` — `ModelSpec` + `PRINTER_PROFILES`
+  - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
+    `fins` (snap-off supports), `pipeline` (the job), `sources`, `printer` (bridge to bambu-printer-mcp as a separate
+    GPL process; copy no code from it), `server` + `page.html` (loopback page). `printer.approve` may only be called
+    from the page: never expose it, or `start`, to the CLI or MCP. Tests: `tests/test_easy.py`.
 - **Loading model (hybrid, optimized for ~0 always-on cost):**
   - `skills/` — ONLY the native user-invocable entry points: `model3d`, `grill-me`.
     (Skills live at repo root, NOT in `.claude-plugin/` — only plugin.json/marketplace.json go there.)
@@ -69,7 +73,8 @@ cd web && npm install && npm run dev                          # live viewer (por
 ## CLI commands
 `gen` · `gen-script` (`--params`/`--no-slice`) · `run-script` · `validate` (`--slice`/`--parts`) ·
 `slice` · `slicer {status,install,profiles}` · `step` · `tweak` · `orient` · `certify` · `kb` ·
-`muse` · `render` · `manifest` · `printers` · `profile {list,show,use,add}` · `import` · `history` · `examples` · `doctor`
+`muse` · `render` · `manifest` · `printers` · `profile {list,show,use,add}` · `import` · `history` · `examples` · `doctor` ·
+`easy {prepare,serve,open,links,downloads,printers,status,filaments,camera,pause,cancel,request-print}`
 
 ## v0.4 modules (the "beat Meshy" moat — see docs/V3-COMPETE-WITH-MESHY.md)
 - `slicer.py` — real headless slice for D2 (Orca/Bambu/Prusa/Super/Cura; native/AppImage/.app/flatpak),

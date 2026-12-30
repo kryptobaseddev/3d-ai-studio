@@ -1,0 +1,190 @@
+"""Snap-off support fins.
+
+A fin is a thin wall on the bed that stops one layer short of the overhang. Small
+teeth bridge that gap every few millimetres, so the contact is perforated: it holds
+while printing and snaps off after. Dimensions follow the approach Slant 3D describes
+publicly (0.2 mm gap, 0.4-0.8 mm teeth one layer tall, a wide foot).
+
+Only bed-reachable overhangs get fins. Anything hanging over the part itself is
+REPORTED as uncovered, never silently skipped.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import manifold3d as m3
+import numpy as np
+import trimesh
+
+
+@dataclass
+class FinSpec:
+    layer: float = 0.2        # tooth height and gap: exactly one printed layer
+    thick: float = 0.84       # two 0.42 mm lines
+    spacing: float = 6.0      # between fins; also the longest bridge left between them
+    tooth: float = 0.6
+    tooth_every: float = 4.0
+    clearance: float = 0.5    # sideways air between a fin and the part
+    foot: float = 4.0
+    foot_h: float = 0.6
+    min_height: float = 3.0   # shorter than this is not worth a fin
+    limit_deg: float = 50.0
+    step: float = 0.5
+
+
+def _to_manifold(mesh: trimesh.Trimesh) -> m3.Manifold:
+    m = mesh.copy()
+    m.merge_vertices()
+    try:
+        out = m3.Manifold(m3.Mesh(np.asarray(m.vertices, np.float32), np.asarray(m.faces, np.uint32)))
+    except Exception as e:   # some manifold3d versions raise, others return a status
+        raise ValueError("this model is not a closed solid; repair it first") from e
+    if out.status() != m3.Error.NoError or out.is_empty():
+        raise ValueError("the model is not a closed solid, so fins cannot be added; repair it first")
+    return out
+
+
+def _to_mesh(man: m3.Manifold) -> trimesh.Trimesh:
+    d = man.to_mesh()
+    return trimesh.Trimesh(np.asarray(d.vert_properties)[:, :3], np.asarray(d.tri_verts), process=True)
+
+
+def _bottoms(mesh: trimesh.Trimesh, xy: np.ndarray, limit_deg: float):
+    """First surface met going up from the bed at each point: (z, needs_support)."""
+    z = np.full(len(xy), np.nan)
+    need = np.zeros(len(xy), bool)
+    if not len(xy):
+        return z, need
+    o = np.column_stack([xy, np.full(len(xy), -1.0)])
+    loc, ray, tri = mesh.ray.intersects_location(o, np.tile([0, 0, 1.0], (len(xy), 1)), multiple_hits=True)
+    order = np.lexsort((loc[:, 2], ray))
+    rays, first = np.unique(ray[order], return_index=True)
+    hit = order[first]
+    z[rays] = loc[hit, 2]
+    down = np.clip(-mesh.face_normals[tri[hit], 2], 0, 1)
+    need[rays] = (np.degrees(np.arcsin(down)) > limit_deg) & (loc[hit, 2] > 0.6)
+    return z, need
+
+
+def _runs(mask: np.ndarray):
+    edges = np.flatnonzero(np.diff(np.r_[False, mask, False].astype(int)))
+    return zip(edges[::2], edges[1::2])
+
+
+def add_fins(mesh: trimesh.Trimesh, spec: FinSpec | None = None) -> dict:
+    """Return {mesh, fins, teeth, covered, uncovered_mm2, fin_volume_mm3, warnings}."""
+    s = spec or FinSpec()
+    lo, hi = mesh.bounds
+    if abs(float(lo[2])) > 0.01:
+        raise ValueError("put the model on the bed (z = 0) before adding fins")
+    part = _to_manifold(mesh)
+    # walls run along the shorter side, so each one is short and stiff
+    along = 0 if (hi[0] - lo[0]) <= (hi[1] - lo[1]) else 1
+    cross = 1 - along
+    ts = np.arange(lo[along] + s.step / 2, hi[along], s.step)
+    # evenly spaced, with one fin at each outer edge
+    width = float(hi[cross] - lo[cross])
+    if width < s.spacing:
+        cs = np.array([(lo[cross] + hi[cross]) / 2])
+    else:
+        n = int(math.ceil((width - 2 * s.thick) / s.spacing)) + 1
+        cs = np.linspace(lo[cross] + s.thick, hi[cross] - s.thick, max(2, n))
+
+    bodies, teeth = [], []
+    half = s.thick / 2
+    for c in cs:
+        zs, needs = [], []
+        for off in (-half, 0.0, half):
+            xy = np.empty((len(ts), 2))
+            xy[:, along], xy[:, cross] = ts, c + off
+            z, n = _bottoms(mesh, xy, s.limit_deg)
+            zs.append(z)
+            needs.append(n)
+        ok = np.all(needs, axis=0)
+        z = np.where(ok, np.min(np.where(np.isnan(zs), np.inf, zs), axis=0), np.nan)
+        ok &= np.where(ok, z, 0) >= s.min_height
+        for a, b in _runs(ok):
+            # a jump in height is a different ledge: split there
+            cuts = [a, *(a + 1 + np.flatnonzero(np.abs(np.diff(z[a:b])) > 2.0)), b]
+            for i, j in zip(cuts, cuts[1:]):
+                if ts[j - 1] - ts[i] < 2.0:
+                    continue
+                t, top = ts[i:j], z[i:j] - s.layer
+                pts = [(t[0], 0.0), (t[-1], 0.0), *zip(t[::-1], top[::-1])]
+                wall = m3.Manifold.extrude(m3.CrossSection([np.array(pts)]), s.thick)
+                bodies.append(_place(wall, along, c - half))
+                foot = m3.Manifold.cube([t[-1] - t[0] + s.foot, s.foot, s.foot_h])
+                pos = [0.0, 0.0, 0.0]
+                pos[along], pos[cross] = t[0] - s.foot / 2, c - s.foot / 2
+                if along == 1:
+                    foot = m3.Manifold.cube([s.foot, t[-1] - t[0] + s.foot, s.foot_h])
+                bodies.append(foot.translate(pos))
+                n = max(2, int(round((t[-1] - t[0]) / s.tooth_every)) + 1)
+                for tc in np.linspace(t[0] + s.tooth, t[-1] - s.tooth, n):
+                    zt = float(np.interp(tc, t, top))
+                    # rooted 0.8 mm down in the fin, just kissing the part
+                    size = [0.0, 0.0, 0.8 + s.layer + 0.06]
+                    p = [0.0, 0.0, zt - 0.8]
+                    size[along], size[cross] = s.tooth, s.thick
+                    p[along], p[cross] = tc - s.tooth / 2, c - half
+                    teeth.append((m3.Manifold.cube(size).translate(p), (tc, c)))
+
+    warnings = []
+    before = _need_area(mesh, s, None, along)
+    if not bodies:
+        return {"mesh": mesh, "fins": 0, "teeth": 0, "covered": 1.0 if before[0] == 0 else 0.0,
+                "uncovered_mm2": round(before[0], 1), "fin_volume_mm3": 0.0, "warnings":
+                ["No fins fit under this overhang; use slicer supports."] if before[0] > 0 else []}
+
+    # carve sideways air around the part, leaving only the one-layer gap under it
+    keep = m3.Manifold.batch_boolean(bodies, m3.OpType.Add)
+    moat = [part.translate([dx * s.clearance, dy * s.clearance, 0])
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+    keep = keep - m3.Manifold.batch_boolean(moat + [part.translate([0, 0, -s.layer * 0.99])], m3.OpType.Add)
+    # drop crumbs the carving left floating
+    solid = [b for b in keep.decompose() if b.bounding_box()[2] < 0.01 and b.volume() > 1.0]
+    tall = [b for b in solid if b.bounding_box()[5] > s.foot_h + 0.5]
+    keep = m3.Manifold.batch_boolean(tall, m3.OpType.Add) if tall else m3.Manifold()
+    good = [t for t, _ in teeth if (t ^ keep).volume() > 1e-3 and (t ^ part).volume() > 1e-4]
+    whole = m3.Manifold.batch_boolean([part, keep, *good], m3.OpType.Add)
+    loose = len(whole.decompose()) - len(part.decompose())
+    if loose > 0:
+        warnings.append(f"{loose} fin(s) stand free with no teeth touching the part.")
+    out = _to_mesh(whole)
+    need, held = _need_area(mesh, s, keep, along)
+    cov = held / need if need else 1.0
+    if cov < 0.9:
+        warnings.append(f"Fins reach {cov:.0%} of the overhang; turn on slicer supports for the rest.")
+    return {"mesh": out, "fins": len(tall), "teeth": len(good), "covered": round(cov, 3),
+            "uncovered_mm2": round(need - held, 1), "fin_volume_mm3": round(keep.volume(), 1), "warnings": warnings}
+
+
+def _place(wall: m3.Manifold, along: int, c0: float) -> m3.Manifold:
+    """Stand an extruded (t, z) profile up along x or y with one face at c0."""
+    if along == 0:   # (x, y, z) -> (x, z', y): rotate about x, thickness goes to -y
+        return wall.rotate([90, 0, 0]).translate([0, c0 + _thickness(wall), 0])
+    return wall.rotate([90, 0, 90]).translate([c0, 0, 0])
+
+
+def _thickness(wall: m3.Manifold) -> float:
+    return float(wall.bounding_box()[5])
+
+
+def _need_area(mesh, s: FinSpec, fins: m3.Manifold | None, along: int):
+    """(area needing support, area within bridging reach of a fin), sampled from ALL
+    overhanging faces, including ones the bed cannot see."""
+    tz = mesh.triangles[:, :, 2]
+    ang = np.degrees(np.arcsin(np.clip(-mesh.face_normals[:, 2], 0, 1)))
+    idx = np.flatnonzero((ang > s.limit_deg) & (tz.max(axis=1) > float(mesh.bounds[0][2]) + 0.6))
+    if not len(idx):
+        return 0.0, 0.0
+    total = float(mesh.area_faces[idx].sum())
+    if fins is None or fins.is_empty():
+        return total, 0.0
+    sub = mesh.submesh([idx], append=True, repair=False)
+    pts, _ = trimesh.sample.sample_surface(sub, 1500, seed=0)
+    fm = _to_mesh(fins)
+    _, dist, _ = trimesh.proximity.closest_point(fm, pts)
+    reach = s.spacing / 2 + s.clearance + 0.5
+    return total, total * float(np.mean(dist <= reach))

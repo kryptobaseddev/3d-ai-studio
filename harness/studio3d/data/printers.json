@@ -2,7 +2,7 @@
   "schema_version": 1,
   "updated": "2026-06-08",
   "note": "Top consumer 3D printers with build volumes, nozzles, AMS/multicolor capacity, and slicer quality presets. Maintained in-repo; update via the printer-db-research workflow.",
-  "count": 29,
+  "count": 30,
   "printers": [
     {
       "make": "Anycubic",
@@ -481,6 +481,55 @@
         "https://us.store.bambulab.com/products/h2d",
         "https://github.com/bambulab/BambuStudio/tree/master/resources/profiles/BBL/process",
         "https://3dprintingindustry.com/news/bambu-labs-new-h2d-3d-printer-technical-specifications-and-pricing-237763/"
+      ]
+    },
+    {
+      "make": "Bambu Lab",
+      "model": "H3C",
+      "slug": "bambu-h3c",
+      "process": "fdm",
+      "build_volume_mm": [
+        330,
+        320,
+        325
+      ],
+      "nozzle_mm": 0.4,
+      "nozzle_options_mm": [
+        0.2,
+        0.4,
+        0.6,
+        0.8
+      ],
+      "bed_type": "Textured PEI plate",
+      "default_materials": [
+        "PLA",
+        "PETG"
+      ],
+      "presets": [
+        {
+          "name": "0.16mm Standard @BBL H3C",
+          "layer_height_mm": 0.16,
+          "category": "fine"
+        },
+        {
+          "name": "0.20mm Standard @BBL H3C",
+          "layer_height_mm": 0.2,
+          "category": "standard"
+        },
+        {
+          "name": "0.24mm Standard @BBL H3C",
+          "layer_height_mm": 0.24,
+          "category": "draft"
+        }
+      ],
+      "ams": {
+        "supported": true,
+        "name": "AMS 3H",
+        "max_colors": 9
+      },
+      "notes": "Tool changer with nine hotends, one filament each, fed by the nine-slot AMS 3H. Slots 6 and 8 can dry filament. Build volume and preset names are from Bambu Studio's own H3C profile.",
+      "sources": [
+        "https://github.com/bambulab/BambuStudio/tree/master/resources/profiles/BBL"
       ]
     },
     {

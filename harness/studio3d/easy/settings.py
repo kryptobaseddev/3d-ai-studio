@@ -1,0 +1,162 @@
+"""Plain-English goals -> Bambu Studio presets.
+
+Every preset is a SMALL overlay on a stock Bambu profile, so anything not listed here
+keeps Bambu's own tuning. Parent names and list lengths were checked against
+bambulab/BambuStudio master (profile bundle 02.09.00.89).
+"""
+from __future__ import annotations
+
+import json
+import os
+import zipfile
+
+BUNDLE_VERSION = "02.09.00.89"
+
+PRINTERS = {
+    "h3c": {"slug": "bambu-h3c", "tag": "H3C", "machine": "Bambu Lab H3C 0.4 nozzle",
+            "bed": (330.0, 320.0, 325.0),
+            "process_variants": ["Direct Drive Standard", "Direct Drive High Flow", "Direct Drive TPU285"],
+            "filament_variants": ["Direct Drive Standard", "Direct Drive High Flow"],
+            "layers": {0.16: "0.16mm Standard", 0.2: "0.20mm Standard", 0.24: "0.24mm Standard"},
+            "dry_slots": [6, 8]},
+    "a1": {"slug": "bambu-a1", "tag": "A1", "machine": "Bambu Lab A1 0.4 nozzle",
+           "bed": (256.0, 256.0, 256.0),
+           "process_variants": ["Direct Drive Standard"],
+           "filament_variants": ["Direct Drive Standard"],
+           "layers": {0.16: "0.16mm Optimal", 0.2: "0.20mm Standard", 0.24: "0.24mm Draft"},
+           "dry_slots": []},
+}
+
+GOALS = {
+    "everyday": {"layer": 0.2, "walls": 3, "infill": "15%", "label": "Everyday",
+                 "why": "3 walls and light infill suit most prints."},
+    "strong": {"layer": 0.2, "walls": 5, "infill": "25%", "label": "Strong",
+               "why": "Walls carry most of the load, so this adds walls before infill."},
+    "fast": {"layer": 0.24, "walls": 2, "infill": "10%", "label": "Fast",
+             "why": "Thicker layers and less infill mean less to print."},
+    "pretty": {"layer": 0.16, "walls": 3, "infill": "15%", "label": "Pretty", "slow_outer": 100,
+               "why": "Thinner layers and a slower outer wall hide the lines."},
+}
+
+MATERIALS = {
+    "PLA": {"parent": "Generic PLA", "dry": None,
+            "h3c": {"filament_retraction_length": "0.6"}, "a1": {}},
+    "PETG": {"parent": "Generic PETG", "dry": {"temp_c": 65, "hours": 12},
+             "h3c": {"nozzle_temperature": "245", "nozzle_temperature_initial_layer": "250",
+                     "filament_retraction_length": "0.8", "filament_wipe_distance": "2",
+                     "fan_min_speed": ["20"], "fan_max_speed": ["50"]},
+             "a1": {"nozzle_temperature": "245", "nozzle_temperature_initial_layer": "250",
+                    "fan_min_speed": ["30"], "fan_max_speed": ["50"]}},
+}
+# PETG strings and sticks to itself when rushed: cap speeds (mm/s) below stock.
+_PETG_SPEEDS = {"outer_wall_speed": 100, "inner_wall_speed": 140, "top_surface_speed": 100}
+
+
+def printer(key: str) -> dict:
+    k = (key or "").lower().replace("bambu", "").replace("lab", "").strip(" -_")
+    if k not in PRINTERS:
+        raise ValueError(f"unknown printer {key!r}; choose one of {sorted(PRINTERS)}")
+    return PRINTERS[k]
+
+
+def build(printer_key: str, material: str, goal: str) -> dict:
+    """Return {process, filament, layer_mm, notes} — two importable Bambu presets."""
+    p = printer(printer_key)
+    pk = p["tag"].lower()
+    mat = material.upper()
+    if mat not in MATERIALS:
+        raise ValueError(f"no tuned settings for {material!r} yet; choose one of {sorted(MATERIALS)}")
+    if goal not in GOALS:
+        raise ValueError(f"unknown goal {goal!r}; choose one of {sorted(GOALS)}")
+    g, m = GOALS[goal], MATERIALS[mat]
+    n_proc, n_fil = len(p["process_variants"]), len(p["filament_variants"])
+
+    name = f"Easy {g['label']} {mat} {p['tag']}"
+    process = {
+        "from": "User", "name": name, "version": BUNDLE_VERSION, "print_settings_id": name,
+        "inherits": f"{p['layers'][g['layer']]} @BBL {p['tag']}",
+        "print_extruder_variant": list(p["process_variants"]), "print_extruder_id": ["1"] * n_proc,
+        "wall_loops": str(g["walls"]), "sparse_infill_density": g["infill"],
+        # grid infill crosses itself on every layer and the nozzle can catch on it
+        "sparse_infill_pattern": "gyroid", "reduce_crossing_wall": "1",
+    }
+    speeds = dict(_PETG_SPEEDS) if mat == "PETG" else {}
+    if g.get("slow_outer"):
+        speeds["outer_wall_speed"] = min(g["slow_outer"], speeds.get("outer_wall_speed", 10**6))
+    for k, v in speeds.items():
+        process[k] = [str(v)] * n_proc
+
+    fname = f"Easy {mat} {p['tag']}"
+    filament = {
+        "from": "User", "name": fname, "version": BUNDLE_VERSION, "filament_settings_id": [fname],
+        "inherits": f"{m['parent']} @BBL {p['tag']}", "filament_extruder_variant": list(p["filament_variants"]),
+    }
+    for k, v in m[pk].items():
+        filament[k] = v if isinstance(v, list) else [v] * n_fil
+
+    notes = [g["why"]]
+    if m["dry"]:
+        d = m["dry"]
+        where = f" Slots {' and '.join(map(str, p['dry_slots']))} can dry it in the printer." if p["dry_slots"] else ""
+        notes.append(f"Dry {mat} at {d['temp_c']}°C for {d['hours']} hours first. "
+                     f"Damp filament strings whatever the settings.{where}")
+    return {"process": process, "filament": filament, "layer_mm": g["layer"], "notes": notes}
+
+
+def write_bundle(presets: list[dict], path: str) -> str:
+    """Write a zip that Bambu Studio's File > Import > Import Configs accepts."""
+    seen = {}
+    for pr in presets:
+        for part in (pr["process"], pr["filament"]):
+            seen[part["name"]] = part
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, d in sorted(seen.items()):
+            z.writestr(f"{name}.json", json.dumps(d, indent=4))
+    return path
+
+
+# ---- full profiles for headless slicing (the CLI does not resolve "inherits") ----
+
+def profiles_dir() -> str | None:
+    for d in (os.environ.get("STUDIO3D_BBL_PROFILES"),
+              "/Applications/BambuStudio.app/Contents/Resources/profiles/BBL"):
+        if d and os.path.isdir(d):
+            return d
+    return None
+
+
+def flatten(base: str, kind: str, name: str, overlay: dict | None = None, _depth: int = 0) -> dict:
+    """Resolve a stock profile's inherits/include chain and apply an overlay."""
+    if _depth > 12:
+        raise ValueError(f"profile inheritance loop at {name!r}")
+    with open(os.path.join(base, kind, f"{name}.json"), encoding="utf-8") as f:
+        d = json.load(f)
+    out = flatten(base, kind, d["inherits"], None, _depth + 1) if d.get("inherits") else {}
+    for inc in d.get("include", []):
+        out.update(flatten(base, kind, inc, None, _depth + 1))
+    out.update(d)
+    if overlay:
+        out.update({k: v for k, v in overlay.items() if k not in ("inherits", "from", "version")})
+    out.pop("inherits", None)
+    out.pop("include", None)
+    return out
+
+
+def write_slicer_profiles(printer_key: str, preset: dict, out_dir: str, base: str | None = None) -> dict:
+    """Write full machine/process/filament JSON for `BambuStudio --load-settings`."""
+    base = base or profiles_dir()
+    if not base:
+        raise FileNotFoundError("Bambu Studio's profiles were not found; install Bambu Studio "
+                                "or set STUDIO3D_BBL_PROFILES")
+    p = printer(printer_key)
+    docs = {"machine": flatten(base, "machine", p["machine"]),
+            "process": flatten(base, "process", preset["process"]["inherits"], preset["process"]),
+            "filament": flatten(base, "filament", preset["filament"]["inherits"], preset["filament"])}
+    paths = {}
+    for kind, d in docs.items():
+        d["from"] = "system"
+        d["type"] = kind
+        paths[kind] = os.path.join(out_dir, f"{kind}.json")
+        with open(paths[kind], "w", encoding="utf-8") as f:
+            json.dump(d, f)
+    return paths

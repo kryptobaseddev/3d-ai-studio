@@ -16,6 +16,28 @@ React + three.js preview UI.
 
 ---
 
+## Easy printing for Bambu H3C and A1
+
+```bash
+./bin/studio3d easy serve        # then open http://127.0.0.1:8765
+./bin/studio3d easy prepare hook.stl --printer h3c --material PETG --goal strong
+```
+
+Pick a model, pick what matters (everyday, strong, fast, pretty), press one button. It turns the part to its
+strongest low-support direction, adds thin snap-off fins under overhangs, writes tuned Bambu Studio presets,
+slices if Bambu Studio is installed, and opens the result there. Agents get the same through the MCP tools
+`easy_prepare`, `easy_find_models`, `easy_open` and `easy_printer`.
+
+- **Printer link (optional).** Status, filaments, camera and pause go through
+  [bambu-printer-mcp](https://github.com/DMontgomery40/bambu-printer-mcp) (GPL-2.0), run by `npx` as a separate
+  program. None of its code is included here. You type the access code on the local page; it stays on your
+  computer, readable only by you.
+- **Starting a print** from the page is off until you allow it for that printer, needs Developer Mode on the
+  printer, and asks every time. Agents have no way to approve a print.
+- **Not tested yet:** the fins and presets have not been checked with real prints, and the printer link has only
+  been tested against a stand-in, not a real printer. Print something small first.
+- Model search opens MakerWorld, Printables, Thingiverse and STL Buddy; it does not scrape them.
+
 ## New in v0.4 — the print-readiness moat (beat Meshy where it's structurally weak)
 
 3D Studio competes with generative-mesh tools (Meshy/Tripo) not on organic mesh

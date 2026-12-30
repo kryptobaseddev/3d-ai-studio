@@ -1,0 +1,36 @@
+---
+name: easy-printing
+description: Take a person from "I want this thing" to a print on a Bambu H3C or A1 with as few questions as possible. Use when they want to print a model, pick settings, avoid stringing or hard-to-remove supports, make a part stronger, or check a printer.
+---
+
+# Easy printing
+
+The person should not have to know slicer words. Ask at most two things: what it is for,
+and, if it carries load, which way it gets pulled. Choose the rest.
+
+1. **Get a model.** Existing one: `easy_find_models`, they download, it appears under downloads.
+   New one: author it with the CSG DSL (`load_skill` cad-authoring) with dimensions in `P`, so it can be
+   changed later with `studio3d tweak`.
+2. **Prepare it.** `easy_prepare` with printer, material and goal
+   (`everyday`, `strong`, `fast`, `pretty`). Pass `pull` when load matters.
+3. **Say what happened.** Relay `notes`, `issues` and `fins.warnings` plainly. Look at `preview.png`.
+   If `uncovered_mm2` is large, say which area still droops, and redesign or use the slicer's supports there.
+4. **Hand it over.** `easy_open`. The person checks the slicer preview and presses Print.
+   Agents cannot approve a print; that button is only on the local page.
+5. **Watch it.** `easy_printer` with `status` or `camera`. Pause if it is clearly failing. Cancel only when asked.
+
+## Joints and strength
+
+- Layers are the weak direction. A pull should run along them, never peel them apart.
+- One part with pulls in two directions: split it, print each piece in its own strong direction, and
+  join so that each piece's layers cross the other's.
+- Joints: long overlap, pins or dovetails printed lying down, 0.2 mm clearance per side for a push fit,
+  0.3 mm for a sliding one. Fillet inside corners.
+- More walls add more strength than more infill.
+- This ranks directions by geometry. It is not a stress test. Never call a part safe for lifting,
+  climbing, vehicles or medical use.
+
+## Stringing
+
+Damp filament is the usual cause, PETG above all. Dry PETG at 65 C before changing settings.
+The presets lower temperature and tune retraction, but they cannot fix wet filament.

@@ -643,6 +643,39 @@ def cmd_plan(args) -> int:
     return _emit({"error": f"unknown plan action {args.action!r}"}, ok=False)
 
 
+def cmd_easy(args) -> int:
+    """Easy printing: any model + a plain goal -> ready for Bambu Studio."""
+    from .easy import pipeline, printer, sources
+    a = args.action
+    try:
+        if a == "serve":
+            from .easy.server import serve
+            serve(args.port, args.out)
+            return 0
+        if a == "prepare":
+            pull = [float(x) for x in args.pull.split(",")] if args.pull else None
+            return _emit(pipeline.prepare(args.target, args.printer, args.material, args.goal, pull=pull,
+                                          fins=not args.no_fins, orient=not args.no_orient, out=args.out,
+                                          name=args.name, do_slice=not args.no_slice))
+        if a == "links":
+            return _emit({"links": sources.search_links(args.target)})
+        if a == "downloads":
+            return _emit({"downloads": sources.recent_downloads(args.target)})
+        if a == "open":
+            return _emit(pipeline.open_in_studio(args.target))
+        if a == "printers":
+            return _emit({"printers": printer.list_printers()})
+        if a in ("status", "filaments", "camera"):
+            return _emit(printer.read(args.target, a, args.save))
+        if a in ("pause", "cancel"):
+            return _emit(printer.stop(args.target, a))
+        if a == "request-print":
+            return _emit(printer.request_start(args.printer, args.target))
+    except Exception as e:
+        return _emit({"error": str(e) or type(e).__name__}, ok=False)
+    return _emit({"error": f"unknown action {a!r}"}, ok=False)
+
+
 def _read_script(args) -> str:
     if getattr(args, "script", None) and args.script != "-":
         with open(args.script) as f:
@@ -829,6 +862,23 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--color")
     pl.add_argument("--out", help="output path for 'new'")
     pl.set_defaults(func=cmd_plan)
+
+    ez = sub.add_parser("easy", help="easy Bambu printing: orient, snap-off fins, tuned settings, printer link")
+    ez.add_argument("action", choices=["prepare", "serve", "links", "downloads", "open", "printers", "status",
+                                       "filaments", "camera", "pause", "cancel", "request-print"])
+    ez.add_argument("target", nargs="?", help="model file, search words, job folder or printer name")
+    ez.add_argument("--printer", default="h3c", help="h3c or a1 (for request-print: the saved printer's name)")
+    ez.add_argument("--material", default="PLA")
+    ez.add_argument("--goal", default="everyday", choices=["everyday", "strong", "fast", "pretty"])
+    ez.add_argument("--pull", help="direction of the main force on the model as loaded, e.g. 1,0,0")
+    ez.add_argument("--no-fins", action="store_true")
+    ez.add_argument("--no-orient", action="store_true")
+    ez.add_argument("--no-slice", action="store_true")
+    ez.add_argument("--name")
+    ez.add_argument("--save", help="where to save a camera picture")
+    ez.add_argument("--port", type=int, default=8765)
+    ez.add_argument("--out", default="output/easy")
+    ez.set_defaults(func=cmd_easy)
 
     return p
 

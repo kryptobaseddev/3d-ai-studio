@@ -85,10 +85,10 @@ def load_agent(aid: str) -> str:
     return open(p, encoding="utf-8").read()
 
 
-def _studio3d(*args: str) -> str:
+def _studio3d(*args: str, timeout: float = 120) -> str:
     try:
         # invoke via `bash` so it works even if the exec bit is lost on checkout
-        proc = subprocess.run(["bash", STUDIO3D, *args], capture_output=True, text=True, timeout=120)
+        proc = subprocess.run(["bash", STUDIO3D, *args], capture_output=True, text=True, timeout=timeout)
         return proc.stdout or proc.stderr
     except Exception as e:
         return json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"})
@@ -108,6 +108,10 @@ TOOLS = [
     {"name": "studio3d_build", "description": "Run the full local CSG pipeline from a DSL script: sandbox-execute → validate (D1-D4, real slice if a slicer is installed) → export STL/3MF/GLB + parametric source + Print-Readiness Certificate into output/<slug>/. Returns the bundle path, print_ready, score and kernel metrics.", "inputSchema": {"type": "object", "properties": {"script": {"type": "string", "description": "studio3d DSL source defining build() or result"}, "name": {"type": "string"}, "prompt": {"type": "string"}, "category": {"type": "string"}, "color": {"type": "string"}, "out": {"type": "string"}}, "required": ["script", "name"]}},
     {"name": "studio3d_validate", "description": "Validate an existing mesh file against the 4-dimension print-readiness benchmark (D1 integrity, D2 slicer, D3 geometry, D4 workflow) + kernel metrics. Pass do_slice to run a real headless slice.", "inputSchema": {"type": "object", "properties": {"mesh": {"type": "string"}, "do_slice": {"type": "boolean"}}, "required": ["mesh"]}},
     {"name": "studio3d_muse", "description": "Run the internal MUSE-style print-readiness benchmark and return the score across the 5 cascade dimensions (syntax/geometry/functionality/manufacturability/assemblability).", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "easy_prepare", "description": "Get any STL/3MF/OBJ/GLB ready for a Bambu H3C or A1: picks the strongest low-support direction, adds snap-off support fins, writes tuned presets and slices with Bambu Studio if installed. Never prints. Read `notes`, `issues` and `warnings` back to the person in plain words. If the part carries load, ask which way it is pulled and pass `pull`.", "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "printer": {"type": "string", "enum": ["h3c", "a1"]}, "material": {"type": "string", "enum": ["PLA", "PETG"]}, "goal": {"type": "string", "enum": ["everyday", "strong", "fast", "pretty"]}, "pull": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "main force direction on the model as loaded"}, "fins": {"type": "boolean"}}, "required": ["file", "printer", "material"]}},
+    {"name": "easy_find_models", "description": "Links to search MakerWorld, Printables, Thingiverse and STL Buddy, plus model files recently downloaded on this computer. The person downloads; this tool does not scrape.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+    {"name": "easy_open", "description": "Open a prepared job (its `dir`) in Bambu Studio, where the person checks it and presses Print.", "inputSchema": {"type": "object", "properties": {"dir": {"type": "string"}}, "required": ["dir"]}},
+    {"name": "easy_printer", "description": "Read a saved printer (status, filaments, camera), or pause or cancel its print. Only cancel when the person asked. Omit `name` to list saved printers. Printers are added by the person on the local page.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "action": {"type": "string", "enum": ["status", "filaments", "camera", "pause", "cancel"]}, "save": {"type": "string", "description": "path for the camera picture"}}}},
 ]
 
 
@@ -148,6 +152,26 @@ def call_tool(name: str, args: dict) -> str:
         return _studio3d(*a)
     if name == "studio3d_muse":
         return _studio3d("muse")
+    if name == "easy_prepare":
+        a = ["easy", "prepare", args["file"], "--printer", args["printer"], "--material", args["material"],
+             "--goal", args.get("goal", "everyday")]
+        if args.get("pull"):
+            a.append("--pull=" + ",".join(str(float(x)) for x in args["pull"]))
+        if args.get("fins") is False:
+            a.append("--no-fins")
+        return _studio3d(*a, timeout=420)
+    if name == "easy_find_models":
+        return json.dumps([json.loads(_studio3d("easy", "links", args["query"])),
+                           json.loads(_studio3d("easy", "downloads"))], indent=2)
+    if name == "easy_open":
+        return _studio3d("easy", "open", args["dir"])
+    if name == "easy_printer":
+        if not args.get("name"):
+            return _studio3d("easy", "printers")
+        a = ["easy", args.get("action", "status"), args["name"]]
+        if args.get("save"):
+            a += ["--save", args["save"]]
+        return _studio3d(*a, timeout=150)
     raise ValueError(f"unknown tool {name!r}")
 
 
@@ -209,7 +233,9 @@ def main():
                         "system prompt, then spawn it with your Task/Agent tool. studio3d_reference/styles/subjects "
                         "give the packaged design grounding for authoring by proportion. studio3d_kb grounds the "
                         "author in DFAM/CSG rules; studio3d_build runs the full local CSG pipeline (build→validate→"
-                        "real-slice→export+certificate); studio3d_validate checks any mesh; studio3d_muse benchmarks."
+                        "real-slice→export+certificate); studio3d_validate checks any mesh; studio3d_muse benchmarks. "
+                        "For Bambu printing use easy_prepare (any model + a plain goal), then easy_open; "
+                        "easy_printer reads a saved printer."
                     ),
                 })
             elif method in ("notifications/initialized", "initialized"):
