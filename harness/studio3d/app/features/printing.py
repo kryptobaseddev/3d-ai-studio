@@ -9,7 +9,7 @@ import shutil
 import time
 from urllib.parse import unquote
 
-from ...easy import brands, pipeline, printer, settings, sources
+from ...easy import about, brands, pipeline, printer, settings, sources
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, number, one_of, text, whole, yes
 
@@ -37,6 +37,7 @@ def _all_jobs(out: str) -> list[dict]:
                 with open(os.path.join(e.path, "plan.json"), encoding="utf-8") as f:
                     p = json.load(f)
                 p.pop("dir", None)
+                p |= about.read(e.path, p)
                 p["waiting"] = printer.waiting(e.path)
                 made = os.stat(f.name).st_mtime
                 jobs.append({**p, "made": made, "hidden": is_hidden(e.path, made)})
@@ -150,7 +151,11 @@ def _view(req: Request) -> Response:
 def _prepare(req: Request) -> dict:
     # the page names a file; only uploads, downloads and finished jobs are ever read
     d = req.json()
-    if d.get("upload"):
+    into = None
+    if d.get("job"):
+        into = d["job"]
+        path = pipeline.source_of(req.app.job_dir(into), req.app.uploads)
+    elif d.get("upload"):
         path = req.app.upload_path(d["upload"])
     else:
         hit = [x for x in sources.recent_downloads(req.app.downloads) if x["name"] == d.get("download")]
@@ -160,7 +165,12 @@ def _prepare(req: Request) -> dict:
     with req.app.lock:
         return pipeline.prepare(path, d["printer"], d["material"], d["goal"], pull=d.get("pull"),
                                 fins=bool(d.get("fins", True)), out=req.app.out, brand=d.get("brand"),
-                                changes=d.get("changes"), saved=d.get("saved"))
+                                changes=d.get("changes"), saved=d.get("saved"), into=into)
+
+
+def edit(app, d: dict) -> dict:
+    """Name and note. Shared by the page and by agents."""
+    return {"job": d["job"], **about.write(app.job_dir(d["job"]), d.get("name"), d.get("note"))}
 
 
 def _request(req: Request) -> dict:
@@ -185,7 +195,7 @@ def _refuse(req: Request) -> dict:
 CHANGES = {"type": "object", "additionalProperties": False, "properties": {"process": {"type": "object"}, "filament": {"type": "object"}},
            "description": 'settings to change, by the keys settings_list gives: {"process": {"wall_loops": 4}, "filament": {"nozzle_temperature": 245}}'}
 NAMES = {"type": "array", "items": text(), "maxItems": 50}
-BRIEF = ("job", "printer", "material", "goal", "changes", "size_mm", "slice", "issues", "warnings", "waiting", "made", "hidden")
+BRIEF = ("job", "name", "note", "printer", "material", "goal", "changes", "size_mm", "slice", "issues", "warnings", "waiting", "made", "hidden")
 
 
 def _t_overview(call: Call) -> dict:
@@ -194,7 +204,7 @@ def _t_overview(call: Call) -> dict:
     jobs = _all_jobs(call.app.out)
     return {
         "printers": shop.my_printers(None)["printers"],
-        "recent_prints": [{k: j.get(k) for k in ("job", "printer", "material", "goal")} for j in jobs[:5]],
+        "recent_prints": [{k: j.get(k) for k in ("job", "name", "printer", "material", "goal")} for j in jobs[:5]],
         "waiting_for_the_person": {"prints": [{"job": j["job"], **j["waiting"]} for j in jobs if j["waiting"]],
                                    "questions": asks.pending(os.path.join(call.app.out, "_maker")), "answer_at": call.page("/")},
         "connected": {**{k: v["connected"] for k, v in keys.status().items()}, "thingiverse": thingiverse.connected()},
@@ -231,14 +241,14 @@ def _show(call: Call, plan: dict) -> list:
 
 
 def _t_jobs(call: Call, search: str = "", limit: int = 20) -> dict:
-    hits = [j for j in _all_jobs(call.app.out) if all(w in j["job"].replace("-", " ") for w in search.lower().replace("-", " ").split())]
+    hits = [j for j in _all_jobs(call.app.out) if all(w in f"{j['job']} {j['name']} {j['note']}".lower().replace("-", " ") for w in search.lower().replace("-", " ").split())]
     return {"jobs": [{k: j.get(k) for k in BRIEF} for j in hits[:limit]], "more": max(0, len(hits) - limit)}
 
 
 def _t_job(call: Call, job: str) -> list:
     d = call.app.job_dir(job)
     with open(os.path.join(d, "plan.json"), encoding="utf-8") as f:
-        return _show(call, {**json.load(f), "waiting": printer.waiting(d)})
+        return _show(call, {**(p := json.load(f)), **about.read(d, p), "waiting": printer.waiting(d)})
 
 
 def _t_request(call: Call, job: str, printer: str, unit: int | None = None, slot: int | None = None, plate_is_ready: bool = False) -> dict:
@@ -278,6 +288,7 @@ _printer = printer          # `printer` is also what the tools call their input
 FEATURE = Feature("printing", {
     "GET /api/home": _home,
     "GET /api/jobs": _jobs,
+    "POST /api/job/edit": lambda r: edit(r.app, r.json()),
     "POST /api/jobs/hide": _hide,
     "POST /api/jobs/delete": _delete,
     "GET /files/*": _file,
@@ -304,7 +315,7 @@ FEATURE = Feature("printing", {
           "fins": yes("false leaves out the snap-off supports"),
           "name": text("name for the job")}, ("printer", "material")),
     Tool("prints_list", "Recent print jobs with their settings, newest first.", _t_jobs,
-         {"search": text("words in the job's name"), "limit": whole(minimum=1, maximum=60)}, kind="read"),
+         {"search": text("words in its name or note"), "limit": whole(minimum=1, maximum=60)}, kind="read"),
     Tool("print_get", "One print job in full, with a picture, what the slicer said, and links to its files.", _t_job,
          {"job": text()}, ("job",), "read"),
     Tool("print_request", "Print a sliced job. If the person lets you start prints, it starts now; otherwise they see a Print button in the "
@@ -316,6 +327,8 @@ FEATURE = Feature("printing", {
                                              "empty and clean. A bare black bed with markings means the plate is missing")},
          ("job", "printer"), "careful"),
     Tool("print_withdraw", "Take back a print request the person has not answered yet.", _t_withdraw, {"job": text()}, ("job",)),
+    Tool("print_edit", "Rename a print or change the note kept with it. Its `job` stays the same.", lambda call, **d: edit(call.app, d),
+         {"job": text(), "name": text(), "note": text("replaces the note; empty removes it")}, ("job",)),
     Tool("prints_hide", "Hide print jobs and designs from My prints, or bring them back with `on` false. Nothing is lost.",
          lambda call, on=True, **d: hide(call.app, {**d, "on": on}), {"jobs": NAMES, "designs": NAMES, "on": yes()}),
     Tool("prints_delete", "Delete print jobs and designs for good, with their files. Only the ones the person said to delete, by name.",

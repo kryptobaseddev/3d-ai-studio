@@ -240,7 +240,7 @@ def overview(material=None, need_g=None, archived=False) -> dict:
     if need_g is not None:
         need = _grams(need_g, "amount needed")
         spools = [s for s in spools if s["left_g"] >= need]
-    return {"spools": spools, "printers": printers, "low": [s["id"] for s in spools if s["low"]]}
+    return {"spools": spools, "printers": printers, "places": places(), "low": [s["id"] for s in spools if s["low"]]}
 
 
 # ---- changing
@@ -253,7 +253,8 @@ def _log(c, spool_id, kind, grams=None, job=None, note=None):
 def _known(d: dict) -> dict:
     """Fill the gaps in what was said from the code on the box, or from the catalog by brand, type and colour name."""
     d = {k: v for k, v in d.items() if v not in (None, "")}
-    hits = find(d["code"])["found"] if d.get("code") else []
+    look = find(d["code"]) if d.get("code") else {}
+    hits = look["found"] if look.get("sure") else []        # "probably" is for a person to confirm
     said = lambda h: all(catalog.key(d[k]) == catalog.key(h[k]) for k in ("brand", "line", "name") if d.get(k))
     hit = next(filter(said, hits), None) if len(hits) == 1 or d.get("name") else None
     hit = hit or catalog.named(d.get("brand"), d.get("line"), d.get("name"))
@@ -298,6 +299,37 @@ def add(d: dict) -> dict:
     return {**get(ids[0]), "added": ids}
 
 
+# ---- places to keep spools
+
+def places() -> list[str]:
+    """The person's own list first, then any place a spool already names."""
+    with db() as c:
+        r = c.execute("SELECT v FROM meta WHERE k='places'").fetchone()
+        used = [x["location"] for x in c.execute("SELECT DISTINCT location FROM spools WHERE location IS NOT NULL ORDER BY location")]
+    kept = json.loads(r["v"]) if r else []
+    return kept + [u for u in used if u not in kept]
+
+
+def set_place(name=None, new=None) -> dict:
+    """Add a place (new), rename one (name and new) or remove one (name). Spools follow a rename, and lose a removed place."""
+    name, new = _text(name, "place"), _text(new, "place", 40)
+    if not name and not new:
+        _need("place")
+    now = places()
+    if name and name not in now:
+        raise ValueError(f"there is no place called {name!r}")
+    if new and any(p.lower() == new.lower() for p in now if p != name):
+        raise ValueError(f"you already have a place called {new!r}")
+    now = [*now, new] if not name else [new if p == name else p for p in now if new or p != name]
+    if len(now) > 100:
+        raise ValueError("that is more than 100 places")
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO meta VALUES('places',?)", (json.dumps(now),))
+        if name:
+            c.execute("UPDATE spools SET location=? WHERE location=?", (new, name))
+    return {"places": now}
+
+
 # ---- codes on the box
 
 def find(code) -> dict:
@@ -307,10 +339,16 @@ def find(code) -> dict:
     if ref := tags.key_in(code):                # one of our own labels
         with db() as c:
             r = c.execute("SELECT id FROM spools WHERE key=?", (ref,)).fetchone()
-        return {"code": code, "found": [], "spool": r["id"] if r else None}
+        return {"code": code, "found": [], "spool": r["id"] if r else None, "sure": True}
     with db() as c:
         r = c.execute("SELECT what FROM codes WHERE code=?", (catalog.code_key(code),)).fetchone()
-    return {"code": code, "found": [json.loads(r["what"])] if r else catalog.by_code(code), "spool": None}
+        s = catalog.stem(code)
+        kin = [json.loads(x["what"]) for x in c.execute("SELECT code, what FROM codes WHERE code LIKE ? ORDER BY at DESC", (f"{s}%Z",))
+               if s == catalog.stem(x["code"])] if s and not r else []
+    if found := [json.loads(r["what"])] if r else catalog.by_code(code):
+        return {"code": code, "found": found, "spool": None, "sure": True}
+    kin = {tuple(catalog.key(h[k]) for k in ("brand", "line", "name")): h for h in [*kin, *(catalog.by_stem(s) if s else [])]}
+    return {"code": code, "found": list(kin.values()), "spool": None, "sure": False}
 
 
 def find_photo(data: bytes) -> dict:
@@ -318,7 +356,8 @@ def find_photo(data: bytes) -> dict:
     if not codes:
         raise ValueError("no barcode found in that photo; get closer, with the whole code in the picture and in focus")
     every = [find(x) for x in codes if len(x) <= 300]
-    return next((f for f in every if f["found"] or f["spool"]), next((f for f in every if _learnable(f["code"])), {"code": None, "found": [], "spool": None}))
+    every.sort(key=lambda f: not f["sure"])
+    return next((f for f in every if f["found"] or f["spool"]), next((f for f in every if _learnable(f["code"])), {"code": None, "found": [], "spool": None, "sure": False}))
 
 
 def _learnable(code) -> bool:

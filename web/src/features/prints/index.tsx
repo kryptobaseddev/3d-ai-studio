@@ -6,7 +6,7 @@ import { z } from "zod";
 import { call, load } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { jobs, Uploaded, type Job } from "../../lib/schemas";
-import { ago, nice } from "../../lib/text";
+import { ago } from "../../lib/text";
 import { Button, Empty, ErrorNote, Page, Skeleton } from "../../ui";
 import { ApprovePrint } from "./Approve";
 import { Tidy } from "./Tidy";
@@ -36,14 +36,14 @@ export function Prints({ search }: { search: Search }) {
   const use = useAction(async (id: string) => navigate({ to: "/print", search: { upload: (await call(Uploaded, "/api/designs/use", { id })).upload } }));
 
   const all: Row[] = [
-    ...(data?.jobs ?? []).map((j) => ({ key: "j:" + j.job, name: nice(j.source), made: j.made, hidden: j.hidden, job: j })),
+    ...(data?.jobs ?? []).map((j) => ({ key: "j:" + j.job, name: j.name, made: j.made, hidden: j.hidden, job: j })),
     ...(made?.designs ?? []).map((d) => ({ key: "d:" + d.id, name: designName(d.id), made: d.made, hidden: d.hidden, design: d }))];
   const of = (k: "printer" | "material") => [...new Set((data?.jobs ?? []).map((j) => j[k]))].sort();
   const words = (search.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const rows = all.filter((r) => r.hidden === (search.show === "hidden")
     && (search.show !== "ready" || r.job?.slice.sliced) && (search.show !== "designs" || r.design)
     && (!search.printer || r.job?.printer === search.printer) && (!search.material || r.job?.material === search.material)
-    && words.every((w) => `${r.name} ${r.job?.material ?? ""} ${r.job?.printer ?? ""}`.toLowerCase().includes(w)))
+    && words.every((w) => `${r.name} ${r.job?.note ?? ""} ${r.job?.material ?? ""} ${r.job?.printer ?? ""}`.toLowerCase().includes(w)))
     .sort((a, b) => (search.sort === "name" ? a.name.localeCompare(b.name) : search.sort === "quick" ? minutes(a.job?.slice.print_time) - minutes(b.job?.slice.print_time) || b.made - a.made : b.made - a.made));
   const narrowed = !!(search.q || search.printer || search.material || search.show);
   const flip = (k: string) => setPicked((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n; });

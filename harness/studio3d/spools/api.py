@@ -66,6 +66,7 @@ ACTIONS = {
     "get": lambda d: store.get(d["spool"]),
     "sync": lambda d: sync(d["printer"]) if d.get("printer") else sync_all(),
     "find": lambda d: store.find(d["code"]),
+    "place-names": lambda d: store.set_place(d.get("name"), d.get("new")),
     "add": store.add,
     "adopt": lambda d: store.adopt(d["printer"], d["slot"], {k: v for k, v in d.items() if k not in ("printer", "slot")}),
     "update": lambda d: store.update(d["spool"], {k: v for k, v in d.items() if k != "spool"}),

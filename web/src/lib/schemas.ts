@@ -13,7 +13,7 @@ export const Live = z.object({
   online: z.boolean().nullish(), state: z.string(), state_text: z.string(), busy: z.boolean(), job: z.string().nullable(),
   progress_percent: z.number().nullable(), minutes_left: z.number().nullable(), layer: z.number().nullable(), layers: z.number().nullable(),
   temps: z.record(z.string(), z.tuple([z.number(), z.number().nullable()])), speed: z.string().nullable(), light: z.string().nullable(),
-  developer_mode: z.boolean().nullable(), plate_check: z.boolean().nullish(), filaments: z.array(Slot),
+  developer_mode: z.boolean().nullable(), plate_check: z.boolean().nullish(), storage_help: z.string().nullish(), filaments: z.array(Slot),
   problems: z.array(z.object({ code: z.string(), help: z.string() })),
   filament_units: z.array(z.object({ unit: z.number(), kind: z.number().nullish(), zones: z.array(z.object({ slots: z.array(z.number()).nullable(), humidity_percent: z.number().nullable(), drying_minutes_left: z.number().nullable() })) })),
 });
@@ -38,10 +38,11 @@ export type Ask = z.infer<typeof Ask>;
 export const Changes = z.object({ process: z.record(z.string(), z.string()).default({}), filament: z.record(z.string(), z.string()).default({}) });
 export type Changes = z.infer<typeof Changes>;
 export const Job = z.object({
-  job: z.string(), source: z.string(), printer: z.string(), material: z.string(), goal: z.string(), made: z.number(), size_mm: z.array(z.number()),
+  job: z.string(), name: z.string(), note: z.string(), source: z.string(), printer: z.string(), material: z.string(), goal: z.string(), made: z.number(), size_mm: z.array(z.number()),
   slice: z.object({ sliced: z.boolean(), reason: z.string().nullish(), print_time: z.string().nullish(), filament_g: z.number().nullish() }),
   files: z.object({ preview: z.string().nullish() }), settings: z.object({ process: z.string(), filament: z.string() }),
-  changes: Changes.optional(), notes: z.array(z.string()), issues: z.array(z.string()), waiting: Ask.nullish(), hidden: z.boolean(),
+  asked: z.object({ brand: z.string().nullish(), fins: z.boolean(), pull: z.array(z.number()).nullish() }).nullish(), fins: z.object({ fins: z.number() }).nullish(), tuned_for: z.string().nullish(),
+  changes: Changes.optional(), issues: z.array(z.string()), warnings: z.array(z.string()).default([]), waiting: Ask.nullish(), hidden: z.boolean(),
 });
 export type Job = z.infer<typeof Job>;
 export const jobs = load("/api/jobs", z.object({ jobs: z.array(Job) }));
@@ -53,6 +54,6 @@ export const home = load("/api/home", z.object({
 
 export const PrintSearch = z.object({
   upload: z.string().optional(), download: z.string().optional(), printer: z.string().optional(), material: z.string().optional(), goal: z.string().optional(),
-  from: z.string().optional(),          // a print whose own settings to start with
+  job: z.string().optional(),           // a print to make again with other choices
 });
 export const Uploaded = z.object({ upload: z.string() });

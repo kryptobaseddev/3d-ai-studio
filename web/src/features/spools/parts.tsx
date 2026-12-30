@@ -1,9 +1,14 @@
-import { grams, placeOf, titleOf, type Data, type Finish, type Spool } from "./types";
+import { grams, kindOf, nameOf, placeOf, type Data, type Finish, type Spool } from "./types";
 
-export function Reel({ of, size = 48 }: { of: { color: string | null; more_colors?: string[]; finish?: Finish }; size?: number }) {
-  const c = [of.color ?? "#8b919b", ...(of.more_colors ?? [])];
-  const paint = c.length > 1 && of.finish === "gradient" ? `conic-gradient(${[...c, c[0]].join(",")})` : c.length > 1 ? `conic-gradient(${c.map((x, i) => `${x} ${(i / c.length) * 100}% ${((i + 1) / c.length) * 100}%`).join(",")})` : `linear-gradient(${c[0]},${c[0]})`;
-  return <span className={of.finish === "clear" ? "reel clear" : "reel"} aria-hidden style={{ width: size, height: size, "--paint": paint } as React.CSSProperties} />;
+type Look = { color: string | null; more_colors?: string[]; finish?: Finish; line?: string | null };
+/** A wound spool seen from the front. Color that changes along the filament shows as rings; two colors side by side show as halves. */
+export function Reel({ of, size = 48 }: { of: Look; size?: number }) {
+  const c = [of.color ?? "#8b919b", ...(of.more_colors ?? [])], n = c.length;
+  const paint = n === 1 ? `linear-gradient(${c[0]},${c[0]})`
+    : of.finish === "gradient" ? `radial-gradient(circle closest-side, ${[...c, ...c].map((x, i) => `${x} ${34 + (i / (2 * n - 1)) * 64}%`).join(",")})`
+    : `conic-gradient(from 200deg, ${c.map((x, i) => `${x} ${((i + .12) / n) * 100}% ${((i + .88) / n) * 100}%`).join(",")}, ${c[0]})`;
+  const shine = of.line && /silk/i.test(of.line) ? "f-silk" : "";
+  return <span className={`reel f-${of.finish ?? "standard"} ${shine}`} aria-hidden style={{ width: size, height: size, "--paint": paint, "--c": c[0] } as React.CSSProperties} />;
 }
 
 export function Left({ s }: { s: Spool }) {
@@ -13,8 +18,9 @@ export function Left({ s }: { s: Spool }) {
 export function SpoolRow({ s, d, onClick }: { s: Spool; d: Data; onClick: () => void }) {
   return (
     <button type="button" className="spool" onClick={onClick}>
-      <Reel of={s} />
-      <span className="about"><b>{titleOf(s)}</b>
+      <Reel of={s} size={68} />
+      <span className="about"><b>{nameOf(s)}</b>
+        <span>{kindOf(s)}</span>
         <span className={s.low ? "low" : ""}>{grams(s.left_g)} left{s.low && ", running low"}</span>
         <span>No. {s.id}. {placeOf(s, d)}</span></span>
       <Left s={s} />

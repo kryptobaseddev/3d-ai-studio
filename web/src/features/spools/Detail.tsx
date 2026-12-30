@@ -75,7 +75,7 @@ export function Detail({ s, d, act, reload, onClose, note }: { s: Spool; d: Data
   const slots = d.printers.flatMap((p) => p.slots.filter((x) => !x.uuid && !(inside?.printer === p.name && inside.slot === x.slot)).map((x) => ({ p, x })));
   return (
     <Sheet title={titleOf(s)} onClose={onClose}>
-      <div className="spool-top"><Reel of={s} size={64} /><div><b>{grams(s.left_g)} left of {grams(s.net_g)}</b>
+      <div className="spool-top"><Reel of={s} size={104} /><div><b>{grams(s.left_g)} left of {grams(s.net_g)}</b>
         <p className="soft">No. {s.id}. {placeOf(s, d)}.</p><p className="soft">{s.dried_at ? `Dried ${ago(s.dried_at)}.` : "Not marked as dried."}</p>{printText(s.print) && <p className="soft">{printText(s.print)}</p>}</div><Left s={s} /></div>
       {note && <p className="note" role="status">{note}</p>}
       <ErrorNote>{quick.error}</ErrorNote>
@@ -84,6 +84,8 @@ export function Detail({ s, d, act, reload, onClose, note }: { s: Spool; d: Data
           {d.printers.map((p) => { const mine = slots.filter((o) => o.p === p); return mine.length > 0 && <div key={p.name} className="stack tight">
             {d.printers.length > 1 && <span className="soft">{p.name}</span>}
             <div className="slot-picks">{mine.map(({ x }) => <Button key={x.slot} disabled={quick.busy} aria-label={`${p.name}, ${x.label}`} onClick={() => void quick.run("place", { printer: p.name, slot: x.slot })}>{x.label.replace(/^Slot /, "")}</Button>)}</div></div>; })}</div>}
+        {d.places.length > 0 && <div className="stack"><h3>Keep it in</h3><div className="slot-picks">{d.places.map((x) => <Button key={x} disabled={quick.busy} aria-pressed={!inside && s.location === x}
+          onClick={() => void quick.run(inside ? "take-out" : "update", { location: x })}>{x}</Button>)}</div></div>}
         <div className="row">{inside && <Button disabled={quick.busy} onClick={() => void quick.run("take-out", {})}>I took it out</Button>}
           <Button disabled={quick.busy} onClick={() => void quick.run("dried", {})}>I dried it</Button></div>
         <div>
@@ -91,7 +93,7 @@ export function Detail({ s, d, act, reload, onClose, note }: { s: Spool; d: Data
             help={`${s.empty_g} g comes off for the empty spool${s.empty_guessed ? ". That is a guess for this brand; set the real weight under Change details" : ""}.`} />
           <Amount title="Take off filament I used" label="Grams used" onSave={(g) => act("use", { spool: s.id, grams: g })} />
           <details><summary>Label and NFC tag</summary><Label s={s} address={d.address} reload={reload} /></details>
-          <details><summary>Change details</summary><SpoolForm key={JSON.stringify(s)} start={s} mode="edit" submit="Save" own={d.spools} onSubmit={(b) => act("update", { ...b, spool: s.id })} /></details>
+          <details><summary>Change details</summary><SpoolForm key={JSON.stringify(s)} start={s} mode="edit" submit="Save" own={d.spools} places={d.places} onSubmit={(b) => act("update", { ...b, spool: s.id })} /></details>
         </div>
         <div><Button kind="danger" disabled={quick.busy} onClick={() => void quick.run("archive", {})}>It is finished</Button></div></>}
     </Sheet>
