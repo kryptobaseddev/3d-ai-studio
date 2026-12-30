@@ -42,6 +42,25 @@ slices if Bambu Studio is installed, and opens the result there. Agents get the 
   been tested against a simulated printer. Print something small first.
 - Model search opens MakerWorld, Printables, Thingiverse and STL Buddy; it does not scrape them.
 
+## Filament and spools
+
+The Spools screen shows what is in each printer slot, every spool you own and how much is left. It needs no extra hardware.
+
+- **Bambu spools with a tag** add themselves and count down by themselves.
+- **Any other brand** (or none known): tell it once which spool is in a slot. If the printer reports a different filament there,
+  it asks again. Two identical spools swapped while the app is not looking can't be told apart.
+- **Prints started from this app** are subtracted when they end. Prints started in Bambu Studio with an untagged spool leave a
+  question for you, because the printer never says how many grams it used. A kitchen scale corrects any spool.
+- **Labels:** print QR labels and scan them with any phone camera.
+- **NFC tags (optional):** NTAG215 stickers holding the same link. iPhone XS and later and most Android phones open them with no
+  app. The app can write them itself only in Chrome on Android over HTTPS; elsewhere use a free tag-writing app. Bambu signs its
+  own tags, so home-made ones never make the AMS recognise a spool.
+- **Agents** use `spools_list`, `spools_save`, `spools_place`, `spools_log` and `spools_print_done`.
+- **Not tested yet:** real printers and real NFC tags. Slot reading follows published H3C and A1 sample reports.
+
+Ideas came from [SpoolEase](https://github.com/yanshay/SpoolEase) and [Bambuddy](https://github.com/maziggy/bambuddy). Their licenses
+(Apache 2.0 with Commons Clause, and AGPL-3.0) do not fit this project, so none of their code is used.
+
 ## New in v0.4 — the print-readiness moat (beat Meshy where it's structurally weak)
 
 3D Studio competes with generative-mesh tools (Meshy/Tripo) not on organic mesh

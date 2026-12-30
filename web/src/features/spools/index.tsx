@@ -69,7 +69,7 @@ function Ask({ q, d, act }: { q: Question; d: Data; act: (a: string, b: Record<s
 function Labels({ d, reload }: { d: Data; reload: () => Promise<unknown> }) {
   return (
     <Page title="Spool labels" intro="Print these, cut them out and tape one to each spool. Scanning one opens that spool." action={d.address ? <Button kind="main" onClick={() => print()}>Print</Button> : undefined}>
-      {d.address ? <div className="labels">{d.spools.map((s) => <div key={s.id}><img src={qr(`${d.address}/s/${s.key}`)} alt="" /><div><b>No. {s.id}</b><span>{titleOf(s)}</span></div></div>)}</div> : <Address onSaved={reload} />}
+      {d.address ? <div className="labels">{d.spools.map((s) => <div key={s.id}><img src={qr(`${d.address}/s/${s.key}`)} alt="" /><div><b>No. {s.id}</b><span>{titleOf(s)}</span></div><Reel of={s} size={22} /></div>)}</div> : <Address onSaved={reload} />}
     </Page>
   );
 }
@@ -114,7 +114,7 @@ function Screen() {
   const live = slot && d.printers.find((p) => p.name === slot.p);
   const close = () => { say(""); go("/spools", true); };
   return (
-    <Page title="Spools" action={<div className="row"><Button onClick={() => void check.run()} busy={check.busy}>Check printers</Button><Button kind="main" icon={<Plus size={20} aria-hidden />} onClick={() => { say(""); setAdding(true); }}>Add spools</Button></div>}>
+    <Page title="Spools" action={<span className="row"><Button onClick={() => void check.run()} busy={check.busy}>Check printers</Button><Button kind="main" icon={<Plus size={20} aria-hidden />} onClick={() => { say(""); setAdding(true); }}>Add spools</Button></span>}>
       <ErrorNote>{check.error}</ErrorNote>
       {said && !open && <p className="note" role="status">{said}</p>}
       {d.questions.map((q) => <Ask key={q.print} q={q} d={d} act={act} />)}

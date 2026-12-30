@@ -48,7 +48,7 @@ export function SpoolForm({ start, mode, brands, submit, onSubmit }: { start: St
       <datalist id="spool-materials">{MATERIALS.map((m) => <option key={m} value={m} />)}</datalist>
       <div className="pair">
         {text("Material", "material", { list: "spool-materials", defaultValue: s.material ?? "", required: true })}
-        {text("Brand", "brand", { list: "spool-brands", defaultValue: s.brand ?? "", placeholder: "Leave blank if unknown" })}
+        {text("Brand", "brand", { list: "spool-brands", defaultValue: s.brand ?? "", placeholder: "If you know it" })}
       </div>
       <div className="pair">
         <Field label="Colour">{(id) => <input id={id} name="color" type="color" defaultValue={(s.color ?? "#808080").toLowerCase()} />}</Field>
