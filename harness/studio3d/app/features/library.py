@@ -4,6 +4,7 @@ STUDIO3D_MODELS and STUDIO3D_TEMPLATES name them. In Docker they are where compo
 STUDIO3D_MODELS_NAME and so on carry the names people know them by."""
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import shutil
@@ -75,6 +76,11 @@ def _brought() -> str:
 
 
 def take_templates() -> dict:
+    """They become everyone's, whoever happens to be asking: an empty context has no person in it."""
+    return contextvars.Context().run(_take)
+
+
+def _take() -> dict:
     """Take in template files put in the folder, each once. They go through the same checks as one a person opens."""
     top, path = root("templates"), _brought()
     with _taking:

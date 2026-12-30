@@ -7,6 +7,7 @@ Both the 2026-07-28 protocol and the older handshake ones work.
 from __future__ import annotations
 
 import base64
+import contextvars
 import json
 import mimetypes
 import os
@@ -74,7 +75,7 @@ class Call:
     def may(self, what: str) -> bool:
         """Has a person let this agent do this without asking each time? Looked up afresh, so switching it off works at once."""
         from . import auth
-        return any(a["id"] == self.key["id"] and a[what] for a in auth.agents()) if self.key else False
+        return what in self.app.may and any(a["id"] == self.key["id"] and a[what] for a in auth.agents(self.app.home)) if self.key else False
 
     def did(self, what: str) -> None:
         """Leave a note the person sees beside this agent in Settings."""
@@ -224,6 +225,8 @@ class Agents:
         if not t:
             raise Rejected(-32602, f"no tool called {name}")
         check(t, inputs)
+        if t.needs:
+            call.app.need(t.needs)
         if name == "use_tool":
             raise ValueError("use_tool can't run itself")
         if name == "work_wait":
@@ -236,7 +239,7 @@ class Agents:
                 done.set_result(r if isinstance(r, list) and r and all(isinstance(b, dict) and "type" in b for b in r) else [words(r)])
             except BaseException as e:
                 done.set_exception(e)
-        threading.Thread(target=go, daemon=True).start()
+        threading.Thread(target=contextvars.copy_context().run, args=(go,), daemon=True).start()
         try:
             return done.result(HOLD)
         except NotYet:
@@ -328,8 +331,8 @@ class Agents:
 
     # ---- the two ways in
 
-    def http(self, body: bytes, headers, key: dict, every: bool = False) -> tuple[int, dict | None]:
-        """One POST: (status, reply). `key` is the agent's entry, which the caller has checked."""
+    def http(self, app, body: bytes, headers, key: dict, every: bool = False) -> tuple[int, dict | None]:
+        """One POST: (status, reply). `app` is the desk of the agent's owner, `key` its entry. The caller has checked both."""
         from . import auth
         rid, old = None, headers.get("MCP-Protocol-Version") in (None, "", *OLD)
         try:
@@ -347,7 +350,7 @@ class Agents:
                 for head, want in (("MCP-Protocol-Version", inside), ("Mcp-Method", msg.get("method")), ("Mcp-Name", named)):
                     if want is not None and _plain(headers.get(head)) != want:
                         raise Rejected(-32020, f"the {head} header doesn't match the message")
-            reply = self.answer(msg, Call(self.app, key["name"], key, headers.get("X-App-Url") or "", every=every))
+            reply = self.answer(msg, Call(app, key["name"], key, headers.get("X-App-Url") or "", every=every))
             auth.saw(key["id"], client_name(msg))
             return (202, None) if reply is None else (200, reply)
         except Rejected as e:

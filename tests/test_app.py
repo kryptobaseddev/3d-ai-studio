@@ -1,5 +1,6 @@
 """The whole app as people meet it: the web server in front, the engine behind. Needs Node and a build of web/."""
 import base64
+import contextlib
 import hmac
 import json
 import os
@@ -26,8 +27,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-@pytest.fixture
-def site(tmp_path):
+@contextlib.contextmanager
+def serving(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -57,10 +58,18 @@ def site(tmp_path):
     else:
         raise AssertionError((tmp_path / "log").read_text())
     go.port = port
-    yield go
-    p.terminate()
-    p.wait(15)
-    log.close()
+    try:
+        yield go
+    finally:
+        p.terminate()
+        p.wait(15)
+        log.close()
+
+
+@pytest.fixture
+def site(tmp_path):
+    with serving(tmp_path) as go:
+        yield go
 
 
 def cookies(headers):

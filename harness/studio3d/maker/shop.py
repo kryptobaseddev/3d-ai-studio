@@ -32,6 +32,16 @@ ACTIONS = ["status", "camera", "pause", "resume", "cancel", "speed", "light", "d
 EVENTS = {"weighed": "weigh", "used": "use", "dried": "dried", "finished": "archive", "back": "restore",
           "placed": "place", "taken_out": "take-out"}
 
+# What a tool needs its person to be allowed. Looking is always fine; the camera shows someone's home, so it isn't only looking.
+NEEDS = {"printer": "prints", "set_slot": "prints", "save_spool": "prints", "log_spool": "prints", "ask_to_print": "prints"}
+
+
+def needs(name: str, args: dict) -> str | None:
+    if name == "printer" and args.get("action") == "status" or name == "saved_settings" and args.get("action") == "list":
+        return None
+    return "prints" if name == "saved_settings" else NEEDS.get(name)
+
+
 TOOLS = [
     _t("find_design", "Search over 100 ready-made designs and the person's own templates (name signs, keychains, lithophanes, cookie cutters, boxes, brackets, "
        "dice, flexi toys, changes to an existing model such as split, hollow or add text). Try this before writing a script "

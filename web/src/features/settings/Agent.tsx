@@ -2,7 +2,7 @@ import { Copy, Robot, Trash } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { api, brand } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { Button, Choices, ErrorNote, Switch } from "../../ui";
 
 export const Outsider = z.object({
@@ -26,6 +26,7 @@ type App = keyof typeof APPS;
 const ago = (at: number) => { const m = Math.round((Date.now() / 1000 - at) / 60); return m < 2 ? "just now" : m < 60 ? `${m} minutes ago` : new Date(at * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); };
 
 export function Agents({ list, reload }: { list: Outsider[]; reload: () => void }) {
+  const may = useMay();
   const [made, setMade] = useState<{ id: string; key: string } | null>(null);
   const [app, setApp] = useState<App>("code");
   const [copied, setCopied] = useState(false);
@@ -45,8 +46,8 @@ export function Agents({ list, reload }: { list: Outsider[]; reload: () => void 
           <div className="between"><span><b>{a.name}</b><small className="soft">{a.seen ? `${a.app && a.app !== a.name ? `${a.app}, ` : ""}${ago(a.seen)}` : "Not used yet"}</small></span>
             <Button kind="quiet" icon={<Trash size={20} aria-label={`Remove ${a.name}`} />} disabled={change.busy} onClick={() => { if (made?.id === a.id) setMade(null); void change.run("remove", { id: a.id }); }} /></div>
           {a.did && <small className="soft">{a.did.what}, {ago(a.did.at)}</small>}
-          <Switch label="Start prints without asking me" help="Prints also need Developer Mode on the printer and the switch on its page. Nobody may be watching when one starts." checked={a.prints} onChange={(on) => void change.run("allow", { id: a.id, what: "prints", on })} />
-          <Switch label="Spend Meshy credits without asking me" checked={a.credits} onChange={(on) => void change.run("allow", { id: a.id, what: "credits", on })} />
+          {may("prints") && <Switch label="Start prints without asking me" help="Prints also need Developer Mode on the printer and the switch on its page. Nobody may be watching when one starts." checked={a.prints} onChange={(on) => void change.run("allow", { id: a.id, what: "prints", on })} />}
+          {may("credits") && <Switch label="Spend Meshy credits without asking me" checked={a.credits} onChange={(on) => void change.run("allow", { id: a.id, what: "credits", on })} />}
         </div>
       ))}
       <Choices label="Connect" value={app} options={(Object.keys(APPS) as App[]).map((k) => ({ value: k, label: APPS[k].label }))} onChange={(v) => { setApp(v); setCopied(false); }} />

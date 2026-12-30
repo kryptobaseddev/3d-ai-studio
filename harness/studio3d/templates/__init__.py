@@ -3,7 +3,8 @@
 Three kinds look the same to everyone who uses them:
 - built in: the Python tools in studio3d/tools
 - shipped: folders in templates/shipped, data only
-- mine: folders in the config folder, made here or brought in from a file, data only
+- mine: folders in the config folder, made here or brought in from a file, data only. The first account's are shared with
+  everyone; anyone else keeps their own beside their prints (app/people.py)
 
 A data template is template.json, a picture and sometimes files. It is either saved choices for
 another template (``base`` and ``values``) or a ``recipe`` of shapes. None of it is ever run as code.
@@ -40,8 +41,19 @@ SHAPE = "any_model"
 WORDS = {"name": 60, "blurb": 160, "keywords": 300, "author": 60, "licence": 80}
 
 
-def mine_dir() -> str:
+def shared_dir() -> str:
     return os.path.join(config_dir(), "templates")
+
+
+def mine_dir() -> str:
+    from ..app.people import own_templates
+    return own_templates.get() or shared_dir()
+
+
+def _places() -> list[tuple[str, str]]:
+    """Where templates are, the person's own first."""
+    mine, shared = mine_dir(), shared_dir()
+    return [(mine, "mine"), *([(shared, "shared")] if shared != mine else []), (SHIPPED, "shipped")]
 
 
 def _reserved(tid: str) -> bool:
@@ -52,10 +64,10 @@ def _reserved(tid: str) -> bool:
 # ---------------------------------------------------------------- finding them
 
 def folder(tid: str) -> tuple[str, str] | None:
-    """(folder, "mine" or "shipped"), or None. The id can't lead anywhere else."""
+    """(folder, "mine", "shared" or "shipped"), or None. The id can't lead anywhere else."""
     if not isinstance(tid, str) or not _ID.fullmatch(tid) or len(tid) > 60:
         return None
-    for root, kind in ((mine_dir(), "mine"), (SHIPPED, "shipped")):
+    for root, kind in _places():
         d = os.path.join(root, tid)
         if os.path.isfile(os.path.join(d, "template.json")):
             return d, kind
@@ -65,7 +77,7 @@ def folder(tid: str) -> tuple[str, str] | None:
 def tools() -> dict:
     """Every data template as a Tool, by id."""
     out = {}
-    for root in (SHIPPED, mine_dir()):
+    for root, _ in reversed(_places()):
         for tid in sorted(os.listdir(root)) if os.path.isdir(root) else ():
             if folder(tid) and (t := tool(tid)):
                 out[tid] = t

@@ -20,7 +20,7 @@ _guard = threading.Lock()
 def room(app) -> Room:
     with _guard:
         if app.out not in _rooms or _rooms[app.out].lock is not app.lock:
-            _rooms[app.out] = Room(app.out, app.lock)
+            _rooms[app.out] = Room(app.out, app.lock, lambda: app.may)
         return _rooms[app.out]
 
 
@@ -61,7 +61,7 @@ def _t_use(name: str):
         for k in ("file", "attachment"):
             if inputs.get(k) and not re.fullmatch(r"[0-9a-f]{12}", inputs[k]) and not os.path.isfile(os.path.join(chat.work.dir, "blender", inputs[k])):
                 inputs[k] = tools.add_from_disk(r.root, call.file(inputs[k]))["attachment"]
-        work = tools.Work(r.root, project, r.out, lock=call.app.lock, wait_for_yes=False, may_spend=lambda: call.may("credits"))
+        work = tools.Work(r.root, project, r.out, lock=call.app.lock, wait_for_yes=False, may_spend=lambda: call.may("credits"), may=lambda: call.app.may)
         mark = os.path.join(work.dir, MARK)
         if not work.versions() and not os.path.exists(mark):
             with open(mark, "w", encoding="utf-8") as f:
@@ -98,7 +98,7 @@ def _facts(call: Call, work, info: dict) -> dict:
 def _open(call: Call, project: str):
     r = room(call.app)
     r.get(project)                                                   # says so if there is none
-    return tools.Work(r.root, project, r.out, wait_for_yes=False)
+    return tools.Work(r.root, project, r.out, wait_for_yes=False, may=r.may)
 
 
 def project_model(call: Call, project: str) -> tuple[str, str]:

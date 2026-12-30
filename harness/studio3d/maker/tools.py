@@ -11,6 +11,7 @@ import shutil
 import time
 
 from .. import kb, origin
+from ..app import people
 from ..easy import about, colors, pipeline, settings
 from ..sandbox import run_script_text
 from ..spec import slugify
@@ -241,7 +242,8 @@ class Work:
     """One chat's folder of versions, and the tools that act on it."""
 
     def __init__(self, root: str, chat: str, out: str, emit=lambda **e: None, stopped=lambda: False,
-                 lock=None, wait_for_yes: bool = True, may_spend=lambda: False):
+                 lock=None, wait_for_yes: bool = True, may_spend=lambda: False,
+                 may=lambda: frozenset(people.RIGHTS)):
         import contextlib
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", chat or ""):
             raise ValueError("unknown chat")
@@ -249,6 +251,7 @@ class Work:
         self.dir = os.path.join(self.root, chat)
         self.emit, self.stopped, self.wait = emit, stopped, wait_for_yes
         self.lock = lock or contextlib.nullcontext()
+        self.may = may                                   # the rights of the person it works for, see app/people.py
         self.may_spend, self.spent = may_spend, []       # an agent the person lets spend credits without asking each time
         self._hand: int | None = None                    # while a person moves a setting: the version they started from
         os.makedirs(self.dir, exist_ok=True)
@@ -345,11 +348,15 @@ class Work:
         if not t:
             raise ValueError(f"no tool called {name}")
         _fits(args, t["input_schema"])
+        if right := shop.needs(name, args):
+            people.need(self.may(), right)
         r = shop.RUN[name](self, **args) if name in shop.RUN else getattr(self, "_" + name)(**args)
         return r if isinstance(r, list) else [{"type": "text", "text": json.dumps(r)}]
 
     def _yes(self, text: str, what: str, cost: str | None = None, once: bool = True, **show) -> None:
         """Return only when the person said yes. In a chat this waits; over MCP it raises NeedsYes."""
+        if cost:
+            people.need(self.may(), "credits")
         if cost and self.may_spend():
             self.spent.append(cost)
             return
@@ -401,6 +408,7 @@ class Work:
         if len({s["key"] for s in sliders}) < len(sliders):
             raise ValueError("two settings have the same key")
         if engine == "blender" and not engines.ready("blender") and engines.blender_kind():
+            people.need(self.may(), "admin")
             self._yes("Set up Blender on the computer running this app? It downloads about 430 MB and takes 1 GB. It works by itself, with no window.",
                       "set up blender")
             self.emit(type="working", text="Setting up Blender. This takes a few minutes")
@@ -651,6 +659,7 @@ class Work:
         if not keys.status()[service]["connected"]:
             raise RuntimeError(f"{service.title()} isn't connected. The person can turn it on in settings.")
         if service == "blender":
+            people.need(self.may(), "admin")
             self._yes("Let the assistant work in your open Blender file? Save your work first.", "blender", once=False)
         elif tool not in extras.FREE["meshy"]:
             brief = ", ".join(f"{k}: {str(v)[:60]}" for k, v in inputs.items())

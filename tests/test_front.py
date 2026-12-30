@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from conftest import HOME
 from studio3d.app import front
 from studio3d.app.server import App
 from studio3d.app.web import Feature, Response
@@ -52,7 +53,7 @@ def both(tmp_path):
 
 def ask(port, method, path, body=None, secret=SECRET, person="ada", **headers):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
-    h = {"X-Engine-Secret": secret, **({"X-Person": person} if person else {}), **{k.replace("_", "-"): v for k, v in headers.items()}}
+    h = {**HOME, "X-Engine-Secret": secret, **({"X-Person": person} if person else {}), **{k.replace("_", "-"): v for k, v in headers.items()}}
     try:
         c.request(method, path, body, {k: v for k, v in h.items() if v is not None})
         r = c.getresponse()
@@ -83,7 +84,7 @@ def routes():
 
 
 # Asking twice gives two answers (a new id, a new key), looks around the network, or takes something away.
-NOT_TWICE = {"/api/account/agent", "/api/printer/discover"}
+NOT_TWICE = {"/api/plates/start", "/api/account/agent", "/api/printer/discover"}
 
 
 def test_every_route_answers_the_same(both):
@@ -133,7 +134,7 @@ def test_answers_come_back_untouched(both):
 def test_pieces_arrive_as_they_are_made_and_stop_when_the_browser_leaves(both):
     ENDLESS_CLOSED.clear()
     c = http.client.HTTPConnection("127.0.0.1", both[1].port, timeout=5)
-    c.request("GET", "/api/endless", headers={"X-Engine-Secret": SECRET, "X-Person": "ada"})
+    c.request("GET", "/api/endless", headers={**HOME, "X-Engine-Secret": SECRET, "X-Person": "ada"})
     r = c.getresponse()
     assert r.read(3000)
     r.close()
@@ -144,7 +145,7 @@ def test_pieces_arrive_as_they_are_made_and_stop_when_the_browser_leaves(both):
 def test_a_file_too_big_is_refused(both):
     for port in (both[0], both[1].port):
         with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
-            s.sendall(b"POST /api/echo/x HTTP/1.1\r\nHost: x\r\nX-Person: a\r\nX-Engine-Secret: " + SECRET.encode()
+            s.sendall(b"POST /api/echo/x HTTP/1.1\r\nHost: x\r\nX-Person: a\r\nX-Home: main\r\nX-Engine-Secret: " + SECRET.encode()
                       + b"\r\nContent-Length: 999999999\r\n\r\n")
             assert b" 413 " in s.recv(200)
 

@@ -648,7 +648,8 @@ def cmd_plan(args) -> int:
 
 
 def cmd_app(args) -> int:
-    """The web app: `serve` runs it, `open` starts it if needed and opens it here, `reset` is for a forgotten password."""
+    """The web app: `serve` runs it, `open` starts it if needed and opens it here, `password` lets the first account choose a new
+    password, `reset` forgets everyone."""
     from .profiles import config_dir
     if args.action == "reset":
         for end in ("", "-wal", "-shm"):
@@ -656,6 +657,14 @@ def cmd_app(args) -> int:
             if os.path.exists(p):
                 os.remove(p)
         return _emit({"ok": True, "next": "restart the app, then create your account again. Printers, prints and keys are kept"})
+    if args.action == "password":
+        import secrets
+        import time
+        code, path = secrets.token_urlsafe(24), os.path.join(config_dir(), "owner-link")
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump({"code": code, "until": time.time() + 3600}, f)
+        base = (os.environ.get("STUDIO3D_URL") or f"http://localhost:{args.port}").rstrip("/")
+        return _emit({"ok": True, "open": f"{base}/welcome#join=main.{code}", "next": "open this within an hour to choose a new password for the first account"})
     if args.action == "open":
         return _app_open(args)
     from .app.server import serve
@@ -1063,7 +1072,7 @@ def build_parser() -> argparse.ArgumentParser:
     mc.set_defaults(func=cmd_mcp)
 
     ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
-    ap.add_argument("action", choices=["serve", "open", "reset"])
+    ap.add_argument("action", choices=["serve", "open", "password", "reset"])
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets phones on your network reach it")
     ap.add_argument("--out", default="output/easy")

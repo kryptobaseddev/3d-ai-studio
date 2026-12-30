@@ -15,6 +15,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 
+from conftest import HOME
 from studio3d import templates as X, tools as T  # noqa: E402
 from studio3d.app.agents import Call  # noqa: E402
 from studio3d.app.server import App, Workspace  # noqa: E402
@@ -251,7 +252,7 @@ def app(tmp_path):
 
 
 def HEAD(s):
-    return {"X-Engine-Secret": s.secret, "X-Person": "ada"}
+    return {**HOME, "X-Engine-Secret": s.secret, "X-Person": "ada"}
 
 
 def test_app_saves_shares_and_brings_in(app, cat, tmp_path):

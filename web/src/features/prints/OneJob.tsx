@@ -4,7 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { api, call } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { home, jobs, type Job, type Saved, type Slot } from "../../lib/schemas";
 import { Button, ErrorNote, Field, Page, Sheet, Skeleton } from "../../ui";
 import { Kind } from "../../ui/Kind";
@@ -42,7 +42,8 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
     say(to === "studio" ? "Opened in Bambu Studio. Check the preview there, then press Print." : "Opened in Bambu Connect. Pick your printer there, then press Send.");
   });
   const tidy = useTidy({ keys: [id], hidden: j.hidden, done: (how) => { if (how === "delete" || !j.hidden) void navigate({ to: "/prints" }); } });
-  const mine = h?.printers.filter((p) => p.allow_start && p.model.toUpperCase() === j.printer) ?? [];
+  const may = useMay();
+  const mine = h?.printers.filter((p) => may("prints") && p.allow_start && p.model.toUpperCase() === j.printer) ?? [];
   const direct = j.slice.sliced && !j.waiting && mine.length > 0;
   const changed = j.changes ? count(j.changes) : 0;
   const look = [...new Set([...j.issues, ...j.warnings])];

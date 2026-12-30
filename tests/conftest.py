@@ -10,3 +10,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 @pytest.fixture(autouse=True)
 def private_config(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO3D_CONFIG", str(tmp_path / "cfg"))
+
+
+HOME = {"X-Home": "main", "X-May": "admin,prints,chat,credits"}     # what the web server says about the first account

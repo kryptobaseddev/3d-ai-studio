@@ -78,7 +78,7 @@ FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spool
          "to spools_save and it is remembered.", lambda call, code: api.run("find", {"code": code}), {"code": text()}, ("code",), "read"),
     Tool("spools_places", "The person's own storage places (shelf, dry box). `new` alone adds one, `name` with `new` renames, `name` alone removes it and "
          "leaves its spools without a place, so only when they ask. Put a spool in one with spools_save `location`.",
-         lambda call, name=None, new=None: api.run("place-names", {"name": name, "new": new}), {"name": text(), "new": text()}),
+         lambda call, name=None, new=None: api.run("place-names", {"name": name, "new": new}), {"name": text(), "new": text()}, needs="prints"),
     Tool("spools_get", "One spool with its history.", lambda call, spool: api.run("get", {"spool": spool}), {"spool": SPOOL}, ("spool",), "read"),
     Tool("spools_save", "Add spools (no `spool`) or change one. `count` adds several identical ones. To add the spool already sitting in "
          "a slot, pass printer and slot; material and color come from the printer. Leave brand out if unknown. With brand, line and name as "
@@ -91,23 +91,23 @@ FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spool
           "label": {"type": "object", "description": "printing advice on the box, which beats the catalog: {nozzle: [{speed: [50, 100] mm/s or null, "
                     "c: [230, 240]}], bed_c: [60, 70], dry: {temp_c, hours}}. Leave out what it does not say."}, "net_g": number("filament on a full spool, default 1000"),
           "left_g": number("filament left when adding"), "empty_g": number("weight of the bare spool"), "location": text(),
-          "notes": text(), "count": whole(), "printer": text(), "slot": text("as spools_list names it, like 0:1")}),
+          "notes": text(), "count": whole(), "printer": text(), "slot": text("as spools_list names it, like 0:1")}, needs="prints"),
     Tool("spools_place", "Record which spool is in a printer slot, or that it was taken out (no slot). A note only: it changes nothing "
          "on the printer. Pass on any `warning`.", _t_place,
-         {"spool": SPOOL, "printer": text(), "slot": text(), "location": text("where it went when taken out")}, ("spool",)),
+         {"spool": SPOOL, "printer": text(), "slot": text(), "location": text("where it went when taken out")}, ("spool",), needs="prints"),
     Tool("spools_log", "Record what happened to a spool: weighed (scale_g with the spool on the scale, or left_g), used (grams; pass job so "
          "it is counted once), dried, archived (finished), restored.", _t_log,
          {"spool": SPOOL, "event": one_of(EVENTS), "scale_g": number(), "left_g": number(), "grams": number(), "job": text()},
-         ("spool", "event")),
+         ("spool", "event"), needs="prints"),
     Tool("spools_print_done", "Subtract a print from the right spools, using the grams in its sliced file. The app does this by itself for prints it "
          "started. Give a `job` from prints_list, or a sliced .gcode.3mf `file`. slots says which slot fed each filament number. "
          "done is the share printed (0-1) if it stopped early. Safe to repeat for the same `run`.", _t_done,
          {"job": text(), "file": text(), "printer": text(), "slots": {"type": "object", "additionalProperties": text(), "description": 'e.g. {"1": "32:0"}'},
           "run": text("unique name for this print run; needed if the same job is printed twice"), "plate": whole(), "done": number()},
-         ("printer", "slots")),
+         ("printer", "slots"), needs="prints"),
     Tool("spools_answer", "Answer one of the `questions` from spools_list with the grams the person says each spool used. Without grams it is skipped.",
          lambda call, **d: api.run("print-used", d),
-         {"print": whole(), "grams": {"type": "object", "additionalProperties": number(), "description": '{"spool number": grams}'}}, ("print",)),
+         {"print": whole(), "grams": {"type": "object", "additionalProperties": number(), "description": '{"spool number": grams}'}}, ("print",), needs="prints"),
     Tool("spools_tag", "What to write on an NFC sticker for a spool, so a phone opens its page.", lambda call, spool: api.run("tag", {"spool": spool}),
          {"spool": SPOOL}, ("spool",), "read"),
 ])

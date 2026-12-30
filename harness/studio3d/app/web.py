@@ -14,7 +14,7 @@ class Request:
     headers: Any
     body: bytes
     person: str                    # who pressed the button; empty on a private route
-    app: Any                       # server.App: .out, .uploads, .downloads, .lock, .job_dir(), .upload_path()
+    app: Any                       # this person's desk, see server.Desk: .out, .uploads, .downloads, .lock, .job_dir(), .upload_path(), .need()
 
     def json(self) -> dict:
         d = json.loads(self.body or b"{}")
@@ -52,6 +52,7 @@ class Tool:
     inputs: dict = field(default_factory=dict)            # JSON Schema properties
     required: tuple = ()
     kind: str = "change"           # "read" changes nothing, "change" can be undone or redone, "careful" can't
+    needs: str = ""                # a right the agent's owner must have, from people.RIGHTS
 
 
 # ---- shorthand for Tool.inputs

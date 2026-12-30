@@ -15,6 +15,7 @@ import trimesh
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 
+from conftest import HOME
 from studio3d.app.server import App                              # noqa: E402
 from studio3d.find import api, inbox, licences, sites, thingiverse  # noqa: E402
 
@@ -270,7 +271,7 @@ def web(world, tmp_path):
     threading.Thread(target=s.serve_forever, daemon=True).start()
 
     def req(path, body=None, headers=None, signed=True):
-        h = {"X-Engine-Secret": s.secret, **({"X-Person": "me"} if signed else {}), **(headers or {})}
+        h = {**HOME, "X-Engine-Secret": s.secret, **({"X-Person": "me"} if signed else {}), **(headers or {})}
         data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
         try:
             with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}", data=data, headers=h), timeout=30) as x:

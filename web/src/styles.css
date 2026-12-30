@@ -233,3 +233,4 @@ progress::-moz-progress-bar { background: var(--accent); }
 .setup { max-width: 520px; align-content: start; padding-top: clamp(32px, 9dvh, 96px); } .setup > .btn { justify-self: stretch; }
 hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .agent { display: grid; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } .agent .between { display: flex; justify-content: space-between; align-items: center; } .agent .between span { display: grid; }
+.person { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .person b, .person small { overflow: hidden; text-overflow: ellipsis; }

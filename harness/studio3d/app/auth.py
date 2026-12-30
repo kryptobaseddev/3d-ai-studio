@@ -50,6 +50,7 @@ def _edit():
         os.replace(tmp, _path())
 
 
+MAIN = "main"                          # the first account, which every key made before there were others belongs to
 MAY = ("prints", "credits")            # start prints, spend Meshy credits: off until a person turns them on
 
 
@@ -59,39 +60,49 @@ def _agents(d: dict) -> list[dict]:
     return d.setdefault("agents", [])
 
 
-def _one(d: dict, aid: str) -> dict:
-    a = next((a for a in _agents(d) if a["id"] == aid), None)
+def _one(d: dict, aid: str, home: str | None = None) -> dict:
+    a = next((a for a in _agents(d) if a["id"] == aid and home in (None, _home(a))), None)
     if not a:
         raise ValueError("that agent was already removed")
     return a
 
 
-def new_agent(name: str = "") -> dict:
+def _home(a: dict) -> str:
+    return a.get("home") or MAIN
+
+
+def new_agent(name: str = "", home: str = MAIN) -> dict:
     """The key is returned once and never stored."""
     key = "agent_" + secrets.token_urlsafe(32)
-    a = {"id": secrets.token_hex(6), "name": plain(name) or "Agent", "hash": _hash(key), "made": time.time()}
+    a = {"id": secrets.token_hex(6), "name": plain(name) or "Agent", "home": home, "hash": _hash(key), "made": time.time()}
     with _edit() as d:
         _agents(d).append(a)
     return {"id": a["id"], "key": key}
 
 
-def remove_agent(aid: str) -> None:
+def remove_agent(aid: str, home: str = MAIN) -> None:
     with _edit() as d:
-        _agents(d).remove(_one(d, aid))
+        _agents(d).remove(_one(d, aid, home))
 
 
-def allow(aid: str, what: str, on: bool) -> None:
+def forget(home: str) -> None:
+    """Every key of a person who is gone."""
+    with _edit() as d:
+        d["agents"] = [a for a in _agents(d) if _home(a) != home]
+
+
+def allow(aid: str, what: str, on: bool, home: str = MAIN) -> None:
     """Called only when a signed-in person flips a switch in Settings. No tool and no private route may reach this."""
     if what not in MAY:
         raise ValueError(f"choose one of {', '.join(MAY)}")
     with _edit() as d:
-        _one(d, aid)[what] = on is True
+        _one(d, aid, home)[what] = on is True
 
 
-def agents() -> list[dict]:
-    """For the person's own page. Never includes a key's hash."""
+def agents(home: str = MAIN) -> list[dict]:
+    """One person's agents, for their own page. Never includes a key's hash."""
     return [{"id": a["id"], "name": a["name"], "seen": a.get("seen"), "app": a.get("app"), "did": a.get("did"),
-             **{k: a.get(k) is True for k in MAY}} for a in _agents(_read())]
+             **{k: a.get(k) is True for k in MAY}} for a in _agents(_read()) if _home(a) == home]
 
 
 def agent(header: str | None) -> dict | None:
@@ -99,7 +110,8 @@ def agent(header: str | None) -> dict | None:
     if not header or not header.startswith("Bearer "):
         return None
     h = _hash(header[7:].strip())
-    return next((a for a in _agents(_read()) if secrets.compare_digest(a["hash"], h)), None)
+    a = next((a for a in _agents(_read()) if secrets.compare_digest(a["hash"], h)), None)
+    return a and {**a, "home": _home(a)}
 
 
 def saw(aid: str, app: str | None = None, did: str | None = None) -> None:

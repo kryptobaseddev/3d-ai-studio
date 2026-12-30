@@ -3,27 +3,39 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { brand } from "../lib/api";
-import { finishPairing, giveCode, signIn, signUp } from "../lib/auth";
+import { finishPairing, giveCode, join, signIn, signUp } from "../lib/auth";
 import { useAction } from "../lib/hooks";
 import { getMe } from "../server/me";
 import { Button, ErrorNote, Field } from "../ui";
 
 const inside = (to: string | undefined) => (to?.startsWith("/") && !/^\/[/\\]/.test(to) ? to : "/");
 
-/** The front door. The first visitor makes the owner's account; after that it only signs people in. */
+/** The front door. The first visitor makes the first account; after that it signs people in, and takes new ones if an admin allows it. */
 export const Route = createFileRoute("/welcome")({
   validateSearch: z.object({ to: z.string().optional() }),
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => { const me = await getMe(); if (me.user) throw redirect({ href: inside(deps.to) }); return { owned: me.owned }; },
+  loader: async ({ deps }) => { const me = await getMe(); if (me.user) throw redirect({ href: inside(deps.to) }); return { owned: me.owned, signups: me.signups }; },
   component: Welcome,
 });
 
 function Welcome() {
-  const { owned } = Route.useLoaderData();
+  const { owned, signups } = Route.useLoaderData();
+  const [fresh, setFresh] = useState(!owned);           // making an account, not signing in
+  const [link, setLink] = useState<string>();             // from an admin: this person chooses a password
   const { to } = Route.useSearch();
   const router = useRouter();
   const enter = async () => { await router.invalidate(); await router.navigate({ href: inside(to), replace: true }); };
-  const go = useAction(async (v: { name: string; email: string; password: string }) => { if (owned) return (await signIn(v)) ? setSecond(true) : enter(); await signUp(v); await router.navigate({ to: "/setup", replace: true }); });
+  const go = useAction(async (v: { name: string; email: string; password: string }) => {
+    if (!fresh) return (await signIn(v)) ? setSecond(true) : enter();
+    await signUp(v);
+    if (owned) return enter();
+    await router.navigate({ to: "/setup", replace: true });
+  });
+  const choose = useAction(async (password: string) => {
+    const r = await join(link!, password);
+    if (!r.signIn) return enter();
+    form.setFieldValue("email", r.email); form.setFieldValue("password", ""); setLink(undefined);
+  });
   const [second, setSecond] = useState(false);
   const [code, setCode] = useState("");
   const check = useAction(async () => { await giveCode(code); await enter(); });
@@ -32,7 +44,8 @@ function Welcome() {
   const once = useRef(false);
   const [joining, setJoining] = useState(false);
   useEffect(() => {
-    const code = new URLSearchParams(location.hash.slice(1)).get("code");
+    const given = new URLSearchParams(location.hash.slice(1)), code = given.get("code"), invited = given.get("join");
+    if (invited) { setLink(invited); history.replaceState(history.state, "", location.pathname + location.search); return; }
     if (!code || once.current) return;
     once.current = true; setJoining(true);
     history.replaceState(history.state, "", location.pathname + location.search);
@@ -40,6 +53,17 @@ function Welcome() {
   });
   const form = useForm({ defaultValues: { name: "", email: "", password: "" }, onSubmit: ({ value }) => go.run({ ...value, name: value.name.trim() || "Me", email: value.email.trim() }) });
   if (joining) return <main className="alone"><img src="/icon.svg" alt="" width={56} height={56} /><h1>Signing you in</h1></main>;
+  if (link) return (
+    <main className="alone">
+      <img src="/icon.svg" alt="" width={56} height={56} />
+      <h1>Choose a password</h1>
+      <form method="post" onSubmit={(e) => { e.preventDefault(); void choose.run(form.state.values.password); }}>
+        <form.Field name="password">{(f) => <Field label="Password, 8 characters or more">{(id) => <input id={id} name="password" type="password" minLength={8} autoComplete="new-password" required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>
+        <ErrorNote>{choose.error}</ErrorNote>
+        <Button kind="main" type="submit" busy={choose.busy}>Save and sign in</Button>
+      </form>
+    </main>
+  );
   if (second) return (
     <main className="alone">
       <img src="/icon.svg" alt="" width={56} height={56} />
@@ -56,13 +80,14 @@ function Welcome() {
   return (
     <main className="alone">
       <img src="/icon.svg" alt="" width={56} height={56} />
-      <h1>{owned ? "Welcome back" : `Welcome to ${brand.name}`}</h1>
+      <h1>{fresh ? `Welcome to ${brand.name}` : "Welcome back"}</h1>
       <form method="post" onSubmit={(e) => { e.preventDefault(); void form.handleSubmit(); }}>
-        {!owned && <form.Field name="name">{(f) => <Field label="Your name">{(id) => <input id={id} name="name" autoComplete="name" required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>}
+        {fresh && <form.Field name="name">{(f) => <Field label="Your name">{(id) => <input id={id} name="name" autoComplete="name" required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>}
         <form.Field name="email">{(f) => <Field label="Email">{(id, h) => <input id={id} aria-describedby={h} name="email" type="email" autoComplete="username" required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>
-        <form.Field name="password">{(f) => <Field label={owned ? "Password" : "Password, 8 characters or more"}>{(id, h) => <input id={id} aria-describedby={h} name="password" type="password" minLength={owned ? undefined : 8} autoComplete={owned ? "current-password" : "new-password"} required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>
+        <form.Field name="password">{(f) => <Field label={!fresh ? "Password" : "Password, 8 characters or more"}>{(id, h) => <input id={id} aria-describedby={h} name="password" type="password" minLength={fresh ? 8 : undefined} autoComplete={!fresh ? "current-password" : "new-password"} required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>
         <ErrorNote>{go.error ?? pair.error}</ErrorNote>
-        <Button kind="main" type="submit" busy={go.busy}>{owned ? "Sign in" : "Create my account"}</Button>
+        <Button kind="main" type="submit" busy={go.busy}>{fresh ? "Create my account" : "Sign in"}</Button>
+        {owned && signups && <Button kind="quiet" onClick={() => setFresh(!fresh)}>{fresh ? "I have an account" : "Create an account"}</Button>}
       </form>
     </main>
   );

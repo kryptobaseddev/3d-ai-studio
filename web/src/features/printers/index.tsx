@@ -2,7 +2,7 @@ import { Camera, Drop, Plus, Printer } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { printers, type Live, type Saved, type Slot } from "../../lib/schemas";
 import { duration } from "../../lib/text";
 import { Button, Choices, Empty, ErrorNote, Field, Page, Sheet, Skeleton, Switch } from "../../ui";
@@ -35,13 +35,14 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
   const [ask, setAsk] = useState<"remove">();
   const act = useAction((action: string, value?: string) => api("/api/printer/control", { name: p.name, action, value }));
   const remove = useAction(async () => { await api("/api/printer/remove", { name: p.name }); await Promise.all([printers.queryKey, ["/api/home"], ["nearby"]].map((queryKey) => qc.invalidateQueries({ queryKey }))); });
-  const can = s?.developer_mode !== false;
+  const may = useMay();
+  const can = s?.developer_mode !== false && may("prints");
   const bay = s?.filament_units.flatMap((u) => (u.kind === 6 ? u.zones : [])).find((z) => z.slots?.length === 2);
   const damp = s?.filament_units.flatMap((u) => u.zones).find((z) => z.humidity_percent !== null)?.humidity_percent;
   return (
     <section className="card" aria-label={p.name}>
       <header className="p-head"><div><h2>{p.name}</h2><p className="soft">Bambu Lab {p.model.toUpperCase()}{s && `, ${s.state_text.toLowerCase()}`}</p></div>
-        <Button icon={<Camera size={20} />} aria-pressed={camera} onClick={() => setCamera(!camera)}>{camera ? "Hide camera" : "Camera"}</Button></header>
+        {may("prints") && <Button icon={<Camera size={20} />} aria-pressed={camera} onClick={() => setCamera(!camera)}>{camera ? "Hide camera" : "Camera"}</Button>}</header>
       {camera && <CameraView name={p.name} />}
       {error && <ErrorNote>{error}</ErrorNote>}
       {!s && !error && <Skeleton rows={2} height={56} />}
@@ -61,10 +62,10 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
           {bay && <div><Button icon={<Drop size={20} />} busy={act.busy} onClick={() => act.run("dry", bay.drying_minutes_left ? "stop" : "PETG")}>{bay.drying_minutes_left ? "Stop drying" : "Dry PETG, 12 hours"}</Button></div>}
           {!s.busy && <Hands p={p} s={s} />}
         </> : null}
-        <Start p={p} s={s} />
+        {may("admin") && <Start p={p} s={s} />}
       </>}
       <ErrorNote>{act.error}</ErrorNote>
-      <div><Button kind="quiet" onClick={() => setAsk("remove")}>Disconnect</Button></div>
+      {may("admin") && <div><Button kind="quiet" onClick={() => setAsk("remove")}>Disconnect</Button></div>}
       {slot && <SetSlot printer={p.name} slot={slot} materials={materials} onClose={() => setSlot(undefined)} />}
       {ask === "remove" && <Sheet title={`Disconnect ${p.name}?`} onClose={() => setAsk(undefined)}><p>The app forgets this printer and its access code. Nothing on the printer changes, and you can connect it again.</p>
         <ErrorNote>{remove.error}</ErrorNote><Button kind="danger" busy={remove.busy} onClick={() => remove.run()}>Disconnect</Button></Sheet>}
@@ -93,12 +94,12 @@ function Start({ p, s }: { p: Saved; s: Live }) {
 export function Printers() {
   const { data, error } = useQuery(printers);
   const [adding, setAdding] = useState(false);
-  const add = <Button kind="main" icon={<Plus size={20} />} onClick={() => setAdding(true)}>Connect a printer</Button>;
+  const add = useMay()("admin") && <Button kind="main" icon={<Plus size={20} />} onClick={() => setAdding(true)}>Connect a printer</Button>;
   return (
     <Page title="Printers" action={data?.printers.length ? add : undefined}>
       <ErrorNote>{error?.message}</ErrorNote>
       {!data && !error && <Skeleton rows={2} height={200} />}
-      {data && !data.printers.length && <Empty icon={<Printer />} title="Connect your first printer" action={add} />}
+      {data && !data.printers.length && <Empty icon={<Printer />} title={add ? "Connect your first printer" : "No printers yet"} action={add} />}
       <div className="p-list">{data?.printers.map((p) => <Card key={p.name} printer={p} materials={data.materials} />)}</div>
       {adding && <ConnectPrinter onClose={() => setAdding(false)} />}
     </Page>

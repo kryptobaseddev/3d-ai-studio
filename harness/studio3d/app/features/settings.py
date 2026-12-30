@@ -67,8 +67,8 @@ FEATURE = Feature("print-settings", {**_READ, "POST /api/print-settings/delete":
     Tool("settings_saved", "Settings the person or an agent saved under a name, for print_prepare's `saved`.", lambda call: _saved(None), kind="read"),
     Tool("settings_save", "Save changes under a name to use again. Replacing a name keeps its last five versions for settings_undo.",
          lambda call, name, changes, printer, material, goal="everyday", brand=None: options.save(name, printer, material, goal, changes, brand),
-         {"name": text(), "changes": CHANGES, **FOR}, ("name", "changes", "printer", "material")),
-    Tool("settings_undo", "Go back to the version before, for one saved name.", lambda call, name: options.undo(name), {"name": text()}, ("name",)),
+         {"name": text(), "changes": CHANGES, **FOR}, ("name", "changes", "printer", "material"), needs="prints"),
+    Tool("settings_undo", "Go back to the version before, for one saved name.", lambda call, name: options.undo(name), {"name": text()}, ("name",), needs="prints"),
     Tool("settings_delete", "Delete saved settings and all their earlier versions, for good. Only when the person asked.",
-         lambda call, name: options.forget(name) or {"deleted": name}, {"name": text()}, ("name",), "careful"),
+         lambda call, name: options.forget(name) or {"deleted": name}, {"name": text()}, ("name",), "careful", needs="prints"),
 ])

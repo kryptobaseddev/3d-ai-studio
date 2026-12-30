@@ -16,6 +16,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "harness"))
+from conftest import HOME
 from studio3d.app.server import App  # noqa: E402
 from studio3d.app.features import maker  # noqa: E402
 from studio3d.maker import asks, extras, keys, shape, shop, tools  # noqa: E402
@@ -113,7 +114,7 @@ def world(tmp_path, monkeypatch):
 def call(w, path, data=None, raw=None, headers=None, private=False):
     """As a signed-in person, or with private=True as the conversation in the web server."""
     body = raw if raw is not None else None if data is None else json.dumps(data).encode()
-    h = {"X-Engine-Secret": w.studio.secret, **({"X-Private": "1"} if private else {"X-Person": "p1"}), **(headers or {})}
+    h = {**HOME, "X-Engine-Secret": w.studio.secret, **({"X-Private": "1"} if private else {"X-Person": "p1"}), **(headers or {})}
     try:
         with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{w.studio.server_address[1]}{path}", body, h), timeout=60) as r:
             b = r.read()
@@ -135,7 +136,7 @@ def use(w, chat, name, /, _yes=None, **inputs):
     """Run a tool the way the web server does. Returns what happened, ending with the result."""
     port, got = w.studio.server_address[1], []
     req = urllib.request.Request(f"http://127.0.0.1:{port}/api/maker/tool", json.dumps(
-        {"chat": chat, "call": "t1", "tool": name, "inputs": inputs}).encode(), {"X-Engine-Secret": w.studio.secret, "X-Private": "1"})
+        {"chat": chat, "call": "t1", "tool": name, "inputs": inputs}).encode(), {**HOME, "X-Engine-Secret": w.studio.secret, "X-Private": "1"})
     with urllib.request.urlopen(req, timeout=90) as r:
         for line in r:
             e = json.loads(line)
