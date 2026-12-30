@@ -149,13 +149,18 @@ def in_slot(tag: str, slot: dict, spool: dict | None = None) -> str | None:
         brand, line = str(spool["brand"]), str(spool.get("line") or "")
         if base and (n := _ids(base, tag).get(spool.get("bambu_id"))):
             return n
-        for text in (f"{brand} {line}", f"{line}", brand):
+        for text in (f"{brand} {line}" if line else "", line, f"{brand} {material}"):
             if text and (find(text, material) or bambu_profile(tag, text, material)):
                 return text.strip()
-        return brand
+        return f"{brand} {line or material}".strip()
     if base and not spool and (n := _ids(base, tag).get(slot.get("filament_id"))):
         return n
     return None
+
+
+def same(a: str, b: str) -> bool:
+    """Whether two names mean the same filament. Which spool of it doesn't matter."""
+    return a.split(", spool ")[0].casefold() == b.split(", spool ")[0].casefold()
 
 
 def on_printer(name: str, model: str, slots: list[dict]) -> list[dict]:

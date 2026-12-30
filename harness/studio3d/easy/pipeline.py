@@ -17,7 +17,7 @@ from .. import native
 from ..spec import slugify
 from ..validate import heal, validate
 from . import settings, strength
-from .fins import best_fins
+from .fins import best_fins, joined
 
 EXTS = (".stl", ".3mf", ".obj", ".ply", ".glb")
 
@@ -75,6 +75,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     p = settings.printer(printer)
     preset = settings.build(printer, material, goal, brand, changes)
     mesh, notes = load(path)
+    mesh = joined(mesh)
     if is_laid_out(path):
         orient = fins = False
         notes.append("Kept the way it was designed to print.")
