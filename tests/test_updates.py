@@ -118,15 +118,11 @@ def test_waits_for_everything_that_must_not_be_cut_off(quiet, tmp_path, monkeypa
     assert updates.waiting_for(main) is None
     with main.lock:
         assert "model" in updates.waiting_for(main)
-    job = tmp_path / "out" / "_people" / "abcdefgh12" / "clip"
+    job = tmp_path / "out" / "clip"
     job.mkdir(parents=True)
     (job / "ticket.json").write_text(json.dumps({"id": "x", "approved": False, "made": time.time(), "printer": "H3C"}))
-    assert "yes or no" in updates.waiting_for(main)
-    (job / "ticket.json").write_text(json.dumps({"id": "x", "approved": False, "made": time.time() - 3600, "printer": "H3C"}))
-    assert updates.waiting_for(main) is None
     monkeypatch.setattr(printer, "now", lambda: [{"name": "H3C", "busy": True}])
-    assert updates.waiting_for(main) == "the print on H3C"
-    monkeypatch.setattr(printer, "now", lambda: [])
+    assert updates.waiting_for(main) is None                              # a running print, and one waiting for a yes, carry on afterwards
     with printer._sends():
         assert "being sent" in updates.waiting_for(main)
     assert "being sent" in updates.waiting_for(main)                      # until the printer itself says that it prints
@@ -148,20 +144,19 @@ def test_nothing_starts_while_it_is_replaced(quiet, tmp_path):
 def test_an_update_waits_and_lets_go_when_it_fails(quiet, tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO3D_RUST", "0")
     main = types.SimpleNamespace(lock=threading.Lock(), out=str(tmp_path), agents=types.SimpleNamespace(unfinished=lambda: False))
-    busy = [{"name": "H3C", "busy": True}]
-    monkeypatch.setattr(printer, "now", lambda: busy)
+    main.lock.acquire()
     with helper(tmp_path, fails="the backup failed") as h:
         monkeypatch.setenv("STUDIO3D_UPDATES", h.path)
         u = updates.Updates()
         u.begin(main), u.begin(main)
         until(lambda: h.heard == ["fetch"])
         h.now.update(state="ready")
-        until(lambda: u.why == "the print on H3C")
+        until(lambda: u.why == "a model that is being made")
         assert u.state == "waiting" and h.heard == ["fetch"]
         u.cancel()
         until(lambda: u.state == "idle")
         assert h.heard == ["fetch"] and u.why is None
-        busy.clear()
+        main.lock.release()
         u.begin(main)
         until(lambda: h.now["state"] == "fetching")
         h.now.update(state="ready")

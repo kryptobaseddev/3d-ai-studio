@@ -2,7 +2,7 @@
 name: Image
 on:
   push:
-    branches: [main, claude/project-thread-w8fus8]
+    branches: [main]
     tags: ["v*"]
     paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
@@ -25,10 +25,9 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
-          # latest: main. edge: the branch everything is gathered on. sha-…: this exact version, to go back to
+          # latest: main. sha-…: this exact version, to go back to
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=edge,enable=${{ github.ref_name == 'claude/project-thread-w8fus8' }}
             type=semver,pattern={{version}}
             type=sha
       - uses: docker/build-push-action@v6

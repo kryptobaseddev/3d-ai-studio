@@ -22,11 +22,11 @@ def docker(*a, ok=True, stdin=None):
 pytestmark = pytest.mark.skipif(not os.access(EXE, os.X_OK) or not shutil.which("docker") or subprocess.run(["docker", "info"], capture_output=True).returncode != 0,
                                 reason="needs Docker and the built updater")
 
-# Each version notes in the data that it ran, as a new version that changes the data would.
-APP = """FROM alpine:3
+# Each version brings the updater along, as the real image does, and notes in the data that it ran, as a new version that changes the data would.
+APP = """FROM debian:stable-slim
 ENV WHO={v}
 LABEL org.opencontainers.image.revision={v}
-RUN adduser -D -u 1000 app && mkdir /data && chown 1000:1000 /data
+RUN useradd -u 1000 app && ln -s {updater} /run-updater && mkdir /data && chown 1000:1000 /data
 USER app
 VOLUME /data
 HEALTHCHECK --interval=1s --retries=1 CMD test -e /tmp/well
@@ -45,12 +45,12 @@ class Site:
         for v in ("data", "backups", "door"):
             docker("volume", "create", f"{self.id}-{v}")
 
-    def publish(self, v, then=WELL):
+    def publish(self, v, then=WELL, updater="/updater"):
         """Someone else puts it on the registry. What this machine calls `edge` stays what it was."""
         image, had = f"{self.repo}:edge", bool(self.made)
         if had:
             docker("tag", image, f"{self.repo}:mine")
-        docker("build", "-q", "-t", image, "-", stdin=APP.format(v=v, then=then))
+        docker("build", "-q", "-t", image, "-", stdin=APP.format(v=v, then=then, updater=updater))
         docker("push", "-q", image)
         self.made.append(docker("image", "inspect", "-f", "{{.Id}}", image))
         if had:
@@ -68,7 +68,8 @@ class Site:
         docker("run", "-d", "--name", f"{self.id}-helper", "--network", "none", "--read-only", "--cap-drop", "ALL", "--cap-add", "DAC_OVERRIDE", "--cap-add", "CHOWN",
                "--cap-add", "FOWNER", "--security-opt", "no-new-privileges:true", "-e", f"UPDATE_IMAGE={self.repo}:edge", "-e", f"UPDATE_CONTAINER={self.id}",
                "-e", f"UPDATE_WAIT={wait}", "-v", f"{data or self.id + '-data'}:/data", "-v", f"{self.id}-backups:/backups", "-v", f"{self.id}-door:/run/updates",
-               "-v", "/var/run/docker.sock:/var/run/docker.sock", "-v", f"{EXE}:/updater:ro", "debian:stable-slim", "/updater")
+               "-v", "/var/run/docker.sock:/var/run/docker.sock", "-v", f"{EXE}:/updater:ro", "--user", "0", "--no-healthcheck",
+               "--entrypoint", "/run-updater", f"{self.repo}:edge")
 
     def say(self, word):
         """As the app does it: user 1000, the door mounted read-only, one word."""
@@ -104,7 +105,7 @@ class Site:
         return docker("run", "--rm", "-v", f"{self.id}-data:/data", "alpine:3", "sh", "-c", what).split()
 
     def close(self):
-        docker("rm", "-f", "-v", *(self.id + x for x in ("", "-before", "-helper", "-reg")), ok=False)
+        docker("rm", "-f", "-v", *(self.id + x for x in ("", "-before", "-helper", "-helper-next", "-reg")), ok=False)
         docker("volume", "rm", *(f"{self.id}-{v}" for v in ("data", "backups", "door")), ok=False)
         docker("network", "rm", self.id, self.id + "2", ok=False)
         docker("rmi", "-f", *set(self.made), f"{self.repo}:edge", f"{self.repo}:previous", ok=False)
@@ -158,6 +159,82 @@ def test_goes_back_when_the_new_one_fails(site, then):
     assert docker("image", "inspect", "-f", "{{.Id}}", f"{site.repo}:edge") == before      # `compose up` starts the one that works
     site.publish("two")
     assert site.update()["last"]["ok"]
+
+
+def helper_now(site):
+    c, = json.loads(docker("inspect", f"{site.id}-helper"))
+    return c
+
+
+def test_renews_itself_too(site):
+    site.publish("one")
+    site.start()
+    for v in ("two", "three"):                                        # the one that was put there by the last must do it again
+        was, before = helper_now(site), site.look()["Image"]
+        site.publish(v)
+        assert site.update()["last"]["to"] == v
+        now = helper_now(site)
+        assert now["Id"] != was["Id"] and now["State"]["Running"] and now["Image"] == site.look()["Image"] != before
+        for k in ("CapAdd", "CapDrop", "ReadonlyRootfs", "NetworkMode", "Binds", "SecurityOpt"):
+            assert now["HostConfig"][k] == was["HostConfig"][k]
+        assert now["Config"]["User"] == "0" and sum(e.startswith("UPDATE_REPLACES=") for e in now["Config"]["Env"]) == 1
+        assert not docker("ps", "-aq", "-f", f"name={site.id}-helper-next")
+
+
+def test_a_broken_new_updater_changes_nothing(site):
+    site.publish("one")
+    site.start()
+    was = helper_now(site)["Id"]
+    site.publish("two", updater="/bin/false")
+    site.say("fetch"), site.until("ready"), site.say("install")
+    for _ in range(300):
+        if docker("ps", "-aq", "-f", f"name={site.id}-helper-next"):
+            break
+        time.sleep(0.1)
+    docker("kill", f"{site.id}-helper"), docker("start", f"{site.id}-helper")            # and the power goes off just then
+    s = None
+    for _ in range(90):
+        s = site.say("status")
+        if not docker("ps", "-aq", "-f", f"name={site.id}-helper-next"):
+            break
+        time.sleep(1)
+    assert s["state"] == "idle" and s["last"]["ok"] and site.look()["State"]["Running"] and "WHO=two" in site.look()["Config"]["Env"]
+    assert helper_now(site)["Id"] == was and not docker("ps", "-aq", "-f", f"name={site.id}-helper-next")
+
+
+def test_a_power_cut_while_it_renews_itself(site):
+    site.publish("one")
+    site.start()
+    was = helper_now(site)["Id"]
+    site.publish("two")
+    site.say("fetch"), site.until("ready"), site.say("install")
+    both = [f"{site.id}-helper", f"{site.id}-helper-next"]
+    for _ in range(2000):
+        if docker("ps", "-aq", "-f", f"name={both[1]}"):
+            break
+        time.sleep(0.02)
+    docker("kill", *both, ok=False)
+    for x in both:
+        docker("start", x, ok=False)                                              # as Docker does when the machine is back
+    for _ in range(75):
+        if not docker("ps", "-aq", "-f", f"name={both[1]}"):
+            break
+        time.sleep(1)
+    assert not docker("ps", "-aq", "-f", f"name={both[1]}") and helper_now(site)["State"]["Running"]
+    assert site.say("status")["last"]["ok"] and site.look()["State"]["Running"]
+    print("replaced" if helper_now(site)["Id"] != was else "stayed")
+    site.publish("three")
+    assert site.update()["last"]["to"] == "three"
+
+
+def test_without_docker_there_is_no_button(site):
+    """Podman, or a socket somewhere else: it waits quietly instead of starting over and over."""
+    site.publish("one")
+    docker("run", "-d", "--name", f"{site.id}-helper", "--network", "none", "-e", f"UPDATE_IMAGE={site.repo}:edge", "-v", f"{site.id}-door:/run/updates",
+           "-v", f"{EXE}:/updater:ro", "--user", "0", "--no-healthcheck", "--entrypoint", "/run-updater", f"{site.repo}:edge")
+    time.sleep(2)
+    assert helper_now(site)["State"]["Running"] and "no Update button" in subprocess.run(["docker", "logs", f"{site.id}-helper"], capture_output=True, text=True).stderr
+    assert not docker("run", "--rm", "-v", f"{site.id}-door:/d", "alpine:3", "ls", "/d")
 
 
 def test_a_power_cut_in_the_middle(site):

@@ -25,6 +25,9 @@ use std::{
 const APP_USER: u32 = 1000;
 /// The tag, on this machine only, that keeps the version before.
 const PREVIOUS: &str = "previous";
+/// How a new updater knows which one it replaces, and what it is called until it has.
+const REPLACES: &str = "UPDATE_REPLACES";
+const NEXT: &str = "-next";
 
 struct Updater {
     docker: Docker,
@@ -66,8 +69,24 @@ fn main() -> Result<(), String> {
     if repo.contains('@') {
         return Err("UPDATE_IMAGE must not be fixed to a digest, or nothing newer can ever be found".into());
     }
+    let door = PathBuf::from(said("UPDATE_SOCKET", "/run/updates/updates.sock"));
+    let socket = PathBuf::from(said("DOCKER_SOCKET", "/var/run/docker.sock"));
+    let docker = Docker::new(socket.clone()).or_else(|why| {
+        if env::var(REPLACES).is_ok() {
+            return Err(why); // then the one before stays
+        }
+        // Without a door the app shows no button, and works the same.
+        let _ = fs::remove_file(&door);
+        eprintln!("no Update button: {why}. Set UPDATER=0 to leave this container out, see docs/UPDATES.md");
+        loop {
+            thread::sleep(Duration::from_secs(60));
+            if let Ok(d) = Docker::new(socket.clone()) {
+                return Ok(d);
+            }
+        }
+    })?;
     let u = Arc::new(Updater {
-        docker: Docker::new(said("DOCKER_SOCKET", "/var/run/docker.sock").into())?,
+        docker,
         app: said("UPDATE_CONTAINER", "bambuly"),
         repo: repo.into(),
         tag: tag.into(),
@@ -83,6 +102,8 @@ fn main() -> Result<(), String> {
             .map_err(|_| "UPDATE_KEEP is not a number")?,
         now: Mutex::default(),
     });
+    u.take_over()?;
+    u.clear_next();
     {
         let mut n = u.now.lock().unwrap();
         n.state = "idle";
@@ -93,7 +114,6 @@ fn main() -> Result<(), String> {
     }
     u.pick_up();
 
-    let door = PathBuf::from(said("UPDATE_SOCKET", "/run/updates/updates.sock"));
     let _ = fs::remove_file(&door);
     let listener = UnixListener::bind(&door).map_err(|e| format!("{}: {e}", door.display()))?;
     // the app's user may knock, nobody else
@@ -204,14 +224,19 @@ impl Updater {
         Ok("ready")
     }
 
+    /// This program's own container.
+    fn me(&self) -> Res<Value> {
+        let host = fs::read_to_string("/etc/hostname").map_err(|e| e.to_string())?;
+        self.container(host.trim())
+    }
+
     /// The backup is worth nothing unless it is of the folder the app really uses.
     fn same_data(&self, app: &Value) -> Res<()> {
-        let me = fs::read_to_string("/etc/hostname").map_err(|e| e.to_string())?;
         let place = |c: &Value, to: &str| {
             let m = c["Mounts"].as_array()?.iter().find(|m| m["Destination"] == to)?;
             m["Source"].as_str().map(str::to_owned)
         };
-        let mine = place(&self.container(me.trim())?, &self.data.to_string_lossy());
+        let mine = place(&self.me()?, &self.data.to_string_lossy());
         if mine.is_none() || mine != place(app, "/data") {
             return Err("the updater and the app don't have the same data folder, so no backup can be made".into());
         }
@@ -244,7 +269,12 @@ impl Updater {
         }
         self.keep(|k| k["going"]["step"] = json!("swap"))?;
         match self.swap(&id, &made).and_then(|()| self.healthy()) {
-            Ok(()) => self.done()?,
+            Ok(()) => {
+                self.done()?;
+                if let Err(why) = self.renew(&id) {
+                    eprintln!("the updater stays on its own old version: {why}");
+                }
+            }
             Err(why) => self.undo(&why)?,
         }
         Ok("idle")
@@ -307,6 +337,65 @@ impl Updater {
         copy::tidy(&self.backups, self.keep);
         println!("updated");
         Ok(())
+    }
+
+    // ---- then itself
+
+    /// After the app, this program too: a second one from the new image starts, sees that it can do the work, and removes this one.
+    fn renew(&self, id: &str) -> Res<()> {
+        let (d, me) = (&self.docker, self.me()?);
+        if me["Image"] == id {
+            return Ok(());
+        }
+        let was = d.get(&format!("/images/{}/json", text(&me["Image"])))?;
+        let new = d.get(&format!("/images/{id}/json"))?;
+        let (mut body, _) = replacement(&me, &was, &new, &format!("{}:{}", self.repo, self.tag));
+        let mut said: Vec<Value> = body["Env"].as_array().cloned().unwrap_or_default();
+        said.retain(|e| !e.as_str().is_some_and(|e| e.starts_with(REPLACES)));
+        said.push(json!(format!("{REPLACES}={}", text(&me["Id"]))));
+        body["Env"] = said.into();
+        let name = format!("{}{NEXT}", text(&me["Name"]).trim_start_matches('/'));
+        let drop = format!("/containers/{name}?force=1");
+        let _ = d.ask("DELETE", &drop, None);
+        d.ask("POST", &format!("/containers/create?name={name}"), Some(&body))?;
+        let r = d.post(&format!("/containers/{name}/start"));
+        if r.is_ok() {
+            thread::sleep(Duration::from_secs(60)); // it ends us long before
+        }
+        let _ = d.ask("DELETE", &drop, None);
+        r.and(Err("the new one did not take over".into()))
+    }
+
+    /// The other side of `renew`. Nothing of the old one is touched until this one has shown that it can work.
+    fn take_over(&self) -> Res<()> {
+        let old = said(REPLACES, "");
+        if old.is_empty() {
+            return Ok(());
+        }
+        let me = self.me()?;
+        if self.container(&old).is_ok() {
+            self.same_data(&self.container(&self.app)?)?;
+            self.docker.ask("DELETE", &format!("/containers/{old}?force=1"), None)?;
+        }
+        if let Some(name) = text(&me["Name"]).trim_start_matches('/').strip_suffix(NEXT) {
+            self.docker
+                .post(&format!("/containers/{}/rename?name={name}", text(&me["Id"])))?;
+        }
+        Ok(())
+    }
+
+    /// The machine went off while this one was being replaced. The new one gets its minute, and goes if it can't take over.
+    fn clear_next(self: &Arc<Self>) {
+        let Ok(me) = self.me() else { return };
+        let name = format!("{}{NEXT}", text(&me["Name"]).trim_start_matches('/'));
+        let Ok(next) = self.container(&name) else { return };
+        let u = self.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(60));
+            let _ = u
+                .docker
+                .ask("DELETE", &format!("/containers/{}?force=1", text(&next["Id"])), None);
+        });
     }
 
     /// Back to how it was before, from wherever it stopped.
