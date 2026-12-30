@@ -38,6 +38,7 @@ export type Ask = z.infer<typeof Ask>;
 export const Changes = z.object({ process: z.record(z.string(), z.string()).default({}), filament: z.record(z.string(), z.string()).default({}), fins: z.record(z.string(), z.string()).default({}) });
 export type Changes = z.infer<typeof Changes>;
 export const Job = z.object({
+  adjustable: z.boolean().default(false),
   job: z.string(), name: z.string(), note: z.string(), source: z.string(), printer: z.string(), material: z.string(), goal: z.string(), made: z.number(), size_mm: z.array(z.number()),
   slice: z.object({ sliced: z.boolean(), reason: z.string().nullish(), print_time: z.string().nullish(), filament_g: z.number().nullish() }),
   files: z.object({ preview: z.string().nullish() }), settings: z.object({ process: z.string(), filament: z.string() }),

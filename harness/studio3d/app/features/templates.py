@@ -50,7 +50,8 @@ def _share(req: Request) -> Response:
 
 def _edit(req: Request) -> dict:
     d = req.json()
-    return X.edit(str(d.get("id")), **{k: d.get(k) for k in ("name", "blurb", "group", "keywords")})
+    ask = d.get("ask")
+    return X.edit(str(d.get("id")), ask=[str(x) for x in ask] if isinstance(ask, list) else None, **{k: d.get(k) for k in ("name", "blurb", "group", "keywords")})
 
 
 def _mark(req: Request) -> dict:
@@ -156,7 +157,8 @@ FEATURE = Feature("templates", {
          "picture: look at it, and fix it with `change` if it is wrong. Then make it with design_make. Only when the person wants "
          "something they can reuse.", _t_save,
          {"name": text(), "blurb": text("one plain sentence"), "group": GROUP, "keywords": text(), "params": {"type": "array", "items": {"type": "object"}},
-          "recipe": {"type": "object"}, "base": text(), "design": text(), "values": {"type": "object"}, "ask": {**WORDS, "description": "with base or design: settings to show first"},
+          "recipe": {"type": "object"}, "base": text(), "design": text(), "values": {"type": "object"},
+          "ask": {**WORDS, "description": "with base or design: settings to show at the top of its form; the rest fold under More choices"},
           "change": text("id of the person's own template to replace")}, ("name",)),
     Tool("template_edit", "Rename or describe one of the person's own templates, or star or hide any design tool.", _t_edit,
          {"id": text(), "name": text(), "blurb": text(), "group": GROUP, "keywords": text(), "star": yes(), "hide": yes()}, ("id",)),

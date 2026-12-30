@@ -9,6 +9,7 @@ import { Button, ErrorNote, Page, Sheet } from "../../ui";
 import { Asks } from "./Asides";
 import type { Param as Setting } from "../tools/catalog";
 import { COPY } from "../tools/ChangeModel";
+import { KIND } from "../../ui/Kind";
 import { Controls, filled, start, useLiveWork, type Values } from "../tools/Controls";
 import { useChat, type Item, type Model } from "./chat";
 import { Composer } from "./Composer";
@@ -113,7 +114,7 @@ function Sliders({ m, chat }: { m: Model; chat: Chat }) {
   });
   if (!params.length) return m.adjustable?.why ? (
     <div className="plain-shape"><p className="soft">{m.adjustable.why}</p>
-      <Button disabled={chat.busy} onClick={() => void chat.send(COPY, [])}>Make an adjustable copy</Button></div>) : null;
+      <Button disabled={chat.busy} onClick={() => void chat.send(COPY, [])}>{KIND.copy}</Button></div>) : null;
   return (
     <form className="sliders" aria-busy={live.busy} onSubmit={(e) => e.preventDefault()}>
       <fieldset disabled={chat.busy}><Controls params={params} value={v} onChange={(k, x) => { const now = { ...v, [k]: x }; moved.current.add(k); setV(now); live.push(now); }} /></fieldset>

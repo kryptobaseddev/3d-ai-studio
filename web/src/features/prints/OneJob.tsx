@@ -7,6 +7,7 @@ import { api, call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { home, jobs, type Job, type Saved, type Slot } from "../../lib/schemas";
 import { Button, ErrorNote, Field, Page, Sheet, Skeleton } from "../../ui";
+import { Kind } from "../../ui/Kind";
 import { ModelPage } from "../../ui/ModelPage";
 import { useLive } from "../printers/live";
 import { ChangeModel } from "../tools/ChangeModel";
@@ -46,7 +47,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
   const changed = j.changes ? count(j.changes) : 0;
   const look = [...new Set([...j.issues, ...j.warnings])];
   const chosen: [string, ReactNode][] = [
-    ["Printer", j.printer], ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal],
+    ["Kind", <Kind adjustable={j.adjustable} />], ["Printer", j.printer], ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal],
     ...(j.fins && (j.fins.fins || j.fins.braces) ? [["Fins", `${[j.fins.fins && `${j.fins.fins} fin${j.fins.fins === 1 ? "" : "s"}`, j.fins.braces && `${j.fins.braces} brace${j.fins.braces === 1 ? "" : "s"}`].filter(Boolean).join(", ")} to snap off`] as [string, ReactNode]] : []),
     ...(changed ? [["Settings", `${changed} changed`] as [string, ReactNode]] : [])];
   return (

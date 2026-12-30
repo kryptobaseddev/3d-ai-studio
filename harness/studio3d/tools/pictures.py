@@ -1,4 +1,4 @@
-"""Turn pictures into outlines, colour areas and heights."""
+"""Turn pictures into outlines, color areas and heights."""
 from __future__ import annotations
 
 import re
@@ -67,7 +67,7 @@ def subject(im) -> np.ndarray:
 
 
 def trace(mask: np.ndarray, k: float, smooth: float = 1.0, detail: float = .08) -> C:
-    """Mask -> outline in mm (k mm per pixel), centred on the picture, y up."""
+    """Mask -> outline in mm (k mm per pixel), centered on the picture, y up."""
     from scipy import ndimage
     from skimage.measure import find_contours
     f = np.pad(ndimage.gaussian_filter(mask.astype(float), smooth) if smooth else mask.astype(float), 2)
@@ -81,7 +81,7 @@ def drop_specks(c: C, area: float) -> C:
 
 
 def color_areas(im, mask: np.ndarray, n: int, k: float, speck: float = 1.2) -> list[tuple[str, C]]:
-    """Up to n flat colours as outlines that tile exactly, biggest first."""
+    """Up to n flat colors as outlines that tile exactly, biggest first."""
     from PIL import Image
     from scipy import ndimage
     rgb = Image.fromarray(np.asarray(im)[..., :3])
@@ -113,7 +113,7 @@ _ARGS = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "A": 7,
 
 
 def svg_outline(path: str) -> list[tuple[str, C]]:
-    """Filled shapes of an SVG in document units, y up, grouped by colour. Strokes become thin lines."""
+    """Filled shapes of an SVG in document units, y up, grouped by color. Strokes become thin lines."""
     from lxml import etree
     try:
         root = etree.parse(path, etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)).getroot()

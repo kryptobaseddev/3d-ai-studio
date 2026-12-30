@@ -39,7 +39,7 @@
   {
    "name": "color",
    "type": "color",
-   "label": "Colour",
+   "label": "Color",
    "default": "#e63946"
   }
  ],

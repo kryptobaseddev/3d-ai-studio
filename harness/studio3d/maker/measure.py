@@ -31,12 +31,19 @@ def sizes(mesh: trimesh.Trimesh, at: float | None = None) -> dict:
     flat, flat_faces = _flats(mesh)
     round_ = _rounds(mesh, flat_faces)
     covered = float(mesh.area_faces[flat_faces].sum() + sum(r.pop("_area") for r in round_)) / float(mesh.area)
-    out |= {"flat_faces": flat, "round": round_, "described": f"{covered:.0%} of the surface is flat or round"}
-    if covered < 0.6:
-        out["note"] = "Mostly free curves. A script copy will be a simplification: say so, or cut and join the file itself with load_mesh."
+    out |= {"rebuild": suits(covered), "flat_faces": flat, "round": round_, "described": f"{covered:.0%} of the surface is flat or round"}
     z = float(lo[2] + (hi[2] - lo[2]) / 2 if at is None else at)
     out["outline"] = {"z": round(z, 2), "loops": _outline(mesh, z)}
     return out
+
+
+def suits(covered: float) -> dict:
+    """Whether a plain shape can become one with settings, said plainly. ``covered`` is the share that is flat or round."""
+    fit = "good" if covered >= 0.85 else "fair" if covered >= 0.6 else "poor"
+    return {"fit": fit, "percent": round(100 * covered), "says": {
+        "good": "This should rebuild well: it is almost all flat faces and round holes or corners.",
+        "fair": "This can be rebuilt, but the curved parts will be simplified.",
+        "poor": "This won't rebuild well. It is mostly free curves, so a copy would lose its shape."}[fit]}
 
 
 def _flats(mesh) -> tuple[list[dict], np.ndarray]:

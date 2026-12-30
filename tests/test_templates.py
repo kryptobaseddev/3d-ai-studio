@@ -310,3 +310,14 @@ def test_the_guide_is_true():
     assert X.save(**{k: d[k] for k in ("name", "blurb", "group", "keywords", "params", "recipe")})["id"] == "pen-cup"
     for op in R.OPS:
         assert op in text, op
+
+
+def test_which_settings_come_first_can_change_later():
+    a = X.save("Hook a", base="wall-hook", values={})["id"]                      # its own settings
+    b = X.save("Tag b", base="name_keychain", values={"text": "Mia"})["id"]      # a built-in design's
+    for tid in (a, b):
+        name = X.tool(tid).params[-1].name
+        X.edit(tid, ask=[name, "nothing"])
+        assert [p.name for p in X.tool(tid).params if not p.advanced] == [name]
+        X.edit(tid, name="New name")
+        assert [p.name for p in X.tool(tid).params if not p.advanced] == [name]

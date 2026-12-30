@@ -15,7 +15,7 @@ from .names import FONT, colors
 from .shapes import C, M, ext, grow, join, rect
 
 MODEL = upload("model", "model", "Model")
-BASE = color("base_color", "Colour", "#8ecae6")
+BASE = color("base_color", "Color", "#8ecae6")
 SIDES = [("front", "Front"), ("back", "Back"), ("left", "Left"), ("right", "Right"), ("top", "Top"), ("bottom", "Bottom")]
 
 
@@ -25,7 +25,7 @@ def opened(p) -> tuple[M, list[str]]:
 
 
 def turn_to(side: str) -> np.ndarray:
-    """Matrix that takes a picture drawn flat (x right, y up, z towards you) to a side of the model."""
+    """Matrix that takes a picture drawn flat (x right, y up, z toward you) to a side of the model."""
     r, u, o = {"front": ((1, 0, 0), (0, 0, 1), (0, -1, 0)), "back": ((-1, 0, 0), (0, 0, 1), (0, 1, 0)), "left": ((0, -1, 0), (0, 0, 1), (-1, 0, 0)),
                "right": ((0, 1, 0), (0, 0, 1), (1, 0, 0)), "top": ((1, 0, 0), (0, 1, 0), (0, 0, 1)), "bottom": ((-1, 0, 0), (0, 1, 0), (0, 0, -1))}[side]
     return np.column_stack([r, u, o]).astype(float)
@@ -61,9 +61,9 @@ def lay_on(solid: M, flat: C, side: str, at, low: float, high: float) -> tuple[M
 
 
 @tool("add_text", "Add words or a logo", "change", "Puts raised or cut-in lettering, or an SVG logo, on any side of a model.",
-      [MODEL, words("text", "Words", "Hello", 60, help="Use | to start a new line."), upload("logo", "svg", "Or an SVG logo", False), pick("side", "Side", "front", SIDES), pick("style", "Style", "raised", [("raised", "Raised"), ("cut", "Cut in"), ("flush", "Level, in a second colour")]),
+      [MODEL, words("text", "Words", "Hello", 60, help="Use | to start a new line."), upload("logo", "svg", "Or an SVG logo", False), pick("side", "Side", "front", SIDES), pick("style", "Style", "raised", [("raised", "Raised"), ("cut", "Cut in"), ("flush", "Level, in a second color")]),
        num("size", "Width of the lettering", 40, 3, 300), num("depth", "Height or depth", 1, .2, 10, step=.1), num("across", "Move right", 0, -300, 300), num("up", "Move up", 0, -300, 300), num("turn", "Turn", 0, -180, 180, "°", step=5), FONT, *colors("#8ecae6", "#023047")],
-      "customize personalise engrave emboss logo name number surface", ("STL Customizer", "Surface Art Studio"))
+      "customize personalize engrave emboss logo name number surface", ("STL Customizer", "Surface Art Studio"))
 def add_text(p):
     s, notes = opened(p)
     if p.logo:
@@ -75,7 +75,7 @@ def add_text(p):
     lo, hi = {"raised": (-.6, d), "cut": (-d, 2), "flush": (-d, .5)}[p.style]
     ink, miss = lay_on(s, art, p.side, (p.across, p.up), lo, hi)
     if miss > .98:
-        raise ValueError("the lettering misses the model completely; move it back towards the middle")
+        raise ValueError("the lettering misses the model completely; move it back toward the middle")
     warn = [f"About {miss:.0%} of the lettering hangs past the edge of the model. Make it smaller or move it."] if miss > .03 else []
     if p.style == "cut":
         return Build([Part("model", s - ink, p.base_color)], notes, warn)
@@ -367,7 +367,7 @@ def mold(p):
     if p.style == "open":
         tray = S.box(W + 2 * w, D + 2 * w, H + w, 3) - s.rotate((180, 0, 0)).translate((0, 0, H + w))
         tray -= ext(s.slice(.05).mirror((0, 1)), 1, H + w - .06)
-        return Build([Part("mold", tray, p.base_color)], notes + ["The flat back of the model is the open side.", "Use a release spray. A stiff mold only lets go of soft castings, or shapes that get wider towards the opening."])
+        return Build([Part("mold", tray, p.base_color)], notes + ["The flat back of the model is the open side.", "Use a release spray. A stiff mold only lets go of soft castings, or shapes that get wider toward the opening."])
     block = S.box(W + 2 * w, D + 2 * w, H + 2 * w, 3).translate((0, 0, -w))
     block -= s
     top = H + w
@@ -400,7 +400,7 @@ def any_model(p):
 
 
 @tool("flat_base", "Flat bottom", "change", "Slices the bottom flat so a model stands up, and can add dangling legs to sit on a shelf.",
-      [MODEL, num("cut", "Cut this much off the bottom", 1, 0, 300, step=.1), num("tall", "Resize to this height first", 0, 0, 500, help="0 keeps the size."), yes("plinth", "Add a round base under it"), yes("legs", "Add dangling legs"), num("leg", "Leg length", 35, 10, 120, show_if={"legs": [True]}), num("apart", "Distance between legs", 22, 8, 150, show_if={"legs": [True]}), color("base_color", "Colour", "#8ecae6"), color("ink_color", "Leg colour", "#fb8500")],
+      [MODEL, num("cut", "Cut this much off the bottom", 1, 0, 300, step=.1), num("tall", "Resize to this height first", 0, 0, 500, help="0 keeps the size."), yes("plinth", "Add a round base under it"), yes("legs", "Add dangling legs"), num("leg", "Leg length", 35, 10, 120, show_if={"legs": [True]}), num("apart", "Distance between legs", 22, 8, 150, show_if={"legs": [True]}), color("base_color", "Color", "#8ecae6"), color("ink_color", "Leg color", "#fb8500")],
       "stand shelf sitter level cut stable legs", ("Shelf Sitter Maker",))
 def flat_base(p):
     s, notes = opened(p)
@@ -459,11 +459,11 @@ def make_flexi(p):
     return Build(parts, notes + n2, warn)
 
 
-@tool("split_colors", "Split colours", "change", "Turns a painted 3MF into one solid part for each colour.",
-      [upload("model", "model", "Painted 3MF"), num("depth", "How deep the colour goes", 1.2, .3, 10, step=.1)], "paint multicolor ams separate parts 3mf", ("Color Splitter",))
+@tool("split_colors", "Split colors", "change", "Turns a painted 3MF into one solid part for each color.",
+      [upload("model", "model", "Painted 3MF"), num("depth", "How deep the color goes", 1.2, .3, 10, step=.1)], "paint multicolor ams separate parts 3mf", ("Color Splitter",))
 def split_colors(p):
     if not p.model.lower().endswith(".3mf"):
-        raise ValueError("this needs a 3MF file, because STL files do not store colours")
+        raise ValueError("this needs a 3MF file, because STL files do not store colors")
     parts, warn = [], []
     for i, (v, f, cols) in enumerate(read_painted(p.model)):
         used, count = np.unique(cols, return_counts=True)
@@ -481,15 +481,15 @@ def split_colors(p):
                 try:
                     skins.append(_thick_patch(v, f[comp], m.vertex_normals, p.depth))
                 except ValueError:
-                    warn.append(f"One small {c} area had a tangled edge and was left in the main colour.")
+                    warn.append(f"One small {c} area had a tangled edge and was left in the main color.")
             patch = join(skins) ^ body
             if not patch.is_empty():
-                parts.append(Part(f"colour {c}", patch, c, piece))
+                parts.append(Part(f"color {c}", patch, c, piece))
                 body -= patch
-        parts.append(Part("main colour", body, base, piece))
+        parts.append(Part("main color", body, base, piece))
     if len({q.color for q in parts}) == 1:
-        warn.append("Only one colour was found in that file.")
-    return Build(parts, ["Where the paint splits a triangle, the colour that covers most of it was used."], sorted(set(warn)))
+        warn.append("Only one color was found in that file.")
+    return Build(parts, ["Where the paint splits a triangle, the color that covers most of it was used."], sorted(set(warn)))
 
 
 def _thick_patch(v, faces, normals, depth) -> M:
@@ -533,7 +533,7 @@ def _states(code: str) -> dict:
 
 
 def read_painted(path: str) -> list:
-    """[(vertices, faces, colour of each face)] for every mesh in a 3MF."""
+    """[(vertices, faces, color of each face)] for every mesh in a 3MF."""
     import json
     from lxml import etree
     palette = ["#cccccc", "#e63946", "#457b9d", "#f4a261", "#2a9d8f", "#6a4c93", "#ffd166", "#111111"] + ["#888888"] * 24

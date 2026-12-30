@@ -20,8 +20,8 @@ export function ModelPage({ back, name, note, actions = [], view, fit, children 
             {a.busy ? <CircleNotch className="spin" size={20} aria-hidden /> : a.icon}<span>{a.label}</span></button>))}</div>}
         {note && <p className="soft model-note">{note}</p>}
       </header>
-      <div className={view ? "split" : "stack"}>
-        {view && <div className="model-view">{view}</div>}
+      <div className={!view ? "stack" : fit ? "split live-page" : "split"}>
+        {view && <div className={fit ? "model-view tool-out" : "model-view"}>{view}</div>}
         <div className="stack model-panel">{children}</div>
       </div>
     </div>

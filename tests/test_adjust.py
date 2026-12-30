@@ -176,7 +176,8 @@ def test_measuring_finds_faces_holes_and_posts():
     assert hole["center"][:2] == [-15, 0] and (hole["from_mm"], hole["to_mm"]) == (0, 10)
     assert {(f["faces"], f["at_mm"]) for f in r["flat_faces"]} >= {("-z", 0), ("+z", 10), ("+z", 29), ("+x", 30), ("-y", 20)}
     assert r["outline"]["loops"]
-    assert "note" in measure.sizes(shape.on_bed(trimesh.creation.icosphere(subdivisions=4, radius=20)))
+    assert r["rebuild"]["fit"] == "good"
+    assert measure.sizes(shape.on_bed(trimesh.creation.icosphere(subdivisions=4, radius=20)))["rebuild"]["fit"] == "poor"
 
 
 def test_comparing_says_how_close_and_where_not():
@@ -196,3 +197,21 @@ def test_a_plain_file_is_rebuilt_with_settings_and_checked(room):
     r = run(c, "compare_model", version=1)
     assert 50 < r["match_percent"] < 98
     assert c.work.card(c.work.info())["adjustable"]["yes"]
+
+
+def test_every_print_and_template_is_marked_fixed_or_custom(room):
+    from studio3d.app.features.printing import _all_jobs
+    from studio3d.maker import api
+    made = job(room, room.new().open("template:spacer", {}))
+    up = os.path.join(room.out, "_uploads", "bracket.stl")
+    part().export(up)
+    plain = pipeline.prepare(up, "a1", "PLA", "everyday", out=room.out, do_slice=False)["job"]
+    shape_ = X.from_model(up, "Bracket")["id"]                       # kept as a template, it is still a finished shape
+    kept = X.save("Big spacer", base="spacer", values={"outside": 40})["id"]
+    resized = job(room, room.new().open(f"template:{shape_}", {}))
+    marks = {j["job"]: j["adjustable"] for j in _all_jobs(room.out)}
+    assert marks == {made: True, plain: False, resized: False}
+    assert X.is_shape(shape_) and not X.is_shape(kept) and not X.is_shape("spacer")
+    says = api.adjustable(room, {"from": f"print:{plain}", "check": "1"})
+    assert says["adjustable"] is False and says["rebuild"]["fit"] == "good" and says["rebuild"]["percent"] > 85
+    assert "rebuild" not in api.adjustable(room, {"from": f"print:{plain}"})
