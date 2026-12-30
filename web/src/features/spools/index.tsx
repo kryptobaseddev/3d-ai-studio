@@ -125,9 +125,9 @@ export function Spools({ spool: ref }: { spool?: string }) {
           {materials.length > 1 && <Choices label="Material" value={materials.includes(only) ? only : ""} onChange={setOnly} options={[{ value: "", label: "All" }, ...materials.map((m) => ({ value: m, label: m }))]} />}
           <div className="spools">{shown.map((s) => <SpoolRow key={s.id} s={s} d={d} onClick={() => { say(""); void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }); }} />)}</div></section>}
       {open && <Detail key={open.id} s={open} d={d} act={act} reload={reload} onClose={close} note={said} />}
-      {adding && <Sheet title="Add spools" onClose={() => setAdding(false)}><SpoolForm start={{}} mode="many" submit="Add" own={d.spools} onOwn={(id) => { setAdding(false); void navigate({ to: "/spools/$ref", params: { ref: String(id) } }); }}
+      {adding && <SpoolForm sheet={{ title: "Add spools", onClose: () => setAdding(false) }} start={{}} mode="many" submit="Add" own={d.spools} onOwn={(id) => { setAdding(false); void navigate({ to: "/spools/$ref", params: { ref: String(id) } }); }}
         onSubmit={async (b) => { const r = await act("add", b) as Result; const n = r.added ?? []; setAdding(false);
-          say(n.length > 1 ? `Added spools no. ${n[0]} to ${n.at(-1)}. Write each number on its spool, or print labels.` : `Added spool no. ${n[0]}.`); }} /></Sheet>}
+          say(n.length > 1 ? `Added spools no. ${n[0]} to ${n.at(-1)}. Write each number on its spool, or print labels.` : `Added spool no. ${n[0]}.`); }} />}
       {slot && live && <Which p={live} x={live.slots.find((x) => x.slot === slot.x.slot) ?? slot.x} d={d} onClose={() => setSlot(null)} act={async (a, b) => { await act(a, b); setSlot(null); }} />}
     </Page>
   );
