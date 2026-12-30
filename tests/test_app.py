@@ -84,11 +84,11 @@ def test_outsiders_and_agents_stay_out(site):
     me = cookies(site("/api/auth/sign-up/email", ME)[2])
     assert site("/", Host="evil.example")[0] == 403                              # DNS rebinding
     assert site("/api/jobs", cookie=me, Origin="https://evil.example")[0] == 403
-    assert site("/api/account/agent", {"on": True}, me, X_App="")[0] == 403      # another site's form
+    assert site("/api/account/agent", {}, me, X_App="")[0] == 403      # another site's form
     for forged in ({"X_Person": "x"}, {"X_Private": "1"}, {"X_Engine_Secret": "x", "X_Person": "x"}):
         assert site("/api/jobs", **forged)[0] == 401                             # the engine's own headers mean nothing here
     assert site("/api/printer/allow", {}, me, X_Private="1")[0] == 400           # still an ordinary call by a person
-    key = json.loads(site("/api/account/agent", {"on": True}, me)[1])["key"]
+    key = json.loads(site("/api/account/agent", {}, me)[1])["key"]
     ask = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     assert site("/mcp", ask, Authorization=f"Bearer {key}")[0] == 200 and site("/mcp", ask)[0] == 401
     assert site("/api/print/approve", {}, Authorization=f"Bearer {key}")[0] == 401

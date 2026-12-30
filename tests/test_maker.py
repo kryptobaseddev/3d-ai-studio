@@ -516,14 +516,14 @@ def test_mcp_server_runs_maker_tools_and_returns_pictures(world):
     import subprocess
     env = {**os.environ, "PATH": os.path.dirname(sys.executable) + ":" + os.environ["PATH"], "STUDIO3D_APP_OUT": world.studio.out}
     ask = [{"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": p} for i, p in enumerate([
-        {"name": "maker_tools", "arguments": {}},
-        {"name": "maker_use", "arguments": {"project": "cup", "tool": "build_model", "inputs": {"name": "cup", "script": "result = tube(30, 40, 34)"}}},
-        {"name": "maker_use", "arguments": {"project": "cup", "tool": "sculpt", "inputs": {"words": "cat", "longest_mm": 50}}}])]
+        {"name": "projects_list"},
+        {"name": "build_model", "arguments": {"project": "cup", "name": "cup", "script": "result = tube(30, 40, 34)"}},
+        {"name": "sculpt", "arguments": {"project": "cat", "words": "cat", "longest_mm": 50}}])]
     keys.save("meshy", MESHY_KEY)
     p = subprocess.run([sys.executable, os.path.join(HERE, "..", "mcp", "server.py")], text=True, capture_output=True, env=env,
                        input="\n".join(map(json.dumps, ask)) + "\n", timeout=120)
-    a, b, c = (json.loads(x) for x in p.stdout.splitlines())
-    assert "build_model" in a["result"]["content"][0]["text"]
+    a, b, c = sorted((json.loads(x) for x in p.stdout.splitlines()), key=lambda x: x["id"])
+    assert "projects" in a["result"]["content"][0]["text"]
     assert [x["type"] for x in b["result"]["content"]] == ["text", "image"], b
-    assert "say yes" in c["error"]["message"] and world.fake.meshy == []
+    assert c["result"]["isError"] and "say yes" in c["result"]["content"][0]["text"] and world.fake.meshy == []
     assert len(call(world, "/api/maker/asks")[1]["asks"]) == 1       # and the app's page can show it

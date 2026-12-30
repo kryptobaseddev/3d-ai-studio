@@ -209,7 +209,8 @@ def _t_prepare(call: Call, printer: str, material: str, file: str | None = None,
         raise ValueError("give either file or project")
     if project:
         from .maker import project_model
-        file, name = project_model(call, project), name or project
+        file, label = project_model(call, project)
+        name = name or label
     else:
         file = call.file(file)
     with call.app.lock:
