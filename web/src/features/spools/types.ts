@@ -42,7 +42,8 @@ export type Data = z.infer<typeof Data>;
 
 export const titleOf = (s: Pick<Spool, "brand" | "line" | "material" | "name">) => {
   const kind = !s.line ? s.material : s.line.toUpperCase().includes(s.material.split("-")[0]!) ? s.line : `${s.material} ${s.line}`;
-  return [s.brand ?? "Unknown brand", kind, s.name].filter(Boolean).join(" ");
+  const last = kind.split(" ").at(-1)!, name = s.name?.toLowerCase().startsWith(last.toLowerCase() + " ") ? s.name.slice(last.length + 1) : s.name;
+  return [s.brand ?? "Unknown brand", kind, name].filter(Boolean).join(" ");
 };
 /** Brand and type, without the color. */
 export const kindOf = (s: Pick<Spool, "brand" | "line" | "material">) => titleOf({ ...s, name: null });
@@ -66,7 +67,7 @@ export const colorWords = (s: { color: string | null; more_colors?: string[]; fi
   const w = all[0]!;
   return ["White", "Black"].includes(w) ? w : l > .55 ? `Light ${w.toLowerCase()}` : l < .12 ? `Dark ${w.toLowerCase()}` : w;
 };
-export const nameOf = (s: Pick<Spool, "name" | "color" | "more_colors" | "finish">) => (s.name && /[a-z]{2}/i.test(s.name) ? s.name : s.name ? `Color ${s.name}` : colorWords(s));
+export const nameOf = (s: Pick<Spool, "name" | "line" | "color" | "more_colors" | "finish">) => (s.name && /[a-z]{2}/i.test(s.name) ? s.name : s.name ? `${s.line?.split(" ").at(-1) ?? "Color"} ${s.name}` : colorWords(s));
 const plain = (s: string | null | undefined) => (s ?? "").toLowerCase().replace("grey", "gray").replace(/[^a-z0-9+]/g, "");
 export const same = (a: string | null | undefined, b: string | null | undefined) => plain(a) !== "" && plain(a) === plain(b);
 /** How far apart two #RRGGBB colors are. */

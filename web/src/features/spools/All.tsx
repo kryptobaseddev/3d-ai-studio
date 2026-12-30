@@ -1,4 +1,4 @@
-import { MagnifyingGlass, Trash } from "@phosphor-icons/react";
+import { FunnelSimple, MagnifyingGlass, Trash } from "@phosphor-icons/react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useAction } from "../../lib/hooks";
 import { Button, ErrorNote, Field, Sheet } from "../../ui";
@@ -14,6 +14,7 @@ const SORTS: Record<string, (a: Spool, b: Spool) => number> = {
 export function All({ d, open, action }: { d: Data; open: (s: Spool) => void; action: ReactNode }) {
   const [q, setQ] = useState("");
   const [f, setF] = useState<Record<string, string>>({});
+  const [more, setMore] = useState(false);
   const [sort, setSort] = useState("new");
   const facets: [string, (s: Spool) => string[]][] = [
     ["Material", (s) => [s.material]], ["Brand", (s) => [s.brand ?? "Unknown brand"]], ["Color", (s) => [...new Set([s.color, ...s.more_colors].map(hueOf))]],
@@ -30,8 +31,9 @@ export function All({ d, open, action }: { d: Data; open: (s: Spool) => void; ac
     <section className="stack">
       <div className="page-head"><h2>All spools</h2>{action}</div>
       {d.spools.length > 1 && <div className="spool-finder">
-        <div className="search-box"><MagnifyingGlass size={20} aria-hidden /><input type="search" aria-label="Search spools" placeholder="Color, brand, type or number" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <div className="filters">{facets.map(([k, of]) => { const all = [...new Set(d.spools.flatMap(of))].sort(); return (all.length > 1 || f[k]) &&
+        <div className="search-line"><div className="search-box"><MagnifyingGlass size={20} aria-hidden /><input type="search" aria-label="Search spools" placeholder="Search spools" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <Button aria-expanded={more} icon={<FunnelSimple size={20} aria-hidden />} onClick={() => setMore(!more)}>Filter</Button></div>
+        <div className={more ? "filters on" : "filters"}>{facets.map(([k, of]) => { const all = [...new Set(d.spools.flatMap(of))].sort(); return (all.length > 1 || f[k]) &&
           <Field key={k} label={k}>{(id) => <select id={id} value={f[k] ?? ""} onChange={(e) => setF({ ...f, [k]: e.target.value })}><option value="">All</option>{all.map((x) => <option key={x}>{x}</option>)}</select>}</Field>; })}
           <Field label="Order">{(id) => <select id={id} value={sort} onChange={(e) => setSort(e.target.value)}><option value="new">Newest first</option><option value="least">Least left</option><option value="most">Most left</option><option value="name">By name</option></select>}</Field></div>
       </div>}

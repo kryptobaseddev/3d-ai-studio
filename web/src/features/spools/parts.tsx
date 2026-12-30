@@ -7,8 +7,8 @@ export function Reel({ of, size = 48 }: { of: Look; size?: number }) {
   const paint = n === 1 ? `linear-gradient(${c[0]},${c[0]})`
     : of.finish === "gradient" ? `radial-gradient(circle closest-side, ${[...c, ...c].map((x, i) => `${x} ${34 + (i / (2 * n - 1)) * 64}%`).join(",")})`
     : `conic-gradient(from 200deg, ${c.map((x, i) => `${x} ${((i + .12) / n) * 100}% ${((i + .88) / n) * 100}%`).join(",")}, ${c[0]})`;
-  const shine = of.line && /silk/i.test(of.line) ? "silk" : "";
-  return <span className={`reel ${of.finish ?? "standard"} ${shine}`} aria-hidden style={{ width: size, height: size, "--paint": paint, "--c": c[0] } as React.CSSProperties} />;
+  const shine = of.line && /silk/i.test(of.line) ? "f-silk" : "";
+  return <span className={`reel f-${of.finish ?? "standard"} ${shine}`} aria-hidden style={{ width: size, height: size, "--paint": paint, "--c": c[0] } as React.CSSProperties} />;
 }
 
 export function Left({ s }: { s: Spool }) {
