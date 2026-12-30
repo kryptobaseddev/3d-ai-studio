@@ -20,7 +20,7 @@ def _live(req: Request) -> Response:
         seen = -1
         while True:
             seen = link.wait_change(seen)
-            yield f"data: {json.dumps({'name': name, **link.summary()})}\n\n".encode()
+            yield f"data: {json.dumps({'name': name, **printer.summary(name)})}\n\n".encode()
             if not link.online:
                 return               # the page reconnects, which reopens the link
     return Response(b"", "text/event-stream", stream=events())
@@ -78,6 +78,13 @@ def _read(req: Request) -> dict:
     return printer.read(d["name"], d["what"])
 
 
+def _plate(req: Request) -> dict:
+    """A person asks Claude to look at the plate. This sends one picture to Anthropic, so it is only ever a button."""
+    from ...maker import look
+    name = req.json()["name"]
+    return look.plate(printer.link(name).snapshot(printer._get(name)["model"]))
+
+
 def _stop(req: Request) -> dict:
     d = req.json()
     return printer.stop(d["name"], d["action"])
@@ -121,7 +128,7 @@ def _t_status(call: Call, printer: str, wait_s: float = 0) -> dict:
     version = link.version
     while (left := end - time.time()) > 0 and _seen(link.summary()) == first and link.online:
         version = link.wait_change(version, left)
-    s = link.summary()
+    s = _printer.summary(printer)
     s.pop("rtsp", None)
     return {"printer": printer, "model": _printer._get(printer)["model"], **s}
 
@@ -161,6 +168,7 @@ FEATURE = Feature("printers", {
     "POST /api/printer/save": _save,
     "POST /api/printer/allow": _allow,
     "POST /api/printer/read": _read,
+    "POST /api/printer/plate": _plate,
     "POST /api/printer/stop": _stop,
     "POST /api/printer/control": _control,
     "POST /api/printer/hands-on": _hands_on,

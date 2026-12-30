@@ -142,7 +142,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
     plan = {"job": slug, "dir": os.path.abspath(job), "source": os.path.basename(path), "printer": p["tag"],
-            "material": material.upper(), "goal": goal, "changes": preset.get("changed") or {}, "size_mm": [round(float(x), 1) for x in mesh.extents],
+            "material": material.upper(), "goal": goal, "changes": preset.get("changed") or {}, "tuned_for": preset["known"], "size_mm": [round(float(x), 1) for x in mesh.extents],
             "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
             "settings": {"process": preset["process"]["name"], "filament": preset["filament"]["name"]},
             "notes": notes + preset["notes"], "issues": rep.issues, "warnings": rep.warnings + fin_info.get("warnings", [])}

@@ -9,7 +9,7 @@ import pytest
 import trimesh
 
 from studio3d import slicer
-from studio3d.easy import fins, options, pipeline, settings
+from studio3d.easy import brands, fins, options, pipeline, settings
 
 node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
 studio = pytest.mark.skipif(not settings.profiles_dir(), reason="needs Bambu Studio's own profiles")
@@ -96,3 +96,85 @@ def test_sliced_file_names_its_printer(tmp_path):
 def test_time_includes_heating():
     r = slicer._parse_gcode_text("; model printing time: 12m 1s; total estimated time: 19m 11s\n", "PLA")
     assert "19m 11s" in json.dumps(r) or 1151 in r.values()
+
+
+def test_the_fin_engine_sees_a_lighter_copy_of_a_heavy_model():
+    big = trimesh.creation.icosphere(subdivisions=7, radius=30)
+    small = fins._lighter(big)
+    assert len(small.faces) < len(big.faces) / 4 and small.is_watertight
+    assert abs(np.linalg.norm(small.vertices, axis=1) - 30).max() < 0.05
+    assert fins._lighter(_table()).faces.shape == _table().faces.shape
+
+
+# ---- makers' own numbers
+
+def test_a_filament_is_found_by_its_words():
+    assert brands.find("SUNLU", "PETG")["line"] == "PETG"
+    assert brands.find("sunlu petg 2.0", "PETG")["line"] == "PETG 2.0"
+    assert brands.find("ELEGOO PLA+", "PLA")["line"] == "PLA Plus"
+    assert brands.find("SUNLU PLA+ 2.0", "PLA")["line"] == "PLA+ 2.0"
+    assert brands.find("SUNLU Moon Dust PLA", "PLA") is None and brands.find("Acme", "PLA") is None
+    for x in brands.table():
+        assert brands.find(f"{x['brand']} {x['line']}", x["material"])["line"] == x["line"]
+
+
+def test_temperature_follows_the_speed():
+    f = brands.find("SUNLU PETG", "PETG")
+    assert [brands.nozzle_c(f, v, 245) for v in (30, 50, 100, 150, 200, 400)] == [230, 230, 240, 250, 260, 260]
+    assert brands.nozzle_c(brands.find("ELEGOO PLA PRO", "PLA"), 130, 220) == 210     # never outside the maker's range
+
+
+@pytest.mark.parametrize("printer", ["h3c", "a1"])
+def test_every_known_filament_stays_in_its_makers_range(printer):
+    for x in brands.table():
+        if x["material"] not in settings.MATERIALS:
+            continue
+        fil = settings.build(printer, x["material"], "everyday", f"{x['brand']} {x['line']}")["filament"]
+        lo, hi = min(s["c"][0] for s in x["nozzle"]), max(s["c"][1] for s in x["nozzle"])
+        assert all(lo <= int(t) <= hi for t in fil["nozzle_temperature"] + fil["nozzle_temperature_initial_layer"]), x
+        if x["bed_c"]:
+            assert x["bed_c"][0] <= int(fil["textured_plate_temp"][0]) <= x["bed_c"][1]
+
+
+def test_slower_walls_print_cooler():
+    slow = settings.build("h3c", "PETG", "everyday", "SUNLU PETG", {"process": {"inner_wall_speed": 60}} if settings.profiles_dir() else None)
+    usual = settings.build("h3c", "PETG", "everyday", "SUNLU PETG")
+    assert int(usual["filament"]["nozzle_temperature"][0]) == 247
+    if settings.profiles_dir():
+        assert int(slow["filament"]["nozzle_temperature"][0]) == 232
+
+
+@studio
+def test_bambus_own_filament_uses_bambus_own_profile():
+    p = settings.build("h3c", "PLA", "everyday", "Bambu PLA Palette")
+    assert p["filament"]["inherits"].startswith("Bambu PLA Palette @BBL H3C") and p["known"] == "Bambu PLA Palette"
+    assert "nozzle_temperature" not in p["filament"]
+    assert "0.4 nozzle" in settings.build("a1", "PLA", "everyday", "Bambu PLA Palette")["filament"]["inherits"]
+    assert brands.in_slot("H3C", {"material": "PLA", "filament_id": "GFA20"}) == "Bambu PLA Palette"
+    assert brands.in_slot("H3C", {"material": "PLA", "filament_id": "GFL99"}) is None
+    assert brands.in_slot("H3C", {"material": "PETG", "filament_id": "GFG99"}, {"brand": "SUNLU", "line": "PETG", "name": "Ceramic"}) == "SUNLU PETG"
+    boxed = {"id": 3, "brand": "Bambu Lab", "line": "PLA Palette", "label": {"nozzle": [{"speed": None, "c": [190, 230]}]}}
+    assert brands.in_slot("H3C", {"material": "PLA"}, boxed) == "Bambu PLA Palette"
+    assert settings.build("a1", "PLA", "everyday", "Bambu Lab")["filament"]["inherits"].startswith("Bambu PLA Basic @BBL A1")
+
+
+def test_what_the_box_says_wins(monkeypatch):
+    from studio3d.spools import store
+    label = {"nozzle": [{"speed": None, "c": [200, 210]}], "bed_c": [45, 50]}
+    monkeypatch.setattr(store, "get", lambda n: {"id": n, "label": label})
+    slot = {"material": "PLA", "filament_id": "GFL99"}
+    name = brands.in_slot("H3C", slot, {"id": 7, "brand": "Acme", "line": None, "label": label})
+    assert name == "Acme PLA, spool 7"
+    p = settings.build("h3c", "PLA", "everyday", name)
+    assert p["filament"]["nozzle_temperature"][0] == "210" and p["filament"]["textured_plate_temp"] == ["50"] and p["known"] == "Acme PLA"
+
+
+def test_only_a_clear_answer_about_the_plate_counts():
+    from studio3d.maker import look
+    good = look.read('{"plate": "on", "empty": "yes", "why": "A textured sheet."}')
+    assert good["ok"] and not good["stop"] and "textured sheet" in good["text"]
+    assert look.read('Sure: {"plate": "missing", "empty": "yes", "why": "Black bed."}')["stop"]
+    assert look.read('{"plate": "on", "empty": "no"}')["stop"]
+    for vague in ("", "looks fine to me", "{}", "[]", '{"plate": "probably on", "empty": "yes"}', "{bad"):
+        r = look.read(vague)
+        assert not r["ok"] and not r["stop"]

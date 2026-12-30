@@ -51,7 +51,7 @@ function Choose({ search, home: h, had }: { had?: Changes; search: Search; home:
   const places = h.printers.length ? h.printers.map((p) => ({ id: p.name, model: p.model.toUpperCase(), saved: true })) : h.models.map((m) => ({ id: m, model: m, saved: false }));
   const first = places.find((p) => search.printer && p.model === search.printer.toUpperCase()) ?? places.find((p) => p.id === old.on) ?? places[0];
   const [changes, setChanges] = useState(had ?? none);
-  const brandOf = (b: string, s?: Slot) => b || h.brands.find((x) => s?.name?.toUpperCase().includes(x.toUpperCase())) || null;
+  const brandOf = (b: string, s?: Slot) => b || s?.filament || h.brands.find((x) => s?.name?.toUpperCase().includes(x.toUpperCase())) || null;
   const make = useAction(async (v: typeof form.state.values) => {
     const slot = loaded.find((s) => slotId(s) === v.spool);
     const material = slot ? slot.material!.toUpperCase() : v.material;
@@ -74,7 +74,7 @@ function Choose({ search, home: h, had }: { had?: Changes; search: Search; home:
   const showLoaded = loaded.length > 0 && !other;
   const spool = showLoaded ? loaded.find((s) => slotId(s) === v.spool) ?? loaded.find((s) => s.material?.toUpperCase() === v.material) ?? loaded[0] : undefined;
   // several slots with the same filament are one choice
-  const same = [...loaded.reduce((m, s) => { const k = `${s.material} ${s.name} ${s.color}`; return m.set(k, [...(m.get(k) ?? []), s]); }, new Map<string, Slot[]>()).values()];
+  const same = [...loaded.reduce((m, s) => { const k = `${s.material} ${s.filament ?? s.name} ${s.color}`; return m.set(k, [...(m.get(k) ?? []), s]); }, new Map<string, Slot[]>()).values()];
   const setup = { printer: at.model, material: spool?.material?.toUpperCase() ?? v.material, goal: v.goal, brand: brandOf(v.brand, spool) };
   // what suits one filament or printer can harm another, so those changes go when it changes
   const [was, setWas] = useState(setup);
@@ -93,7 +93,7 @@ function Choose({ search, home: h, had }: { had?: Changes; search: Search; home:
             options={places.map((p) => ({ value: p.id, label: p.id, fact: p.saved && p.id !== p.model ? `Bambu Lab ${p.model}` : undefined }))} />}</form.Field>
           {showLoaded ? <div className="stack">
             <Options tight label="Which filament?" value={spool ? slotId(same.find((g) => g.includes(spool))![0]) : null} onChange={(x) => form.setFieldValue("spool", x)}
-              options={same.map((g) => ({ value: slotId(g[0]), label: g[0].name || g[0].material!, fact: g.length > 1 ? `Slots ${g.map((s) => s.label.replace(/^Slot /, "")).join(", ")}` : g[0].label, lead: <i className="swatch" style={{ background: g[0].color ?? undefined }} /> }))} />
+              options={same.map((g) => ({ value: slotId(g[0]), label: g[0].filament || g[0].name || g[0].material!, fact: g.length > 1 ? `Slots ${g.map((s) => s.label.replace(/^Slot /, "")).join(", ")}` : g[0].label, lead: <i className="swatch" style={{ background: g[0].color ?? undefined }} /> }))} />
             <div><Button kind="quiet" onClick={() => setOther(true)}>Use another filament</Button></div></div>
             : <form.Field name="material">{(f) => <Options tight label="Which filament?" value={f.state.value} onChange={f.handleChange} options={h.materials.map((m) => ({ value: m, label: m, about: ABOUT[m] }))} />}</form.Field>}
           <form.Field name="goal">{(f) => <Options tight label="What matters most?" value={f.state.value} onChange={f.handleChange} options={Object.entries(h.goals).map(([value, g]) => ({ value, ...g }))} />}</form.Field>
@@ -104,7 +104,7 @@ function Choose({ search, home: h, had }: { had?: Changes; search: Search; home:
               <form.Field name="fins">{(f) => <Switch label="Supports that snap off" help="Thin walls that hold up overhanging parts while printing. You break them off by hand." checked={f.state.value} onChange={f.handleChange} />}</form.Field>
               <form.Field name="pull">{(f) => <Field label="Pulled or pushed which way?" help="A print is weakest between its layers. This turns the part so the force runs along them.">
                 {(id, d) => <select id={id} aria-describedby={d} value={f.state.value} onChange={(e) => f.handleChange(e.target.value)}>{Object.entries(PULLS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}</Field>}</form.Field>
-              {h.brands.length > 0 && <form.Field name="brand">{(f) => <Field label="Filament brand" help="Only brands that need their own settings are listed.">
+              {h.brands.length > 0 && <form.Field name="brand">{(f) => <Field label="Filament brand" help="The settings follow what the maker says. A spool the app knows is picked by itself.">
                 {(id, d) => <select id={id} aria-describedby={d} value={f.state.value} onChange={(e) => f.handleChange(e.target.value)}><option value="">Any other brand</option>{h.brands.map((b) => <option key={b}>{b}</option>)}</select>}</Field>}</form.Field>}
             </div>
           </details>

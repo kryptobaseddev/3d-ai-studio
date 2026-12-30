@@ -149,12 +149,23 @@ def _save_pins(name: str, serial: str, pins: dict) -> None:
             _write(cfg)
 
 
+def summary(name: str) -> dict:
+    """The tidy report, with the brand and line of each filament we know (`filament`)."""
+    from . import brands
+    s = link(name).summary()
+    try:
+        s["filaments"] = brands.on_printer(name, _get(name)["model"], s["filaments"])
+    except Exception as e:                                    # a broken spool list must not hide the printer
+        print(f"spools: {type(e).__name__}: {e}", file=sys.stderr)
+    return s
+
+
 def read(name: str, what: str, save_path: str | None = None) -> dict:
     """`text` is for people, the rest for screens and agents."""
     if what == "status":
-        return {"name": name, "model": _get(name)["model"], **link(name).summary()}
+        return {"name": name, "model": _get(name)["model"], **summary(name)}
     if what == "filaments":
-        s = link(name).summary()
+        s = summary(name)
         return {"filaments": s["filaments"], "units": s["filament_units"], "text": describe_filaments(s)}
     if what == "camera":
         img = link(name).snapshot(_get(name)["model"])
@@ -434,11 +445,14 @@ def request_start(name: str, job_dir: str, slot: list | None = None) -> dict:
     if plan["printer"].lower() != p["model"]:
         raise PermissionError(f"this job was made for the {plan['printer']}, not {name} ({p['model'].upper()})")
     f = _choose(_ready(link(name)), plan["material"], slot)
-    t = {"id": secrets.token_hex(8), "printer": name, "sha256": _sha(sliced), "made": time.time(), "approved": False,
+    now = next((x.get("filament") for x in summary(name)["filaments"] if (x["unit"], x["slot"]) == (f["unit"], f["slot"])), None)
+    made = plan.get("tuned_for")
+    warning = f"This was made for {made}, but {f['label'].lower()} holds {now}. Get it ready again to match." if now and made and now != made else None
+    t = {"warning": warning, "id": secrets.token_hex(8), "printer": name, "sha256": _sha(sliced), "made": time.time(), "approved": False,
          "material": plan["material"], "slot": [f["unit"], f["slot"]],
          "filament": {k: f.get(k) for k in ("label", "material", "color")}}
     _save_ticket(job_dir, t)
-    return {"ticket": t["id"], "printer": name, "filament": t["filament"],
+    return {"ticket": t["id"], "printer": name, "filament": t["filament"], **({"warning": warning} if warning else {}),
             "status": "waiting for a person to approve it on the local page"}
 
 
@@ -450,7 +464,7 @@ def waiting(job_dir: str) -> dict | None:
         return None
     if t["approved"] or time.time() - t["made"] > TICKET_TTL:
         return None
-    return {"ticket": t["id"], "printer": t["printer"], "filament": t.get("filament")}
+    return {"ticket": t["id"], "printer": t["printer"], "filament": t.get("filament"), **({"warning": t["warning"]} if t.get("warning") else {})}
 
 
 def refuse(job_dir: str) -> None:

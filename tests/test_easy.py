@@ -65,7 +65,7 @@ def test_sunlu_petg_has_its_own_settings_on_the_h3c():
     f = settings.build("h3c", "PETG", "everyday", "sunlu")["filament"]
     assert f["name"] == "Easy SUNLU PETG H3C" and f["filament_flow_ratio"] == ["0.95", "0.95"]
     assert f["textured_plate_temp"] == ["60"]
-    assert any("general PLA" in n for n in settings.build("h3c", "PLA", "fast", "ELEGOO")["notes"])
+    assert any("general PLA" in n for n in settings.build("h3c", "PLA", "fast", "Acme")["notes"])
 
 
 def test_unknown_choices_are_refused():

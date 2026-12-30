@@ -178,7 +178,7 @@ def _make(work, tool: str, params: dict, name: str | None = None):
 def my_printers(work):
     def look(p):
         try:
-            s = printer.link(p["name"]).summary()
+            s = printer.summary(p["name"])
             return {**p, "state": s["state_text"], "now": s["text"], "filament": describe_filaments(s),
                     "can_start_from_here": bool(p["allow_start"] and s["developer_mode"] is not False)}
         except (RuntimeError, OSError) as e:
@@ -193,7 +193,7 @@ def my_printers(work):
 def use_printer(work, name, action, value=None):
     from .tools import picture
     if action == "status":
-        s = printer.link(name).summary()
+        s = printer.summary(name)
         return {k: s[k] for k in ("state", "text", "problems", "speed", "light", "nozzle_mm", "filaments", "filament_units")}
     if action == "camera":
         work.emit(type="working", text=f"Looking at {name}")

@@ -84,6 +84,11 @@ Not worth moving: shape building, booleans and ray casting (manifold3d and Embre
 and anything that waits for a printer or a web service. To add one: measure first, keep the Python, add both to the test, then
 break the Rust on purpose once and check that the test fails.
 
+`brand` in all of these is the filament in words, brand first: `SUNLU PETG`, `ELEGOO PLA PRO`, `Bambu PLA Palette`. `easy/brands.py` turns it
+into settings: Bambu's own profile for its filaments, the maker's temperatures (`data/filament_lines.json`) at the speed the print really reaches
+for SUNLU and ELEGOO, and what a person typed off the box over both. Each slot in the live report carries it as `filament` when known.
+`POST /api/printer/plate` sends one camera picture to Claude, only when a person presses the button; it can warn, never approve.
+
 ## Tests
 
 `python -m pytest tests`. `tests/test_app.py` and `tests/test_chat.py` run the real built server, so build `web/` first.
