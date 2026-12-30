@@ -23,7 +23,7 @@ from ..web import Feature, Request, Tool
 from . import maker
 
 EVERY = 6 * 3600
-MOST_WAIT = 24 * 3600                       # for prints to end, before giving up on an update
+MOST_WAIT = 24 * 3600                       # for what must not be cut off, before giving up on an update
 KINDS = ", ".join(("application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json",
                    "application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"))
 LABEL = "org.opencontainers.image."
@@ -104,17 +104,9 @@ def helper(word: str = "status") -> dict | None:
 
 
 def waiting_for(main) -> str | None:
-    """What must end before the app may stop, in words that follow "Waiting for"."""
+    """What must end before the app may stop, in words that follow "Waiting for". Prints that run, and ones waiting for a yes, carry on afterwards."""
     if why := printer.unfinished():
         return why
-    homes = [main.out]
-    try:
-        homes += [e.path for e in os.scandir(os.path.join(main.out, "_people")) if e.is_dir()]
-    except FileNotFoundError:
-        pass
-    for h in homes:
-        if any(e.is_dir() and printer.waiting(e.path) for e in os.scandir(h)):
-            return "your yes or no to a print"
     if main.lock.locked() or main.agents.unfinished() or maker.unfinished():
         return "a model that is being made"
     if engines.status()["state"] == "working":
@@ -204,7 +196,7 @@ class Updates:
             if self.stop.wait(2):
                 return None
             if time.monotonic() > end:
-                return "A print or something else was busy for a whole day. Try again later."
+                return "Something was busy for a whole day. Try again later."
 
     def _install(self) -> str | None:
         with self.lock:

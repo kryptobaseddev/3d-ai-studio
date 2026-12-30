@@ -45,7 +45,7 @@ export function Updates() {
     <section className="card updates">
       <h2>Updates</h2>
       {state !== "idle" ? <>
-        <p role="status">{!loading && <CircleNotch className="spin" size={20} aria-hidden />}<span>{moved || error || state === "installing" ? `Updating. ${brand.name} is back in a minute or two.` : state === "waiting" ? data.why ? `Waiting for ${data.why}` : "Almost ready" : `Downloading, ${data.percent}%`}</span></p>
+        <p role="status">{!loading && <CircleNotch className="spin" size={20} aria-hidden />}<span>{moved || error || state === "installing" ? `Updating. ${brand.name} is back in a minute or two, and prints carry on.` : state === "waiting" ? data.why ? `Waiting for ${data.why}` : "Almost ready" : `Downloading, ${data.percent}%`}</span></p>
         {loading && <progress max={100} value={data.percent} aria-label="Update" />}
         {state !== "installing" && !error && <div><Button kind="quiet" busy={cancel.busy} onClick={() => void cancel.run()}>Cancel</Button></div>}
       </> : <>
@@ -64,7 +64,7 @@ export function Updates() {
   );
 }
 
-const LINES = "docker compose -f compose.nas.yaml pull\ndocker compose -f compose.nas.yaml up -d";
+const LINES = "docker compose pull\ndocker compose up -d";
 
 function How({ repo, onClose }: { repo: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false);

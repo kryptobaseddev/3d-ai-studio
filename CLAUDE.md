@@ -60,7 +60,8 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or
   tool must say which right it needs. Tests: `tests/test_people.py`.
 - `rust/updater/` — the Update button's helper, a container of its own and the only part with the Docker socket. The app may only say "fetch" and "install" to it
-  (`app/features/updates.py`). Never give the app or an agent more. Anything new that must not be cut off goes in `waiting_for`. Read `docs/UPDATES.md`.
+  (`app/features/updates.py`). Never give the app or an agent more. Anything new that must not be cut off goes in `waiting_for`; running prints carry on and are not in it. A new version must run
+  with an old `compose.yaml`: no new required setting, volume or port, and the helper's path stays. Read `docs/UPDATES.md`.
   Tests: `tests/test_updates.py`, and `tests/test_updater.py` with real containers.
 - `web/` — the public server and screens: TanStack Start, Router, Query and AI, Better Auth, React 19, three.js. Screens in
   `src/features/`, addresses in `src/routes/`, server code in `src/server/` (`*.server.ts` never reaches the browser). Versions are

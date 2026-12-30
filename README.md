@@ -45,15 +45,18 @@ Print something small first.
 
 ## Start it
 
-You need Docker. Bambu Studio's slicer is inside the image.
+You need Docker, on a computer or a NAS. Everything is in one image, Bambu Studio's slicer too, and [compose.yaml](compose.yaml) is the only file.
 
 ```bash
-git clone https://github.com/kryptobaseddev/bambuly && cd bambuly
-docker compose up -d --build
+curl -LO https://raw.githubusercontent.com/kryptobaseddev/3d-ai-studio/main/compose.yaml
+docker compose up -d
 ```
 
-Open http://localhost:8765 and make your account straight away: the first person to open it becomes the admin, who can add others. Bambuly then looks for your
+Open http://localhost:8765, or the machine's address from a phone, and make your account straight away: the first person to open it becomes the admin, who can add others. Bambuly then looks for your
 printers. An Apple silicon Mac runs the image through Rosetta, which OrbStack does by itself and Docker Desktop has a switch for.
+
+**Updates** are a button under Settings. It keeps a copy of your data first, and goes back by itself if the new version doesn't start
+([how](docs/UPDATES.md)). For that, a second small container holds the Docker socket, which is full control of the machine. `UPDATER=0` in `.env` leaves it out.
 
 **On a NAS, behind a reverse proxy, or on your phone:** [docs/NAS.md](docs/NAS.md). It has the settings for Nginx Proxy Manager, Tailscale
 and your own folders.

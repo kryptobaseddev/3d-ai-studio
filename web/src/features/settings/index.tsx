@@ -62,7 +62,7 @@ function Phone({ account }: { account: Account }) {
       </> : <>
         {base ? <><Qr text={`${base}/welcome#code=${code}`} label="QR code that signs a phone in" /><p className="soft">Scan with the phone's camera. Works once, for ten minutes.</p></>
           : <p className="soft">{account.container
-            ? "Phones can't reach the app yet. Set APP_BIND=0.0.0.0 and STUDIO3D_URL to this computer's address in the .env file, then restart it."
+            ? "Phones can't use this address. Open this page by the computer's own address, such as http://192.168.1.20:8765, and show the code there."
             : "Phones can't reach the app yet. Start it with --host 0.0.0.0 to open it to your home network."}</p>}
       </>}
     </section>

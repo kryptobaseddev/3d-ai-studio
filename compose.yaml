@@ -1,29 +1,79 @@
+# Bambuly. This file is all you need:
+#
+#   docker compose up -d
+#
+# Then open http://<this machine>:8765 and make your account. Updates are a button in Bambuly, under Settings.
+# Nothing here has to be changed. What you may want to set is in docs/NAS.md: put it in a file called .env beside this one.
+name: bambuly
 services:
-  app:
-    build: .
-    image: studio3d-app
-    platform: ${APP_PLATFORM:-linux/amd64}       # linux/arm64 for an ARM NAS (no slicer inside)
+  bambuly:
+    image: &image ghcr.io/kryptobaseddev/bambuly:${BAMBULY_VERSION:-latest}
+    container_name: bambuly
+    platform: &platform linux/amd64
     restart: unless-stopped
-    ports:
-      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8765}:8765"
+    ports: ["${APP_BIND:-0.0.0.0}:${APP_PORT:-8765}:8765"]
     environment:
+      TZ: ${TZ:-America/Los_Angeles}
+      STUDIO3D_IMAGE: *image
       STUDIO3D_URL: ${STUDIO3D_URL:-}
       STUDIO3D_ADMIN: ${STUDIO3D_ADMIN:-}
+      STUDIO3D_LAN_IP: ${STUDIO3D_LAN_IP:-}
       STUDIO3D_HOSTS: ${STUDIO3D_HOSTS:-}
       STUDIO3D_HTTPS: ${STUDIO3D_HTTPS:-}
-      STUDIO3D_LAN_IP: ${STUDIO3D_LAN_IP:-}
+      STUDIO3D_PROXIES: ${STUDIO3D_PROXIES:-}
+      STUDIO3D_KEEP_DAYS: ${KEEP_DAYS:-30}
       STUDIO3D_BLENDER_SHARED: ${STUDIO3D_BLENDER_SHARED:-}
+      STUDIO3D_DATA_NAME: ${DATA_DIR:-${APP_DATA:-}}
       STUDIO3D_MODELS_NAME: ${MODELS_DIR:-}
       STUDIO3D_TEMPLATES_NAME: ${TEMPLATES_DIR:-}
-      STUDIO3D_KEEP_DAYS: ${KEEP_DAYS:-30}            # added zips and downloads nobody used are cleared after this many days. 0: never
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
-      - ${APP_DATA:-data}:/data
+      - ${DATA_DIR:-${APP_DATA:-data}}:/data          # everything of yours: accounts, keys, printers, spools, prints
       - ${MODELS_DIR:-models}:/library/models:ro
       - ${TEMPLATES_DIR:-templates}:/library/templates:ro
+      - updates:/run/updates:ro
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: ${BAMBULY_MEMORY:-3g}
+    pids_limit: 512
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+  # Replaces Bambuly, and itself, when you press Update. A container can't replace itself while it runs, so this is a second, tiny one from
+  # the same image. It may control Docker, so it has no network, and Bambuly can only tell it "fetch" and "install". See docs/UPDATES.md.
+  # On unless you set UPDATER=0. Without it Bambuly works the same, and shows the commands instead of the button.
+  updater:
+    image: *image
+    container_name: bambuly-updater
+    platform: *platform
+    deploy: {replicas: "${UPDATER:-1}"}               # UPDATER=0 in .env: no updater, and nothing here may control Docker
+    restart: unless-stopped
+    entrypoint: [/app/rust/target/release/studio3d-updater]
+    command: []
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    environment:
+      UPDATE_IMAGE: *image
+      UPDATE_CONTAINER: bambuly
+    volumes:
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+      - ${DATA_DIR:-${APP_DATA:-data}}:/data          # the same as above: it is copied before every update
+      - ${BACKUP_DIR:-backups}:/backups               # the last three copies
+      - updates:/run/updates
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE, CHOWN, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    healthcheck: {disable: true}
+    logging: {driver: json-file, options: {max-size: 1m, max-file: "2"}}
+
+networks:
+  default:
+    name: ${PROXY_NETWORK:-bambuly}
+    external: ${PROXY:-false}
 volumes:
-  data:
+  data: {name: "${DATA_VOLUME:-bambuly_data}"}
+  backups: {name: bambuly_backups}
+  updates: {name: bambuly_updates}
   models:
   templates:
