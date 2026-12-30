@@ -55,17 +55,6 @@ def _t_ready(call: Call, id: str, goal: str = "everyday") -> dict:
     return {**{k: v for k, v in got.items() if k not in ("dir", "files")}, "page": call.page(f"/prints/{got['job']}")}
 
 
-OPS = """Each change is {"do": ..., ...}. `object` is an id or name from plate_get; leave it out when there is only one.
-add {source, count}: source is print:JOB, design:NAME or file:UPLOAD
-move {object, x, y}: its middle, in mm from the plate's front left corner
-turn {object, axis: x|y|z, degrees}; lay {object, side: best|top|bottom|front|back|left|right}: that side goes down; mirror {object, axis}
-size {object, percent | longest_mm | mm: [x, y, z] with null to keep one}
-copy {object, count}; fill {object}: as many as fit; remove {object}; rename {object, name}; arrange {gap}
-color {object, part, color}: a whole part. paint {object, part, color, where}: where is {"all": true}, {"side": "top"}, {"from_mm": 2, "to_mm": 4} above the plate, or {"at": [x, y, z], "radius": 5}; color "none" takes paint off
-cut {object, axis, at, keep: both|low|high, pegs}: `at` is mm from its low, left or front side
-split {object}: loose pieces become objects; join {objects: [...]}: they become parts of one
-A color is a loaded slot [unit, slot], "#rrggbb", or its number on the plate."""
-
 FEATURE = Feature("plates", {
     "GET /api/plates": lambda r: {"plates": plate.every(r.app.out)},
     "GET /api/plates/one": lambda r: plate.shown(r.app.out, r.query.get("id", "")),
@@ -83,7 +72,7 @@ FEATURE = Feature("plates", {
     Tool("plate_get", "One build plate: what stands on it, where, how big, its colors and what is wrong, with a picture.",
          lambda call, id: _show(call, {"id": id}), {"id": text()}, ("id",), "read"),
     Tool("plate_change", "Change a build plate, or start one from a model with `source`. All changes happen, or none. Returns the plate with a picture: "
-         "look at it before you reply.\n" + OPS, _t_change,
+         "look at it before you reply.\n" + plate.OPS, _t_change,
          {"id": text("the plate to change"), "source": text("start a new plate from print:JOB, design:NAME or file:UPLOAD instead"), "printer": one_of(sorted(settings.PRINTERS), "for a new plate"),
           "ops": {"type": "array", "maxItems": 100, "items": {"type": "object"}}}, ("ops",)),
     Tool("plate_ready", "Slice a build plate in its colors and put it in My prints. Never prints; use print_request for that.", _t_ready,

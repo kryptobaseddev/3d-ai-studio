@@ -29,6 +29,17 @@ MOST = 200                      # objects on one plate
 MOST_COLORS = 16
 PLAIN = "#ff6b35"
 SIDES = {"top": (0, 0, 1), "bottom": (0, 0, -1), "front": (0, -1, 0), "back": (0, 1, 0), "left": (-1, 0, 0), "right": (1, 0, 0)}
+# What `change` takes, written for an agent to read. The outside tools and the chat both show it.
+OPS = """Each change is {"do": ..., ...}. `object` is an id or name from plate_get; leave it out when there is only one.
+add {source, count}: source is print:JOB, design:NAME or file:UPLOAD
+move {object, x, y}: its middle, in mm from the plate's front left corner
+turn {object, axis: x|y|z, degrees}; lay {object, side: best|top|bottom|front|back|left|right}: that side goes down; mirror {object, axis}
+size {object, percent | longest_mm | mm: [x, y, z] with null to keep one}
+copy {object, count}; fill {object}: as many as fit; remove {object}; rename {object, name}; arrange {gap}
+color {object, part, color}: a whole part. paint {object, part, color, where}: where is {"all": true}, {"side": "top"}, {"from_mm": 2, "to_mm": 4} above the plate, or {"at": [x, y, z], "radius": 5}; color "none" takes paint off
+cut {object, axis, at, keep: both|low|high, pegs}: `at` is mm from its low, left or front side
+split {object}: loose pieces become objects; join {objects: [...]}: they become parts of one
+A color is a loaded slot [unit, slot], "#rrggbb", or its number on the plate."""
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,80}")
 _KEY = re.compile(r"[a-z0-9]{6,40}")
 _lock = threading.RLock()
@@ -982,16 +993,20 @@ def _Part(color: str, name: str = ""):
     return SimpleNamespace(color=color, name=name, piece="")
 
 
-def picture(out: str, id: str, view=(-62, 38)) -> str:
-    """The plate as an agent sees it."""
+def picture(out: str, id: str, view=(-62, 38), close: bool = False) -> str:
+    """The plate as an agent sees it. `close` shows only the part of it that has something on it, so paint can be judged."""
     import trimesh
 
     from ..tools import export
     p = _raw(out, id)
     w, d = p["printer"]["bed"][:2]
-    ground = trimesh.creation.box((w, d, 1))
-    ground.apply_translation((w / 2, d / 2, -.55))
-    path = os.path.join(_root(out), id, "view.png")
+    lo, hi = (0, 0), (w, d)
+    if close and p["objects"]:
+        ends = [_box(out, o) for o in p["objects"]]
+        lo, hi = np.min([a[:2] for a, _ in ends], axis=0) - 12, np.max([b[:2] for _, b in ends], axis=0) + 12
+    ground = trimesh.creation.box((hi[0] - lo[0], hi[1] - lo[1], 1))
+    ground.apply_translation(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, -.55))
+    path = os.path.join(_root(out), id, "close.png" if close else "view.png")
     export.picture([(ground, _Part("#c9cdd4")), *_colored(out, p)], path, width=1000, view=view)
     return path
 
