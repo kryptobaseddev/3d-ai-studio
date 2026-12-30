@@ -61,7 +61,7 @@ def _digest(path: str) -> str:
 def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = "everyday",
             pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
             name: str | None = None, do_slice: bool = True,
-            brand: str | None = None, tweaks: dict | None = None, changes: dict | None = None,
+            brand: str | None = None, changes: dict | None = None,
             saved: str | None = None) -> dict:
     """Build a job folder and return its plan. Nothing is ever sent to a printer here."""
     if saved:                                             # settings kept under a name; anything given here goes on top
@@ -72,7 +72,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
         goal, brand = kept["goal"], brand or kept["brand"]
         changes = {k: {**kept["changes"].get(k, {}), **(changes or {}).get(k, {})} for k in options.KINDS}
     p = settings.printer(printer)
-    preset = settings.build(printer, material, goal, brand, tweaks, changes)
+    preset = settings.build(printer, material, goal, brand, changes)
     mesh, notes = load(path)
     if is_laid_out(path):
         orient = fins = False
@@ -141,7 +141,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
     plan = {"job": slug, "dir": os.path.abspath(job), "source": os.path.basename(path), "printer": p["tag"],
-            "material": material.upper(), "goal": goal, "tweaks": tweaks or {}, "changes": preset.get("changed") or {}, "size_mm": [round(float(x), 1) for x in mesh.extents],
+            "material": material.upper(), "goal": goal, "changes": preset.get("changed") or {}, "size_mm": [round(float(x), 1) for x in mesh.extents],
             "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
             "settings": {"process": preset["process"]["name"], "filament": preset["filament"]["name"]},
             "notes": notes + preset["notes"], "issues": rep.issues, "warnings": rep.warnings + fin_info.get("warnings", [])}

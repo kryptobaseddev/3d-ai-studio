@@ -165,9 +165,9 @@ def test_words_to_model_to_print_job(world):
     assert [b["type"] for b in ev[-1]["content"]] == ["text", "image"] and not ev[-1]["error"]
     assert call(world, ev[-1]["content"][1]["url"])[1][:4] == call(world, m["preview"])[1][:4] == b"\x89PNG"
     assert trimesh.load(io.BytesIO(call(world, m["stl"])[1]), file_type="stl").is_volume
-    ev = use(world, chat, "get_ready_to_print", printer="h3c", material="PETG", goal="strong", tweaks={"nozzle_c": 235})
+    ev = use(world, chat, "get_ready_to_print", printer="h3c", material="PETG", goal="strong")
     job = kinds(ev, "job")[0]
-    assert job["plan"]["printer"] == "H3C" and "235°C" in " ".join(job["plan"]["notes"])
+    assert job["plan"]["printer"] == "H3C"
     assert call(world, f"/files/{job['job']}/print.stl")[0] == 200
     made = call(world, f"/api/maker/made?chat={chat}")[1]["events"]
     assert [e["type"] for e in made] == ["model", "job"]
@@ -350,14 +350,50 @@ def test_filament_can_be_added_weighed_and_found(world):
     assert len(json.loads(said(use(world, chat, "my_filament", need_g=100)))["spools"]) == 1
 
 
-def test_tweaks_stay_in_a_safe_range():
+@pytest.fixture
+def studio(tmp_path, monkeypatch):
+    """Just enough of Bambu Studio's own profiles to change settings on."""
     from studio3d.easy import settings
-    p = settings.build("a1", "PLA", "everyday", tweaks={"nozzle_c": 205, "walls": 4, "slicer_supports": True})
-    assert p["filament"]["nozzle_temperature"] == ["205"] and p["process"]["wall_loops"] == "4" and p["process"]["enable_support"] == "1"
-    assert p["process"]["name"] != settings.build("a1", "PLA", "everyday")["process"]["name"]
-    for bad in ({"nozzle_c": 260}, {"walls": True}, {"gcode": 1}, {"slicer_supports": 1}):
-        with pytest.raises(ValueError):
-            settings.build("a1", "PLA", "everyday", tweaks=bad)
+    p, d = settings.printer("h3c"), tmp_path / "BBL"
+    preset = settings.build("h3c", "PETG", "everyday")
+    n = len(p["process_variants"])
+    for kind, name, body in (
+            ("machine", p["machine"], {"min_layer_height": ["0.08"], "max_layer_height": ["0.28"], "machine_max_speed_x": ["1000"],
+                                       "machine_max_acceleration_extruding": ["20000"], "support_chamber_temp_control": "1"}),
+            ("process", preset["process"]["inherits"], {"layer_height": "0.2", "wall_loops": "2", "outer_wall_speed": ["200"] * n}),
+            ("filament", preset["filament"]["inherits"], {"nozzle_temperature": ["245"], "nozzle_temperature_range_low": ["230"],
+                                                          "nozzle_temperature_range_high": ["270"], "filament_max_volumetric_speed": ["12"]})):
+        os.makedirs(d / kind, exist_ok=True)
+        (d / kind / f"{name}.json").write_text(json.dumps({"name": name, **body}))
+    monkeypatch.setenv("STUDIO3D_BBL_PROFILES", str(d))
+
+
+def test_the_chat_finds_checks_uses_and_saves_settings(world, studio):
+    chat, petg = new(world), {"printer": "h3c", "material": "PETG", "goal": "everyday"}
+    got = lambda tool, **k: json.loads(said(use(world, chat, tool, **k)))
+    main = got("print_settings", **petg)["settings"]
+    assert 20 < len(main) < 60 and "wall_loops" in {r["key"] for r in main}
+    fan = got("print_settings", **petg, search="bridge", kind="process")["settings"]
+    assert fan and all(r["kind"] == "process" for r in fan)
+    changes = {"process": {"wall_loops": 5}, "filament": {"nozzle_temperature": 250}}
+    r = got("print_settings", **petg, changes=changes)
+    assert len(r["said"]) == 2 and "settings" not in r
+    bad = use(world, chat, "print_settings", **petg, changes={"filament": {"nozzle_temperature": 400}})[-1]
+    assert bad["error"] and "must be from 230 to 270" in json.dumps(bad["content"])
+
+    use(world, chat, "build_model", name="Hook", script=HOOK, sliders=[SLIDER])
+    job = kinds(use(world, chat, "get_ready_to_print", **petg, changes=changes), "job")[0]
+    assert job["plan"]["changes"]["process"] == {"wall_loops": "5"} and "250" in " ".join(job["plan"]["notes"])
+    assert got("my_prints")["jobs"][0]["changes"]["filament"] == {"nozzle_temperature": "250"}
+
+    got("saved_settings", action="save", name="Strong PETG", **petg, changes=changes)
+    got("saved_settings", action="save", name="Strong PETG", **petg, changes={"process": {"wall_loops": 6}})
+    got("saved_settings", action="undo", name="Strong PETG")
+    s, = got("saved_settings", action="list")["saved"]
+    assert s["changes"]["process"] == {"wall_loops": "5"}
+    job = kinds(use(world, chat, "get_ready_to_print", **petg, saved="Strong PETG"), "job")[0]
+    assert job["plan"]["changes"]["process"] == {"wall_loops": "5"}
+    assert use(world, chat, "saved_settings", action="delete", name="Strong PETG")[-1]["error"]
 
 
 # ---- extras

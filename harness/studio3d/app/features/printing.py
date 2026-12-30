@@ -185,7 +185,7 @@ def _refuse(req: Request) -> dict:
 CHANGES = {"type": "object", "additionalProperties": False, "properties": {"process": {"type": "object"}, "filament": {"type": "object"}},
            "description": 'settings to change, by the keys settings_list gives: {"process": {"wall_loops": 4}, "filament": {"nozzle_temperature": 245}}'}
 NAMES = {"type": "array", "items": text(), "maxItems": 50}
-BRIEF = ("job", "printer", "material", "goal", "tweaks", "size_mm", "slice", "issues", "warnings", "waiting", "made", "hidden")
+BRIEF = ("job", "printer", "material", "goal", "changes", "size_mm", "slice", "issues", "warnings", "waiting", "made", "hidden")
 
 
 def _t_overview(call: Call) -> dict:
@@ -202,13 +202,11 @@ def _t_overview(call: Call) -> dict:
         "can_open": [n for n, on in (("studio", pipeline.can_open()), ("connect", pipeline.can_connect())) if on],
         "choices": {"goal": {k: g["about"] for k, g in settings.GOALS.items()},
                     "brands_with_own_settings": sorted({f"{b} {m}" for b, m in settings.BRANDS}),
-                    "tweaks": settings.TWEAKS,
                     "plate_mm": {k: p["bed"] for k, p in settings.PRINTERS.items()}}}
 
 
 def _t_prepare(call: Call, printer: str, material: str, file: str | None = None, project: str | None = None, goal: str = "everyday",
-               brand: str | None = None, pull: list | None = None, fins: bool = True, tweaks: dict | None = None,
-               changes: dict | None = None, saved: str | None = None, name: str | None = None) -> list:
+               brand: str | None = None, pull: list | None = None, fins: bool = True, changes: dict | None = None, saved: str | None = None, name: str | None = None) -> list:
     if (file is None) == (project is None):
         raise ValueError("give either file or project")
     if project:
@@ -218,8 +216,7 @@ def _t_prepare(call: Call, printer: str, material: str, file: str | None = None,
     else:
         file = call.file(file)
     with call.app.lock:
-        plan = pipeline.prepare(file, printer, material, goal, pull=pull, fins=fins, out=call.app.out, brand=brand, tweaks=tweaks,
-                                changes=changes, saved=saved, name=name)
+        plan = pipeline.prepare(file, printer, material, goal, pull=pull, fins=fins, out=call.app.out, brand=brand, changes=changes, saved=saved, name=name)
     return _show(call, plan)
 
 
@@ -305,9 +302,6 @@ FEATURE = Feature("printing", {
           "changes": CHANGES, "saved": text("name of saved settings to use; anything in changes goes on top"),
           "pull": {"type": "array", "items": number(), "minItems": 3, "maxItems": 3, "description": "main force direction on the model as given"},
           "fins": yes("false leaves out the snap-off supports"),
-          "tweaks": {"type": "object", "additionalProperties": False, "description": "a few everyday changes that work without "
-                     "Bambu Studio installed. `overview` lists the limits. For anything else use changes",
-                     "properties": {k: yes() if k == "slicer_supports" else number() for k in settings.TWEAKS}},
           "name": text("name for the job")}, ("printer", "material")),
     Tool("prints_list", "Recent print jobs with their settings, newest first.", _t_jobs,
          {"search": text("words in the job's name"), "limit": whole(minimum=1, maximum=60)}, kind="read"),
