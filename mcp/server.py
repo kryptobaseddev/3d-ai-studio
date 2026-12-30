@@ -30,6 +30,7 @@ REG_SKILLS = os.path.join(ROOT, "registry", "skills")
 REG_AGENTS = os.path.join(ROOT, "registry", "agents")
 STUDIO3D = os.path.join(ROOT, "bin", "studio3d")
 PROTOCOL = "2024-11-05"
+PROTOCOLS = {"2024-11-05", "2025-03-26", "2025-06-18"}
 
 
 def log(*a):
@@ -196,14 +197,55 @@ def read_resource(uri: str) -> str:
 
 # ---------------------------------------------------------------- JSON-RPC loop
 
-def respond(rid, result=None, error=None):
-    msg = {"jsonrpc": "2.0", "id": rid}
-    if error is not None:
-        msg["error"] = error
-    else:
-        msg["result"] = result
-    sys.stdout.write(json.dumps(msg) + "\n")
-    sys.stdout.flush()
+def _reply(rid, result=None, error=None) -> dict:
+    return {"jsonrpc": "2.0", "id": rid, **({"error": error} if error is not None else {"result": result})}
+
+
+def handle(req: dict) -> dict | None:
+    """Answer one JSON-RPC message. None means nothing should be sent back. Used by stdio and by the app's /mcp."""
+    method, rid = req.get("method"), req.get("id")
+    try:
+        if method == "initialize":
+            asked = (req.get("params") or {}).get("protocolVersion")
+            return _reply(rid, {
+                "protocolVersion": asked if asked in PROTOCOLS else PROTOCOL,
+                "capabilities": {"tools": {}, "resources": {}},
+                "serverInfo": {"name": "3d-studio-registry", "version": "0.4.2"},
+                "instructions": (
+                    "3d-studio on-demand registry + pipeline. The /model3d and /grill-me skills are native; "
+                    "everything else loads here to keep always-on cost ~0. Pull capabilities just-in-time: "
+                    "list_skills/load_skill for reference knowledge (print-readiness rules, cad-authoring DSL "
+                    "guide, 3d-modeling foundations, printer-setup); list_agents/load_agent to get a specialist's "
+                    "system prompt, then spawn it with your Task/Agent tool. studio3d_reference/styles/subjects "
+                    "give the packaged design grounding for authoring by proportion. studio3d_kb grounds the "
+                    "author in DFAM/CSG rules; studio3d_build runs the full local CSG pipeline (build→validate→"
+                    "real-slice→export+certificate); studio3d_validate checks any mesh; studio3d_muse benchmarks. "
+                    "For Bambu printing use easy_prepare (any model + a plain goal), then easy_open; "
+                    "easy_printer reads a saved printer."
+                ),
+            })
+        elif method in ("notifications/initialized", "initialized"):
+            return None  # notification, no response
+        elif method == "tools/list":
+            return _reply(rid, {"tools": TOOLS})
+        elif method == "tools/call":
+            params = req.get("params", {})
+            text = call_tool(params.get("name"), params.get("arguments", {}) or {})
+            return _reply(rid, {"content": [{"type": "text", "text": text}]})
+        elif method == "resources/list":
+            return _reply(rid, {"resources": list_resources()})
+        elif method == "resources/read":
+            uri = req.get("params", {}).get("uri", "")
+            return _reply(rid, {"contents": [{"uri": uri, "mimeType": "text/markdown", "text": read_resource(uri)}]})
+        elif method == "ping":
+            return _reply(rid, {})
+        else:
+            if rid is not None:
+                return _reply(rid, error={"code": -32601, "message": f"method not found: {method}"})
+        return None
+    except Exception as e:
+        log("error handling", method, ":", e)
+        return None if rid is None else _reply(rid, error={"code": -32000, "message": f"{type(e).__name__}: {e}"})
 
 
 def main():
@@ -217,49 +259,10 @@ def main():
         except Exception as e:
             log("bad json:", e)
             continue
-        method = req.get("method")
-        rid = req.get("id")
-        try:
-            if method == "initialize":
-                respond(rid, {
-                    "protocolVersion": PROTOCOL,
-                    "capabilities": {"tools": {}, "resources": {}},
-                    "serverInfo": {"name": "3d-studio-registry", "version": "0.4.2"},
-                    "instructions": (
-                        "3d-studio on-demand registry + pipeline. The /model3d and /grill-me skills are native; "
-                        "everything else loads here to keep always-on cost ~0. Pull capabilities just-in-time: "
-                        "list_skills/load_skill for reference knowledge (print-readiness rules, cad-authoring DSL "
-                        "guide, 3d-modeling foundations, printer-setup); list_agents/load_agent to get a specialist's "
-                        "system prompt, then spawn it with your Task/Agent tool. studio3d_reference/styles/subjects "
-                        "give the packaged design grounding for authoring by proportion. studio3d_kb grounds the "
-                        "author in DFAM/CSG rules; studio3d_build runs the full local CSG pipeline (build→validate→"
-                        "real-slice→export+certificate); studio3d_validate checks any mesh; studio3d_muse benchmarks. "
-                        "For Bambu printing use easy_prepare (any model + a plain goal), then easy_open; "
-                        "easy_printer reads a saved printer."
-                    ),
-                })
-            elif method in ("notifications/initialized", "initialized"):
-                continue  # notification, no response
-            elif method == "tools/list":
-                respond(rid, {"tools": TOOLS})
-            elif method == "tools/call":
-                params = req.get("params", {})
-                text = call_tool(params.get("name"), params.get("arguments", {}) or {})
-                respond(rid, {"content": [{"type": "text", "text": text}]})
-            elif method == "resources/list":
-                respond(rid, {"resources": list_resources()})
-            elif method == "resources/read":
-                uri = req.get("params", {}).get("uri", "")
-                respond(rid, {"contents": [{"uri": uri, "mimeType": "text/markdown", "text": read_resource(uri)}]})
-            elif method == "ping":
-                respond(rid, {})
-            else:
-                if rid is not None:
-                    respond(rid, error={"code": -32601, "message": f"method not found: {method}"})
-        except Exception as e:
-            log("error handling", method, ":", e)
-            if rid is not None:
-                respond(rid, error={"code": -32000, "message": f"{type(e).__name__}: {e}"})
+        reply = handle(req)
+        if reply is not None:
+            sys.stdout.write(json.dumps(reply) + "\n")
+            sys.stdout.flush()
 
 
 if __name__ == "__main__":
