@@ -23,7 +23,7 @@ from urllib.parse import parse_qsl, unquote, urlparse
 
 from ..easy import printer
 from ..profiles import config_dir
-from . import auth, mcp_http
+from . import agents, auth
 from .web import Feature, Request, Response
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -59,21 +59,16 @@ def lan_ip() -> str | None:
         return None
 
 
-class App(ThreadingHTTPServer):
-    daemon_threads = True
+class Workspace:
+    """The features and the folder they work in, with or without a server around them."""
 
-    def __init__(self, port: int = 0, out: str = "output/easy", downloads: str | None = None, secret: str | None = None):
-        super().__init__(("127.0.0.1", port), Handler)
+    def __init__(self, out: str = "output/easy", downloads: str | None = None):
         self.out, self.downloads = os.path.abspath(out), downloads
-        self.secret = secret or secrets.token_urlsafe(32)
         self.uploads = os.path.join(self.out, "_uploads")
         self.lock = threading.Lock()     # one job at a time: slicing is heavy
         self.features = load_features()
+        self.agents = agents.Agents(self)
         os.makedirs(self.uploads, exist_ok=True)
-
-    def handle_error(self, request, client_address):
-        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
-            super().handle_error(request, client_address)
 
     def job_dir(self, job: str) -> str:
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", job or ""):
@@ -89,6 +84,19 @@ class App(ThreadingHTTPServer):
         if not os.path.isfile(p):
             raise FileNotFoundError("upload that file again")
         return p
+
+
+class App(Workspace, ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, port: int = 0, out: str = "output/easy", downloads: str | None = None, secret: str | None = None):
+        ThreadingHTTPServer.__init__(self, ("127.0.0.1", port), Handler)
+        self.secret = secret or secrets.token_urlsafe(32)
+        Workspace.__init__(self, out, downloads)
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -144,6 +152,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "not allowed"}, 403)
         if path == "/mcp":
             return self._mcp()
+        if path.startswith("/mcp/files/"):
+            return self._agent_file(path.removeprefix("/mcp/files/"))
         person, private = self.headers.get("X-Person") or "", self.headers.get("X-Private") == "1"
         if not person and not private:
             return self._json({"error": "sign in first"}, 401)
@@ -169,15 +179,29 @@ class Handler(BaseHTTPRequestHandler):
         self._send(r) if isinstance(r, Response) else self._json(r)
 
     def _mcp(self):
-        if not auth.agent(self.headers.get("Authorization")):
+        who = auth.agent(self.headers.get("Authorization"))
+        if not who:
             return self._json({"error": "a valid agent key is needed"}, 401, {"WWW-Authenticate": "Bearer"})
         if self.command != "POST":
             return self._json({"error": "use POST"}, 405, {"Allow": "POST"})
-        body = self._body(8 * 1024 * 1024)
+        body = self._body(agents.MAX_MESSAGE)
         if body is None:
             return
-        status, reply = mcp_http.answer(body)
+        status, reply = self.server.agents.http(body, self.headers, who)
         self._send(Response(b"" if reply is None else json.dumps(reply).encode(), "application/json", status))
+
+    def _agent_file(self, ticket: str):
+        """A file an agent sends or fetches with an address one of its tools gave it. The address is the permission."""
+        if self.command in ("GET", "HEAD"):
+            return self._run(lambda: self.server.agents.files.fetch(ticket))
+        if self.command not in ("PUT", "POST"):
+            return self._json({"error": "use GET or PUT"}, 405, {"Allow": "GET, PUT"})
+        if not self.server.agents.files.check(ticket):
+            self.close_connection = True
+            return self._json({"error": "this address has expired; ask the tool for a new one"}, 404)
+        body = self._body()
+        if body is not None:
+            self._run(lambda: self.server.agents.files.receive(ticket, body))
 
 
 def certificate() -> tuple[str, str] | None:
@@ -214,7 +238,6 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
     if not os.path.exists(os.path.join(ROOT, "web", "dist", "server", "server.js")):
         raise RuntimeError("the screens are not built yet. Run: cd web && npm ci && npm run build")
     app = App(0, out)
-    os.environ["STUDIO3D_APP_OUT"] = app.out             # the MCP tools use the same jobs and chats
     tls = certificate()
     os.environ.update(APP_PORT=str(port), APP_HOST=host)
     env = {**os.environ, "NODE_ENV": "production", "ENGINE_URL": f"http://127.0.0.1:{app.server_address[1]}",

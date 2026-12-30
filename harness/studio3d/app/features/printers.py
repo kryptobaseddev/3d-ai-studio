@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 from ...bambu.discover import at, find
 from ...easy import printer
-from ..web import Feature, Request, Response
+from ..agents import Call, picture
+from ..web import Feature, Request, Response, Tool, one_of, number, text, whole
 
 
 def _live(req: Request) -> Response:
@@ -101,6 +103,51 @@ def _discover(req: Request) -> dict:
     return {"printers": [{**p, "saved": p["serial"] in known} for p in ([at(host)] if host else find((hint,)))]}
 
 
+# ---- for agents
+
+def _t_list(call: Call) -> dict:
+    from ...maker import shop
+    r = shop.my_printers(None)
+    return r if r["printers"] else {**r, "add_one_at": call.page("/printers")}
+
+
+def _t_status(call: Call, printer: str, wait_s: float = 0) -> dict:
+    link = _printer.link(printer)
+    first, end = _seen(link.summary()), time.time() + min(wait_s, 40)
+    version = link.version
+    while (left := end - time.time()) > 0 and _seen(link.summary()) == first and link.online:
+        version = link.wait_change(version, left)
+    s = link.summary()
+    s.pop("rtsp", None)
+    return {"printer": printer, "model": _printer._get(printer)["model"], **s}
+
+
+def _seen(s: dict) -> tuple:
+    return s["state"], s["job"], s["layer"], [p["code"] for p in s["problems"]]
+
+
+def _t_camera(call: Call, printer: str) -> list:
+    job = os.path.join(call.app.out, "camera")
+    os.makedirs(job, exist_ok=True)
+    return [picture(_printer.read(printer, "camera", os.path.join(job, "agent.jpg"))["path"])]
+
+
+def _t_control(call: Call, printer: str, action: str, value: str | None = None) -> dict:
+    return _printer.control(printer, action, value)
+
+
+def _t_slot(call: Call, printer: str, unit: int, slot: int, material: str, color: str) -> dict:
+    return _printer.set_filament(printer, unit, slot, material, color)
+
+
+def _t_find(call: Call, address: str | None = None) -> dict:
+    known = _printer.saved_serials()
+    return {"printers": [{**p, "saved": p["serial"] in known} for p in ([at(address)] if address else find())], "add_one_at": call.page("/printers")}
+
+
+_printer = printer          # `printer` is also what the tools call their input
+
+
 FEATURE = Feature("printers", {
     "GET /api/printers": lambda r: {"printers": printer.list_printers(), "materials": sorted(printer.FILAMENT_IDS)},
     "POST /api/printer/remove": lambda r: printer.remove_printer(r.json()["name"]),
@@ -113,4 +160,24 @@ FEATURE = Feature("printers", {
     "POST /api/printer/control": _control,
     "POST /api/printer/filament": _filament,
     "POST /api/printer/discover": _discover,
-})
+}, tools=[
+    Tool("printers_list", "The person's saved printers and what each is doing now. They add printers and type access codes themselves, on the app's Printers page.",
+         _t_list, kind="read"),
+    Tool("printer_status", "Everything one printer reports: state, progress, minutes left, layer, temperatures, problems with "
+         "help, speed, light, and the filament in every slot. To watch a print, pass `wait_s`: it answers early when the "
+         "state, layer or problems change.", _t_status,
+         {"printer": text(), "wait_s": number("up to 40", minimum=0, maximum=40)}, ("printer",), "read"),
+    Tool("printer_camera", "A picture from the printer's camera, taken now. Look at it to check on a print or see what went wrong.",
+         _t_camera, {"printer": text()}, ("printer",), "read"),
+    Tool("printer_control", "Pause, resume or cancel the print, change speed or light, or dry filament. Pause freely if a print is "
+         "clearly failing. The rest only when the person asked. Done only if the result says the printer confirmed it.", _t_control,
+         {"printer": text(), "action": one_of(("pause", "resume", "cancel", "speed", "light", "dry")),
+          "value": text("speed: silent, standard, sport, ludicrous. light: on, off. dry: PETG (H3C drying bay, 65 C for 12 h), stop")},
+         ("printer", "action"), "careful"),
+    Tool("printer_set_slot", "Tell a printer which generic filament and colour is in a slot. Only when the person said what is in it.",
+         _t_slot, {"printer": text(), "unit": whole("from printer_status filaments"), "slot": whole(),
+                   "material": one_of(sorted(printer.FILAMENT_IDS)), "color": text("#rrggbb")},
+         ("printer", "unit", "slot", "material", "color")),
+    Tool("printers_find", "Look for Bambu printers on the network, or at one address. Takes several seconds. The person adds one on the app's Printers page.",
+         _t_find, {"address": text("IP address, if it is known")}, kind="read"),
+])

@@ -1,6 +1,7 @@
 """The design tools: a form per tool, a finished model back."""
 from __future__ import annotations
 
+import json
 import mimetypes
 import os
 import secrets
@@ -10,7 +11,8 @@ from urllib.parse import unquote
 from ... import tools as T
 from ...easy import pipeline
 from ...tools import core
-from ..web import Feature, Request, Response
+from ..agents import Call, picture, words
+from ..web import Feature, Request, Response, Tool, one_of, text
 
 FILE_TYPES = [k for k in core.FILES if k != "model"]          # models go through /api/upload
 
@@ -100,6 +102,37 @@ def _piece(req: Request) -> dict:
     return {"upload": name}
 
 
+# ---- for agents
+
+def _t_make(call: Call, tool: str | None = None, params: dict | None = None, name: str | None = None, change: str | None = None) -> list:
+    if not tool and not change:
+        raise ValueError("give tool, or change")
+    out, params = os.path.join(call.app.out, "_designs"), dict(params or {})
+    if not tool:
+        with open(os.path.join(core.folder_of(out, change), "design.json"), encoding="utf-8") as f:
+            tool = json.load(f)["tool"]
+    for p in T.get(tool).params:
+        if p.type in core.FILES and params.get(p.name):
+            params[p.name] = call.file(str(params[p.name]))
+    with call.app.lock:
+        r = T.make(tool, params, out=out, name=name, change=change)
+    files = r.get("files") or {}
+    if files.get("stl"):
+        r["file"] = core.hand_over(r["dir"], call.app.uploads)
+    r["links"] = {k: call.link(os.path.join(r["dir"], v), f"{r['name']}-{os.path.basename(v)}") for k, v in files.items() if isinstance(v, str)}
+    r["pieces"] = [_keep_piece(call, r, p) for p in files.get("pieces") or []]
+    shown = [picture(os.path.join(r["dir"], files[k])) for k in ("preview", "photo") if files.get(k)]
+    return [words({k: v for k, v in r.items() if k not in ("dir", "params", "files") and v != []}), *shown]
+
+
+def _keep_piece(call: Call, r: dict, piece: str) -> str:
+    """Each loose piece can be printed by itself, by this file name."""
+    name = f"{r['name']}-{os.path.basename(piece)}"
+    shutil.copyfile(os.path.join(r["dir"], piece), os.path.join(call.app.uploads, name))
+    pipeline.keep_as_laid(os.path.join(call.app.uploads, name))
+    return name
+
+
 FEATURE = Feature("tools", {
     "GET /api/tools": _catalog,
     "POST /api/tools/make": _make,
@@ -107,4 +140,16 @@ FEATURE = Feature("tools", {
     "GET /api/tools/file": _file,
     "GET /api/tools/picture": _picture,
     "POST /api/tools/upload": _upload,
-})
+}, tools=[
+    Tool("design_tools", "Search the ready-made design tools before modelling from scratch: name signs, keychains, picture charms, cookie "
+         "cutters, lithophanes, boxes, jars, drawers, brackets, bolts, dice, jigsaws, flexi toys, costume parts, changes to a model "
+         "(split, hollow, add text, texture, mold, stand) and shop sums. Plain words; empty lists all.",
+         lambda call, query="", group=None: {"tools": T.find(query, group), "groups": core.GROUPS},
+         {"query": text(), "group": one_of(core.GROUPS)}, kind="read"),
+    Tool("design_tool_details", "One design tool's settings, with defaults, limits and choices. Read this before design_make.",
+         lambda call, id: T.get(id).public(), {"id": text()}, ("id",), "read"),
+    Tool("design_make", "Make a printable design with a design tool. Give only the settings that differ from the defaults; sizes are mm. "
+         "File settings take a file's name in the app. Returns a picture: look at it before replying, and pass on `warnings` and `notes`. "
+         "To adjust an earlier design, pass `change` with its name and only the new settings. Next: print_prepare with its `file`.", _t_make,
+         {"tool": text(), "params": {"type": "object"}, "name": text(), "change": text("name of the earlier design")}),
+])
