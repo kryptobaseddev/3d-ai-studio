@@ -87,6 +87,8 @@ that. Return a `Build` of `Part`s. Parts with the same `piece` print joined; oth
 `shapes.py`. Put a 320 x 240 picture in `tools/data/pictures/<id>.webp`. `tests/test_tools.py` builds every tool and checks that it is solid,
 sits on the plate and fits a printer. If parts must move or fit together, add a test that moves them.
 
+Then run `scripts/print_tables.py`, which lists the tools for the Rust engine. A test fails until you do.
+
 Rules: raise `ValueError` with a sentence the person can act on. Lay parts out the way they should print, without supports. The print step
 does not turn them or add fins. No brand names, logos or characters: make a generic version.
 

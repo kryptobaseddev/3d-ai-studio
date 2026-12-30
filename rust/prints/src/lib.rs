@@ -149,7 +149,11 @@ fn newest_first(all: &mut [Value]) {
 /// Every print, newest first. None: one was made with something only Python knows.
 fn jobs(desk: &Desk) -> Res<Option<Vec<Value>>> {
     let mut all = Vec::new();
-    for e in fs::read_dir(&desk.out).map_err(broken)?.flatten() {
+    let folders = match fs::read_dir(&desk.out) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Some(all)), // someone new, with nothing yet
+        found => found.map_err(broken)?,
+    };
+    for e in folders.flatten() {
         let folder = e.path();
         let plan = folder.join("plan.json");
         let (Some(mut p), Ok(made)) = (json_file(&plan), changed(&plan)) else {

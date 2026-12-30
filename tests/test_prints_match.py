@@ -179,6 +179,12 @@ def test_a_sent_model_takes_the_place_of_the_one_before(both, tmp_path):      # 
         same(both, "POST", "/api/upload", b"x", X_File_Name=name)
 
 
+def test_someone_new_has_nothing_yet(both):      # noqa: F811
+    from test_front import ask
+    for path in ("/api/jobs", "/api/designs"):
+        assert list(json.loads(ask(both[1].port, "GET", path, X_Home="brandNew1")[2]).values()) == [[]]
+
+
 def test_prints_are_listed_without_python(tmp_path):
     from test_front import SECRET, ask
     app = App(0, str(tmp_path / "out"), None, SECRET)
