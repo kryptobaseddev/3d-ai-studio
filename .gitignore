@@ -7,6 +7,8 @@ harness/native/target/
 # node / web
 web/node_modules/
 web/dist/
+web/dist-next/
+web/dist-old/
 web/public/output/
 # generated model bundles (keep the folder, ignore contents)
 output/*/
