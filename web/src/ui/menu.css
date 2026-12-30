@@ -1,0 +1,5 @@
+.menu { position: relative; }
+.dots { width: 48px; padding: 0; } @media (pointer: fine) { .dots { width: 42px; } }
+.menu [role=menu] { position: absolute; right: 0; top: calc(100% + 6px); z-index: 8; min-width: 210px; display: grid; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.menu [role=menuitem] { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r); background: none; text-align: left; cursor: pointer; }
+.menu [role=menuitem]:hover, .menu [role=menuitem]:focus-visible { background: var(--sunk); outline: none; } .menu .bad { color: var(--bad); }

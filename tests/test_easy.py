@@ -256,6 +256,38 @@ def test_deleting_a_print_keeps_a_model_others_still_use(page, me, tmp_path):
     assert not (out / job).exists() and (out / "_uploads" / "hook.stl").exists()
 
 
+def test_a_print_can_be_changed_without_its_first_file(page, me, tmp_path):
+    out, jobs = tmp_path / "out", lambda: json.loads(page("/api/jobs", person=me)[1])["jobs"]
+    make = {"printer": "H3C", "material": "PLA", "goal": "fast"}
+    job = json.loads(page("/api/prepare", {**make, "download": "hook.stl", "fins": False}, me)[1])["job"]
+    assert page("/api/job/edit", {"job": job, "name": "  Coat   hook ", "note": "for the hall"}, me)[0] == 200
+    (out / "_uploads" / "hook.stl").unlink()
+    code, body = page("/api/prepare", {**make, "job": job, "goal": "strong"}, me)
+    assert code == 200 and json.loads(body)["job"] == job and json.loads(body)["source"] == "hook.stl"
+    j, = jobs()
+    assert (j["name"], j["note"], j["goal"]) == ("Coat hook", "for the hall", "strong")
+    # a print from before the app kept copies: only the finished shape is left, and its supports are not added twice
+    (out / job / "source.stl").unlink()
+    plan = json.loads((out / job / "plan.json").read_text())
+    (out / job / "plan.json").write_text(json.dumps({**{k: v for k, v in plan.items() if k not in ("name", "asked")}, "source": "model.stl", "fins": {"fins": 3}}))
+    before = trimesh.load(out / job / "print.stl").bounds
+    assert page("/api/prepare", {**make, "job": job}, me)[0] == 200
+    assert np.allclose(trimesh.load(out / job / "print.stl").bounds, before, atol=.01)
+    for bad in ({"job": job, "name": " "}, {"job": job, "name": "x" * 81}, {"job": "../x", "name": "a"}, {"job": "gone", "name": "a"}):
+        assert page("/api/job/edit", bad, me)[0] == 400
+
+
+def test_another_model_with_the_same_file_name_is_another_print(tmp_path):
+    out = str(tmp_path / "out")
+    for i, d in enumerate(("bambuly-tag", "bird-house")):
+        (tmp_path / d).mkdir()
+        trimesh.creation.box((20, 20, 10 + i)).export(tmp_path / d / "model.stl")
+    make = lambda d: pipeline.prepare(str(tmp_path / d / "model.stl"), out=out, do_slice=False)
+    a, b = make("bambuly-tag"), make("bird-house")
+    assert (a["name"], b["name"]) == ("bambuly tag", "bird house") and a["job"] != b["job"]
+    assert make("bambuly-tag")["job"] == a["job"]
+
+
 def test_agents_designs_show_up_and_can_be_printed(page, me, tmp_path):
     d = tmp_path / "out" / "_builds" / "clip"
     d.mkdir(parents=True)

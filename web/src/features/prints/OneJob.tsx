@@ -1,44 +1,64 @@
-import { DownloadSimple, FolderOpen, PaperPlaneTilt, Printer } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
+import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, PaperPlaneTilt, PencilSimple, Printer, SlidersHorizontal, Trash } from "@phosphor-icons/react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { api, call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { home, jobs, type Job, type Saved, type Slot } from "../../lib/schemas";
-import { nice } from "../../lib/text";
-import { Button, ErrorNote, Page, Sheet, Skeleton } from "../../ui";
+import { Button, ErrorNote, Field, Page, Sheet, Skeleton } from "../../ui";
+import { Menu } from "../../ui/Menu";
 import { useLive } from "../printers/live";
 import { ApprovePrint } from "./Approve";
-import { Tidy } from "./Tidy";
+import { useTidy } from "./Tidy";
 import { count } from "./Tune";
+import "./prints.css";
 
 const Viewer = lazy(() => import("../../ui/Viewer"));
 const Opened = z.object({ opened: z.boolean(), reason: z.string().nullish() });
 
 export function OneJob({ id, slot }: { id: string; slot?: string }) {
-  const { data, error, refetch } = useQuery({ ...jobs, refetchInterval: 15_000 });
+  const { data, error } = useQuery({ ...jobs, refetchInterval: 15_000 });
+  const j = data?.jobs.find((x) => x.job === id);
+  if (!data) return <Page title="Print">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
+  if (!j) return <Page title="Not here any more"><p><Link to="/prints">Back to My prints</Link></p></Page>;
+  return <Shown j={j} slot={slot} />;
+}
+
+function Shown({ j, slot }: { j: Job; slot?: string }) {
+  const id = j.job;
+  const qc = useQueryClient();
+  const refetch = () => void qc.invalidateQueries({ queryKey: jobs.queryKey });
   const { data: h } = useQuery(home);
   const [said, say] = useState<string>();
+  const [sheet, setSheet] = useState<"edit" | "export">();
   const navigate = useNavigate();
   const open = useAction(async (to: "studio" | "connect") => {
     const r = await call(Opened, to === "studio" ? "/api/open" : "/api/open-connect", { job: id });
     if (!r.opened) throw new Error(r.reason || "It did not open.");
     say(to === "studio" ? "Opened in Bambu Studio. Check the preview there, then press Print." : "Opened in Bambu Connect. Pick your printer there, then press Send.");
   });
-  const j = data?.jobs.find((x) => x.job === id);
-  if (!data) return <Page title="Print">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
-  if (!j) return <Page title="Not here any more"><p><Link to="/prints">Back to My prints</Link></p></Page>;
+  const tidy = useTidy({ keys: [id], hidden: j.hidden, done: (how) => { if (how === "delete" || !j.hidden) void navigate({ to: "/prints" }); } });
   const mine = h?.printers.filter((p) => p.allow_start && p.model.toUpperCase() === j.printer) ?? [];
   const direct = j.slice.sliced && !j.waiting && mine.length > 0;
-  const file = `/files/${id}/${j.slice.sliced ? "print.gcode.3mf" : "print.stl"}`;
-  const notes = [...j.issues, ...j.notes];
+  const changed = j.changes ? count(j.changes) : 0;
+  const look = [...new Set([...j.issues, ...j.warnings])];
+  const chosen: [string, ReactNode][] = [
+    ["Printer", j.printer], ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal],
+    ...(j.fins?.fins ? [["Supports", `${j.fins.fins} that snap off`] as [string, ReactNode]] : []),
+    ...(changed ? [["Settings", `${changed} changed`] as [string, ReactNode]] : [])];
   return (
-    <Page title={nice(j.source)} intro={`${j.material} on the ${j.printer}, ${h?.goals[j.goal]?.label.toLowerCase() ?? j.goal}`}>
-      <div className="split">
+    <Page title={j.name} intro={j.note || undefined} action={<div className="row job-top">
+      <Button icon={<Export size={20} />} onClick={() => setSheet("export")}>Export</Button>
+      <Menu label="More for this print" items={[
+        { label: "Rename or add a note", icon: <PencilSimple size={20} aria-hidden />, run: () => setSheet("edit") },
+        { label: j.hidden ? "Show in My prints again" : "Hide from My prints", icon: j.hidden ? <Eye size={20} aria-hidden /> : <EyeSlash size={20} aria-hidden />, run: () => void tidy.hide.run() },
+        { label: "Delete", icon: <Trash size={20} aria-hidden />, danger: true, run: tidy.ask }]} /></div>}>
+      {tidy.sheet}
+      <div className="split job">
         <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/files/${id}/print.stl?view=${j.made}`} bed={j.printer === "A1" ? 256 : 320} /></Suspense></div>
         <div className="stack">
-          {j.waiting && <ApprovePrint job={j} ask={j.waiting} done={() => void refetch()} />}
+          {j.waiting && <ApprovePrint job={j} ask={j.waiting} done={refetch} />}
           <section className="card">
             <h2>{j.slice.sliced ? "Ready to print" : "One step left"}</h2>
             <dl className="stats">
@@ -46,28 +66,58 @@ export function OneJob({ id, slot }: { id: string; slot?: string }) {
               {j.slice.filament_g != null && <div><dt>Uses</dt><dd>{Math.round(j.slice.filament_g)} g</dd></div>}
               <div><dt>Size</dt><dd>{j.size_mm.map((n) => Math.round(n)).join(" x ")} mm</dd></div>
             </dl>
+            {look.length > 0 && <ul className="look">{look.map((n) => <li key={n}>{n}</li>)}</ul>}
             {!j.slice.sliced && <p>{j.slice.reason}</p>}
             <ErrorNote>{open.error}</ErrorNote>
             {said && <p role="status">{said}</p>}
-            {direct && mine.map((p) => <PrintOn key={p.name} job={j} p={p} want={slot} done={() => void refetch()} />)}
+            {direct && mine.map((p) => <PrintOn key={p.name} job={j} p={p} want={slot} done={refetch} />)}
             <div className="row">
               {h?.can_open_studio && <Button kind={direct ? "plain" : "main"} icon={<FolderOpen size={20} />} busy={open.busy} onClick={() => void open.run("studio")}>Open in Bambu Studio</Button>}
               {h?.can_open_connect && j.slice.sliced && <Button icon={<PaperPlaneTilt size={20} />} busy={open.busy} onClick={() => void open.run("connect")}>Send with Bambu Connect</Button>}
-              {h && !h.can_open_studio && <a className={`btn ${direct ? "" : "main"}`} href={file}><DownloadSimple size={20} />Download the print file</a>}
+              {h && !h.can_open_studio && !direct && <Button kind="main" icon={<DownloadSimple size={20} />} onClick={() => setSheet("export")}>Download to print</Button>}
             </div>
-            {h && !h.can_open_studio && !direct && <details><summary>How to print it</summary><ol className="steps"><li>Open the downloaded file in Bambu Studio on your computer.</li>
-              {!j.slice.sliced && <li>Open the settings file there once (below, under Files). Choose "{j.settings.process}" and "{j.settings.filament}".</li>}<li>Press Print there.</li></ol></details>}
           </section>
-          <div className="row">
-            <Link className="btn" to="/print" search={{ upload: j.source, printer: j.printer, material: j.material, goal: j.goal, from: j.changes && count(j.changes) ? j.job : undefined }}>Change my choices</Link>
-            <Tidy keys={[j.job]} hidden={j.hidden} done={() => void navigate({ to: "/prints" })} />
-          </div>
-          {notes.length > 0 && <details className="card plain-details"><summary>What was done to it</summary><ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul></details>}
-          <details className="card plain-details"><summary>Files</summary><div className="row">
-            <a className="btn" href={file}>Print file</a><a className="btn" href={`/files/${id}/print.stl`}>3D model (STL)</a><a className="btn" href={`/files/${id}/bambu-settings.zip`}>Bambu Studio settings</a></div></details>
+          <section className="card">
+            <dl className="chosen">{chosen.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            <div className="row"><Link className="btn" to="/print" search={{ job: id }}><SlidersHorizontal size={20} aria-hidden /><span>Change print choices</span></Link></div>
+          </section>
         </div>
       </div>
+      {sheet === "edit" && <Edit j={j} onClose={() => setSheet(undefined)} />}
+      {sheet === "export" && <ExportSheet j={j} onClose={() => setSheet(undefined)} />}
     </Page>
+  );
+}
+
+function Edit({ j, onClose }: { j: Job; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [name, setName] = useState(j.name);
+  const [note, setNote] = useState(j.note);
+  const save = useAction(async () => { await api("/api/job/edit", { job: j.job, name, note }); await qc.invalidateQueries({ queryKey: jobs.queryKey }); onClose(); });
+  return (
+    <Sheet title="Name and note" onClose={onClose}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); void save.run(); }}>
+        <Field label="Name">{(id) => <input id={id} type="text" required maxLength={80} autoFocus value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        <Field label="Note">{(id) => <textarea id={id} rows={4} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+        <ErrorNote>{save.error}</ErrorNote>
+        <Button kind="main" type="submit" busy={save.busy}>Save</Button>
+      </form>
+    </Sheet>
+  );
+}
+
+/** To use a print outside this app. Each choice says what it opens in. */
+function ExportSheet({ j, onClose }: { j: Job; onClose: () => void }) {
+  const at = (f: string) => `/files/${j.job}/${f}`;
+  const rows = [
+    ...(j.slice.sliced ? [{ file: "print.gcode.3mf", name: "Print file", kind: "3MF", use: "Ready to print, with these settings" }] : []),
+    { file: "print.stl", name: "3D model", kind: "STL", use: "The shape, for any 3D or slicer app" },
+    { file: "bambu-settings.zip", name: "Print settings", kind: "ZIP", use: "To import into Bambu Studio" }];
+  return (
+    <Sheet title="Export" onClose={onClose}>
+      <div className="stack">{rows.map((r) => <a key={r.file} className="found" href={at(r.file)}><DownloadSimple size={24} aria-hidden /><span><b>{r.name}</b><small>{r.use}</small></span><small className="kind">{r.kind}</small></a>)}</div>
+      {!j.slice.sliced && <p>In Bambu Studio, open the 3D model, import the settings, and choose "{j.settings.process}" and "{j.settings.filament}".</p>}
+    </Sheet>
   );
 }
 

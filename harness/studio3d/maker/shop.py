@@ -11,7 +11,7 @@ import shutil
 from concurrent.futures import ThreadPoolExecutor
 
 from ..bambu.state import describe_filaments
-from ..easy import options, printer, settings
+from ..easy import about, options, printer, settings
 from ..spools import api as spools
 from . import asks, shape
 
@@ -220,6 +220,7 @@ def my_prints(work):
             with open(os.path.join(e.path, "plan.json"), encoding="utf-8") as f:
                 p = json.load(f)
             jobs.append((os.stat(f.name).st_mtime, {
+                **about.read(e.path, p),
                 **{k: p.get(k) for k in ("job", "printer", "material", "goal", "changes", "size_mm", "slice", "warnings", "notes")},
                 "waiting_for_a_yes": bool(printer.waiting(e.path))}))
         except (OSError, ValueError):

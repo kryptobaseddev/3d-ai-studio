@@ -16,7 +16,7 @@ import trimesh
 from .. import native
 from ..spec import slugify
 from ..validate import heal, validate
-from . import settings, strength
+from . import about, settings, strength
 from .fins import best_fins
 
 EXTS = (".stl", ".3mf", ".obj", ".ply", ".glb")
@@ -59,12 +59,58 @@ def _digest(path: str) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def source_of(job_dir: str, uploads: str | None = None) -> str:
+    """The model a job was made from. Older jobs kept no copy: then the upload, or the shape that was made to print."""
+    kept = sorted(p for p in glob.glob(os.path.join(glob.escape(job_dir), "source.*")) if p.lower().endswith(EXTS))
+    if kept:
+        return kept[0]
+    with open(os.path.join(job_dir, "plan.json"), encoding="utf-8") as f:
+        plan = json.load(f)
+    old = os.path.join(uploads or "", os.path.basename(plan.get("source") or ""))
+    if uploads and os.path.isfile(old) and old.lower().endswith(EXTS):
+        return old
+    made = os.path.join(job_dir, "print.stl")
+    if not os.path.isfile(made):
+        raise FileNotFoundError("the model of this print is gone")
+    if (plan.get("fins") or {}).get("fins") or "Kept the way it was designed to print." in plan.get("notes", []):
+        keep_as_laid(made)                          # it already has its supports, or must not be turned
+    return made
+
+
+def _keep_source(path: str, job: str) -> None:
+    """The job's own copy, so its choices can be changed whatever happens to the first file."""
+    to = os.path.join(job, "source" + os.path.splitext(path)[1].lower())
+    laid = is_laid_out(path)
+    if os.path.abspath(path) != os.path.abspath(to):
+        shutil.copyfile(path, to + ".new")
+        for old in glob.glob(os.path.join(glob.escape(job), "source.*")):
+            if not old.endswith(".new"):
+                os.remove(old)
+        os.replace(to + ".new", to)
+    if laid:
+        keep_as_laid(to)
+
+
+def _free_slug(out: str, slug: str, path: str) -> str:
+    """Another model with the same file name must not replace a print. The same model again does."""
+    for n in range(1, 1000):
+        s = slug if n == 1 else f"{slug}-{n}"
+        job = os.path.join(out, s)
+        if not os.path.isfile(os.path.join(job, "plan.json")):
+            return s
+        kept = [p for p in glob.glob(os.path.join(glob.escape(job), "source.*")) if p.lower().endswith(EXTS)]
+        if kept and _digest(kept[0]) == _digest(path):
+            return s
+    raise ValueError("too many prints with that name")
+
+
 def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = "everyday",
             pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
             name: str | None = None, do_slice: bool = True,
             brand: str | None = None, changes: dict | None = None,
-            saved: str | None = None) -> dict:
-    """Build a job folder and return its plan. Nothing is ever sent to a printer here."""
+            saved: str | None = None, into: str | None = None) -> dict:
+    """Build a job folder and return its plan. Nothing is ever sent to a printer here.
+    `name` or `into` (a job's folder name) makes that job again in place."""
     if saved:                                             # settings kept under a name; anything given here goes on top
         from . import options
         kept = options.recall(saved)
@@ -75,12 +121,22 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     p = settings.printer(printer)
     preset = settings.build(printer, material, goal, brand, changes)
     mesh, notes = load(path)
+    asked_fins = fins
     if is_laid_out(path):
         orient = fins = False
         notes.append("Kept the way it was designed to print.")
-    slug = slugify(name or os.path.splitext(os.path.basename(path))[0]) or "model"
+    said = about.first_name(path, name)
+    slug = into or slugify(name or said) or "model"
+    if not (into or name):
+        slug = _free_slug(out, slug, path)
     job = os.path.join(out, slug)
     os.makedirs(job, exist_ok=True)
+    first = os.path.basename(path)
+    if into and os.path.isfile(os.path.join(job, "plan.json")):
+        with open(os.path.join(job, "plan.json"), encoding="utf-8") as f:
+            was = json.load(f)
+        first, said = was.get("source") or first, was.get("name") or about.plain(was.get("source") or slug)
+    _keep_source(path, job)
     for stale in ("print.gcode.3mf", "ticket.json"):   # never leave an old slice beside a new model
         if os.path.exists(os.path.join(job, stale)):
             os.remove(os.path.join(job, stale))
@@ -141,7 +197,8 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     sliced = slice_job(job, printer, preset) if do_slice else {"sliced": False, "reason": "skipped"}
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
-    plan = {"job": slug, "dir": os.path.abspath(job), "source": os.path.basename(path), "printer": p["tag"],
+    plan = {"job": slug, "dir": os.path.abspath(job), "source": first, "name": said, "printer": p["tag"],
+            "asked": {"brand": brand, "fins": asked_fins, "pull": list(pull) if pull is not None else None},
             "material": material.upper(), "goal": goal, "changes": preset.get("changed") or {}, "tuned_for": preset["known"], "size_mm": [round(float(x), 1) for x in mesh.extents],
             "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
             "settings": {"process": preset["process"]["name"], "filament": preset["filament"]["name"]},

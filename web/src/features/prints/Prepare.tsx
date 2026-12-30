@@ -1,7 +1,7 @@
-import { UploadSimple } from "@phosphor-icons/react";
+import { ArrowLeft, UploadSimple } from "@phosphor-icons/react";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
 import type { z } from "zod";
 import { call } from "../../lib/api";
@@ -23,10 +23,12 @@ const slotId = (s: Slot) => `${s.unit}-${s.slot}`;
 
 export function Prepare({ search }: { search: Search }) {
   const { data, error } = useQuery(home);
-  const before = useQuery({ ...jobs, enabled: !!search.from });
-  if (!search.upload && !search.download) return <Pick downloads={data?.downloads ?? []} />;
-  if (!data || (search.from && before.isPending)) return <Page title="Get it ready">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
-  return <Choose key={search.upload ?? search.download} search={search} home={data} had={before.data?.jobs.find((j) => j.job === search.from)?.changes} />;
+  const before = useQuery({ ...jobs, enabled: !!search.job });
+  const again = before.data?.jobs.find((j) => j.job === search.job);
+  if (!search.job && !search.upload && !search.download) return <Pick downloads={data?.downloads ?? []} />;
+  if (!data || (search.job && before.isPending)) return <Page title="Get it ready">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
+  if (search.job && !again) return <Page title="Not here any more"><p><Link to="/prints">Back to My prints</Link></p></Page>;
+  return <Choose key={search.job ?? search.upload ?? search.download} search={again ? { ...search, printer: again.printer, material: again.material, goal: again.goal } : search} home={data} again={again} />;
 }
 
 function Pick({ downloads }: { downloads: { name: string }[] }) {
@@ -43,26 +45,26 @@ function Pick({ downloads }: { downloads: { name: string }[] }) {
   );
 }
 
-function Choose({ search, home: h, had }: { had?: Changes; search: Search; home: NonNullable<Awaited<ReturnType<NonNullable<typeof home.queryFn>>>> }) {
+function Choose({ search, home: h, again }: { again?: Job; search: Search; home: NonNullable<Awaited<ReturnType<NonNullable<typeof home.queryFn>>>> }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const old = last();
   // your own printers by name; before any is connected, the models this app knows
   const places = h.printers.length ? h.printers.map((p) => ({ id: p.name, model: p.model.toUpperCase(), saved: true })) : h.models.map((m) => ({ id: m, model: m, saved: false }));
   const first = places.find((p) => search.printer && p.model === search.printer.toUpperCase()) ?? places.find((p) => p.id === old.on) ?? places[0];
-  const [changes, setChanges] = useState(had ?? none);
+  const [changes, setChanges] = useState<Changes>(again?.changes ?? none);
   const brandOf = (b: string, s?: Slot) => b || s?.filament || h.brands.find((x) => s?.name?.toUpperCase().includes(x.toUpperCase())) || null;
   const make = useAction(async (v: typeof form.state.values) => {
     const slot = loaded.find((s) => slotId(s) === v.spool);
     const material = slot ? slot.material!.toUpperCase() : v.material;
     const brand = brandOf(v.brand, slot);
     localStorage.setItem(KEY, JSON.stringify({ goal: v.goal, on: v.on, material }));
-    const j = await call(Job.pick({ job: true }), "/api/prepare", { upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, changes, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null });
+    const j = await call(Job.pick({ job: true }), "/api/prepare", { job: again?.job, upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, changes, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null });
     await qc.invalidateQueries({ queryKey: jobs.queryKey });
     await navigate({ to: "/prints/$job", params: { job: j.job }, search: { slot: slot ? slotId(slot) : undefined }, replace: true });
   });
   const form = useForm({
-    defaultValues: { on: first.id, spool: "", material: h.materials.find((m) => m === (search.material ?? old.material)?.toUpperCase()) ?? "PLA", goal: search.goal ?? old.goal ?? "everyday", brand: "", fins: true, pull: "" },
+    defaultValues: { on: first.id, spool: "", material: h.materials.find((m) => m === (search.material ?? old.material)?.toUpperCase()) ?? "PLA", goal: search.goal ?? old.goal ?? "everyday", brand: h.brands.find((b) => b === again?.asked?.brand) ?? "", fins: again?.asked?.fins ?? true, pull: again?.asked?.pull?.join(",") ?? "" },
     onSubmit: ({ value }) => make.run(value),
   });
   const place = (id: string) => places.find((p) => p.id === id) ?? places[0];
@@ -83,11 +85,12 @@ function Choose({ search, home: h, had }: { had?: Changes; search: Search; home:
     setChanges((c) => was.printer !== setup.printer ? none : { ...c, filament: {} });
   }
   const file = search.upload ?? search.download ?? "";
-  const seen = search.upload && /\.(stl|glb|3mf)$/i.test(file);
+  const seen = again ? { url: `/files/${again.job}/print.stl?view=${again.made}`, kind: "stl" as const }
+    : search.upload && /\.(stl|glb|3mf)$/i.test(file) ? { url: `/api/upload?name=${encodeURIComponent(file)}`, kind: file.split(".").pop()!.toLowerCase() as "stl" } : undefined;
   return (
-    <Page title={nice(file)}>
+    <Page title={again?.name ?? nice(file)} action={again && <Link className="btn quiet" to="/prints/$job" params={{ job: again.job }}><ArrowLeft size={20} aria-hidden /><span>Back to the print</span></Link>}>
       <div className="split">
-        {seen && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/api/upload?name=${encodeURIComponent(file)}`} kind={file.split(".").pop()!.toLowerCase() as "stl"} /></Suspense></div>}
+        {seen && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={seen.url} kind={seen.kind} /></Suspense></div>}
         <form className="card prepare" onSubmit={(e) => { e.preventDefault(); form.setFieldValue("spool", spool ? slotId(spool) : ""); void form.handleSubmit(); }}>
           <form.Field name="on">{(f) => <Options tight label="Which printer?" value={f.state.value} onChange={(x) => { f.handleChange(x); form.setFieldValue("spool", ""); setOther(false); }}
             options={places.map((p) => ({ value: p.id, label: p.id, fact: p.saved && p.id !== p.model ? `Bambu Lab ${p.model}` : undefined }))} />}</form.Field>

@@ -3,7 +3,6 @@ import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { Button, ErrorNote } from "../../ui";
 import type { Ask, Job } from "../../lib/schemas";
-import { nice } from "../../lib/text";
 import { useLive } from "../printers/live";
 import { CameraView } from "../printers/CameraView";
 
@@ -20,7 +19,7 @@ export function ApprovePrint({ job, ask, done }: { job: Job; ask: Ask; done: () 
   if (sent) return <section className="card ask" role="status"><h2>Sent to {ask.printer}</h2><p>{sent}</p></section>;
   return (
     <section className="card ask">
-      <h2>Print {nice(job.source)} on {ask.printer}?</h2>
+      <h2>Print {job.name} on {ask.printer}?</h2>
       <CameraView name={ask.printer} />
       <p>Is the textured PEI plate on, empty and clean? A bare black bed with markings means it is missing. Check too{f?.label ? <> that {f.label} holds <span className="with-swatch"><i className="swatch" style={{ background: f.color ?? undefined }} />{f.material}</span></> : ` that ${job.material} is loaded`}.</p>
       <div><Button busy={check.busy} onClick={() => void check.run()}>Ask Claude to check the plate</Button></div>

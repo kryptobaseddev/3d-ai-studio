@@ -499,8 +499,9 @@ def start(job_dir: str) -> dict:
     l = link(t["printer"])
     f = _choose(_ready(l), t["material"], t["slot"])      # still true since the approval?
     os.remove(os.path.join(job_dir, "ticket.json"))                        # one approval, one attempt
-    title = os.path.basename(os.path.abspath(job_dir))
-    remote = f"{title}-{t['sha256'][:8]}.gcode.3mf"
+    from .about import read as about
+    title = about(job_dir)["name"]
+    remote = f"{os.path.basename(os.path.abspath(job_dir))}-{t['sha256'][:8]}.gcode.3mf"
     l.upload(sliced, "/" + remote)
     flat, pairs = print_slot(f)
     task = str(int(time.time()) % 2_000_000_000)          # a fresh number, or the printer may see a repeat of the last job
