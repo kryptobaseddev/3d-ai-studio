@@ -83,7 +83,11 @@ def main():
 
     made, _ = ask("/api/tools/make", {"tool": "name_sign", "params": {"text": "Ada"}})
     assert made["upload"] and made["files"]
-    step("makes a template")
+    rack, _ = ask("/api/tools/make", {"tool": "key-rack", "params": {}})
+    assert ask(f"/api/tools/file?name={rack['name']}&file={rack['files']['step']}", raw=True).startswith(b"ISO-10303-21")
+    plate, _ = ask("/api/plates/start", {"source": f"design:{made['name']}", "printer": "h3c"})
+    painted, _ = ask("/api/plates/ready", {"id": plate["id"]})
+    step("makes a template, saves one as STEP, and slices one in its two colors from the build plate")
 
     up, _ = ask("/api/upload", stl(box(30, 20, 10)), name="block.stl")
     os.chmod(SHELF, 0o755)
@@ -95,7 +99,7 @@ def main():
     assert places["data"]["ready"] and places["models"]["ready"] and places["models"]["name"] == "/nas/models" and not places["templates"]["set"], places
     step("uses a model from a folder of the NAS")
     home, _ = ask("/api/home")
-    jobs = []
+    jobs = [painted["job"]]
     for printer, material in (("H3C", "PETG"), ("A1", "PLA")):
         for f in (up["upload"], made["upload"]):
             j, _ = ask("/api/prepare", {"upload": f, "printer": printer, "material": material, "goal": next(iter(home["goals"])), "fins": True, "brand": None})
@@ -112,7 +116,7 @@ def main():
     inside = docker("exec", NAME, "sh", "-c", "cat /proc/[0-9]*/comm; id -u; command -v ffmpeg uv node")
     assert "studio3d-engine" in inside or "studio3d-engin" in inside, "the Rust engine is not running"
     assert "\n1000\n" in inside, "it runs as the wrong user"
-    docker("exec", NAME, "/app/.venv/bin/python", "-c", "import sys; sys.path.insert(0, '/app/harness'); import studio3d_native; from uv import find_uv_bin; find_uv_bin()")
+    docker("exec", NAME, "/app/.venv/bin/python", "-c", "import sys; sys.path.insert(0, '/app/harness'); import studio3d_native; studio3d_native.recipe; from uv import find_uv_bin; find_uv_bin()")
     step("runs the Rust engine, as an ordinary user, with its helpers")
 
     docker("rm", "-f", NAME)
