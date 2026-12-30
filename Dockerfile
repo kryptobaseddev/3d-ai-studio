@@ -36,6 +36,13 @@ FROM ubuntu:26.04 AS studio-arm64
 RUN mkdir /opt/bambustudio
 FROM studio-${TARGETARCH} AS studio
 
+# Which version this is, for "Update available": the commit and the time. A folder without git gives an empty one.
+FROM ubuntu:26.04 AS version
+COPY LICENSE .gi[t] /src/
+RUN cd /src && at=$(sed -n 's/^ref: //p' HEAD 2>/dev/null); \
+    rev=$( ([ -z "$at" ] && cat HEAD || cat "$at" || sed -n "s| $at$||p" packed-refs) 2>/dev/null | grep -Ex '[0-9a-f]{40}'); \
+    [ -z "$rev" ] && echo '{}' > /version.json || echo "{\"revision\": \"$rev\", \"at\": \"$(date -u +%FT%TZ)\"}" > /version.json
+
 FROM ubuntu:26.04
 ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive
@@ -60,7 +67,8 @@ RUN python3 -m venv /opt/blender-link && /opt/blender-link/bin/pip install --no-
 COPY . .
 RUN [ "$TARGETARCH" != amd64 ] || ln -s /app/docker/bambu-studio /usr/local/bin/bambu-studio
 COPY --from=web /out web/
-COPY --from=native /src/rust/target/release/studio3d-engine rust/target/release/
+COPY --from=native /src/rust/target/release/studio3d-engine /src/rust/target/release/studio3d-updater rust/target/release/
+COPY --from=version /version.json ./
 RUN mkdir -p /data/config /data/work /library/models /library/templates && chown -R ubuntu:ubuntu /data
 USER ubuntu
 ENV HOME=/home/ubuntu \

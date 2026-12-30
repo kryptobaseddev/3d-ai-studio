@@ -3,6 +3,7 @@ import { createFileRoute, Link, Outlet, redirect, useRouter, useRouterState } fr
 import { useEffect } from "react";
 import { brand } from "../lib/api";
 import { Dock } from "../features/chat/Dock";
+import { UpdateDot } from "../features/settings/Updates";
 import { LivePill } from "../features/printers/LivePill";
 import { nav } from "../nav";
 import { moveOn, useNewest } from "../lib/updated";
@@ -47,7 +48,7 @@ function Shell() {
           ))}
         </nav>
         <div className="top-end"><LivePill here={path === "/printing"} />
-        <Link to="/settings" className="gear" aria-current={path === "/settings" ? "page" : undefined}><GearSix size={24} aria-hidden /><span className="sr">Settings</span></Link></div>
+        <Link to="/settings" className="gear" aria-current={path === "/settings" ? "page" : undefined}><GearSix size={24} aria-hidden /><span className="sr">Settings</span><UpdateDot /></Link></div>
       </header>
       <main id="main" key={here?.to ?? path}><Outlet /></main>
       {me.may.includes("chat") && <Dock />}

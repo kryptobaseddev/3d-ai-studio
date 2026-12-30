@@ -247,6 +247,8 @@ def fake(tmp_path, monkeypatch):
     f = FakePrinter(tmp_path)
     save(f)
     yield f
+    while printer._cooling:                                 # a timer left behind would hold up the update tests
+        printer._cooling.popitem()[1].cancel()
     printer.close_all()
     f.close()
 
