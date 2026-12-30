@@ -112,7 +112,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
 
 def draw_preview(mesh: trimesh.Trimesh, path: str, width: int = 720) -> None:
     """Shaded picture with true hidden surfaces: dense surface points, nearest one wins each pixel."""
-    from PIL import Image
+    from PIL import Image, ImageFilter
     a, e = np.radians(-55), np.radians(24)
     toward = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])   # part -> viewer
     right = np.array([-np.sin(a), np.cos(a), 0.0])
@@ -131,7 +131,7 @@ def draw_preview(mesh: trimesh.Trimesh, path: str, width: int = 720) -> None:
     shade = 0.35 + 0.65 * np.clip(n @ light, 0, 1)
     img = np.full((h, w, 3), 255, np.uint8)
     img[h - 1 - xy[order, 1], xy[order, 0]] = (np.array([58, 134, 255]) * shade[order, None]).astype(np.uint8)
-    Image.fromarray(img).save(path)
+    Image.fromarray(img).filter(ImageFilter.MedianFilter(5)).save(path)   # fills missed pixels
 
 
 def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dict:
