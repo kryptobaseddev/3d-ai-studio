@@ -14,7 +14,7 @@ import re
 from urllib.parse import urlparse
 
 from . import store
-from .rust import either
+from ..rust import either
 
 
 @either

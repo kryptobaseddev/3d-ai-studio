@@ -8,7 +8,7 @@ import re
 from functools import lru_cache
 
 from ...profiles import config_dir
-from ..rust import either
+from ...rust import either
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILES = ("sunlu.json", "elegoo.json", "bambu-lab.json", "fixes.json")

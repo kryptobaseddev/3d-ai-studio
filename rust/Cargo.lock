@@ -478,9 +478,18 @@ dependencies = [
  "axum",
  "hyper-util",
  "serde_json",
+ "studio3d-settings",
  "studio3d-spools",
  "subtle",
  "tokio",
+]
+
+[[package]]
+name = "studio3d-settings"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "studio3d-spools",
 ]
 
 [[package]]

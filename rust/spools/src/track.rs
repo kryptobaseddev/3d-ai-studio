@@ -13,7 +13,8 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-/// `usage` is [{slot, grams}], one for each color. The app just started this print. The next print seen on that printer should be it.
+/// `usage` is [{slot, grams}], one for each color. The app just started this print. The next print seen on that printer
+/// should be it.
 pub fn expect(ctx: &Ctx, printer: &Value, title: &Value, usage: &Value) -> Res {
     let usage = usage.to_string();
     store::with(ctx, |c| {
