@@ -54,7 +54,7 @@ def _make(req: Request) -> dict:
     if isinstance(r.get("result"), list):
         r["result"] = {x["label"]: x["value"] for x in r["result"]}
     if len({x["color"] for x in r.get("parts", ())}) > 1:
-        r["notes"] = [*r["notes"], "Print this uses one colour. To print in colour, download the 3MF and open it in Bambu Studio."]
+        r["notes"] = [*r["notes"], "Print this uses one color. To print in color, download the 3MF and open it in Bambu Studio."]
     return r
 
 
@@ -146,7 +146,7 @@ FEATURE = Feature("tools", {
     "GET /api/tools/picture": _picture,
     "POST /api/tools/upload": _upload,
 }, tools=[
-    Tool("design_tools", "Search over 100 ready-made design tools, and the person's own templates, before modelling from scratch: name signs, keychains, picture charms, cookie "
+    Tool("design_tools", "Search over 100 ready-made design tools, and the person's own templates, before modeling from scratch: name signs, keychains, picture charms, cookie "
          "cutters, lithophanes, boxes, jars, drawers, brackets, bolts, dice, jigsaws, flexi toys, costume parts, changes to a model "
          "(split, hollow, add text, texture, mold, stand) and shop sums. Plain words; empty lists all.",
          lambda call, query="", group=None: {"tools": T.find(query, group), "groups": core.GROUPS},

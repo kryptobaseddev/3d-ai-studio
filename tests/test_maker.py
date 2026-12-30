@@ -1,4 +1,4 @@
-"""Chat and photo modelling, against stand-ins for Meshy and Blender that speak the real protocols."""
+"""Chat and photo modeling, against stand-ins for Meshy and Blender that speak the real protocols."""
 import io
 import json
 import os

@@ -35,7 +35,7 @@ def load(path: str) -> tuple[trimesh.Trimesh, list[str]]:
         notes.append("The model had holes, which were repaired." if mesh.is_watertight else
                      "The model has holes that could not be repaired. It may still slice, but check the preview.")
     if max(mesh.extents) < 1.0:
-        notes.append("This model is under 1 mm across. It was probably saved in metres or inches; scale it first.")
+        notes.append("This model is under 1 mm across. It was probably saved in meters or inches; scale it first.")
     return mesh, notes
 
 

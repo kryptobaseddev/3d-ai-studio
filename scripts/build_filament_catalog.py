@@ -4,7 +4,7 @@
     git clone --depth 1 https://github.com/Donkie/SpoolmanDB /tmp/sdb
     python3 -I scripts/build_filament_catalog.py /tmp/ofd /tmp/sdb
 
-The first has the barcodes; the second fills in colours it lacks. Corrections never go in the built files:
+The first has the barcodes; the second fills in colors it lacks. Corrections never go in the built files:
 put them in catalog/fixes.json, which has the same shape, wins, and is left alone here.
 --facts FILE also writes each line's temperatures and drying, as the makers give them.
 """
@@ -22,7 +22,7 @@ BRANDS = {"sunlu": ("SUNLU", "sunlu", "sunlu", 189), "elegoo": ("ELEGOO", "elego
           "bambu-lab": ("Bambu Lab", "bambu_lab", "bambulab", 250)}       # file: name, folder, SpoolmanDB file, usual empty spool
 SKIP = {"PEEK", "PCL"}                                                     # not for these printers
 
-# SpoolmanDB's (pattern, material) -> our line, where it adds colours or a whole line
+# SpoolmanDB's (pattern, material) -> our line, where it adds colors or a whole line
 EXTRA = {
     "sunlu": {("Lite {color_name}", "PLA"): "PLA Lite", ("Anti-string {color_name}", "PLA"): "Anti-string PLA",
               ("Lightweight {color_name}", "PLA"): "Lightweight PLA", ("{color_name}", "ABS-GF"): "ABS-GF",
@@ -71,7 +71,7 @@ def material(family: str, line: str, traits: dict) -> str:
 def hexes(v, name: str, fin: str) -> list[str]:
     v = ["#" + str(h).lstrip("#").upper()[:6] for h in (v if isinstance(v, list) else [v])]
     v = [h for h in v if re.fullmatch("#[0-9A-F]{6}", h)] or ["#808080"]
-    if fin == "split" and len(v) == 1:            # the database gives one average colour; the name says which ones
+    if fin == "split" and len(v) == 1:            # the database gives one average color; the name says which ones
         said = [WORDS[w] for w in re.findall("[a-z]+", name.lower()) if w in WORDS]
         v = said if len(said) > 1 else v
     return v[:6]
@@ -136,6 +136,8 @@ def build(brand: str, ofd: str, sdb: str):
                           "bed_c": b or [x.get("bed_temp")] * 2, "density": x.get("density"), "source": "SpoolmanDB"})
     out = [L for L in lines.values() if L["colors"]]
     for L in out:
+        for c in L["colors"]:                     # American spelling; searching finds both
+            c["name"] = re.sub(r"\bGrey\b", "Gray", c["name"])
         L["colors"].sort(key=lambda c: (c.get("old", False), c["name"].lower()))
         for c in L["colors"]:
             if c["finish"] == L["finish"]:
@@ -145,7 +147,7 @@ def build(brand: str, ofd: str, sdb: str):
 
 
 def write(path: str, label: str, lines: list):
-    """One colour to a row, so a change shows as one changed row."""
+    """One color to a row, so a change shows as one changed row."""
     dump = lambda x: json.dumps(x, ensure_ascii=False)
     with open(path, "w", encoding="utf-8") as f:
         f.write(f'{{"brand": {dump(label)}, "lines": [\n')
@@ -163,7 +165,7 @@ if __name__ == "__main__":
         write(os.path.join(OUT, b + ".json"), label, lines)
         every += facts
         n = [c for L in lines for c in L["colors"]]
-        print(f"{label}: {len(lines)} lines, {len(n)} colours, {sum('codes' in c for c in n)} with codes")
+        print(f"{label}: {len(lines)} lines, {len(n)} colors, {sum('codes' in c for c in n)} with codes")
     if a.facts:
         with open(a.facts, "w", encoding="utf-8") as f:
             f.write("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in every) + "\n]\n")

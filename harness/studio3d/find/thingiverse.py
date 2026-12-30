@@ -1,6 +1,6 @@
 """Thingiverse's official API (thingiverse.com/developers). Read only, with the person's own app token.
 
-Its limit is 300 requests every 5 minutes. Search results carry no licence, so that takes one request per
+Its limit is 300 requests every 5 minutes. Search results carry no license, so that takes one request per
 model; pages are small and answers are remembered for a while.
 """
 from __future__ import annotations
@@ -154,7 +154,7 @@ def _thing(tid: str) -> dict:
 
 
 def licences_for(ids: list[str]) -> dict:
-    """{id: licence or None}. One that can't be read is None, and the screen says to check the page."""
+    """{id: license or None}. One that can't be read is None, and the screen says to check the page."""
     def one(i):
         try:
             return licences.explain(_thing(i).get("license"))

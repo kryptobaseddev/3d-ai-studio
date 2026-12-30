@@ -47,7 +47,7 @@ def _flats(mesh) -> tuple[list[dict], np.ndarray]:
     _, group = np.unique(key, axis=0, return_inverse=True)
     group = group.ravel()
     area = np.bincount(group, mesh.area_faces)
-    # a strip of a round wall is flat too, but its neighbours round the bend are about as big; a real face stands out
+    # a strip of a round wall is flat too, but its neighbors round the bend are about as big; a real face stands out
     soft = (mesh.face_adjacency_angles > 1e-3) & (mesh.face_adjacency_angles < BEND)
     pair = group[mesh.face_adjacency[soft]]
     beside = np.zeros(len(area))
@@ -101,7 +101,7 @@ def _rounds(mesh, flat_faces) -> list[dict]:
         mid = a * e1 + b * e2
         out.append({"kind": ("hole" if inward else "post") if turn == 360 else ("inside corner" if inward else "rounded corner"),
                     "diameter_mm": round(2 * r, 2), "axis": _way(axis) if isinstance(_way(axis), list) else _way(axis)[1:],
-                    "centre": _r(mid + axis * along.mean()), "from_mm": round(float(along.min()), 2) + 0.0, "to_mm": round(float(along.max()), 2) + 0.0,
+                    "center": _r(mid + axis * along.mean()), "from_mm": round(float(along.min()), 2) + 0.0, "to_mm": round(float(along.max()), 2) + 0.0,
                     **({"degrees": turn} if turn != 360 else {}), "_area": float(w.sum())})
     out.sort(key=lambda r: (r["kind"] not in ("hole", "post"), -r["diameter_mm"]))
     return out[:40]
@@ -123,7 +123,7 @@ def _outline(mesh, z: float) -> list[dict]:
 
 
 def compare(was: trimesh.Trimesh, now: trimesh.Trimesh) -> dict:
-    """Both stand on the bed, centred, as every version does."""
+    """Both stand on the bed, centered, as every version does."""
     from ..tools import shapes as S
     a, b = S.solid_from(was.vertices, was.faces), S.solid_from(now.vertices, now.faces)
     both = (a ^ b).volume()

@@ -47,7 +47,7 @@ Long work returns `working`: call `work_wait` with it.
 Starting a print or spending Meshy credits needs the person's yes on the app's own page, unless they switched that on \
 for you in Settings. When a tool says it waits for them, tell them what to press, then carry on. Only they can type \
 access codes and API keys.
-Sizes are millimetres, Z up. Tell the person about warnings in plain words, and never claim something printed or \
+Sizes are millimeters, Z up. Tell the person about warnings in plain words, and never claim something printed or \
 changed unless the result says the printer confirmed it."""
 
 
@@ -65,7 +65,7 @@ class Rejected(Exception):
 class Call:
     """One tool call, as the tool sees it."""
     app: Any
-    who: str                       # the agent's name, for the person to recognise
+    who: str                       # the agent's name, for the person to recognize
     key: dict = field(default_factory=dict)      # its entry in auth.py, or empty over stdio
     base: str = ""                 # the app's own address, for links
     local: bool = False            # an agent on this computer, over stdio

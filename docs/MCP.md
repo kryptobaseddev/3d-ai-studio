@@ -45,7 +45,7 @@ FEATURE = Feature("things", {…}, tools=[
   Say what was done with `call.did("…")`, which shows beside the agent in Settings.
 - Raise `ValueError` with a sentence that tells the agent what to do instead.
 - Work over 45 seconds is handed over by itself: the agent gets `working` and calls `work_wait`.
-- The modelling tools in `maker/tools.py` appear here too, with a `project` added. Don't list them twice.
+- The modeling tools in `maker/tools.py` appear here too, with a `project` added. Don't list them twice.
 
 ## Protocol
 

@@ -519,7 +519,7 @@ def start(job_dir: str) -> dict:
     try:
         os.remove(os.path.join(job_dir, "ticket.json"))
     except FileNotFoundError:                             # said no meanwhile, or pressed twice
-        raise PermissionError("that request was cancelled or already used; nothing was started") from None
+        raise PermissionError("that request was canceled or already used; nothing was started") from None
     flat, pairs = print_slot(f)
     task = str(int(time.time()) % 2_000_000_000)          # a fresh number, or the printer may see a repeat of the last job
     l.command("print", "project_file", {

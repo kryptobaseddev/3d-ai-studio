@@ -39,7 +39,7 @@ def watch(event, args):
     elif not event.startswith(("subprocess", "socket", "ctypes", "shutil", "os.", "urllib", "ftplib", "smtplib", "winreg", "webbrowser")) \
             or event in ("os.listdir", "os.scandir"):
         return
-    raise PermissionError("files, programs and the network aren't available to modelling scripts")
+    raise PermissionError("files, programs and the network aren't available to modeling scripts")
 
 
 sys.addaudithook(watch)

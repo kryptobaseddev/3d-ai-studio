@@ -1,4 +1,4 @@
-"""Search the model sites and bring a model in, with its creator and licence."""
+"""Search the model sites and bring a model in, with its creator and license."""
 from __future__ import annotations
 
 from urllib.parse import unquote
@@ -63,7 +63,7 @@ FEATURE = Feature("find", {
 }, tools=[
     Tool("find_models", "Find a 3D model someone already made. Give words, or a link to a model page. Returns Thingiverse results if the "
          "person connected it, addresses that search MakerWorld, Printables and STLBuddy, and models recently downloaded on the "
-         "app's computer. Always tell the person each model's creator, site and licence. Give them the MakerWorld, Printables and "
+         "app's computer. Always tell the person each model's creator, site and license. Give them the MakerWorld, Printables and "
          "STLBuddy addresses to open and download from themselves; never fetch those pages with a tool, their rules or lack of an "
          "API don't allow it. If you also have Prusa's official connector, use that to search Printables.",
          lambda call, **d: api.run("search", {**d, "downloads": call.app.downloads}, call.app.out),
@@ -71,7 +71,7 @@ FEATURE = Feature("find", {
          ("query",), "read"),
     Tool("find_import", "Bring in a model the person picked: a Thingiverse file (`model` and `file` ids; get file ids by giving find_models "
          "the model's page), or a recent `download`, or a zip you sent with file_send. Returns `file` for print_prepare, and the "
-         "creator and licence to pass on.", _t_import,
+         "creator and license to pass on.", _t_import,
          {"model": text(), "file": text(), "download": text("file name from find_models downloads"), "zip": text("name of a zip you sent"),
           "inside": text("which model, when a zip holds several")}),
 ])

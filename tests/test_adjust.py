@@ -173,7 +173,7 @@ def test_measuring_finds_faces_holes_and_posts():
     rounds = {(x["kind"], x["diameter_mm"], x["axis"]) for x in r["round"]}
     assert {("hole", 8.0, "z"), ("post", 12.0, "z"), ("rounded corner", 8.0, "z")} <= rounds
     hole = next(x for x in r["round"] if x["kind"] == "hole")
-    assert hole["centre"][:2] == [-15, 0] and (hole["from_mm"], hole["to_mm"]) == (0, 10)
+    assert hole["center"][:2] == [-15, 0] and (hole["from_mm"], hole["to_mm"]) == (0, 10)
     assert {(f["faces"], f["at_mm"]) for f in r["flat_faces"]} >= {("-z", 0), ("+z", 10), ("+z", 29), ("+x", 30), ("-y", 20)}
     assert r["outline"]["loops"]
     assert "note" in measure.sizes(shape.on_bed(trimesh.creation.icosphere(subdivisions=4, radius=20)))

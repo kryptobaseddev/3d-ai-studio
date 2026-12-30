@@ -4,7 +4,7 @@
 its author's real prints. `add_fins`, below it, is our own simpler version for computers without Node.
 
 A fin is a thin wall on the bed that stops one layer short of the overhang. Small
-teeth bridge that gap every few millimetres, so the contact is perforated: it holds
+teeth bridge that gap every few millimeters, so the contact is perforated: it holds
 while printing and snaps off after. Dimensions follow the approach Slant 3D describes
 publicly (0.2 mm gap, 0.4-0.8 mm teeth one layer tall, a wide foot).
 

@@ -160,7 +160,7 @@ def one_piece(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, str | None]:
 
 
 def join(parts: list, pieces: int = 1) -> tuple[trimesh.Trimesh, str | None]:
-    """What a modelling program left on its table, as one solid, or as separate ones when that is wanted."""
+    """What a modeling program left on its table, as one solid, or as separate ones when that is wanted."""
     solid = [make_solid(p) for p in parts]
     note = next((n for _, n in solid if n), None)
     parts = []
@@ -232,7 +232,7 @@ def draw(mesh: trimesh.Trimesh, view: str = "corner", px: int = 720):
 
 
 def sheet(mesh: trimesh.Trimesh, px: int = 480):
-    """Four labelled views in one picture, for Claude to look at."""
+    """Four labeled views in one picture, for Claude to look at."""
     from PIL import Image, ImageDraw
     out = Image.new("RGB", (px * 2, px * 2), "white")
     x, y, z = mesh.extents

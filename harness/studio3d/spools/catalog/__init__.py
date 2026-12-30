@@ -1,4 +1,4 @@
-"""What SUNLU, ELEGOO and Bambu Lab sell: lines, named colours, spool weights and the codes on the box. See README.md."""
+"""What SUNLU, ELEGOO and Bambu Lab sell: lines, named colors, spool weights and the codes on the box. See README.md."""
 from __future__ import annotations
 
 import io
@@ -37,7 +37,7 @@ def _stamp(p: str) -> float:
 
 
 def brands() -> dict[str, dict]:
-    """{brand key: {brand, lines: {line key: {line, material, finish, empty_g, colors: {colour key: {...}}}}}}"""
+    """{brand key: {brand, lines: {line key: {line, material, finish, empty_g, colors: {color key: {...}}}}}}"""
     mine = _mine()
     return _load(tuple((p, _stamp(p)) for p in [*(os.path.join(HERE, f) for f in FILES), mine]))
 
@@ -101,7 +101,7 @@ def named(brand, line_name, color_name) -> dict | None:
 
 
 def nearest(brand, line_name, color: str | None, limit: float = 12) -> dict | None:
-    """The named colour a printer means by a hex value. Only a near-exact one: it must not be a guess."""
+    """The named color a printer means by a hex value. Only a near-exact one: it must not be a guess."""
     B, L = brands().get(key(brand)), line(brand, line_name)
     if not L or not L["colors"] or not color:
         return None

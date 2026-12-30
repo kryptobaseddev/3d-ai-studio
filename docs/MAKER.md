@@ -82,7 +82,7 @@ chat's current model; pages do the same with `POST /api/maker/open`. How a model
 STL has none, and the app says so. `measure_model` reads faces, holes and posts off it and `compare_model` gives the overlap in percent, so Claude
 can build an adjustable copy and say how close it is.
 
-**Settings** on a script can be numbers, words, choices, switches or colours. Moving one rebuilds the model at once; in-between versions are thrown away.
+**Settings** on a script can be numbers, words, choices, switches or colors. Moving one rebuilds the model at once; in-between versions are thrown away.
 `save_template` keeps a script model as a template on this computer only: template files that hold a script are refused.
 
 Adding other MCP servers in Settings is not built.

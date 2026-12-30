@@ -47,7 +47,7 @@ def _tool(req: Request) -> Response:
     return Response(b"", "application/x-ndjson", stream=api.run_tool(room(req.app), req.json()))
 
 
-# ---- for agents: the chat's own modelling tools, each with a `project` that keeps one model's versions together
+# ---- for agents: the chat's own modeling tools, each with a `project` that keeps one model's versions together
 
 MARK = "agent.json"            # in a project's folder when an agent made it, so My Prints can show it
 ELSEWHERE = {*shop.RUN, "look_up", "get_ready_to_print", "modelling_guide"}          # agents have fuller tools of their own for these

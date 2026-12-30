@@ -97,7 +97,7 @@ export function Stage({ m, chat }: { m: Model; chat: Chat }) {
     <div className="row">
       {m.upload && <Link className="btn main" to="/print" search={{ upload: m.upload }}><Printer size={20} />Print this</Link>}
       {m.stl && <a className="btn" href={m.stl} download>Save the file</a>}
-      {m.color_3mf && <a className="btn" href={m.color_3mf} download>Save it in colour</a>}
+      {m.color_3mf && <a className="btn" href={m.color_3mf} download>Save it in color</a>}
     </div>
   </>;
 }

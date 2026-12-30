@@ -78,7 +78,7 @@ TOOLS = [
           "displacement, and big or broken meshes over 200,000 faces. Read `modelling_guide` for the engine once before your first script. "
           "Returns four views and a print check, like build_model.",
           {"engine": {"type": "string", "enum": ["sculta", "blender"]}, "name": {**STR, "description": "short name, like 'garden frog'"},
-           "script": {**STR, "description": "millimetres, Z up. Settings are variables in Sculta and P['key'] in Blender"},
+           "script": {**STR, "description": "millimeters, Z up. Settings are variables in Sculta and P['key'] in Blender"},
            "change_current": {"type": "boolean", "description": "true to work on the current model: load(\"current.stl\") in Sculta, the object `current` in Blender"},
            "sliders": {"type": "array", "items": {"type": "object"}, "description": "settings, written as in build_model"},
            "pieces": {"type": "integer", "minimum": 1, "description": "separate parts on purpose; default 1"}},
@@ -114,7 +114,7 @@ TOOLS = [
            "task": {**STR, "description": "continue a task already paid for"}}, ["words"]),
     _tool("resize_model", "Scale the current model so its longest side is this many mm. For scripts, prefer sliders.",
           {"longest_mm": NUM}, ["longest_mm"]),
-    _tool("look_up", "Search the printing and modelling rules: wall sizes, clearances for fits, script recipes and fixes.",
+    _tool("look_up", "Search the printing and modeling rules: wall sizes, clearances for fits, script recipes and fixes.",
           {"question": STR}, ["question"]),
     _tool("extra_tools", "List what a connected extra can do, with inputs and cost: Meshy's other tools, or the person's own open Blender window. "
           "To model in Blender without their window, use shape_model.",
@@ -138,7 +138,7 @@ TOOLS = [
 ]
 
 
-SCULTA_GUIDE = """Millimetres are already set: don't call units(). Every named part whose name has no leading _ is printed, so join them with add() or
+SCULTA_GUIDE = """Millimeters are already set: don't call units(). Every named part whose name has no leading _ is printed, so join them with add() or
 smooth_add(), or start helpers with _. Round things have 32 flat sides unless you say segs=96. smooth_add(b, at=, k=) is the way to make a
 body flow into a head or a handle into a cup; a smaller voxel_size keeps more detail. In bad meshes, use remesh() before cutting.
 Example: _body = sphere(20, segs=64) | scale(1.35, 1, 0.85)
@@ -146,7 +146,7 @@ duck = _body | smooth_add(sphere(12), at=(18, 0, 24), k=8) | smooth_add(sphere(5
 Topics to read when needed: """ + ", ".join(TOPICS) + "\n\n"
 BLENDER_GUIDE = """Blender's Python, with no window. 1 unit is 1 mm, Z up, the scene starts empty. Ready to use: bpy, bmesh, math, mathutils, Vector, np, random,
 P (the settings) and `current` (with change_current). print() comes back to you. Everything visible at the end is taken as it looks with its
-modifiers, and joined into one solid; hide helpers with hide_render = True. Overlap parts by a millimetre, and finish soft shapes with a
+modifiers, and joined into one solid; hide helpers with hide_render = True. Overlap parts by a millimeter, and finish soft shapes with a
 voxel Remesh (voxel_size 0.4 to 1) so they are solid. bpy.ops works for object, mesh, curve, sculpt, transform, mball, node, cloth and paint.
 Files, rendering, preferences, add-ons, other modules and getattr are off. No sculpt strokes from a mouse: use modifiers, bmesh, metaballs, or
 move vertices with np. For cloth, step the frames with bpy.context.scene.frame_set.
@@ -433,7 +433,7 @@ class Work:
         pieces = 1 if fuse else max(1, int(mesh.body_count))
         notes = [n1, n2]
         if max(mesh.extents) < 5:
-            notes.append("This is tiny. It was probably saved in metres or inches: ask how big it should be, then resize.")
+            notes.append("This is tiny. It was probably saved in meters or inches: ask how big it should be, then resize.")
         return self._show(self._keep(mesh, name, how, pieces, notes))
 
     def by_hand(self, values: dict) -> dict:
@@ -627,10 +627,10 @@ class Work:
     def _extra_tools(self, service):
         r = {"tools": extras.list_tools(service)}
         if service == "blender":
-            r["how"] = (f"Export the finished part as STL, in millimetres, into {self._blender_folder()} and then call use_file "
+            r["how"] = (f"Export the finished part as STL, in millimeters, into {self._blender_folder()} and then call use_file "
                         "with its name. Work in a new collection and leave the person's own objects alone.")
             if now := self._share():
-                r["how"] += (f" The current model, from a script or Meshy, is {now}, in millimetres and rewritten before every "
+                r["how"] += (f" The current model, from a script or Meshy, is {now}, in millimeters and rewritten before every "
                              "call: import it to change it, and export under another name.")
         return r
 

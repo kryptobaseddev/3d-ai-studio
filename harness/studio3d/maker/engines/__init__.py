@@ -1,4 +1,4 @@
-"""Two modelling programs that work with no window, set up by the app itself.
+"""Two modeling programs that work with no window, set up by the app itself.
 
 Sculta   small and instant: smooth blends, bends, remeshing. 3 MB, fetched the first time it is needed.
 Blender  the full program as a Python package, in a Python of its own. Fetched when the person presses Set up.
@@ -304,14 +304,14 @@ _PART = ("filepath", "filename", "directory", "cache_file", "cache_path", "save"
 
 
 def refuse(script: str) -> None:
-    """Stop a script that reaches past modelling, before it runs. The job also refuses files and programs while it runs."""
+    """Stop a script that reaches past modeling, before it runs. The job also refuses files and programs while it runs."""
     try:
         tree = ast.parse(script, "<script>")
     except SyntaxError as e:
         raise ValueError(f"line {e.lineno}: {e.msg}") from None
 
     def no(what, node):
-        raise ValueError(f"line {node.lineno}: {what} isn't available to modelling scripts")
+        raise ValueError(f"line {node.lineno}: {what} isn't available to modeling scripts")
     for n in ast.walk(tree):
         if isinstance(n, (ast.Import, ast.ImportFrom)):
             if isinstance(n, ast.ImportFrom) and (n.level or n.module == "bpy"):

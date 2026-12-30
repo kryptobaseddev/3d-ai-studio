@@ -1092,7 +1092,7 @@ def build_parser() -> argparse.ArgumentParser:
     ez.add_argument("--out", default="output/easy")
     ez.set_defaults(func=cmd_easy)
 
-    mk = sub.add_parser("maker", help="chat and photo modelling tools (inputs as JSON on stdin)")
+    mk = sub.add_parser("maker", help="chat and photo modeling tools (inputs as JSON on stdin)")
     mk.add_argument("action", choices=["status", "tools", "attach", "use"])
     mk.add_argument("target", nargs="?", help="tool name, or the file to attach")
     mk.add_argument("--project", default="shared", help="keeps versions of one model together")
