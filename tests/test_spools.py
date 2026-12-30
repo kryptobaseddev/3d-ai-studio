@@ -13,7 +13,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 from studio3d.easy import printer  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
-from studio3d.spools import ams, api, store, tags, track  # noqa: E402
+from studio3d.spools import ams, api, catalog, store, tags, track  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 U1, U2 = "A" * 32, "B" * 32
@@ -92,7 +92,7 @@ def test_tagged_spool_adds_itself_counts_down_and_moves_between_printers():
     assert store.sync("H3C", h3c({0: bambu(0, 345)}))["new_spools"] == []      # wobble up is ignored
     store.sync("H3C", h3c({0: bambu(0, 300)}))
     s = store.get(new[0])
-    assert (s["left_g"], s["brand"], s["name"], s["bambu_tag"]) == (300, "Bambu Lab", "PLA Basic", True)
+    assert (s["left_g"], s["brand"], s["line"], s["name"], s["bambu_tag"]) == (300, "Bambu Lab", "PLA Basic", "Black", True)
     store.sync("A1", a1({2: bambu(2, 300)}, "4"))
     assert store.get(new[0])["in_printer"]["printer"] == "A1"
     assert store.overview()["printers"][1]["slots"][0]["spool"] is None
@@ -122,8 +122,8 @@ def test_unmeasured_zero_does_not_empty_a_spool():
 def test_adding_many_unknown_and_mixed_spools():
     r = store.add({"material": "petg", "color": "#ffffff", "brand": "SUNLU", "count": 6})
     assert r["added"] == [1, 2, 3, 4, 5, 6] and r["material"] == "PETG" and r["empty_guessed"]
-    m = store.add({"material": "PLA", "color": "ff0000", "more_colors": ["#00ff00", "#0000ff"], "clear": True})
-    assert m["brand"] is None and m["more_colors"] == ["#00FF00", "#0000FF"] and m["clear"]
+    m = store.add({"material": "PLA", "color": "ff0000", "more_colors": ["#00ff00", "#0000ff"]})
+    assert m["brand"] is None and m["more_colors"] == ["#00FF00", "#0000FF"] and m["finish"] == "split"
     store.update(1, {"empty_g": 180})
     assert store.add({"material": "PLA", "color": "#111111", "brand": "sunlu"})["empty_g"] == 180
 
@@ -340,3 +340,101 @@ def test_mcp_tools_add_place_and_list(tmp_path):
              ("spools_log", {"spool": "2", "event": "weighed", "left_g": 90}), ("spools_list", {"need_g": 100})]
     out = [json.loads(ws.agents.call(n, a, Call(ws, "test"))[0]["text"]) for n, a in calls]
     assert out[0]["added"] == [1, 2] and out[1]["low"] and [s["id"] for s in out[2]["spools"]] == [1]
+
+
+# ---- catalog, codes and labels
+
+CERAMIC = {"brand": "SUNLU", "line": "PETG", "name": "Ceramic"}
+
+
+def test_catalog_files_are_sound():
+    n = 0
+    for b in catalog.brands().values():
+        assert b["brand"] in ("SUNLU", "ELEGOO", "Bambu Lab")
+        for x in b["lines"].values():
+            assert x["finish"] in catalog.FINISHES and 50 < x["empty_g"] < 400 and x["colors"], x["line"]
+            for c in x["colors"].values():
+                n += 1
+                assert all(store._color(h) == h for h in c["hex"]) and c.get("finish", "standard") in catalog.FINISHES, c
+    assert n > 1000
+    assert len(json.dumps(catalog.public())) < 400_000
+
+
+def test_a_known_code_fills_in_the_spool_whichever_way_it_is_written():
+    for code in ("6933582319984", "06933582319984", "6933 5823 19984"):
+        hit, = store.find(code)["found"]
+        assert (hit["brand"], hit["line"], hit["name"], hit["color"], hit["net_g"]) == ("SUNLU", "PETG", "Ceramic", "#F4F9FF", 1000)
+    assert store.find("18200")["found"][0]["line"] == "PLA Palette"
+    s = store.add({"code": "18200"})
+    assert (s["brand"], s["material"], s["name"], s["color"], s["empty_g"]) == ("Bambu Lab", "PLA", "Magenta", "#E24585", 250)
+    s = store.add(CERAMIC)
+    assert (s["material"], s["color"], s["finish"]) == ("PETG", "#F4F9FF", "standard")
+
+
+def test_a_code_two_filaments_share_is_not_guessed():
+    assert len(store.find("6933582315306")["found"]) == 2
+    with pytest.raises(ValueError):
+        store.add({"code": "6933582315306"})
+    assert store.add({"code": "6933582315306", "line": "High Speed Matte PLA", "name": "White"})["material"] == "PLA"
+
+
+def test_an_unknown_code_is_learned_once_and_a_web_address_never():
+    code = "1-2609-0918"
+    assert store.find(code)["found"] == []
+    store.add({"material": "PLA", "color": "#808080", "brand": "ELEGOO", "line": "PLA", "name": "My gray", "code": code})
+    hit, = store.find("126090918")["found"]
+    assert (hit["brand"], hit["name"]) == ("ELEGOO", "My gray")
+    assert store.add({"code": code})["name"] == "My gray"
+    store.add({"material": "PLA", "color": "#808080", "code": "https://www.example.com/spools"})
+    assert store.find("https://www.example.com/spools")["found"] == []
+
+
+def test_a_photo_of_a_barcode_is_read():
+    import io
+    import zxingcpp
+    from PIL import Image
+    code = Image.fromarray(zxingcpp.write_barcode_to_image(zxingcpp.create_barcode("6933582319984", zxingcpp.BarcodeFormat.EAN13), scale=3))
+    page = Image.new("L", (1200, 900), 200)
+    page.paste(code, (300, 300))
+    out = io.BytesIO()
+    page.rotate(8, fillcolor=200).save(out, "JPEG", quality=70)
+    assert store.find_photo(out.getvalue())["found"][0]["name"] == "Ceramic"
+    for bad in (b"not a picture", b""):
+        with pytest.raises(ValueError):
+            store.find_photo(bad)
+
+
+def test_our_own_label_opens_its_spool():
+    s = store.add(CERAMIC)
+    assert store.find(f"http://my-mac.local:8765/s/{s['key']}")["spool"] == s["id"]
+
+
+def test_what_the_box_says_beats_the_catalog(monkeypatch):
+    monkeypatch.setattr(catalog, "facts", lambda *a: {"nozzle": [{"speed": None, "c": [240, 260]}], "bed_c": [60, 80]})
+    label = {"nozzle": [{"speed": [50, 100], "c": [240, 230]}, {"speed": [100, 200], "c": [240, 260]}], "dry": {"temp_c": 65, "hours": 8}}
+    s = store.add({**CERAMIC, "label": label})
+    assert s["print"]["nozzle"][0] == {"speed": [50, 100], "c": [230, 240]} and s["print"]["bed_c"] == [60, 80]
+    assert store.update(s["id"], {"label": None})["print"]["nozzle"][0]["c"] == [240, 260]
+    for bad in ({"nozzle": [{"c": [20, 30]}]}, {"bed_c": [1]}, {"dry": {"temp_c": 900}}, [1]):
+        with pytest.raises(ValueError):
+            store.update(s["id"], {"label": bad})
+
+
+def test_near_names_for_a_material_still_match():
+    same = store.same_kind
+    assert same("PA6-CF", "PA-CF") and same("TPU", "TPU-AMS") and same("PLA+", "PLA")
+    assert not same("PETG", "PETG-CF") and not same("PLA", "PETG") and not same(None, None)
+
+
+def test_a_list_made_before_the_catalog_is_carried_over():
+    import sqlite3
+    c = sqlite3.connect(store.db_path())
+    c.executescript(store.SCHEMA)
+    row = "INSERT INTO spools(key,material,color,brand,name,more_colors,clear,net_g,base_g,created) VALUES(?,?,?,?,?,?,?,1000,1000,1)"
+    c.execute(row, ("a", "PLA", "#000000", "Bambu Lab", "PLA Basic", None, 0))
+    c.execute(row, ("b", "PETG", "#112233", None, "Ocean", None, 1))
+    c.execute(row, ("c", "PLA", "#112233", None, None, "#445566", 0))
+    c.commit(), c.close()
+    b, a, m = store.overview()["spools"]
+    assert (a["line"], a["name"]) == ("PLA Basic", "Black")
+    assert (b["finish"], b["name"], b["line"]) == ("clear", "Ocean", None) and m["finish"] == "split"

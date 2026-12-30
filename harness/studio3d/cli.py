@@ -1046,7 +1046,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("spools", help="filament inventory: what you own, where it is, how much is left")
     sp.add_argument("action", help="list, sync, add, adopt, update, place, take-out, weigh, use, use-file, dried, archive, "
-                                   "restore, get, tag, address, print-used")
+                                   "restore, get, tag, address, print-used, find (code=...)")
     sp.add_argument("values", nargs="*", help="name=value, e.g. material=PETG color=#ffffff brand=SUNLU count=6")
     sp.add_argument("--json", help="the same values as one JSON object")
     sp.set_defaults(func=cmd_spools)

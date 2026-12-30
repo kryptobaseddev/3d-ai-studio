@@ -6,7 +6,8 @@ import { api, call, load } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { Button, Choices, Empty, ErrorNote, Page, Sheet, Skeleton } from "../../ui";
 import { Address, Detail, qr } from "./Detail";
-import { Left, Reel, SpoolForm, SpoolRow } from "./parts";
+import { SpoolForm } from "./Form";
+import { Left, Reel, SpoolRow } from "./parts";
 import "./spools.css";
 import { ago, grams, isIn, titleOf, Data, Spool, type PrinterView, type Question, type Slot } from "./types";
 
@@ -37,10 +38,10 @@ function PrinterSlots({ p, d, pick }: { p: PrinterView; d: Data; pick: (x: Slot)
 }
 
 function Which({ p, x, d, act, onClose }: { p: PrinterView; x: Slot; d: Data; act: (a: string, b: Record<string, unknown>) => Promise<unknown>; onClose: () => void }) {
-  const put = useAction((s: Spool) => act("place", { spool: s.id, printer: p.name, slot: x.slot }));
+  const put = useAction((id: number) => act("place", { spool: id, printer: p.name, slot: x.slot }));
   const likely = x.maybe.flatMap((id) => d.spools.find((s) => s.id === id) ?? []);
   const rest = d.spools.filter((s) => !x.maybe.includes(s.id) && !s.bambu_tag && !isIn(s));
-  const list = (l: Spool[]) => <div className="stack">{l.map((s) => <SpoolRow key={s.id} s={s} d={d} onClick={() => void put.run(s)} />)}</div>;
+  const list = (l: Spool[]) => <div className="stack">{l.map((s) => <SpoolRow key={s.id} s={s} d={d} onClick={() => void put.run(s.id)} />)}</div>;
   return (
     <Sheet title={`Which spool is in ${x.label.toLowerCase()}?`} onClose={onClose}>
       <p className="soft">{p.name} says it holds {x.material ?? "a filament nobody has named"}.</p>
@@ -48,7 +49,7 @@ function Which({ p, x, d, act, onClose }: { p: PrinterView; x: Slot; d: Data; ac
       {likely.length > 0 && <><h3>Most likely</h3>{list(likely)}</>}
       {rest.length > 0 && <details><summary>Another spool on my list</summary>{list(rest)}</details>}
       <h3>It is not on my list yet</h3>
-      <SpoolForm start={x} mode="one" submit="Add it" brands={d.spools.flatMap((s) => s.brand ?? [])} onSubmit={(b) => act("adopt", { ...b, printer: p.name, slot: x.slot })} />
+      <SpoolForm start={x} mode="one" submit="Add it" own={d.spools} onOwn={(id) => void put.run(id)} onSubmit={(b) => act("adopt", { ...b, printer: p.name, slot: x.slot })} />
     </Sheet>
   );
 }
@@ -124,7 +125,7 @@ export function Spools({ spool: ref }: { spool?: string }) {
           {materials.length > 1 && <Choices label="Material" value={materials.includes(only) ? only : ""} onChange={setOnly} options={[{ value: "", label: "All" }, ...materials.map((m) => ({ value: m, label: m }))]} />}
           <div className="spools">{shown.map((s) => <SpoolRow key={s.id} s={s} d={d} onClick={() => { say(""); void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }); }} />)}</div></section>}
       {open && <Detail key={open.id} s={open} d={d} act={act} reload={reload} onClose={close} note={said} />}
-      {adding && <Sheet title="Add spools" onClose={() => setAdding(false)}><SpoolForm start={{}} mode="many" submit="Add" brands={d.spools.flatMap((s) => s.brand ?? [])}
+      {adding && <Sheet title="Add spools" onClose={() => setAdding(false)}><SpoolForm start={{}} mode="many" submit="Add" own={d.spools} onOwn={(id) => { setAdding(false); void navigate({ to: "/spools/$ref", params: { ref: String(id) } }); }}
         onSubmit={async (b) => { const r = await act("add", b) as Result; const n = r.added ?? []; setAdding(false);
           say(n.length > 1 ? `Added spools no. ${n[0]} to ${n.at(-1)}. Write each number on its spool, or print labels.` : `Added spool no. ${n[0]}.`); }} /></Sheet>}
       {slot && live && <Which p={live} x={live.slots.find((x) => x.slot === slot.x.slot) ?? slot.x} d={d} onClose={() => setSlot(null)} act={async (a, b) => { await act(a, b); setSlot(null); }} />}
