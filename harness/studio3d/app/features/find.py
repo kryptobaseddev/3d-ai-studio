@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from urllib.parse import unquote
 
-from ...find import api, inbox, sites, thingiverse
+from ...find import api, inbox, sites, thingiverse, tidy
 from ..agents import Call
 from ..web import Feature, Request, Response, Tool, one_of, text, whole
 
@@ -34,21 +34,37 @@ def _picture(req: Request) -> Response:
 
 def _use(req: Request) -> dict:
     d = req.json()
-    return api.use(_place(req), d.get("where", ""), d.get("file", ""), d.get("inside"))
+    return api.use(_place(req), d.get("where", ""), d.get("file", ""), d.get("inside"), d.get("page"))
 
 
 # ---- for agents
 
 def _t_import(call: Call, model: str | None = None, file: str | None = None, download: str | None = None, zip: str | None = None,
-              inside: str | None = None) -> dict:
+              inside: str | None = None, link: str | None = None) -> dict:
     p = api.Place(call.app.out, call.app.downloads)
-    if model and file:
+    if link:
+        r = api.bring(p, link)
+        if "choose" in r:
+            c = r["choose"]
+            return {"choose": c["files"], "model": c["model"]} if "model" in c else {"choose": c["inside"], "zip": c["file"]}
+    elif model and file:
         r = api.fetch(p, model, file)
     elif download or zip:
         r = api.use(p, "downloads" if download else "added", download or zip, inside)
     else:
-        raise ValueError("give model and file, or download, or zip")
+        raise ValueError("give link, or model and file, or download, or zip")
     return {"file": r["upload"], "source": r["source"]}
+
+
+def _temp(app) -> dict:
+    n, size = tidy.look(app.out)
+    return {"files": n, "bytes": size, "days": tidy.days()}
+
+
+def _clear(app) -> dict:
+    with app.lock:                                       # a print being made ready may be reading one
+        n, size = tidy.clear(app.out)
+    return {"cleared": n, "freed": size, **_temp(app)}
 
 
 FEATURE = Feature("find", {
@@ -62,19 +78,27 @@ FEATURE = Feature("find", {
     "POST /api/find/add": lambda r: api.add(_place(r), unquote(r.headers.get("X-File-Name") or ""), r.body),
     "POST /api/find/use": _use,
     "POST /api/find/fetch": lambda r: api.fetch(_place(r), r.json()["model"], r.json()["file"]),
+    "POST /api/find/link": lambda r: api.grab(_place(r), str(r.json().get("link") or "")),
+    "GET /api/find/temp": lambda r: _temp(r.app),
+    "POST /api/find/temp/clear": lambda r: _clear(r.app),
     "POST /api/find/connect": lambda r: api.connect(r.json().get("token", "")),
-}, tools=[
+}, start=tidy.start, tools=[
     Tool("find_models", "Find a 3D model someone already made. Give words, or a link to a model page. Returns Thingiverse results if the "
-         "person connected it, addresses that search MakerWorld, Printables and STLBuddy, and models recently downloaded on the "
-         "app's computer. Always tell the person each model's creator, site and license. Give them the MakerWorld, Printables and "
-         "STLBuddy addresses to open and download from themselves; never fetch those pages with a tool, their rules or lack of an "
-         "API don't allow it. If you also have Prusa's official connector, use that to search Printables.",
+         "person connected it, addresses that search the other sites, and models recently downloaded on the app's computer. If you have "
+         "a web search of your own, use it too, limited to makerworld.com, printables.com, cults3d.com and myminifactory.com, and give "
+         "the person the links to model pages. Those sites let only people download, so never open their pages with a tool: the person "
+         "downloads there and adds the file on the app's Find page. Always tell them each model's creator, site and license. "
+         "If you also have Prusa's official connector, use that to search Printables.",
          lambda call, **d: api.run("search", {**d, "downloads": call.app.downloads}, call.app.out),
          {"query": text("words, or a model page's address"), "page": whole(), "sort": one_of(("relevant", "popular", "newest", "makes"))},
          ("query",), "read"),
-    Tool("find_import", "Bring in a model the person picked: a Thingiverse file (`model` and `file` ids; get file ids by giving find_models "
+    Tool("find_import", "Bring in a model the person picked: a `link` to a Thingiverse model, or to an STL, 3MF, OBJ, PLY, GLB or zip file anywhere "
+         "on the web (GitHub file pages work too), a Thingiverse file (`model` and `file` ids; get file ids by giving find_models "
          "the model's page), or a recent `download`, or a zip you sent with file_send. Returns `file` for print_prepare, and the "
-         "creator and license to pass on.", _t_import,
-         {"model": text(), "file": text(), "download": text("file name from find_models downloads"), "zip": text("name of a zip you sent"),
+         "creator and license to pass on, or `choose` when there are several to pick from.", _t_import,
+         {"link": text(), "model": text(), "file": text(), "download": text("file name from find_models downloads"), "zip": text("name of a zip you sent"),
           "inside": text("which model, when a zip holds several")}),
+    Tool("find_temporary", "How much space added files take that nothing uses: zips, downloads and models that no print, plate or design needs. "
+         "Files from the last day never count.", lambda call: _temp(call.app), kind="read"),
+    Tool("find_clear", "Delete those unused files for good. Only when the person asks.", lambda call: _clear(call.app), kind="careful"),
 ])

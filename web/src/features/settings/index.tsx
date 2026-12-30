@@ -15,6 +15,7 @@ import { Agents, Outsider } from "./Agent";
 import { People } from "./People";
 import { Qr } from "./Qr";
 import { Storage } from "./Storage";
+import { Temporary } from "./Temporary";
 import { TwoStep } from "./TwoStep";
 import { Updates } from "./Updates";
 
@@ -40,7 +41,7 @@ export function Settings() {
             {may("admin") && <FindSettings />}
             <Agents list={data.agents} reload={reload} />
           </div>
-          <div className="stack"><Phone account={data} /><Install /><Me /><TwoStep /><Devices />{may("admin") && <Storage />}</div>
+          <div className="stack"><Phone account={data} /><Install /><Me /><TwoStep /><Devices />{may("admin") && <Storage />}<Temporary /></div>
         </div>
       )}
     </Page>
