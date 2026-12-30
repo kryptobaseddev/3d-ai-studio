@@ -26,13 +26,13 @@ const { APP_TLS_CERT: cert, APP_TLS_KEY: key, APP_HOST: hostname = "127.0.0.1", 
 const server = serve({
   hostname, port: Number(port), silent: true, gracefulShutdown: false, maxRequestBodySize: 210 * 1024 * 1024,
   ...(cert && key ? { tls: { cert: readFileSync(cert, "utf8"), key: readFileSync(key, "utf8") } } : {}),
+  error(e) { console.error(e); return Response.json({ error: "Something went wrong." }, { status: 500 }); },
   fetch(request) {
     const { pathname } = new URL(request.url);
     const found = request.method === "GET" && file(pathname);
     if (found) return found;
-    const headers = new Headers(request.headers);
-    headers.set("x-client-ip", request.ip ?? "unknown");       // for slowing down password guesses; never taken from outside
-    return app.fetch(new Request(request, { headers }));
+    request.headers.set("x-client-ip", request.ip ?? "unknown");       // for slowing down password guesses; never taken from outside
+    return app.fetch(request);
   },
 });
 await server.ready();

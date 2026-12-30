@@ -26,6 +26,8 @@ function manifest(): Plugin {
 export default defineConfig({
   plugins: [tanstackStart(), react(), manifest()],
   define: { __BRAND__: JSON.stringify(brand) },
+  // everything the server needs goes into dist, so the finished app runs without node_modules
+  environments: { ssr: { resolve: { noExternal: true } } },
   server: { port: 5173 },
   build: { chunkSizeWarningLimit: 1100 },
 });
