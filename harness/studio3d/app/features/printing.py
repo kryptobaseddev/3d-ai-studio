@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import shutil
 from urllib.parse import unquote
 
 from ...easy import pipeline, printer, settings, sources
@@ -69,7 +70,7 @@ def _prepare(req: Request) -> dict:
         hit = [x for x in sources.recent_downloads(req.app.downloads) if x["name"] == d.get("download")]
         if not hit:
             raise ValueError("pick a model first")
-        path = hit[0]["path"]
+        path = shutil.copy(hit[0]["path"], req.app.uploads)     # kept, so settings can be changed later
     with req.app.lock:
         return pipeline.prepare(path, d["printer"], d["material"], d["goal"], pull=d.get("pull"),
                                 fins=bool(d.get("fins", True)), out=req.app.out, brand=d.get("brand"))
@@ -87,6 +88,11 @@ def _approve(req: Request) -> dict:
     return printer.start(job)
 
 
+def _refuse(req: Request) -> dict:
+    printer.refuse(req.app.job_dir(req.json()["job"]))
+    return {"refused": True}
+
+
 FEATURE = Feature("printing", {
     "GET /api/home": _home,
     "GET /api/jobs": _jobs,
@@ -97,4 +103,5 @@ FEATURE = Feature("printing", {
     "POST /api/open": lambda r: pipeline.open_in_studio(r.app.job_dir(r.json()["job"])),
     "POST /api/print/request": _request,
     "POST /api/print/approve": _approve,
+    "POST /api/print/refuse": _refuse,
 })

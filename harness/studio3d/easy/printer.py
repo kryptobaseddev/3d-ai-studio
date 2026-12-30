@@ -301,6 +301,13 @@ def waiting(job_dir: str) -> dict | None:
     return {"ticket": t["id"], "printer": t["printer"], "filament": t.get("filament")}
 
 
+def refuse(job_dir: str) -> None:
+    try:
+        os.remove(os.path.join(job_dir, "ticket.json"))
+    except FileNotFoundError:
+        pass
+
+
 def approve(job_dir: str, ticket_id: str) -> dict:
     """Called only by the local page's button."""
     t = _ticket(job_dir)

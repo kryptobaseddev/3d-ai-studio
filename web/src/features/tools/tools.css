@@ -1,0 +1,13 @@
+.search { position: relative; max-width: 560px; }
+.search svg { position: absolute; left: 14px; top: 14px; color: var(--soft); }
+.search input[type=search] { padding-left: 44px; }
+.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -24px; padding: 3px 24px; }
+.chips button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--r); background: var(--sunk); font-weight: 500; cursor: pointer; }
+.chips button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.tool-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 4px 24px; }
+.tool-list a { display: grid; gap: 2px; align-content: start; padding: 12px; margin: 0 -12px; border-radius: var(--r); color: var(--ink); text-decoration: none; transition: background .2s; }
+.tool-list a:hover { background: var(--sunk); } .tool-list b { font-weight: 600; } .tool-list span { color: var(--soft); font-size: .9375rem; }
+.slide { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 14px; align-items: center; }
+.tool-out { scroll-margin-top: calc(var(--top) + 12px); }
+@media (min-width: 900px) { .tool-out { position: sticky; top: calc(var(--top) + 24px); } }
+@media (max-width: 767px) { .chips { margin: 0 -16px; padding: 3px 16px; } }

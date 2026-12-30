@@ -146,3 +146,10 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
 @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
 @keyframes breathe { to { opacity: .5; } }
 @keyframes spin { to { transform: rotate(1turn); } }
+.swatch { display: inline-block; flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid light-dark(#858c97, #69717c); }
+.with-swatch { display: inline-flex; align-items: center; gap: 6px; vertical-align: bottom; }
+.ask { background: var(--accent-wash); box-shadow: none; }
+.job-view { height: clamp(300px, 60dvh, 620px); }
+.qr { width: min(240px, 100%); border-radius: var(--r); }
+.code-text { font-size: 1.25rem; letter-spacing: .08em; white-space: nowrap; }
+.plain { list-style: none; } .plain li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; } .plain li span { display: grid; min-width: 0; } .plain b { font-weight: 500; } .plain small { color: var(--soft); font-size: .9375rem; }
