@@ -4,6 +4,7 @@ Each piece of work is a small file in the person's folder, <out>/_work/<id>.json
 the id, so after a restart it can ask how its own work went, and sending the same work twice does it once."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -19,6 +20,7 @@ ID = re.compile(r"[a-z0-9]{8,40}")
 KEPT = 24 * 3600                       # how long a finished one can still be asked about
 _going: dict[str, threading.Event] = {}
 _lock = threading.Lock()
+_again = threading.Event()             # what holds the app's lock now is done again after a restart
 
 
 def _path(out: str, wid: str) -> str:
@@ -78,6 +80,21 @@ def do(app, wid: str | None, asked: dict, run) -> dict:
             with _lock:
                 _going.pop(key, None)
             mine.set()
+
+
+@contextlib.contextmanager
+def holding(lock):
+    """The app's lock, for work that `recover` does again. An update need not wait for it."""
+    with lock:
+        _again.set()
+        try:
+            yield
+        finally:
+            _again.clear()
+
+
+def cut_off_safely() -> bool:
+    return _again.is_set()
 
 
 def recover(main, run) -> None:

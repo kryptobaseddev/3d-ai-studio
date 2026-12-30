@@ -7,11 +7,13 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 
 import pytest
+import trimesh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", "harness"), HERE]
@@ -52,13 +54,13 @@ class Home:
     def said(self):
         return (self.tmp / "log").read_text()
 
-    def kill(self):
-        self.p.send_signal(signal.SIGKILL)
-        self.p.wait()
+    def kill(self, how=signal.SIGKILL):
+        self.p.send_signal(how)
+        self.p.wait(15)
         until(lambda: not port_open(self.port), 10)                  # nothing of it stays behind and holds the address
 
-    def again(self):
-        self.kill()
+    def again(self, how=signal.SIGKILL):
+        self.kill(how)
         self.start()
 
 
@@ -109,11 +111,12 @@ def carry_on(me, chat):
         return read(r)
 
 
-def test_an_answer_cut_off_in_its_words_is_written_again(home):
+@pytest.mark.parametrize("how", [signal.SIGKILL, signal.SIGTERM], ids=["crash", "update"])
+def test_an_answer_cut_off_in_its_words_is_written_again(home, how):
     me, chat = home.me, home.me.new()
     home.fake.slow, home.fake.script = 0.1, [[text("one two three four five six seven eight nine ten")], [text("one two done")], [text("Fine.")]]
     begin(me, chat, "count", lambda e: e["type"] == "TEXT_MESSAGE_CONTENT")
-    home.again()
+    home.again(how)
     got = me.ask(f"/api/chat?threadId={chat}")[1]                    # still signed in, and the question is there
     assert got["cutOff"] == {"again": True} and got["activeRun"] is None and "count" in json.dumps(got["messages"])
     ev = carry_on(me, chat)
@@ -164,11 +167,12 @@ def test_the_installed_app_has_what_it_needs_to_open_alone(home):
     assert needs and needs <= set(files) and "@" not in shell["html"].split("<body>")[1].split("<script")[0]
 
 
-def test_a_tool_that_may_have_run_is_not_run_again(home):
+@pytest.mark.parametrize("how", [signal.SIGKILL, signal.SIGTERM], ids=["crash", "update"])
+def test_a_tool_that_may_have_run_is_not_run_again(home, how):
     me, chat = home.me, home.me.new()
     home.fake.script = [[text("Building."), tool("t1", "build_model", name="Slow", script=SLOW)], [text("I looked. Shall I build it again?")]]
     begin(me, chat, "a box", lambda e: e["type"] == "CUSTOM" and e["name"] == "working")
-    home.again()
+    home.again(how)
     ev = carry_on(me, chat)
     assert not errors(ev) and words(ev).startswith("I looked")
     asked, answered = home.fake.seen[1][0]["messages"][-2:]
@@ -231,6 +235,30 @@ def test_a_model_being_made_ready_is_finished_after_a_restart(home):
     assert me.ask("/api/prepare", {**asked, "work": "abcdefgh01"})[1]["job"] == how(1)["job"]
     assert me.ask("/api/jobs")[1]["jobs"][0]["made"] == made
     assert me.ask("/api/prepare", {**asked, "work": "../../../x"})[0] == 400
+
+
+def test_an_update_may_stop_it_while_a_model_is_made_ready(home):
+    """Docker asks it to stop, rather than killing it. That must not be written down as a failure."""
+    me = home.me
+    big = trimesh.creation.icosphere(subdivisions=7, radius=30).export(file_type="stl")            # takes a while
+    r = me.ask("/api/upload", big, {"X-File-Name": "ball.stl", "Content-Type": "application/octet-stream"})[1]
+
+    def ask():
+        try:
+            me.ask("/api/prepare", {"upload": r["upload"], "printer": "a1", "material": "PLA", "goal": "everyday", "work": "abcdefgh01"})
+        except OSError:
+            pass                                                     # it went away, as expected
+    t = threading.Thread(target=ask)
+    t.start()
+    kept = home.tmp / "out" / "_work" / "abcdefgh01.json"
+    until(kept.exists)
+    home.p.terminate()
+    home.p.wait(15)
+    t.join(15)
+    assert json.loads(kept.read_text())["state"] == "working"
+    home.start()
+    until(lambda: me.ask("/api/prepare?work=abcdefgh01")[1]["state"] == "done", 60, home.said)
+    assert len(me.ask("/api/jobs")[1]["jobs"]) == 1
 
 
 def test_the_web_server_is_started_again_without_the_engine(home):

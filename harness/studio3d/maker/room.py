@@ -200,10 +200,6 @@ class Room:
                 self._chats[cid] = Chat(self, cid)
             return self._chats[cid]
 
-    def unfinished(self) -> bool:
-        with self._guard:
-            return any(c.turn.locked() for c in self._chats.values())
-
     def previews(self) -> dict[str, str]:
         out = {}
         for n in os.listdir(self.root):

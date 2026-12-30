@@ -10,6 +10,7 @@ import types
 
 import pytest
 
+from studio3d.app import work
 from studio3d.app.features import updates
 from studio3d.easy import printer
 from test_app import pytestmark as needs_web, serving
@@ -129,8 +130,12 @@ def test_waits_for_everything_that_must_not_be_cut_off(quiet, tmp_path, monkeypa
     t = threading.Timer(60, print)
     t.start()
     monkeypatch.setitem(printer._cooling, ("H3C", "bed"), t)
-    assert "heating" in updates.waiting_for(main)
+    assert updates.waiting_for(main) is None                              # it still goes off, after the restart
     t.cancel()
+    with work.holding(main.lock):
+        assert main.lock.locked() and updates.waiting_for(main) is None   # done again after the restart
+    with main.lock:
+        assert "model" in updates.waiting_for(main)
 
 
 def test_nothing_starts_while_it_is_replaced(quiet, tmp_path):

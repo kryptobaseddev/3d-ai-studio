@@ -212,7 +212,7 @@ joined until Done, which makes the file again and remakes the print with its own
 
 The app may stop at any moment: an update, a crash, a power cut. The rule: **what can be finished is finished, and what may already have
 happened is never done again by itself.** Files are written with `keep.write` / `keep.write_json` (a new file, flushed, then put in place), so
-none is ever half written. Tests: `tests/test_restart.py` kills the real app; `tests/test_bambu.py` for printers.
+none is ever half written. An update waits for the few things that would be lost (`waiting_for` in `app/features/updates.py`). Tests: `tests/test_restart.py` kills the real app; `tests/test_bambu.py` for printers.
 
 | What was going on | After a restart |
 |---|---|

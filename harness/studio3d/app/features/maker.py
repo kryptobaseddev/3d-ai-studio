@@ -24,13 +24,6 @@ def room(app) -> Room:
         return _rooms[app.out]
 
 
-def unfinished() -> bool:
-    """Is a chat's tool still at work, such as a model that was paid for?"""
-    with _guard:
-        rooms = list(_rooms.values())
-    return any(r.unfinished() for r in rooms)
-
-
 def _get(req: Request):
     r = api.get(room(req.app), req.path, req.query)
     if isinstance(r, dict):
