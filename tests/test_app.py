@@ -105,3 +105,24 @@ def test_dropped_connections_do_not_stop_the_app(site):
         s.close()
     time.sleep(0.5)
     assert site("/api/jobs", cookie=me)[0] == 200
+
+
+@pytest.fixture
+def behind_a_proxy(monkeypatch):
+    monkeypatch.setenv("STUDIO3D_PROXIES", "10.9.0.0/16, 127.0.0.1")
+
+
+def _guess(site, seen):
+    return site("/api/auth/sign-in/email", {**ME, "password": "wrong horse"}, X_Forwarded_For=seen)[0]
+
+
+def test_a_stranger_behind_the_proxy_cannot_lock_the_owner_out(behind_a_proxy, site):
+    site("/api/auth/sign-up/email", ME)
+    # what a caller writes itself comes first, and is not believed
+    assert [_guess(site, f"9.9.9.{i}, 203.0.113.5") for i in range(12)][-2:] == [429, 429]
+    assert site("/api/auth/sign-in/email", ME, X_Forwarded_For="198.51.100.7")[0] == 200
+
+
+def test_without_a_known_proxy_nobody_can_pretend_to_be_someone_else(site):
+    site("/api/auth/sign-up/email", ME)
+    assert [_guess(site, f"203.0.113.{i}") for i in range(12)][-2:] == [429, 429]
