@@ -1,5 +1,8 @@
 """Snap-off support fins.
 
+`best_fins` is what the app uses: the printfins.com engine (vendor/THIRD-PARTY.md), whose shapes and gaps come from
+its author's real prints. `add_fins`, below it, is our own simpler version for computers without Node.
+
 A fin is a thin wall on the bed that stops one layer short of the overhang. Small
 teeth bridge that gap every few millimetres, so the contact is perforated: it holds
 while printing and snaps off after. Dimensions follow the approach Slant 3D describes
@@ -10,7 +13,12 @@ REPORTED as uncovered, never silently skipped.
 """
 from __future__ import annotations
 
+import json
 import math
+import os
+import shutil
+import subprocess
+import tempfile
 from dataclasses import dataclass
 
 import manifold3d as m3
@@ -70,6 +78,78 @@ def _bottoms(mesh: trimesh.Trimesh, xy: np.ndarray, limit_deg: float):
 def _runs(mask: np.ndarray):
     edges = np.flatnonzero(np.diff(np.r_[False, mask, False].astype(int)))
     return zip(edges[::2], edges[1::2])
+
+
+ENGINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "support-fins.mjs")
+
+
+def _engine(path: str, out: str, layer: float, material: str, mode: str) -> dict:
+    gap = 0.3 if material.upper().startswith("PETG") else 0.2        # PETG welds to a closer support
+    r = subprocess.run([shutil.which("node"), ENGINE, path, "-o", out, "--fins-only", "--json", "--mode", mode,
+                        "--layer-height", f"{layer:g}", "--gap", f"{gap:g}"], capture_output=True, text=True, timeout=120)
+    try:
+        got = json.loads(r.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        raise RuntimeError((r.stderr or "the fin engine gave no answer")[-300:]) from None
+    if r.returncode or got.get("error"):
+        raise RuntimeError(str(got.get("error") or r.stderr)[-300:])
+    return got["stats"]
+
+
+def best_fins(mesh: trimesh.Trimesh, layer: float = 0.2, material: str = "PLA") -> dict:
+    """Same answer as add_fins, from the better engine when Node is here. The part itself is never changed."""
+    if not shutil.which("node"):
+        return add_fins(mesh, FinSpec(layer=layer))
+    if abs(float(mesh.bounds[0][2])) > 0.01:
+        raise ValueError("put the model on the bed (z = 0) before adding fins")
+    spec = FinSpec(layer=layer)
+    best = None
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, "part.stl")
+        mesh.export(src)
+        for mode in ("auto", "full"):
+            out = os.path.join(tmp, mode + ".stl")
+            try:
+                st = _engine(src, out, layer, material, mode)
+            except (RuntimeError, subprocess.TimeoutExpired):
+                if best:
+                    break
+                return add_fins(mesh, spec)
+            fins = trimesh.load(out, force="mesh") if os.path.exists(out) else None
+            if fins is not None and not len(fins.faces):
+                fins = None
+            need, held = _held(mesh, spec, fins)
+            if best is None or held > best[2] * 1.05:
+                best = (fins, need, held, st)
+            if need == 0 or held >= 0.9 * need:
+                break                               # the light version is enough
+    fins, need, held, st = best
+    cov = held / need if need else 1.0
+    warnings = []
+    if need and cov < 0.9:
+        warnings.append(f"Fins reach {cov:.0%} of the overhang; turn on slicer supports for the rest." if fins is not None
+                        else "No fins fit under this overhang; use slicer supports.")
+    if st.get("floating"):
+        warnings.append("Part of this model starts in mid-air. Look at the preview before printing.")
+    return {"mesh": mesh if fins is None else trimesh.util.concatenate([mesh, fins]),
+            "fins": 0 if fins is None else int(st.get("braces", 0) + st.get("props", 0)) or 1, "teeth": int(st.get("tines", 0)),
+            "covered": round(cov, 3), "uncovered_mm2": round(need - held, 1), "engine": "printfins",
+            "fin_volume_mm3": 0.0 if fins is None else round(abs(float(fins.volume)), 1), "foot": bool(st.get("padTriangles")), "warnings": warnings}
+
+
+def _held(mesh, s: FinSpec, fins) -> tuple[float, float]:
+    """Overhang area, and how much of it has a fin just below or a short bridge away."""
+    tz = mesh.triangles[:, :, 2]
+    ang = np.degrees(np.arcsin(np.clip(-mesh.face_normals[:, 2], 0, 1)))
+    idx = np.flatnonzero((ang > s.limit_deg) & (tz.max(axis=1) > float(mesh.bounds[0][2]) + 0.6))
+    if not len(idx):
+        return 0.0, 0.0
+    total = float(mesh.area_faces[idx].sum())
+    if fins is None:
+        return total, 0.0
+    pts, _ = trimesh.sample.sample_surface(mesh.submesh([idx], append=True, repair=False), 1500, seed=0)
+    _, dist, _ = trimesh.proximity.closest_point(fins, pts)
+    return total, total * float(np.mean(dist <= 6.5))             # it spaces walls up to 12 mm apart
 
 
 def add_fins(mesh: trimesh.Trimesh, spec: FinSpec | None = None) -> dict:

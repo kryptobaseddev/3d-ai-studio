@@ -56,6 +56,15 @@ MATERIALS = {
 _PETG_SPEEDS = {"outer_wall_speed": 100, "inner_wall_speed": 140, "top_surface_speed": 100}
 
 
+# Bambu's own settings, untouched: (parent on the H3C, parent on the A1), and what to know first.
+for _m, _parents, _dry, _note in (
+        ("ABS", ("Bambu ABS", "Generic ABS"), {"temp_c": 80, "hours": 8}, "ABS smells and warps. Keep the door shut and the room aired."),
+        ("ASA", ("Bambu ASA", "Generic ASA"), {"temp_c": 80, "hours": 8}, "ASA smells and warps. Keep the door shut and the room aired."),
+        ("PLA-CF", ("Generic PLA-CF",) * 2, None, "Carbon fiber wears out a plain steel nozzle. Use a hardened one."),
+        ("PETG-CF", ("Generic PETG-CF",) * 2, {"temp_c": 65, "hours": 12}, "Carbon fiber wears out a plain steel nozzle. Use a hardened one.")):
+    MATERIALS[_m] = {"parent": dict(zip(("h3c", "a1"), _parents)), "dry": _dry, "h3c": {}, "a1": {}, "note": _note}
+
+
 def printer(key: str) -> dict:
     k = (key or "").lower().replace("bambu", "").replace("lab", "").strip(" -_")
     if k not in PRINTERS:
@@ -75,8 +84,8 @@ BRANDS = {("SUNLU", "PETG"): {"h3c": {**_SUNLU, "filament_flow_ratio": "0.95", "
 
 # What may be changed to fix or improve a print, and how far. Temperatures stay inside each filament's safe range.
 TWEAKS = {"walls": (1, 8), "infill_percent": (0, 60), "outer_wall_mm_s": (20, 200), "fan_percent": (0, 100),
-          "retraction_mm": (0.2, 1.5), "brim_mm": (0, 10), "nozzle_c": {"PLA": (190, 235), "PETG": (225, 265)},
-          "bed_c": {"PLA": (45, 65), "PETG": (60, 80)}, "slicer_supports": (0, 1)}
+          "retraction_mm": (0.2, 1.5), "brim_mm": (0, 10), "nozzle_c": {"PLA": (190, 235), "PETG": (225, 265), "ABS": (240, 280), "ASA": (240, 280), "PLA-CF": (200, 240), "PETG-CF": (240, 270)},
+          "bed_c": {"PLA": (45, 65), "PETG": (60, 80), "ABS": (80, 110), "ASA": (85, 110), "PLA-CF": (45, 65), "PETG-CF": (60, 80)}, "slicer_supports": (0, 1)}
 
 
 def _tweak(tweaks: dict, mat: str, process: dict, filament: dict, n_proc: int, n_fil: int) -> list[str]:
@@ -119,8 +128,9 @@ def _tweak(tweaks: dict, mat: str, process: dict, filament: dict, n_proc: int, n
     return said
 
 
-def build(printer_key: str, material: str, goal: str, brand: str | None = None, tweaks: dict | None = None) -> dict:
-    """Return {process, filament, layer_mm, notes} — two importable Bambu presets."""
+def build(printer_key: str, material: str, goal: str, brand: str | None = None, tweaks: dict | None = None,
+          changes: dict | None = None) -> dict:
+    """Return {process, filament, layer_mm, notes}: two importable Bambu presets. `changes` are single settings, see options.py."""
     p = printer(printer_key)
     pk = p["tag"].lower()
     mat = material.upper()
@@ -140,7 +150,7 @@ def build(printer_key: str, material: str, goal: str, brand: str | None = None, 
         # grid infill crosses itself on every layer and the nozzle can catch on it
         "sparse_infill_pattern": "gyroid", "reduce_crossing_wall": "1",
     }
-    speeds = dict(_PETG_SPEEDS) if mat == "PETG" else {}
+    speeds = dict(_PETG_SPEEDS) if mat.startswith("PETG") else {}
     if g.get("slow_outer"):
         speeds["outer_wall_speed"] = min(g["slow_outer"], speeds.get("outer_wall_speed", 10**6))
     for k, v in speeds.items():
@@ -150,7 +160,7 @@ def build(printer_key: str, material: str, goal: str, brand: str | None = None, 
     fname = f"Easy {'SUNLU ' if tuned else ''}{mat} {p['tag']}"
     filament = {
         "from": "User", "name": fname, "version": BUNDLE_VERSION, "filament_settings_id": [fname],
-        "inherits": f"{m['parent']} @BBL {p['tag']}", "filament_extruder_variant": list(p["filament_variants"]),
+        "inherits": f"{m['parent'] if isinstance(m['parent'], str) else m['parent'][pk]} @BBL {p['tag']}", "filament_extruder_variant": list(p["filament_variants"]),
     }
     for k, v in {**m[pk], **tuned.get(pk, {})}.items():
         filament[k] = v if isinstance(v, list) else [v] * n_fil
@@ -162,12 +172,24 @@ def build(printer_key: str, material: str, goal: str, brand: str | None = None, 
         filament["name"], filament["filament_settings_id"] = fname + " changed", [fname + " changed"]
     if brand and not tuned:
         notes.append(f"No special settings for {brand} {mat}, so this uses the general {mat} ones.")
+    if m.get("note"):
+        notes.append(m["note"])
     if m["dry"]:
         d = m["dry"]
         where = f" Slots {' and '.join(map(str, p['dry_slots']))} can dry it in the printer." if p["dry_slots"] else ""
         notes.append(f"Dry {mat} at {d['temp_c']}°C for {d['hours']} hours first. "
                      f"Damp filament strings whatever the settings.{where}")
-    return {"material": mat, "process": process, "filament": filament, "layer_mm": g["layer"], "notes": notes}
+    preset = {"material": mat, "process": process, "filament": filament, "layer_mm": g["layer"], "notes": notes}
+    if changes and any(changes.values()):
+        from . import options
+        got = options.apply(options.Setup(printer_key, mat, goal, brand), preset, changes)
+        if got["said"]:
+            preset["changed"] = got["changes"]
+            notes += ["Your settings: " + "; ".join(got["said"]) + ".", *got["warnings"]]
+            for part, key in ((process, "print_settings_id"), (filament, "filament_settings_id")):
+                part["name"] = part["name"].removesuffix(" changed") + " changed"
+                part[key] = [part["name"]] if part is filament else part["name"]
+    return preset
 
 
 def write_bundle(presets: list[dict], path: str) -> str:
@@ -229,3 +251,13 @@ def write_slicer_profiles(printer_key: str, preset: dict, out_dir: str, base: st
         with open(paths[kind], "w", encoding="utf-8") as f:
             json.dump(d, f)
     return paths
+
+
+def model_id(printer_key: str) -> str | None:
+    """Bambu's short code for the printer model, such as N10."""
+    base = profiles_dir()
+    if not base:
+        return None
+    name = printer(printer_key)["machine"].split(" 0.")[0]
+    with open(os.path.join(base, "machine", f"{name}.json"), encoding="utf-8") as f:
+        return json.load(f).get("model_id")

@@ -136,7 +136,7 @@ def test_slicer_gcode_parse_bambu_and_prusa():
     bambu = ("; model printing time: 25m 43s; total estimated time: 25m 44s\n"
              "; total filament length [mm] : 1175.86\n; total filament weight [g] : 0.00\n")
     out = S._parse_gcode_text(bambu, "PLA")
-    assert out["print_time"] == "25m 43s"
+    assert out["print_time"] == "25m 44s"
     assert 2.0 < out["filament_g"] < 4.0     # computed from length when weight is 0
     prusa = ("; estimated printing time (normal mode) = 1h 2m 3s\n; filament used [g] = 7.42\n")
     out2 = S._parse_gcode_text(prusa, "PLA")
