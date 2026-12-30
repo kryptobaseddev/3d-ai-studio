@@ -12,7 +12,6 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 from studio3d.easy import printer  # noqa: E402
-from studio3d.app import auth  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
 from studio3d.spools import ams, api, store, tags, track  # noqa: E402
 
@@ -294,16 +293,14 @@ def test_watching_uses_the_shared_link_and_stops(monkeypatch):
 
 @pytest.fixture
 def page(tmp_path):
-    auth._fails.clear()
     s = App(0, str(tmp_path / "out"), str(tmp_path))
     threading.Thread(target=s.serve_forever, daemon=True).start()
-    me = auth.sign_in(auth.new_code(), "test")
 
-    def req(path, body=None, cookie=me):
-        r = urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}", headers={"X-App": "1"},
+    def req(path, body=None, person="test"):
+        r = urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}", headers={"X-Engine-Secret": s.secret},
                                    data=None if body is None else json.dumps(body).encode())
-        if cookie:
-            r.add_header("Cookie", f"{auth.COOKIE}={cookie}")
+        if person:
+            r.add_header("X-Person", person)
         try:
             with urllib.request.urlopen(r, timeout=30) as x:
                 return x.status, json.loads(x.read())
@@ -329,8 +326,8 @@ def test_app_reads_printers_through_the_shared_link(page, monkeypatch):
 
 
 def test_app_refuses_strangers_and_file_paths(page):
-    assert page("/api/spools/add", {"material": "PLA", "color": "#111111"}, cookie=None)[0] == 401
-    assert page("/api/spools", cookie=None)[0] == 401
+    assert page("/api/spools/add", {"material": "PLA", "color": "#111111"}, person=None)[0] == 401
+    assert page("/api/spools", person=None)[0] == 401
     assert page("/api/spools/use-file", {"file": "/etc/passwd"})[0] == 400
     assert store.overview()["spools"] == []
 

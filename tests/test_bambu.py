@@ -18,7 +18,6 @@ from studio3d.bambu import discover as finder  # noqa: E402
 from studio3d.bambu.discover import parse  # noqa: E402
 from studio3d.bambu.link import CAM, FTPS, MQTT, PrinterError  # noqa: E402
 from studio3d.easy import printer  # noqa: E402
-from studio3d.app import auth  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
 
 SERIAL, CODE = "039TESTSERIAL01", "s3cretcode"
@@ -491,15 +490,15 @@ def test_drying_protects_other_filament(fake):
 
 def test_page_streams_status_and_camera(fake, tmp_path):
     s = App(0, str(tmp_path / "out"), str(tmp_path))
-    cookie = {"Cookie": f"{auth.COOKIE}={auth.sign_in(auth.new_code(), 'test')}"}
+    door = {"X-Engine-Secret": s.secret, "X-Person": "test"}
     threading.Thread(target=s.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{s.server_address[1]}/api/printer/"
     try:
-        with urllib.request.urlopen(urllib.request.Request(base + "live?name=Small", headers=cookie), timeout=10) as r:
+        with urllib.request.urlopen(urllib.request.Request(base + "live?name=Small", headers=door), timeout=10) as r:
             assert json.loads(r.readline()[6:])["state_text"] == "Ready"
-        with urllib.request.urlopen(urllib.request.Request(base + "camera.mjpg?name=Small", headers=cookie), timeout=10) as r:
+        with urllib.request.urlopen(urllib.request.Request(base + "camera.mjpg?name=Small", headers=door), timeout=10) as r:
             assert r.headers["Content-Type"].startswith("multipart/") and b"\xff\xd8" in r.read(400)
-        gone = urllib.request.Request(base + "remove", b'{"name": "Small"}', {**cookie, "X-App": "1"})
+        gone = urllib.request.Request(base + "remove", b'{"name": "Small"}', {**door})
         urllib.request.urlopen(gone, timeout=10).close()
         assert printer.list_printers() == []
     finally:

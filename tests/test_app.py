@@ -1,0 +1,107 @@
+"""The whole app as people meet it: the web server in front, the engine behind. Needs Node and a build of web/."""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+pytestmark = pytest.mark.skipif(not shutil.which("node") or not os.path.exists(os.path.join(ROOT, "web/dist/server/server.js")),
+                                reason="needs Node and `npm run build` in web/")
+ME = {"name": "Ada", "email": "ada@example.com", "password": "correct horse"}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a):
+        return None
+
+
+@pytest.fixture
+def site(tmp_path):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    base = f"http://127.0.0.1:{port}"
+    env = {**os.environ, "PYTHONPATH": os.path.join(ROOT, "harness"), "STUDIO3D_CONFIG": str(tmp_path / "cfg")}
+    log = open(tmp_path / "log", "w+")
+    p = subprocess.Popen([sys.executable, "-m", "studio3d.cli", "app", "serve", "--port", str(port), "--out", str(tmp_path / "out")],
+                         env=env, stdout=log, stderr=log)
+    opener = urllib.request.build_opener(NoRedirect)
+
+    def go(path, body=None, cookie=None, **headers):
+        h = {"Origin": base, "X-App": "1", "Content-Type": "application/json", **({"Cookie": cookie} if cookie else {}),
+             **{k.replace("_", "-"): v for k, v in headers.items()}}
+        r = urllib.request.Request(base + path, None if body is None else json.dumps(body).encode(), h)
+        try:
+            with opener.open(r, timeout=30) as x:
+                return x.status, x.read(), x.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), e.headers
+
+    for _ in range(100):
+        try:
+            if go("/health")[0] == 200:
+                break
+        except OSError:
+            time.sleep(0.2)
+    else:
+        raise AssertionError((tmp_path / "log").read_text())
+    go.port = port
+    yield go
+    p.terminate()
+    p.wait(15)
+    log.close()
+
+
+def cookies(headers):
+    return "; ".join(c.split(";")[0] for c in headers.get_all("Set-Cookie") or [])
+
+
+def test_one_owner_and_a_real_login(site):
+    status, _, h = site("/")
+    assert status in (302, 307) and h["Location"].endswith("/welcome")
+    assert site("/api/home")[0] == 401
+    assert site("/api/auth/sign-up/email", {**ME, "password": "short"})[0] == 400
+    status, _, h = site("/api/auth/sign-up/email", ME)
+    me = cookies(h)
+    assert status == 200 and site("/api/jobs", cookie=me)[0] == 200
+    assert site("/api/auth/sign-up/email", {**ME, "email": "eve@example.com"})[0] == 403
+    assert site("/api/auth/sign-in/email", {**ME, "password": "wrong horse"})[0] == 401
+    code = json.loads(site("/api/auth/pair/start", {}, me)[1])["code"]           # the QR code for a phone
+    assert site("/api/auth/pair/start", {})[0] == 401
+    status, _, h = site("/api/auth/pair/finish", {"code": code})
+    assert status == 200 and site("/api/jobs", cookie=cookies(h))[0] == 200
+    assert site("/api/auth/pair/finish", {"code": code})[0] >= 400
+
+
+def test_outsiders_and_agents_stay_out(site):
+    me = cookies(site("/api/auth/sign-up/email", ME)[2])
+    assert site("/", Host="evil.example")[0] == 403                              # DNS rebinding
+    assert site("/api/jobs", cookie=me, Origin="https://evil.example")[0] == 403
+    assert site("/api/account/agent", {"on": True}, me, X_App="")[0] == 403      # another site's form
+    for forged in ({"X_Person": "x"}, {"X_Private": "1"}, {"X_Engine_Secret": "x", "X_Person": "x"}):
+        assert site("/api/jobs", **forged)[0] == 401                             # the engine's own headers mean nothing here
+    assert site("/api/printer/allow", {}, me, X_Private="1")[0] == 400           # still an ordinary call by a person
+    key = json.loads(site("/api/account/agent", {"on": True}, me)[1])["key"]
+    ask = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    assert site("/mcp", ask, Authorization=f"Bearer {key}")[0] == 200 and site("/mcp", ask)[0] == 401
+    assert site("/api/print/approve", {}, Authorization=f"Bearer {key}")[0] == 401
+    csp = site("/welcome")[2]["Content-Security-Policy"]
+    assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
+
+
+def test_dropped_connections_do_not_stop_the_app(site):
+    me = cookies(site("/api/auth/sign-up/email", ME)[2])
+    for _ in range(15):
+        s = socket.create_connection(("127.0.0.1", site.port))
+        s.sendall(f"POST /api/upload HTTP/1.1\r\nHost: 127.0.0.1:{site.port}\r\nCookie: {me}\r\nX-App: 1\r\nContent-Length: 9000\r\n\r\nhalf".encode())
+        time.sleep(0.03)
+        s.close()
+    time.sleep(0.5)
+    assert site("/api/jobs", cookie=me)[0] == 200

@@ -17,7 +17,6 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "harness"))
-from studio3d.app import auth  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
 from studio3d.app.features import maker  # noqa: E402
 from studio3d.maker import asks, extras, keys, shape, tools  # noqa: E402
@@ -130,7 +129,7 @@ def world(tmp_path, monkeypatch):
     studio = App(0, str(tmp_path / "out"))
     for s in (fake, studio):
         threading.Thread(target=s.serve_forever, daemon=True).start()
-    yield type("World", (), {"fake": fake, "studio": studio, "tmp": tmp_path, "cookie": auth.sign_in(auth.new_code(), "test")})
+    yield type("World", (), {"fake": fake, "studio": studio, "tmp": tmp_path})
     fake.shutdown()
     studio.shutdown()
 
@@ -138,7 +137,7 @@ def world(tmp_path, monkeypatch):
 def call(w, path, data=None, token=True, raw=None, headers=None):
     port = w.studio.server_address[1]
     body = raw if raw is not None else None if data is None else json.dumps(data).encode()
-    h = {**({"X-App": "1", "Cookie": f"{auth.COOKIE}={w.cookie}"} if token else {"X-App": "1"}), **(headers or {})}
+    h = {"X-Engine-Secret": w.studio.secret, **({"X-Person": "test"} if token else {}), **(headers or {})}
     try:
         with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}{path}", body, h), timeout=60) as r:
             b = r.read()

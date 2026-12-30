@@ -18,7 +18,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 
 from studio3d import tools as T  # noqa: E402
-from studio3d.app import auth  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
 from studio3d.easy import pipeline, settings  # noqa: E402
 from studio3d.tools import core, shapes as S  # noqa: E402
@@ -332,18 +331,12 @@ def test_print_step_leaves_a_plate_of_pieces_alone(tmp_path):
 # ---- the app and agents
 
 @pytest.fixture
-def app(tmp_path, monkeypatch):
-    web = tmp_path / "web"
-    web.mkdir()
-    (web / "index.html").write_text("<title>app</title>")
-    monkeypatch.setenv("STUDIO3D_WEB", str(web))
-    auth._fails.clear()
+def app(tmp_path):
     s = App(0, str(tmp_path / "out"), str(tmp_path))
     threading.Thread(target=s.serve_forever, daemon=True).start()
-    who = auth.sign_in(auth.new_code(), "test")
 
     def req(path, body=None, headers=None, signed_in=True):
-        h = {"X-App": "1", **({"Cookie": f"{auth.COOKIE}={who}"} if signed_in else {}), **(headers or {})}
+        h = {"X-Engine-Secret": s.secret, **({"X-Person": "test"} if signed_in else {}), **(headers or {})}
         data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
         try:
             with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}", data=data, headers=h), timeout=60) as x:

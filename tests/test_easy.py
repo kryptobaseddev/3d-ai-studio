@@ -14,8 +14,7 @@ import trimesh
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 from studio3d.easy import fins, pipeline, settings, sources, strength  # noqa: E402
-from studio3d.app import auth  # noqa: E402
-from studio3d.app.server import App, host_ok  # noqa: E402
+from studio3d.app.server import App  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -186,12 +185,7 @@ def test_links_are_escaped_and_downloads_are_filtered(tmp_path):
 # ---- the web app
 
 @pytest.fixture
-def page(tmp_path, monkeypatch):
-    web = tmp_path / "web"
-    web.mkdir()
-    (web / "index.html").write_text("<title>app</title>")
-    monkeypatch.setenv("STUDIO3D_WEB", str(web))
-    auth._fails.clear()
+def page(tmp_path):
     dl = tmp_path / "dl"
     dl.mkdir()
     hook().export(dl / "hook.stl")
@@ -199,8 +193,8 @@ def page(tmp_path, monkeypatch):
     threading.Thread(target=s.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{s.server_address[1]}"
 
-    def req(path, body=None, cookie=None, headers=None):
-        h = {"X-App": "1", **({"Cookie": f"{auth.COOKIE}={cookie}"} if cookie else {}), **(headers or {})}
+    def req(path, body=None, person=None, headers=None):
+        h = {"X-Engine-Secret": s.secret, **({"X-Person": person} if person else {}), **(headers or {})}
         r = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), headers=h)
         try:
             with urllib.request.urlopen(r, timeout=60) as x:
@@ -214,16 +208,16 @@ def page(tmp_path, monkeypatch):
 
 @pytest.fixture
 def me(page):
-    return auth.sign_in(auth.new_code(), "test")
+    return "person-1"
 
 
 def test_page_prepares_a_download(page, me):
     code, body = page("/api/prepare", {"download": "hook.stl", "printer": "H3C", "material": "PLA", "goal": "fast"}, me)
     assert code == 200, body
     job = json.loads(body)["job"]
-    assert page(f"/files/{job}/print.stl", cookie=me)[0] == 200
-    assert page(f"/files/{job}/plan.json", cookie=me)[0] == 404
-    jobs = json.loads(page("/api/jobs", cookie=me)[1])["jobs"]
+    assert page(f"/files/{job}/print.stl", person=me)[0] == 200
+    assert page(f"/files/{job}/plan.json", person=me)[0] == 404
+    jobs = json.loads(page("/api/jobs", person=me)[1])["jobs"]
     assert [j["job"] for j in jobs] == [job] and "dir" not in jobs[0]
 
 
@@ -232,7 +226,7 @@ def test_agents_designs_show_up_and_can_be_printed(page, me, tmp_path):
     d.mkdir(parents=True)
     hook().export(d / "model.stl")
     (d / "report.json").write_text('{"print_ready": true}')
-    assert "clip" in [x["id"] for x in json.loads(page("/api/designs", cookie=me)[1])["designs"]]
+    assert "clip" in [x["id"] for x in json.loads(page("/api/designs", person=me)[1])["designs"]]
     assert json.loads(page("/api/designs/use", {"id": "clip"}, me)[1]) == {"upload": "clip.stl"}
     assert (tmp_path / "out" / "_uploads" / "clip.stl").exists()
     assert page("/api/designs/use", {"id": "../clip"}, me)[0] == 400
@@ -240,70 +234,32 @@ def test_agents_designs_show_up_and_can_be_printed(page, me, tmp_path):
 
 def test_nothing_works_before_signing_in(page):
     for path, body in (("/api/home", None), ("/files/x/print.stl", None), ("/api/print/approve", {"job": "x", "ticket": "y"}),
-                       ("/api/account/code", {}), ("/api/account/agent", {"on": True})):
+                       ("/api/account/agent", {"on": True})):
         assert page(path, body)[0] == 401
-    assert page("/", None)[0] == 200                       # only the empty shell
 
 
-def test_a_code_works_once_and_guessing_is_slowed(page):
-    code = auth.new_code()
-    assert page("/api/session", {"code": code.lower().replace("-", " "), "device": "Phone"})[0] == 200
-    assert page("/api/session", {"code": code})[0] == 403
-    for _ in range(19):
-        page("/api/session", {"code": "WRONG"})
-    assert page("/api/session", {"code": auth.new_code()})[0] == 429
+def test_the_engine_answers_only_its_own_web_server(page, me):
+    for wrong in ("", "guess"):
+        assert page("/api/home", None, me, {"X-Engine-Secret": wrong})[0] == 403
+        assert page("/mcp", {}, headers={"X-Engine-Secret": wrong})[0] == 403
 
 
-def test_the_first_visitor_sets_a_password_and_nobody_else_can(page):
-    say = lambda **k: page("/api/session", k)
-    assert json.loads(page("/api/session")[1])["new"] is True
-    assert say(new=True, password="short")[0] == 403
-    assert say(new=True, password="correct horse")[0] == 200
-    assert json.loads(page("/api/session")[1])["new"] is False
-    assert say(new=True, password="someone else")[0] == 403
-    assert say(password="wrong horse")[0] == 403 and say(password="correct horse")[0] == 200
-    assert "correct horse" not in open(auth._path()).read()
-    auth.reset()
-    assert auth.is_new() and auth.devices() == []
+def test_what_a_model_steers_can_never_press_a_persons_button(page, me):
+    for path in ("/api/print/approve", "/api/printer/save", "/api/printer/allow", "/api/account/agent"):
+        assert page(path, {}, headers={"X-Private": "1"})[0] == 404
+        assert page(path, {}, me, {"X-Private": "1"})[0] == 404          # adding a person does not help
 
 
-def test_a_signed_in_app_is_never_up_for_grabs(page, me):
-    assert page("/api/session", {"new": True, "password": "correct horse"})[0] == 403
-    assert page("/api/account/password", {"password": "correct horse"}, me)[0] == 200
-    assert page("/api/account/password", {"password": "battery staple"}, me)[0] == 400
-    assert page("/api/account/password", {"password": "battery staple", "current": "correct horse"}, me)[0] == 200
-
-
-def test_the_page_may_run_only_its_own_scripts():
-    import base64
-    import hashlib
-    from studio3d.app.server import page_csp
-    csp = page_csp(b'<script>go()</script><script type="module" src="/a.js"></script>')
-    assert f"script-src 'self' 'sha256-{base64.b64encode(hashlib.sha256(b'go()').digest()).decode()}';" in csp
-    assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
-
-
-def test_signed_out_device_loses_access(page, me):
-    sid = auth.devices()[0]["id"]
-    assert page("/api/account/remove", {"id": sid}, me)[0] == 200
-    assert page("/api/home", cookie=me)[0] == 401
-
-
-def test_page_refuses_outsiders(page, me):
-    assert page("/api/open", {"job": "x"}, me, {"X-App": ""})[0] == 403                  # another site's form
-    assert page("/api/home", None, me, {"Origin": "https://evil.example"})[0] == 403
-    assert page("/", None, None, {"Host": "evil.example"})[0] == 403                     # DNS rebinding
-    assert page("/files/..%2f..%2fetc/passwd", cookie=me)[0] == 404
-    assert page("/..%2f..%2fetc/passwd.txt")[0] == 404
+def test_page_refuses_paths(page, me):
+    assert page("/files/..%2f..%2fetc/passwd", person=me)[0] == 404
     assert page("/api/prepare", {"download": "../../etc/passwd", "printer": "A1", "material": "PLA", "goal": "fast"}, me)[0] == 400
     assert page("/api/open", {"job": "../x"}, me)[0] == 400
-    assert host_ok("192.168.1.9:8765") and host_ok("[::1]:8765") and host_ok("mini.local") and not host_ok("a.example:8765")
 
 
 def test_agent_key_opens_mcp_and_nothing_else(page, me):
     ask = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     assert page("/mcp", ask)[0] == 401
-    assert page("/mcp", ask, me)[0] == 401                                               # a person's cookie is not a key
+    assert page("/mcp", ask, me)[0] == 401                                               # being signed in is not a key
     key = json.loads(page("/api/account/agent", {"on": True}, me)[1])["key"]
     h = {"Authorization": f"Bearer {key}"}
     code, body = page("/mcp", ask, headers=h)
@@ -311,9 +267,8 @@ def test_agent_key_opens_mcp_and_nothing_else(page, me):
     assert code == 200 and "easy_prepare" in names
     assert not any(w in n for n in names for w in ("approve", "start_print"))
     assert page("/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=h)[0] == 202
-    for p in ("/api/print/approve", "/api/printer/save", "/api/account/code"):
+    for p in ("/api/print/approve", "/api/printer/save"):
         assert page(p, {}, headers=h)[0] == 401
-        assert page(p, {}, key)[0] == 401
     page("/api/account/agent", {"on": False}, me)
     assert page("/mcp", ask, headers=h)[0] == 401
 
