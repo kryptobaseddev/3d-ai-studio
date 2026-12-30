@@ -107,7 +107,7 @@ def as_tool(d: dict, where: str):
                 new = {"default": q.read(v), "required": q.required and v == ""}
             if ask is not None:
                 new["advanced"] = q.name not in ask
-            params.append(core.replace(q, **new))
+            params.append(core.replace(q, **new, filled=True))
 
         def fn(p):
             return base.fn(core.Settings({**p, **{k: v for k, v in saved.items() if not p.get(k)}}))
@@ -144,7 +144,7 @@ def _param(d: dict):
     if d["type"] == "text":
         d["max"] = min(int(d["max"]), 200) if num(d.get("max")) else 60
         d["default"] = str(d.get("default", ""))[:200]
-    p = core.Param(**{k: v for k, v in d.items() if k != "min" or d["type"] != "text"})
+    p = core.Param(**{k: v for k, v in d.items() if k != "min" or d["type"] != "text"}, filled=True)
     if p.default is not None and p.type != "text":
         p.default = p.read(p.default)
     return p
@@ -426,12 +426,13 @@ def mark(tid: str, **want: bool) -> dict:
 
 def share(ids: list[str]) -> tuple[str, bytes]:
     """One file with one or more of the data templates in it."""
+    from ..tools import core
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for tid in dict.fromkeys(ids):
             at = folder(tid)
             if not at:
-                raise ValueError("built-in templates come with every copy of the app; save one as your own to share it")
+                raise ValueError(f"there is no template called {tid!r}" if tid not in core.every() else "built-in templates come with every copy of the app; save one as your own to share it")
             for base, dirs, names in os.walk(at[0]):
                 for n in sorted(names):
                     p = os.path.join(base, n)

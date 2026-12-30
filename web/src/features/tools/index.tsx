@@ -102,7 +102,7 @@ function OneTool({ tool }: { tool: Tool }) {
           {tool.makes === "model" && <Button icon={<BookmarkSimple size={20} aria-hidden />} onClick={() => setSaving(true)}>Save as my template</Button>}
         </form>
         <div className="stack tool-out" ref={out} aria-live="polite">
-          {!made && <div className="empty"><Wrench aria-hidden /><p>Your model shows up here. Turn it around, then print it.</p></div>}
+          {!made && tool.picture && <div className="preview"><Picture tool={tool} /></div>}
           {made?.files?.stl && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer key={n} url={url(made.files.glb ?? made.files.stl)} glb={!!made.files.glb} /></Suspense></div>}
           {made?.result != null && <section className="card"><h2>Answer</h2>{typeof made.result === "string" ? <p>{made.result}</p>
             : <dl className="stats">{Object.entries(made.result).map(([k, x]) => <div key={k}><dt>{k.replace(/_/g, " ")}</dt><dd>{typeof x === "object" ? JSON.stringify(x) : String(x)}</dd></div>)}</dl>}</section>}

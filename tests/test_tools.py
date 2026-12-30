@@ -292,7 +292,7 @@ def test_find_understands_plain_words():
     for q, want in (("a box with a hinged lid", "hinged_box"), ("cookie cutter", "cookie_cutter"), ("wall mount for tools pegboard", "pegboard"),
                     ("photo that glows lithophane", "lithophane"), ("nut and bolt", "bolt"), ("cut my model into pieces", "split_model")):
         assert want in [t["id"] for t in T.find(q)[:3]], (q, [t["id"] for t in T.find(q)[:5]])
-    assert len(T.find()) == len(T.TOOLS)
+    assert len(T.find()) == len(core.every())
 
 
 # ---- files
@@ -351,7 +351,7 @@ def app(tmp_path):
 def test_app_makes_a_model_from_an_uploaded_picture(app, fx, tmp_path):
     assert app("/api/tools", signed_in=False)[0] == 401
     c = json.loads(app("/api/tools")[1])
-    assert len(c["tools"]) == len(T.TOOLS) and isinstance(c["tools"][0]["keywords"], list)
+    assert len(c["tools"]) == len(core.every()) and isinstance(c["tools"][0]["keywords"], list)
     assert app("/api/tools/picture?id=name_sign")[1][:4] == b"RIFF"
     up = json.loads(app("/api/tools/upload", (fx / "cat.png").read_bytes(), {"X-File-Name": "..%2Fcat.png"})[1])["upload"]
     code, body = app("/api/tools/make", {"tool": "charm", "params": {"image": up}, "name": "charm"})

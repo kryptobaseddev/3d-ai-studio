@@ -46,14 +46,15 @@ class Param:
     required: bool = False
     advanced: bool = False
     show_if: dict | None = None      # {"other setting": [values that make this one matter]}
+    filled: bool = False             # in a template: leaving it out uses the default, even where it is required
 
     def public(self) -> dict:
-        return {k: v for k, v in self.__dict__.items() if v is not None and v is not False or k in ("default",)}
+        return {k: v for k, v in self.__dict__.items() if k != "filled" and (v is not None and v is not False or k == "default")}
 
     def read(self, v):
         bad = lambda why: ValueError(f"{self.label}: {why}")
         if v is None or v == "":
-            if self.required and not (v is None and self.default):
+            if self.required and not (v is None and self.filled and self.default):
                 raise bad("this is needed")
             if v is None or self.type not in ("text", "list"):
                 return self.default
