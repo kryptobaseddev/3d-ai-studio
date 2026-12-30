@@ -12,10 +12,16 @@ services:
       STUDIO3D_HTTPS: ${STUDIO3D_HTTPS:-}
       STUDIO3D_LAN_IP: ${STUDIO3D_LAN_IP:-}
       STUDIO3D_BLENDER_SHARED: ${STUDIO3D_BLENDER_SHARED:-}
+      STUDIO3D_MODELS_NAME: ${MODELS_DIR:-}
+      STUDIO3D_TEMPLATES_NAME: ${TEMPLATES_DIR:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ${APP_DATA:-data}:/data
+      - ${MODELS_DIR:-models}:/library/models:ro
+      - ${TEMPLATES_DIR:-templates}:/library/templates:ro
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 volumes:
   data:
+  models:
+  templates:

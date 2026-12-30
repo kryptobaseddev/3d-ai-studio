@@ -12,6 +12,7 @@ import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
 import { Agents, Outsider } from "./Agent";
+import { Storage } from "./Storage";
 
 const Account = z.object({
   agents: z.array(Outsider), phone_url: z.string().nullable(), container: z.boolean(),
@@ -31,7 +32,7 @@ export function Settings() {
             <FindSettings />
             <Agents list={data.agents} reload={reload} />
           </div>
-          <div className="stack"><Phone account={data} /><Install /><Me /><Devices /></div>
+          <div className="stack"><Phone account={data} /><Install /><Me /><Devices /><Storage /></div>
         </div>
       )}
     </Page>

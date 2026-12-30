@@ -4,9 +4,12 @@
 
 It starts its own container on its own port with its own empty data, locked down like compose.yaml, and removes them afterwards."""
 import json
+import os
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -14,6 +17,7 @@ import urllib.request
 IMAGE, NAME, VOLUME, PORT = sys.argv[1], "bambuly-check", "bambuly-check-data", 8799
 BASE = f"http://127.0.0.1:{PORT}"
 ME = {"name": "Check", "email": "check@example.com", "password": "correct horse battery"}
+SHELF = tempfile.mkdtemp(prefix="bambuly-check-")          # stands for the NAS's folder of models
 cookie = ""
 plain = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -39,6 +43,7 @@ def ask(path, body=None, wait=300, raw=False, name=""):
 
 def start():
     docker("run", "-d", "--name", NAME, "-p", f"127.0.0.1:{PORT}:8765", "-v", f"{VOLUME}:/data",
+           "-v", f"{SHELF}:/library/models:ro", "-e", "STUDIO3D_MODELS_NAME=/nas/models", "-e", "STUDIO3D_TEMPLATES_NAME=",
            "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", IMAGE)
     began = time.time()
     while time.time() - began < 90:
@@ -81,6 +86,14 @@ def main():
     step("makes a template")
 
     up, _ = ask("/api/upload", stl(box(30, 20, 10)), name="block.stl")
+    os.chmod(SHELF, 0o755)
+    with open(os.path.join(SHELF, "shelf block.stl"), "wb") as f:
+        f.write(stl(box(12, 12, 12)))
+    hit, = ask("/api/library?q=shelf")[0]["files"]
+    assert ask("/api/library/use", {"path": hit["path"]})[0]["upload"]
+    places = {p["id"]: p for p in ask("/api/storage")[0]["places"]}
+    assert places["data"]["ready"] and places["models"]["ready"] and places["models"]["name"] == "/nas/models" and not places["templates"]["set"], places
+    step("uses a model from a folder of the NAS")
     home, _ = ask("/api/home")
     jobs = []
     for printer, material in (("H3C", "PETG"), ("A1", "PLA")):
@@ -130,4 +143,5 @@ except BaseException:
     print(docker("logs", "--tail", "40", NAME, ok=False), file=sys.stderr)
     raise
 finally:
+    shutil.rmtree(SHELF, ignore_errors=True)
     docker("rm", "-f", NAME, ok=False), docker("volume", "rm", VOLUME, ok=False)
