@@ -9,11 +9,11 @@ import shutil
 import time
 from urllib.parse import unquote
 
-from ...easy import about, brands, pipeline, printer, settings, sources
+from ...easy import about, brands, fins, pipeline, printer, settings, sources
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, number, one_of, text, whole, yes
 
-JOB_FILES = {"print.stl", "print.gcode.3mf", "bambu-settings.zip", "preview.png", "camera.jpg"}
+JOB_FILES = {"print.stl", "part.stl", "fins.stl", "print.gcode.3mf", "bambu-settings.zip", "preview.png", "camera.jpg"}
 
 
 def _home(req: Request) -> dict:
@@ -165,7 +165,38 @@ def _prepare(req: Request) -> dict:
     with req.app.lock:
         return pipeline.prepare(path, d["printer"], d["material"], d["goal"], pull=d.get("pull"),
                                 fins=bool(d.get("fins", True)), out=req.app.out, brand=d.get("brand"),
-                                changes=d.get("changes"), saved=d.get("saved"), into=into)
+                                changes=d.get("changes"), saved=d.get("saved"), into=into, own_fins=d.get("own_fins"))
+
+
+def _try_fins(app, d: dict) -> dict:
+    """What fins at these lines would look like. Changes nothing."""
+    plan, part = _plan(app, d["job"]), os.path.join(app.job_dir(d["job"]), "part.stl")
+    if not os.path.isfile(part):
+        raise ValueError("this print was made before fins could be placed. Get it ready again first")
+    preset = settings.build(plan["printer"], plan["material"], plan["goal"], (plan.get("asked") or {}).get("brand"), plan.get("changes"))
+    return {"fins": fins.draw(part, fins.lines_of(d["lines"]), preset["layer_mm"], plan["material"], preset.get("fins"))}
+
+
+def _place_fins(app, d: dict) -> dict:
+    """Make the job again with these fins, and with or without the automatic ones."""
+    plan, lines = _plan(app, d["job"]), fins.lines_of(d["lines"])
+    a = plan.get("asked") or {}
+    with app.lock:
+        return pipeline.prepare(pipeline.source_of(app.job_dir(d["job"]), app.uploads), plan["printer"], plan["material"], plan["goal"],
+                                pull=a.get("pull"), fins=bool(d.get("automatic", a.get("fins", True))), out=app.out, brand=a.get("brand"), orient=a.get("orient", True),
+                                changes=plan.get("changes"), into=d["job"], own_fins=lines)
+
+
+def _plan(app, job: str) -> dict:
+    with open(os.path.join(app.job_dir(job), "plan.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _t_fins(call: Call, job: str, lines: list, automatic: bool | None = None, only_try: bool = False):
+    d = {"job": job, "lines": lines, **({} if automatic is None else {"automatic": automatic})}
+    if only_try:
+        return {"fins": [{k: v for k, v in w.items() if k != "triangles"} for w in _try_fins(call.app, d)["fins"]]}
+    return _show(call, _place_fins(call.app, d))
 
 
 def edit(app, d: dict) -> dict:
@@ -192,8 +223,8 @@ def _refuse(req: Request) -> dict:
 
 # ---- for agents
 
-CHANGES = {"type": "object", "additionalProperties": False, "properties": {"process": {"type": "object"}, "filament": {"type": "object"}},
-           "description": 'settings to change, by the keys settings_list gives: {"process": {"wall_loops": 4}, "filament": {"nozzle_temperature": 245}}'}
+CHANGES = {"type": "object", "additionalProperties": False, "properties": {"process": {"type": "object"}, "filament": {"type": "object"}, "fins": {"type": "object"}},
+           "description": 'settings to change, by the keys settings_list gives: {"process": {"wall_loops": 4}, "filament": {"nozzle_temperature": 245}, "fins": {"fin_grip": 40}}. fins are the snap-off fins\' own settings: settings_list with kind fins'}
 NAMES = {"type": "array", "items": text(), "maxItems": 50}
 BRIEF = ("job", "name", "note", "printer", "material", "goal", "changes", "size_mm", "slice", "issues", "warnings", "waiting", "made", "hidden")
 
@@ -295,6 +326,8 @@ FEATURE = Feature("printing", {
     "POST /api/upload": _upload,
     "GET /api/upload": _view,
     "POST /api/prepare": _prepare,
+    "POST /api/fins/try": lambda r: _try_fins(r.app, r.json()),
+    "POST /api/fins/place": lambda r: _place_fins(r.app, r.json()),
     "POST /api/open": lambda r: pipeline.open_in_studio(r.app.job_dir(r.json()["job"])),
     "POST /api/open-connect": lambda r: pipeline.open_in_connect(r.app.job_dir(r.json()["job"])),
     "POST /api/print/request": _request,
@@ -314,6 +347,12 @@ FEATURE = Feature("printing", {
           "pull": {"type": "array", "items": number(), "minItems": 3, "maxItems": 3, "description": "main force direction on the model as given"},
           "fins": yes("false leaves out the snap-off supports"),
           "name": text("name for the job")}, ("printer", "material")),
+    Tool("fins_place", "Stand snap-off fins exactly where you say, under a part that is ready to print, and slice it again. Each line is two points "
+         "on the underside, in mm, as the part lies on the plate (part.stl of the job). This replaces the fins placed before; an empty list removes them. "
+         "With only_try nothing changes and you see which would fit.", _t_fins,
+         {"job": text(), "lines": {"type": "array", "maxItems": fins.MOST_OWN, "items": {"type": "array", "minItems": 2, "maxItems": 2,
+                                   "items": {"type": "array", "items": number(), "minItems": 3, "maxItems": 3}}},
+          "automatic": yes("false leaves out the automatic fins, so only yours stand"), "only_try": yes()}, ("job", "lines")),
     Tool("prints_list", "Recent print jobs with their settings, newest first.", _t_jobs,
          {"search": text("words in its name or note"), "limit": whole(minimum=1, maximum=60)}, kind="read"),
     Tool("print_get", "One print job in full, with a picture, what the slicer said, and links to its files.", _t_job,

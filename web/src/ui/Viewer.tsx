@@ -40,7 +40,7 @@ function Glb({ url }: { url: string }) {
 
 /** Move the camera so all of the model shows, whatever its size or the shape of the frame. A model that changes in place
     keeps the angle someone turned it to, and the camera moves only when the size is very different. */
-function Fit({ of, children }: { of: string; children: ReactNode }) {
+export function Fit({ of, children }: { of: string; children: ReactNode }) {
   const ref = useRef<Group>(null);
   const last = useRef<{ r: number; w: number; h: number } | null>(null);
   const { camera, controls, size, invalidate } = useThree();

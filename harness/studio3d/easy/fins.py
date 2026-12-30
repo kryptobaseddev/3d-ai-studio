@@ -83,10 +83,28 @@ def _runs(mask: np.ndarray):
 ENGINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "support-fins.mjs")
 
 
-def _engine(path: str, out: str, layer: float, material: str, mode: str) -> dict:
-    gap = 0.3 if material.upper().startswith("PETG") else 0.2        # PETG welds to a closer support
-    r = subprocess.run([shutil.which("node"), ENGINE, path, "-o", out, "--fins-only", "--json", "--mode", mode,
-                        "--layer-height", f"{layer:g}", "--gap", f"{gap:g}"], capture_output=True, text=True, timeout=120)
+def gap_for(layer: float, material: str) -> str:
+    """The gap a fin leaves under the part: two layers for PETG, which welds to a closer support, one for the rest."""
+    return f"{min(0.6, max(0.2, layer * (2 if material.upper().startswith('PETG') else 1))):g}"
+
+
+def _flags(choices: dict) -> list[str]:
+    """Our fin settings (data/fin_settings.json) as the engine's own words."""
+    from .options import catalog
+    out = []
+    for key, v in choices.items():
+        e = catalog()["fins"][key]
+        if e["type"] == "yes_no":
+            out.append(f"--{'' if v == '1' else 'no-'}{e['flag']}")
+        elif key != "fin_mode":
+            out += [f"--{e['flag']}", v.rstrip("%")]
+    return out
+
+
+def _engine(path: str, out: str, layer: float, material: str, mode: str, choices: dict, alone: bool = True) -> dict:
+    """Run the fin engine once. `alone` writes only the fins; otherwise the part comes with them, its screw holes stepped."""
+    r = subprocess.run([shutil.which("node"), ENGINE, path, "-o", out, *(["--fins-only"] if alone else []), "--json", "--mode", mode,
+                        "--layer-height", f"{layer:g}", *_flags({"fin_gap": gap_for(layer, material), **choices})], capture_output=True, text=True, timeout=120)
     try:
         got = json.loads(r.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):
@@ -96,21 +114,84 @@ def _engine(path: str, out: str, layer: float, material: str, mode: str) -> dict
     return got["stats"]
 
 
-def best_fins(mesh: trimesh.Trimesh, layer: float = 0.2, material: str = "PLA") -> dict:
-    """Same answer as add_fins, from the better engine when Node is here. The part itself is never changed."""
+MOST_OWN = 60
+
+
+def lines_of(given) -> list:
+    """Fins a person placed: pairs of points on the underside, in mm, with the part as it lies on the plate."""
+    if not isinstance(given, list) or len(given) > MOST_OWN:
+        raise ValueError(f"place up to {MOST_OWN} fins")
+    try:
+        at = np.asarray(given, float).reshape(len(given), 2, 3)
+    except (TypeError, ValueError):
+        raise ValueError("a fin is two points, each x, y and z") from None
+    if not np.isfinite(at).all() or np.abs(at).max(initial=0) > 1000:
+        raise ValueError("a fin's points must be on the plate")
+    return at.round(3).tolist()
+
+
+def draw(part: str, lines: list, layer: float, material: str, choices: dict | None = None) -> list[dict]:
+    """One fin under each line on the part in this STL file: {triangles, length, height, tines} or {reason}."""
+    c = {"fin_gap": gap_for(layer, material), **(choices or {})}
+    if not lines:
+        return []
     if not shutil.which("node"):
-        return add_fins(mesh, FinSpec(layer=layer))
+        raise ValueError("placing fins by hand needs Node on the computer that runs this app")
+    o = {"layerHeight": layer, "gap": float(c["fin_gap"]), "tines": c.get("fin_teeth") != "0", "bottomAnchors": c.get("fin_foot_lines") == "1",
+         "tineDensity": float(c.get("fin_grip", "0").rstrip("%")) / 100, "plateOnly": c.get("fin_plate_only") == "1"}
+    for key, name in (("fin_side_gap", "sideClearance"), ("fin_foot_gap", "bottomGap")):
+        if key in c:
+            o[name] = float(c[key])
+    r = subprocess.run([shutil.which("node"), ENGINE, "draw"], input=json.dumps({"part": os.path.abspath(part), "lines": lines, "options": o}),
+                       capture_output=True, text=True, timeout=120)
+    try:
+        drawn = json.loads(r.stdout)
+    except ValueError:
+        raise RuntimeError((r.stderr or "the fin engine gave no answer")[-300:]) from None
+    return [{**w, "reason": w["reason"].replace(" — ", ": ")} if "reason" in w else w if ok else {"reason": "both ends must be on the underside of the part"}
+            for w, ok in zip(drawn, _under(part, lines), strict=True)]
+
+
+def _under(part: str, lines: list) -> np.ndarray:
+    """Which lines have both ends on an underside. The engine doesn't ask, and would draw a loose wall beside the part."""
+    mesh = trimesh.load(part, force="mesh")
+    down = np.flatnonzero((mesh.face_normals[:, 2] < -0.05) & (mesh.triangles_center[:, 2] > 0.05))
+    if not len(down):
+        return np.zeros(len(lines), bool)
+    _, away, _ = trimesh.proximity.closest_point(mesh.submesh([down], append=True), np.asarray(lines, float).reshape(-1, 3))
+    return (away.reshape(-1, 2) < 0.3).all(axis=1)
+
+
+def solid(wall: dict) -> trimesh.Trimesh:
+    at = np.asarray(wall["triangles"], float).reshape(-1, 3)
+    return trimesh.Trimesh(at, np.arange(len(at)).reshape(-1, 3), process=True)
+
+
+MODES = {"automatic": ("auto", "full"), "fewer": ("auto",), "every overhang": ("full",)}
+
+
+def best_fins(mesh: trimesh.Trimesh, layer: float = 0.2, material: str = "PLA", choices: dict | None = None) -> dict:
+    """Same answer as add_fins, from the better engine when Node is here. `choices` are checked settings (options.check).
+    The part itself changes only where a screw head is sunk into its underside, which gets two thin steps instead of a fin."""
+    choices, spec = choices or {}, FinSpec(layer=layer)
+    if not shutil.which("node"):
+        r = add_fins(mesh, spec)
+        if choices:
+            r["warnings"].append("The fin settings were left out, because they need Node on the computer that runs this app.")
+        return r
     if abs(float(mesh.bounds[0][2])) > 0.01:
         raise ValueError("put the model on the bed (z = 0) before adding fins")
-    spec = FinSpec(layer=layer)
-    best = None
+    if "fin_threshold" in choices:
+        spec.limit_deg = max(spec.limit_deg, 90 - float(choices["fin_threshold"]))
+    best, whole = None, None
     with tempfile.TemporaryDirectory() as tmp:
         src = os.path.join(tmp, "part.stl")
-        _lighter(mesh).export(src)
-        for mode in ("auto", "full"):
+        light = _lighter(mesh)
+        light.export(src)
+        for mode in MODES[choices.get("fin_mode", "automatic")]:
             out = os.path.join(tmp, mode + ".stl")
             try:
-                st = _engine(src, out, layer, material, mode)
+                st = _engine(src, out, layer, material, mode, choices)
             except (RuntimeError, subprocess.TimeoutExpired):
                 if best:
                     break
@@ -120,21 +201,51 @@ def best_fins(mesh: trimesh.Trimesh, layer: float = 0.2, material: str = "PLA") 
                 fins = None
             need, held = _held(mesh, spec, fins)
             if best is None or held > best[2] * 1.05:
-                best = (fins, need, held, st)
+                best = (fins, need, held, st, mode)
             if need == 0 or held >= 0.9 * need:
                 break                               # the light version is enough
-    fins, need, held, st = best
+        if light is mesh and best[1] and choices.get("fin_screw_holes") != "0":
+            whole = _stepped(mesh, src, os.path.join(tmp, "whole.stl"), layer, material, best[4], choices)
+    fins, need, held, st, _ = best
+    warnings, steps = [], 0
+    if whole:
+        model, fins, st, steps = whole
+        need, held = _held(model, spec, fins)
+        if not st.get("unserved") and not st.get("fullBare"):
+            held = need                             # what is left bare are the steps, which bridge
+        mesh = model
     cov = held / need if need else 1.0
-    warnings = []
     if need and cov < 0.9:
         warnings.append(f"Fins reach {cov:.0%} of the overhang; turn on slicer supports for the rest." if fins is not None
                         else "No fins fit under this overhang; use slicer supports.")
     if st.get("floating"):
         warnings.append("Part of this model starts in mid-air. Look at the preview before printing.")
-    return {"mesh": mesh if fins is None else trimesh.util.concatenate([mesh, fins]),
-            "fins": 0 if fins is None else int(st.get("braces", 0) + st.get("props", 0)) or 1, "teeth": int(st.get("tines", 0)),
+    braces = int(st.get("swayBraces", 0))
+    if choices.get("fin_braces") == "1" and not braces:
+        warnings.append("No side of this part suits a brace.")
+    count = 0 if fins is None else int(st.get("braces", 0) + st.get("props", 0)) or (0 if braces else 1)
+    return {"mesh": mesh if fins is None else trimesh.util.concatenate([mesh, fins]), "part": mesh, "walls": fins,
+            "fins": count, "braces": braces, "screw_holes": steps, "teeth": int(st.get("tines", 0)) + int(st.get("swayTines", 0)),
             "covered": round(cov, 3), "uncovered_mm2": round(need - held, 1), "engine": "printfins",
             "fin_volume_mm3": 0.0 if fins is None else round(abs(float(fins.volume)), 1), "foot": bool(st.get("padTriangles")), "warnings": warnings}
+
+
+def _stepped(mesh, src: str, out: str, layer: float, material: str, mode: str, choices: dict):
+    """(part with its sunk screw holes stepped, fins or None, stats, how many), or None when it has none."""
+    try:
+        st = _engine(src, out, layer, material, mode, choices, alone=False)
+    except (RuntimeError, subprocess.TimeoutExpired):
+        return None
+    if not st.get("counterbores"):
+        return None
+    bodies = trimesh.load(out, force="mesh").split(only_watertight=True)
+    if not len(bodies):
+        return None
+    part = max(bodies, key=lambda b: float(np.prod(b.extents)))
+    if not part.is_watertight or not np.allclose(part.bounds, mesh.bounds, atol=0.02) or not 0.9 < part.volume / mesh.volume <= 1.0001:
+        return None
+    rest = [b for b in bodies if b is not part and len(b.faces) > 3 and abs(b.volume) > 1e-3]
+    return part, trimesh.util.concatenate(rest) if rest else None, st, int(st["counterbores"])
 
 
 def joined(mesh: trimesh.Trimesh) -> trimesh.Trimesh:

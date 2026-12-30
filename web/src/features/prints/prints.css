@@ -26,3 +26,4 @@
 .look { list-style: none; display: grid; gap: 6px; padding: 10px 14px; border-radius: var(--r); background: var(--accent-wash); }
 .found .kind { margin-left: auto; flex: none; } a.found { color: var(--ink); text-decoration: none; }
 @media (max-width: 767px) { .page-head:has(> .job-top) { flex-flow: row nowrap; align-items: start; justify-content: space-between; } .page-head:has(> .job-top) h1 { overflow-wrap: anywhere; } .page-head > .job-top > .btn { flex: none; } }
+.place-view { height: min(44vh, 520px); border-radius: var(--R); overflow: hidden; background: light-dark(#dfe2e7, #1f2327); touch-action: none; }

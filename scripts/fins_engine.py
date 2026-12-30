@@ -19,7 +19,19 @@ import {{ setTurningWasm }} from {os.path.join(src, "plugins/cli/project-turning
 import wasm from {os.path.join(src, "web/vendor/manifold-3d-3.5.4/manifold.wasm")!r};
 setManifoldWasm(wasm);
 setTurningWasm(wasm);
-await import({os.path.join(src, "plugins/cli/support-fins.js")!r});
+if (process.argv[2] === "draw") {{                       // ours: one fin for each line a person drew, as JSON on stdin and stdout
+  const {{ drawWall }} = await import({os.path.join(src, "plugins/shared/engine/draw_entry.js")!r});
+  const {{ readFileSync }} = await import("node:fs");
+  const {{ part, lines, options }} = JSON.parse(readFileSync(0, "utf8"));
+  const buf = readFileSync(part), n = buf.readUInt32LE(80), at = new Float64Array(n * 9);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) at[i * 9 + k] = buf.readFloatLE(84 + i * 50 + 12 + k * 4);
+  process.stdout.write(JSON.stringify(lines.map(([a, b]) => {{
+    try {{
+      const r = drawWall(at, a, b, options);
+      return r.ok ? {{ triangles: Array.from(r.triangles, (v, i) => +(v - [r.offset.x, r.offset.y, r.offset.z][i % 3]).toFixed(4)), ...r.stats }} : {{ reason: r.reason }};
+    }} catch (e) {{ return {{ reason: String(e.message) }}; }}
+  }})));
+}} else await import({os.path.join(src, "plugins/cli/support-fins.js")!r});
 """)
     subprocess.run(["npx", "--yes", "esbuild@0.28", entry, "--bundle", "--format=esm", "--platform=node", "--loader:.wasm=binary",
                     "--target=es2022", "--minify-whitespace", f"--define:SUPPORT_FINS_VERSION=\"{commit}\"",

@@ -6,7 +6,7 @@ import { Sheet } from "../../ui";
 import { Lines, newest, Stage, View } from ".";
 import { begin, useChat, type Attachment } from "./chat";
 import { Composer } from "./Composer";
-import { onScreen, setDock, useDock, type Seen } from "./dock";
+import { onScreen, setDock, useDock, type Seen } from "./dockState";
 
 const KEY = "dock-chat";
 const SMALL = "(max-width: 767px)";
