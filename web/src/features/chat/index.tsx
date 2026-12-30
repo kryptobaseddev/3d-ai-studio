@@ -20,21 +20,13 @@ export function Conversation({ id }: { id: string }) {
   const chat = useChat(id);
   const [text, setText] = useState("");
   const [big, setBig] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
-  const latest = chat.items.filter((i): i is Item & { type: "model" } => i.type === "model").at(-1);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [chat.items.length, chat.busy]);
+  const latest = newest(chat.items);
   if (chat.gone) return <Page title="That chat is gone"><p><Link to="/">Start a new one</Link></p></Page>;
   return (
     <div className={`make ${latest ? "with-model" : ""}`}>
       <section className="talk" aria-label="Chat">
         <div className="talk-top"><Link to="/" className="btn quiet"><NotePencil size={20} /><span>New design</span></Link><Using /></div>
-        <div className="lines" aria-live="polite">
-          <Asks not={chat.id} />
-          {chat.items.map((i) => <Line key={i.key} item={i} latest={i === latest} chat={chat} open={() => setBig(true)} />)}
-          {chat.busy && <p className="working"><Cube size={20} aria-hidden /><span>{chat.working ?? "Thinking"}</span></p>}
-          <ErrorNote>{chat.error}</ErrorNote>
-          <div ref={end} />
-        </div>
+        <Lines chat={chat} open={() => setBig(true)} />
         <Composer label="Ask for a change" placeholder="Ask for a change, like: make it taller" text={text} setText={setText} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
       </section>
       {latest && <aside className="stage" aria-label="Model"><Stage m={latest.model} chat={chat} /></aside>}
@@ -44,6 +36,23 @@ export function Conversation({ id }: { id: string }) {
 }
 
 type Chat = ReturnType<typeof useChat>;
+export const newest = (items: Item[]) => items.filter((i): i is Item & { type: "model" } => i.type === "model").at(-1);
+
+/** Everything said and made so far, with the newest in view. */
+export function Lines({ chat, open }: { chat: Chat; open: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const latest = newest(chat.items);
+  const down = () => { box.current?.scrollTo({ top: box.current.scrollHeight }); };
+  useEffect(down, [chat.items.length, chat.busy]);
+  return (
+    <div ref={box} className="lines" aria-live="polite" onLoadCapture={down}>
+      <Asks not={chat.id} />
+      {chat.items.map((i) => <Line key={i.key} item={i} latest={i === latest} chat={chat} open={open} />)}
+      {chat.busy && <p className="working"><Cube size={20} aria-hidden /><span>{chat.working ?? "Thinking"}</span></p>}
+      <ErrorNote>{chat.error}</ErrorNote>
+    </div>
+  );
+}
 
 function Line({ item, latest, chat, open }: { item: Item; latest: boolean; chat: Chat; open: () => void }): ReactNode {
   const answer = useAction((yes: boolean) => chat.answer((item as Item & { type: "ask" }).ask, yes));
@@ -56,11 +65,12 @@ function Line({ item, latest, chat, open }: { item: Item; latest: boolean; chat:
         <span><b>{latest ? "Your model" : "Earlier version"}</b>{item.model.size_mm && <small>{item.model.size_mm.map((n) => Math.round(n)).join(" x ")} mm</small>}</span>
       </button>);
     case "ask": return (
-      <section className="card ask"><p>{item.text}</p>{item.cost && <p className="soft">Cost: {item.cost}</p>}
+      <section className="card ask">{item.picture && <img src={item.picture} alt="The picture this is about" />}<p>{item.text}</p>{item.cost && <p className="soft">Cost: {item.cost}</p>}
         {item.answer === undefined ? <div className="row"><Button kind="main" busy={answer.busy} onClick={() => void answer.run(true)}>Yes, go ahead</Button><Button disabled={answer.busy} onClick={() => void answer.run(false)}>No</Button></div>
           : <p className="soft">You said {item.answer ? "yes" : "no"}.</p>}<ErrorNote>{answer.error}</ErrorNote></section>);
     case "job": return <div><Link className="btn" to="/prints/$job" params={{ job: item.job }}><Printer size={20} />See how it will print</Link></div>;
     case "print": return <Go job={item.job} ticket={item.ticket} />;
+    case "picture": return <img className="picture" src={item.url} alt={item.text} title={item.text} />;
     case "error": return <ErrorNote>{item.text}</ErrorNote>;
   }
 }
@@ -74,10 +84,14 @@ function Go({ job, ticket }: { job: string; ticket: string }) {
   return <p className="soft">That print request is answered or too old. <Link to="/prints/$job" params={{ job }}>Open the job</Link></p>;
 }
 
-function Stage({ m, chat }: { m: Model; chat: Chat }) {
+export function View({ m }: { m: Model }) {
   const src = m.glb ?? m.stl;
+  return src ? <Suspense fallback={<div className="viewer-wait" />}><Viewer url={src} glb={!!m.glb} /></Suspense> : null;
+}
+
+export function Stage({ m, chat }: { m: Model; chat: Chat }) {
   return <>
-    <div className="stage-view">{src && <Suspense fallback={<div className="viewer-wait" />}><Viewer url={src} glb={!!m.glb} /></Suspense>}</div>
+    <div className="stage-view"><View m={m} /></div>
     <Sliders key={m.by_hand || m.version} m={m} chat={chat} />
     {!!m.checks?.length && <ul className="notes">{m.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
     <div className="row">

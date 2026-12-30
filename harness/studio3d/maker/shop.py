@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from ..bambu.state import describe_filaments
 from ..easy import options, printer, settings
 from ..spools import api as spools
-from . import asks, shape
+from . import asks, screen, shape
 
 NUM, STR = {"type": "number"}, {"type": "string"}
 
@@ -77,7 +77,14 @@ TOOLS = [
     _t("saved_settings", "Settings the person keeps under a name. list shows them, save keeps or replaces one, undo goes back to "
        "the version before. Save only when the person asks or agrees. Only the person can delete one.",
        {"action": {"type": "string", "enum": ["list", "save", "undo"]}, "name": STR, **SETUP, "changes": CHANGES}, ["action"]),
-    _t("my_prints", "Recent print jobs with the settings used and what the slicer said. Read it before fixing a bad print.", {}),
+    _t("my_prints", "Recent print jobs with the settings used and what the slicer said. Read it before fixing a bad print. Give a job to see "
+       "that one print whole: its picture, its supports, which way it faces and every note.", {"job": STR}),
+    _t("change_print", "Remake a print in place with something changed, and slice it again. Everything you leave out stays as it is. "
+       "The page they have open shows the result by itself. Never prints; a Print button that was waiting has to be asked for again.",
+       {"job": STR, **SETUP, "changes": CHANGES, "reset": {"type": "boolean", "description": "drop earlier single settings and use only the changes given here"},
+        "fins": {"type": "boolean", "description": "false leaves out the snap-off supports"},
+        "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3, "description": "direction of the main force on it"},
+        "new_shape": {"type": "boolean", "description": "true puts this chat's current model in it"}}, ["job"]),
     _t("ask_to_print", "Put a job from get_ready_to_print in front of the person with a Print button. It never starts a print "
        "itself. If it can't, it says why and what the person can do instead.",
        {"job": STR, "printer": STR, "unit": {"type": "integer"},
@@ -200,13 +207,15 @@ def my_printers(work):
 
 
 def use_printer(work, name, action, value=None):
-    from .tools import picture
+    from .tools import picture, seen
     if action == "status":
         s = printer.summary(name)
         return {k: s[k] for k in ("state", "text", "problems", "speed", "light", "nozzle_mm", "filaments", "filament_units")}
     if action == "camera":
         work.emit(type="working", text=f"Looking at {name}")
         p = printer.read(name, "camera", os.path.join(work.dir, "camera.jpg"))["path"]
+        with open(p, "rb") as f:
+            work.emit(type="picture", url=seen(work, f.read(), "jpg"), text=f"{name}'s camera")
         return [{"type": "text", "text": f"{name}'s camera, just now"}, picture(p)]
     ask = {"resume": f"Resume the print on {name}?", "cancel": f"Cancel the print on {name}? This can't be undone.",
            "dry": f"Dry filament on {name}? It heats to 65°C for 12 hours, so take any PLA out first."}.get(action)
@@ -222,7 +231,12 @@ def set_slot(work, printer, unit, slot, material, color):
 _printer = printer      # `printer` is also an input name
 
 
-def my_prints(work):
+def my_prints(work, job=None):
+    from .tools import picture
+    if job:
+        p = screen.plan(work.out, job)
+        shown = os.path.join(work.out, job, "preview.png")
+        return [{"type": "text", "text": json.dumps({k: v for k, v in p.items() if k not in ("dir", "files")})}, *([picture(shown)] if os.path.isfile(shown) else [])]
     jobs = []
     for e in os.scandir(work.out):
         try:
@@ -234,6 +248,30 @@ def my_prints(work):
         except (OSError, ValueError):
             continue
     return {"jobs": [j for _, j in sorted(jobs, key=lambda x: -x[0])[:8]]}
+
+
+def change_print(work, job, printer=None, material=None, goal=None, brand=None, changes=None, reset=False, fins=None, pull=None, new_shape=False):
+    from ..easy import pipeline
+    p = screen.plan(work.out, job)
+    asked = p.get("asked") or {}
+    printer, same = printer or p["printer"].lower(), material in (None, p["material"])
+    old = {} if reset else dict(p.get("changes") or {})
+    if not same or printer != p["printer"].lower():          # what suits one filament or printer can harm another
+        old.pop("filament", None)
+    material, check = material or p["material"], None
+    if new_shape:
+        now = work.info()
+        check, path = work._fit_to_print(now, printer, material), work._copy(now)
+    else:
+        path = os.path.join(work.out, "_uploads", os.path.basename(p.get("source") or ""))
+        if not os.path.isfile(path):
+            raise ValueError("the file this print was made from is gone. Bring it in with open_model, then call this again with new_shape true")
+    work.emit(type="working", text="Making the print again")
+    with work.lock:
+        plan = pipeline.prepare(path, printer, material, goal or p["goal"], pull=pull or asked.get("pull"), fins=asked.get("fins", True) if fins is None else fins,
+                                out=work.out, brand=brand or (asked.get("brand") if same else None), name=job,
+                                changes={k: {**old.get(k, {}), **(changes or {}).get(k, {})} for k in options.KINDS})
+    return work._made_ready(plan, check)
 
 
 def ask_to_print(work, job, printer, unit=None, slot=None):
@@ -290,4 +328,4 @@ def saved_settings(work, action, name=None, printer=None, material=None, goal="e
 
 RUN = {"print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design, "save_template": save_template, "my_printers": my_printers, "printer": use_printer,
        "set_slot": set_slot, "my_filament": my_filament, "save_spool": save_spool, "log_spool": log_spool,
-       "my_prints": my_prints, "ask_to_print": ask_to_print}
+       "my_prints": my_prints, "change_print": change_print, "ask_to_print": ask_to_print}

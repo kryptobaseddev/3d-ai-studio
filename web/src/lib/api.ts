@@ -25,6 +25,7 @@ export async function api<T>(path: string, body?: Body, opts: Opts = {}): Promis
     throw new ApiError("Can't reach the app. Check that it is still running.", 0);
   }
   const d = await r.json().catch(() => ({}));
+  opts.signal?.throwIfAborted();            // left halfway: not an empty answer
   if (r.status === 401) dispatchEvent(new Event("signed-out"));
   if (!r.ok) throw new ApiError(d.error || "Something went wrong.", r.status);
   return d as T;

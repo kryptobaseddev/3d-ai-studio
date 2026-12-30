@@ -13,7 +13,8 @@ type Body =
   | { type: "user"; text: string; attachments: { name: string; url?: string | null }[] }
   | { type: "text"; text: string }
   | { type: "model"; model: Model }
-  | { type: "ask"; ask: string; text: string; cost?: string | null; answer?: boolean }
+  | { type: "ask"; ask: string; text: string; cost?: string | null; picture?: string; answer?: boolean }
+  | { type: "picture"; url: string; text: string }
   | { type: "job"; job: string }
   | { type: "print"; job: string; ticket: string }
   | { type: "error"; text: string };
@@ -31,7 +32,8 @@ function cards(news: News[]): Item[] {
     switch (e.type) {
       case "model": if (e.by_hand && news.some((x, k) => k > i && x.type === "model" && x.by_hand === e.by_hand)) return [];      // one card while a setting is moved
         return [{ key, type: "model", model: e as unknown as Model }];
-      case "ask": return [{ key, type: "ask", ask: e.ask, text: e.text, cost: e.cost, answer: news.find((x) => x.type === "answered" && x.ask === e.ask)?.yes }];
+      case "ask": return [{ key, type: "ask", ask: e.ask, text: e.text, cost: e.cost, picture: e.picture, answer: news.find((x) => x.type === "answered" && x.ask === e.ask)?.yes }];
+      case "picture": return [{ key, type: "picture", url: e.url, text: e.text }];
       case "job": return [{ key, type: "job", job: e.job }];
       case "print": return [{ key, type: "print", job: e.job, ticket: e.ticket }];
       default: return [];
@@ -62,8 +64,9 @@ export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
   return [...out, ...cards(after.get(null) ?? [])];
 }
 
-/** One conversation. The server keeps it, so it can be opened on any device, even while Claude is still working. */
-export function useChat(id: string) {
+/** One conversation. The server keeps it, so it can be opened on any device, even while Claude is still working.
+ * `at` is what the person has on screen, when that is more than the chat. */
+export function useChat(id: string, at?: string) {
   const [news, setNews] = useState<News[]>([]);
   const [working, setWorking] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -80,20 +83,25 @@ export function useChat(id: string) {
       const e = data as News;
       if (type === "working") setWorking(e.text);
       else if (type === "note") setNote(e.text);
-      else if (["model", "ask", "answered", "job", "print"].includes(type)) {
+      else if (["model", "ask", "answered", "picture", "job", "print"].includes(type)) {
         setNews((o) => (o.some((x) => x.at === e.at && x.type === e.type && x.call === e.call) ? o : [...o, e]));      // a rejoined answer starts over
-        if (type === "print") void queries.invalidateQueries({ queryKey: ["/api/jobs"] });
+        if (type === "print" || type === "job") void queries.invalidateQueries({ queryKey: ["/api/jobs"] });
       }
     },
   });
   const busy = chat.isLoading || chat.sessionGenerating;
-  useEffect(() => { if (!busy) { setWorking(null); void reload(); } }, [busy, reload]);
+  const was = useRef(false);
+  useEffect(() => {
+    if (!busy) { setWorking(null); void reload(); }
+    if (was.current && !busy) void queries.invalidateQueries();            // the page behind the chat may show something it changed
+    was.current = busy;
+  }, [busy, reload]);
 
   const items = useMemo(() => [...lines(chat.messages, news), ...(note ? [{ key: "note", type: "error" as const, text: note }] : [])], [chat.messages, news, note]);
-  const send = async (text: string, files: Attachment[]) => {
+  const send = async (text: string, files: Attachment[], on = at) => {
     setNote(null); setError(null);
     const content: ContentPart[] = [...files.map((f) => ({ type: f.photo ? "image" : "document", source: { type: "url", value: link(f.id) } }) as ContentPart), ...(text ? [{ type: "text", content: text } as ContentPart] : [])];
-    void chat.sendMessage({ content });
+    void chat.sendMessage({ content }, on ? { body: { at: on } } : undefined);
   };
 
   const opened = useRef(false);
@@ -102,7 +110,7 @@ export function useChat(id: string) {
     if (!first || opened.current || chat.isHydrating) return;
     opened.current = true;
     waiting.delete(id);
-    void send(first.text, first.files);
+    void send(first.text, first.files, first.at);
   });
 
   return {
@@ -114,10 +122,10 @@ export function useChat(id: string) {
 }
 
 /** Start a chat. Its page sends the first message as soon as it opens. */
-const waiting = new Map<string, { text: string; files: Attachment[] }>();
+const waiting = new Map<string, { text: string; files: Attachment[]; at?: string }>();
 export const sayFirst = (chat: string, text: string) => { waiting.set(chat, { text, files: [] }); };
-export async function begin(text: string, files: Attachment[]) {
+export async function begin(text: string, files: Attachment[], at?: string) {
   const { chat } = await api<{ chat: string }>("/api/maker/new", {});
-  waiting.set(chat, { text, files });
+  waiting.set(chat, { text, files, at });
   return chat;
 }

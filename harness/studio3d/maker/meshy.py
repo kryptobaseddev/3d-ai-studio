@@ -16,6 +16,7 @@ from . import keys
 
 BASE = "https://api.meshy.ai"
 CREDITS = 20          # one mesh without textures on the current model
+PICTURE_MODEL, PICTURE = "nano-banana-3", 4          # and its credits, from docs.meshy.ai/en/api/pricing
 
 
 def _base() -> str:
@@ -59,6 +60,19 @@ def start(photo: str | None, words: str | None) -> str:
     else:
         body["prompt"] = (words or "")[:800]
         path = "/openapi/v2/text-to-3d"
+    return _start(path, body)
+
+
+def start_picture(words: str, photo: str | None = None) -> str:
+    """Spends credits: a new picture, or a changed one."""
+    body: dict = {"ai_model": PICTURE_MODEL, "prompt": words[:2000], "aspect_ratio": "1:1", "background": "opaque"}
+    if photo:
+        with open(photo, "rb") as f:
+            body["reference_image_urls"] = ["data:image/jpeg;base64," + base64.b64encode(f.read()).decode()]
+    return _start("/openapi/v2/image-to-image" if photo else "/openapi/v2/text-to-image", body)
+
+
+def _start(path: str, body: dict) -> str:
     try:
         r = _http("POST", path, body)
     except (OSError, ValueError) as e:
@@ -73,6 +87,31 @@ def start(photo: str | None, words: str | None) -> str:
 def wait(task: str, save_to: str, progress=lambda pct: None, stopped=lambda: False,
          timeout: float = 900, every: float = 5) -> str:
     """Wait for a task and download its GLB. Free, and safe to call again."""
+    url = ((_finished(task, progress, stopped, timeout, every).get("output") or {}).get("model_urls") or {}).get("glb")
+    with open(save_to, "wb") as f:
+        f.write(_fetch(url, "model file"))
+    return save_to
+
+
+def wait_picture(task: str, stopped=lambda: False, timeout: float = 300, every: float = 3) -> bytes:
+    urls = (_finished(task, lambda p: None, stopped, timeout, every).get("output") or {}).get("image_urls") or [None]
+    return _fetch(urls[0], "picture", 30 << 20)
+
+
+def _fetch(url, what: str, most: int = 400 << 20) -> bytes:
+    if not isinstance(url, str) or not url.startswith(("https://", _base() + "/")):
+        raise RuntimeError(f"Meshy finished but gave no {what}.")
+    try:
+        with urllib.request.urlopen(url, timeout=120) as r:                        # signed link: no key sent
+            data = r.read(most + 1)
+    except OSError:
+        raise RuntimeError(f"The {what} is made, but downloading it failed. Continue the same task to try again for free.") from None
+    if len(data) > most:
+        raise RuntimeError(f"Meshy's {what} is too big.")
+    return data
+
+
+def _finished(task: str, progress, stopped, timeout: float, every: float) -> dict:
     if not task.replace("-", "").isalnum():
         raise ValueError("that isn't a Meshy task number")
     end, misses = time.monotonic() + timeout, 0
@@ -87,7 +126,7 @@ def wait(task: str, save_to: str, progress=lambda pct: None, stopped=lambda: Fal
             t = {}
         st = t.get("status")
         if st == "SUCCEEDED":
-            break
+            return t
         if st in ("FAILED", "CANCELED", "EXPIRED"):
             why = (t.get("task_error") or {}).get("message") or st.lower()
             raise RuntimeError(f"Meshy couldn't make it: {why}")
@@ -97,10 +136,3 @@ def wait(task: str, save_to: str, progress=lambda pct: None, stopped=lambda: Fal
             raise RuntimeError("Meshy is taking unusually long. Continue the same task later; it won't be charged twice.")
         progress(int(t.get("progress") or 0))
         time.sleep(every)
-    url = ((t.get("output") or {}).get("model_urls") or {}).get("glb")
-    if not url or not url.startswith(("https://", _base())):
-        raise RuntimeError("Meshy finished but gave no model file.")
-    with urllib.request.urlopen(url, timeout=120) as r, open(save_to, "wb") as f:   # signed link: no key sent
-        while chunk := r.read(1 << 20):
-            f.write(chunk)
-    return save_to

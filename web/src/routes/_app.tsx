@@ -2,6 +2,7 @@ import { GearSix } from "@phosphor-icons/react";
 import { createFileRoute, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { brand } from "../lib/api";
+import { Dock } from "../features/chat/Dock";
 import { LivePill } from "../features/printers/LivePill";
 import { nav } from "../nav";
 import { getMe } from "../server/me";
@@ -45,6 +46,7 @@ function Shell() {
         <Link to="/settings" className="gear" aria-current={path === "/settings" ? "page" : undefined}><GearSix size={24} aria-hidden /><span className="sr">Settings</span></Link></div>
       </header>
       <main id="main" key={here?.to ?? path}><Outlet /></main>
+      <Dock />
     </>
   );
 }

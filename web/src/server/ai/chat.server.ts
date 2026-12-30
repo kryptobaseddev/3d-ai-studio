@@ -153,7 +153,7 @@ export const send = answer(async (request, who) => {
     const old = loadChat(id, who);
     const [{ key, model }, box, facts] = await Promise.all([
       engine<{ key: string | null; model: Use | null }>("/api/maker/claude-key"), toolbox(id),
-      engine<{ text: string }>("/api/maker/facts", { body: { chat: id, attachments: files.map((f) => f.id) } })]);
+      engine<{ text: string }>("/api/maker/facts", { body: { chat: id, attachments: files.map((f) => f.id), at: p.forwardedProps?.at } })]);
     if (!key) throw new Error("Claude isn't connected yet. Add a Claude API key in Settings.");
     startChat(id, who, text || "From a photo");
     const message: ModelMessage = { role: "user", content: [

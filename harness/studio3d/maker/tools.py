@@ -92,6 +92,11 @@ TOOLS = [
           {"attachment": {**STR, "description": "photo id"}, "words": {**STR, "description": "used when there is no photo"},
            "longest_mm": {**NUM, "description": "how big to print it"},
            "task": {**STR, "description": "continue a task already paid for"}}, ["longest_mm"]),
+    _tool("make_picture", "Make a picture of an idea with Meshy, for the person to approve before it becomes a model. Spends a few Meshy credits, so they "
+          "are asked first. Give `start` to change an earlier picture or a photo. Returns the picture and its id, which sculpt takes.",
+          {"words": {**STR, "description": "what it shows. Ask for one whole object, front three-quarter view, plain background, sturdy shapes with no thin or floating parts"},
+           "start": {**STR, "description": "id of a picture or photo to change"},
+           "task": {**STR, "description": "continue a task already paid for"}}, ["words"]),
     _tool("resize_model", "Scale the current model so its longest side is this many mm. For scripts, prefer sliders.",
           {"longest_mm": NUM}, ["longest_mm"]),
     _tool("look_up", "Search the printing and modelling rules: wall sizes, clearances for fits, script recipes and fixes.",
@@ -158,6 +163,17 @@ def attachment(root: str, aid: str) -> str:
             if n.startswith(aid + "."):
                 return os.path.join(d, n)
     raise ValueError(f"no attachment {aid!r}")
+
+
+def seen(work, data: bytes, ext: str) -> str:
+    """Keep a picture with the chat. Returns its address, the same one for the same picture."""
+    name = f"seen/{hashlib.sha256(data).hexdigest()[:40]}.{ext}"
+    path = os.path.join(work.dir, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not os.path.exists(path):
+        with open(path, "wb") as f:
+            f.write(data)
+    return f"/api/maker/file?chat={work.chat}&name={name}"
 
 
 def picture(path: str) -> dict:
@@ -271,7 +287,7 @@ class Work:
         r = shop.RUN[name](self, **args) if name in shop.RUN else getattr(self, "_" + name)(**args)
         return r if isinstance(r, list) else [{"type": "text", "text": json.dumps(r)}]
 
-    def _yes(self, text: str, what: str, cost: str | None = None, once: bool = True) -> None:
+    def _yes(self, text: str, what: str, cost: str | None = None, once: bool = True, **show) -> None:
         """Return only when the person said yes. In a chat this waits; over MCP it raises NeedsYes."""
         if cost and self.may_spend():
             self.spent.append(cost)
@@ -284,7 +300,7 @@ class Work:
                 if not self.wait:
                     raise
                 aid = e.ask["id"]
-                self.emit(type="ask", ask=aid, text=text, cost=cost)
+                self.emit(type="ask", ask=aid, text=text, cost=cost, **show)
             while (st := asks.state(self.root, aid)) == "waiting":
                 if self.stopped():
                     asks.answer(self.root, aid, False)
@@ -366,7 +382,13 @@ class Work:
             from .. import tools as T
             made, path, name, how = {"design": {"tool": T.get(name).id, "params": params or {}}}, None, None, "design"
         else:
-            made, path, name = origin.locate(self.out, source)
+            try:
+                made, path, name = origin.locate(self.out, source)
+            except FileNotFoundError:
+                from ..tools import core
+                if kind != "design" or name not in core.every():      # a page showing a design's form calls it design:ID too
+                    raise
+                return self.open(f"template:{name}", params)
             how = "file"
         if made and made.get("design") and origin.why_not(made) is None:
             r = shop.make(self, made["design"]["tool"], {**made["design"]["params"], **(params or {})}, name, opened=opened)
@@ -437,9 +459,10 @@ class Work:
                 what = asks.digest("sculpt", words)
             else:
                 raise ValueError("give a photo or words")
-            left = meshy.balance()
-            self._yes("Make this shape with Meshy?" + (" Your photo is sent to Meshy." if photo else ""), what,
-                      cost=f"{meshy.CREDITS} Meshy credits" + (f" of the {left} you have" if left is not None else ""))
+            mine = photo and attachment in self._pictures()
+            self._yes("Turn this picture into a 3D shape with Meshy?" if mine else
+                      "Make this shape with Meshy?" + (" Your photo is sent to Meshy." if photo else ""), what,
+                      cost=self._credits(meshy.CREDITS), **({"picture": f"/api/maker/file?attachment={attachment}"} if photo else {}))
             self.emit(type="working", text="Meshy is sculpting. This takes a few minutes")
             task = meshy.start(photo, words)
             with open(os.path.join(self.dir, "meshy-tasks.txt"), "a", encoding="utf-8") as f:
@@ -457,6 +480,43 @@ class Work:
             raise RuntimeError(f"{e} (task {task})") from None
         self.emit(type="working", text="Making the shape solid enough to print")
         return self._import(glb, (words or "sculpture")[:40], "meshy", longest_mm, fuse=True)
+
+    def _credits(self, n: int) -> str:
+        left = meshy.balance()
+        return f"{n} Meshy credits" + (f" of the {left} you have" if left is not None else "")
+
+    def _pictures(self) -> list[str]:
+        """Ids of the pictures made in this chat."""
+        try:
+            with open(os.path.join(self.dir, "pictures.txt"), encoding="utf-8") as f:
+                return f.read().split()
+        except FileNotFoundError:
+            return []
+
+    def _make_picture(self, words, start=None, task=None):
+        if not keys.get("meshy"):
+            raise RuntimeError("Meshy isn't connected, and pictures are made there. Describe the idea in words, or build a simple version "
+                               "right away. The person can add Meshy in settings.")
+        if not words.strip():
+            raise ValueError("say what the picture should show")
+        if not task:
+            first = _attachment(self.root, start) if start else None
+            if first and not first.endswith(".jpg"):
+                raise ValueError("that is a 3D file, not a picture")
+            theirs = first and start not in self._pictures()
+            self._yes(f"{'Change this picture' if first else 'Make a picture'} with Meshy? {words[:200]}" + (" Your photo is sent to Meshy." if theirs else ""),
+                      asks.digest("picture", words, start), cost=self._credits(meshy.PICTURE), **({"picture": f"/api/maker/file?attachment={start}"} if first else {}))
+            self.emit(type="working", text="Making the picture")
+            task = meshy.start_picture(words, first)
+        try:
+            data = meshy.wait_picture(task, self.stopped)
+        except RuntimeError as e:
+            raise RuntimeError(f"{e} (task {task})") from None
+        aid = attach(self.root, "picture.png", data)["attachment"]
+        with open(os.path.join(self.dir, "pictures.txt"), "a", encoding="utf-8") as f:
+            f.write(aid + "\n")
+        self.emit(type="picture", url=f"/api/maker/file?attachment={aid}", text=words[:200])
+        return [{"type": "text", "text": json.dumps({"picture": aid, "shown_to_the_person": True})}, picture(_attachment(self.root, aid))]
 
     def _resize_model(self, longest_mm):
         now = self.info()
@@ -509,21 +569,31 @@ class Work:
 
     def _get_ready_to_print(self, printer, material, goal, pull=None, brand=None, fins=True, changes=None, saved=None):
         now = self.info()
+        c = self._fit_to_print(now, printer, material)
+        self.emit(type="working", text="Getting it ready to print")
+        with self.lock:
+            plan = pipeline.prepare(self._copy(now), printer, material, goal, pull=pull, out=self.out,
+                                    brand=brand, fins=fins, changes=changes, saved=saved,
+                                    name=f"{slugify(now['name']) or 'model'}-{self.chat[:6]}")
+        return self._made_ready(plan, c, version=now["version"], upload=self._upload(now))
+
+    def _copy(self, info: dict) -> str:
+        """The version's file as the rest of the app knows it, so the print can be changed later from any page."""
+        return os.path.join(self.out, "_uploads", self._upload(info))
+
+    def _made_ready(self, plan: dict, check: dict | None = None, **more) -> dict:
+        self.emit(type="job", job=plan["job"], printer=plan["printer"], material=plan["material"], goal=plan["goal"], **more)
+        return {**{k: plan[k] for k in ("job", "printer", "material", "goal", "changes", "size_mm", "notes", "issues", "warnings", "slice")},
+                **({"check": check} if check else {})}
+
+    def _fit_to_print(self, now: dict, printer: str, material: str) -> dict:
         c = shape.check(shape.load(self.path(now)), settings.PRINTERS[printer]["bed"], material, now["pieces"])
         if not c["ready"]:
             if any("build volume" in p for p in c["problems"]):
                 raise ValueError(f"It doesn't fit the {settings.PRINTERS[printer]['tag']}: {c['size_mm']} mm. Resize or split it.")
             self._yes("This model failed the print check: " + "; ".join(p.split(": ", 1)[-1] for p in c["problems"])[:400]
                       + ". Get it ready anyway?", asks.digest("print anyway", now["version"], printer))
-        self.emit(type="working", text="Getting it ready to print")
-        with self.lock:
-            plan = pipeline.prepare(self.path(now), printer, material, goal, pull=pull, out=self.out,
-                                    brand=brand, fins=fins, changes=changes, saved=saved,
-                                    name=f"{slugify(now['name']) or 'model'}-{self.chat[:6]}")
-        plan["check"] = c
-        self.emit(type="job", job=plan["job"], version=now["version"], upload=self._upload(now), printer=printer,
-                  material=material, goal=goal, plan=plan)
-        return {k: plan[k] for k in ("job", "printer", "material", "goal", "size_mm", "notes", "issues", "warnings", "slice", "check")}
+        return c
 
 
 _attachment = attachment      # `attachment` is also an input name above

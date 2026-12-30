@@ -121,6 +121,14 @@ def test_settings_are_checked_when_a_script_is_built(room):
     assert r["check"]["size_mm"][0] == 30 and c.adjust({"look": "deep"})["size_mm"][1] == 30
 
 
+def test_words_as_settings_reach_claude_too(room):
+    from studio3d.maker import prompt
+    c = room.new()
+    run(c, "build_model", name="tag", script="def build():\n    return box(30, 9, 3) if P['name'] else cube(5)", sliders=[{"key": "name", "label": "Name", "type": "text", "value": "Mia"}])
+    assert "name='Mia'" in prompt.facts(c.work)
+    assert room.new().open("design:hinged_box")["adjustable"]["yes"]
+
+
 # ---- scripts kept as templates stay on this computer
 
 def test_a_chat_model_becomes_a_template(room, tmp_path):
