@@ -186,6 +186,8 @@ class Updates:
 
     def _run(self, main) -> str | None:
         """Returns why it didn't happen. When it does happen, this program is gone before the end."""
+        if self.back and self.stop.wait(2):              # the page gets its answer before we are stopped
+            return None
         s = helper("status" if self.back else "fetch")
         while s and s["state"] in ("fetching", "copying"):               # a backup being made comes first
             if self.stop.wait(1):

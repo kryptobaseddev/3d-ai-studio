@@ -173,6 +173,7 @@ def test_only_admins_and_with_the_same_care_as_an_update(tmp_path, monkeypatch):
             assert h.heard == ["copy 14"] and s["why"] is None
             assert go("/api/backups/restore", {"name": "../state.json"}, me)[0] == 400
             ok(go("/api/backups/restore", {"name": s["copies"][0]["name"]}, me))
+            assert h.heard == ["copy 14"] and ok(go("/api/backups", None, me))["restoring"]["state"] == "waiting"      # the page is answered first
             until(lambda: h.heard == ["copy 14", "restore " + s["copies"][0]["name"]])
             assert ok(go("/api/backups", None, me))["restoring"]["state"] == "installing"
             assert ok(go("/api/updates", None, me))["state"] == "idle"
