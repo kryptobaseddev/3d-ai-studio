@@ -32,8 +32,8 @@ export function Agent({ on, seen, reload }: { on: boolean; seen: z.infer<typeof 
   const text = key && APPS[app].text(`${location.origin}/mcp`, key);
   return (
     <section className="card">
-      <h2>Connect an agent</h2>
-      <p className="soft" role="status">{seen.at ? `${seen.name ?? "An agent"} connected, ${ago(seen.at)}` : key ? "Waiting for your agent" : on ? "Key made, not used yet" : "Let Claude or another app design and prepare prints here"}</p>
+      <h2>Let an agent use {brand.name} (MCP)</h2>
+      {on && <p className="soft" role="status">{seen.at ? `${seen.name ?? "An agent"} connected, ${ago(seen.at)}` : key ? "Waiting for your agent" : "Not used yet"}</p>}
       {text && <>
         <Choices label="Where is your agent?" value={app} options={(Object.keys(APPS) as App[]).map((k) => ({ value: k, label: APPS[k].label }))} onChange={(v) => { setApp(v); setCopied(false); }} />
         <p>{APPS[app].where} The key is shown only once.</p>

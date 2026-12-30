@@ -34,7 +34,7 @@ export function Address({ onSaved }: { onSaved: () => Promise<unknown> }) {
   const save = useAction(async (address: string) => { await api("/api/spools/address", { address }); await onSaved(); });
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); void save.run(String(new FormData(e.currentTarget).get("a"))); }}>
-      <Field label="Address a phone should open" help="Use this computer's name on your home network. It goes on every label and tag, so pick one that will not change.">
+      <Field label="Address a phone should open" help="This computer's name or address on your network. It is printed on every label, so pick one that will not change.">
         {(id, h) => <input id={id} aria-describedby={h} name="a" type="url" defaultValue={here} placeholder="http://my-mac.local:8765" required />}</Field>
       <ErrorNote>{save.error}</ErrorNote>
       <div><Button type="submit" busy={save.busy}>Save address</Button></div>
@@ -58,12 +58,12 @@ function Label({ s, address, reload }: { s: Spool; address: string | null; reloa
   const copy = () => navigator.clipboard ? navigator.clipboard.writeText(url).then(() => say("Copied."), () => say("Press and hold the link to copy it.")) : say("Press and hold the link to copy it.");
   return (
     <div className="stack">
-      <div className="qr"><img src={qr(url)} alt={`QR code for spool ${s.id}`} /><p>Scan this with a phone camera to open this spool. It needs no tag.</p></div>
+      <div className="qr"><img src={qr(url)} alt={`QR code for spool ${s.id}`} /></div>
       <code>{url}</code>
       <div className="row"><Button onClick={() => void copy()}>Copy link</Button>
         {window.NDEFReader && <Button onClick={() => void write.run()} busy={write.busy}>Write an NFC tag</Button>}</div>
       <p role="status">{said}</p><ErrorNote>{write.error}</ErrorNote>
-      {!window.NDEFReader && <p className="help">To make an NFC tag, copy the link and write it to an NTAG215 sticker with a free app such as NFC Tools. Then tapping the sticker opens this spool.</p>}
+      {!window.NDEFReader && <details><summary>Make an NFC tag</summary><p>Copy the link and write it to an NTAG215 sticker with an app such as NFC Tools.</p></details>}
     </div>
   );
 }
@@ -79,7 +79,6 @@ export function Detail({ s, d, act, reload, onClose, note }: { s: Spool; d: Data
       {note && <p className="note" role="status">{note}</p>}
       <ErrorNote>{quick.error}</ErrorNote>
       {s.archived ? <div><Button onClick={() => void quick.run("restore", {})}>Put it back on the list</Button></div> : <>
-        {s.bambu_tag && <p className="soft">This spool has a Bambu tag, so the printer recognises it and counts it down by itself.</p>}
         {!s.bambu_tag && slots.length > 0 && <div className="stack"><h3>{inside ? "Move it to" : "Put it in"}</h3>
           {d.printers.map((p) => { const mine = slots.filter((o) => o.p === p); return mine.length > 0 && <div key={p.name} className="stack tight">
             {d.printers.length > 1 && <span className="soft">{p.name}</span>}

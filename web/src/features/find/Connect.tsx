@@ -41,11 +41,10 @@ export function FindSettings() {
   return (
     <section className="card">
       <h2>Finding models</h2>
-      <div className="switch"><span><b>Thingiverse</b><small>{on ? "Connected. Its models show up when you search." : "Shows Thingiverse models right in the app. Free."}</small></span>
+      <div className="switch"><span><b>Thingiverse</b><small>{on ? "Connected" : "Not connected"}</small></span>
         {on ? <Button kind="danger" busy={off.busy} onClick={() => void off.run()}>Disconnect</Button> : !open && <Button onClick={() => setOpen(true)}>Connect</Button>}</div>
       {!on && open && <TokenForm url={data.thingiverse.get_a_token} done={() => setOpen(false)} />}
       <ErrorNote>{off.error}</ErrorNote>
-      <p className="soft">MakerWorld, Printables and STLBuddy don't let other apps show their models. For those, the app opens the site and picks up what you download.</p>
     </section>
   );
 }

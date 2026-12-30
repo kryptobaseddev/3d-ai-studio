@@ -7,8 +7,8 @@ import { useAction } from "../../lib/hooks";
 import { Button, ErrorNote, Field, Switch } from "../../ui";
 
 const SERVICES = {
-  claude: { name: "Claude", why: "Designs what you ask for. Pay per use.", keys: "https://platform.claude.com/keys/api-keys" },
-  meshy: { name: "Meshy", why: "Optional. People, animals and round shapes.", keys: "https://www.meshy.ai/developers/keys" },
+  claude: { name: "Claude", keys: "https://platform.claude.com/keys/api-keys" },
+  meshy: { name: "Meshy", keys: "https://www.meshy.ai/developers/keys" },
 } as const;
 type Service = keyof typeof SERVICES;
 
@@ -57,7 +57,8 @@ function Blender({ on, reload }: { on: boolean; reload: () => Promise<void> }) {
   const turn = useAction(async (v: boolean) => { await api("/api/maker/blender", { on: v }); await reload(); if (v) await test.refetch(); });
   return (
     <div className="stack">
-      <Switch label="Blender" help={on ? <Health test={test} /> : "Optional. Lets Claude work in Blender on your computer."} checked={on} onChange={(v) => void turn.run(v)} />
+      <Switch label="Blender" checked={on} onChange={(v) => void turn.run(v)} />
+      {on && <Health test={test} />}
       {on && test.data?.ok === false && <div className="row"><Button busy={test.isFetching} onClick={() => void test.refetch()}>Test again</Button><Out href="https://www.mcp-for-blender.com">Get the add-on</Out></div>}
       <ErrorNote>{turn.error}</ErrorNote>
     </div>
@@ -71,7 +72,7 @@ export function Service({ s }: { s: Service }) {
 }
 
 function One({ s, on, reload, start = false }: { s: Service; on: boolean; reload: () => Promise<void>; start?: boolean }) {
-  const { name, why, keys } = SERVICES[s];
+  const { name, keys } = SERVICES[s];
   const [key, setKey] = useState("");
   const [edit, setEdit] = useState(start);
   const test = useTest(s, on);
@@ -79,7 +80,7 @@ function One({ s, on, reload, start = false }: { s: Service; on: boolean; reload
   const remove = useAction(async () => { await api("/api/maker/keys", { service: s, key: "" }); await reload(); });
   return (
     <div className="stack">
-      <div className="switch"><span><b>{start ? `Connect ${name} once, then just ask` : name}</b>{on ? <Health test={test} /> : <small>{why}</small>}</span>
+      <div className="switch"><span><b>{start ? `Connect ${name} once, then just ask` : name}</b>{on && <Health test={test} />}</span>
         {!edit && <span className="row">{on && <Button kind="quiet" disabled={test.isFetching} onClick={() => void test.refetch()}>Test</Button>}<Button onClick={() => setEdit(true)}>{on ? "Change" : "Connect"}</Button></span>}</div>
       {edit && <form className="stack" onSubmit={(e) => { e.preventDefault(); void save.run(); }}>
         <Field label={`${name} API key`}>{(id, h) => <input id={id} aria-describedby={h} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} required />}</Field>

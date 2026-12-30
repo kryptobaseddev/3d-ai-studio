@@ -30,9 +30,8 @@ function Printers() {
   if (p) return <><h1>Connect {p.name}</h1><Code p={p} done={() => setP(undefined)} back={() => setP(undefined)} /></>;
   return <>
     <h1>{some ? "Any more printers?" : "Connect your printers"}</h1>
-    <p className="soft">Then you can see what they are doing and what filament is loaded, and print from here.</p>
     <Nearby pick={setP} />
-    <Button kind={some ? "main" : "quiet"} onClick={() => void navigate({ to: "/setup", search: { step: "helpers" } })}>{some ? "Next" : "I will do this later"}</Button>
+    <Button kind={some ? "main" : "quiet"} onClick={() => void navigate({ to: "/setup", search: { step: "helpers" } })}>{some ? "Next" : "Skip for now"}</Button>
   </>;
 }
 
@@ -41,8 +40,7 @@ function Helpers() {
   const { data } = useQuery(status);
   const ready = data?.claude.connected;
   return <>
-    <h1>Design by asking</h1>
-    <p className="soft">Say what you need, or show a photo, and Claude makes a model you can print. Paste your keys once; they stay on this machine.</p>
+    <h1>Connect Claude and Meshy</h1>
     {data && <section className="card"><Service s="claude" /><hr /><Service s="meshy" /></section>}
     <Button kind={ready ? "main" : "quiet"} onClick={() => void navigate({ to: "/", replace: true })}>{ready ? <>Start making things <ArrowRight size={18} aria-hidden /></> : "Skip for now"}</Button>
   </>;

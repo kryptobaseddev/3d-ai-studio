@@ -31,14 +31,14 @@ export function Nearby({ pick }: { pick: (p: Found) => void }) {
     if (x.saved) throw new Error("That printer is already connected.");
     pick(x);
   });
-  if (isFetching) return <div className="stack"><p className="soft" role="status">Looking for printers on your network. This takes about ten seconds.</p><Skeleton rows={2} height={68} /></div>;
+  if (isFetching) return <div className="stack"><p className="soft" role="status">Looking on your network</p><Skeleton rows={2} height={68} /></div>;
   return <>
     <ErrorNote>{error?.message}</ErrorNote>
     {!!found?.length && <div className="stack">{found.map((x) => <FoundRow key={x.serial} x={x} pick={pick} />)}</div>}
-    {found?.length === 0 && <p>No printer answered. Check that it is switched on and on the same network as this app.</p>}
+    {found?.length === 0 && <p>No printers found.</p>}
     <div><Button icon={<MagnifyingGlass size={20} />} onClick={() => void refetch()}>Look again</Button></div>
     <form className="stack" onSubmit={(e) => { e.preventDefault(); void byIp.run(); }}>
-      <Field label="Not listed? Type its IP address" help="It is on the printer's screen, under Settings, then WLAN. The app works out the rest.">
+      <Field label="IP address" help="On the printer's screen: Settings, then WLAN.">
         {(id, h) => <input id={id} aria-describedby={h} required inputMode="decimal" placeholder="192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} />}</Field>
       <ErrorNote>{byIp.error}</ErrorNote>
       <div><Button type="submit" busy={byIp.busy}>Find this printer</Button></div>
@@ -66,9 +66,9 @@ export function Code({ p, done, back }: { p: Found; done: () => void; back: () =
         {!p.model && <form.Field name="model" validators={{ onSubmit: ({ value }) => (value ? undefined : "Choose which printer this is.") }}>{(f) => <>
           <Choices label="Which printer is it?" value={f.state.value} onChange={f.handleChange} options={[{ value: "h3c", label: "H3C" }, { value: "a1", label: "A1" }]} />
           <ErrorNote>{f.state.meta.errors[0]}</ErrorNote></>}</form.Field>}
-        <form.Field name="code">{(f) => <Field label="Access code" help="The printer's own password. On its screen, open Settings, then WLAN. You type it here once.">
+        <form.Field name="code">{(f) => <Field label="Access code" help="The printer's own password. On its screen: Settings, then WLAN. You type it here once.">
           {(id, h) => <input id={id} aria-describedby={h} required autoFocus value={f.state.value} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>
-        <form.Field name="name">{(f) => <Field label="What should it be called here?">{(id) => <input id={id} required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>
+        <form.Field name="name">{(f) => <Field label="Name">{(id) => <input id={id} required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>
         {open() && <p className="error"><span>This page is not encrypted. Do this step on the computer running the app, so the code doesn't cross your network.</span></p>}
         <ErrorNote>{save.error}</ErrorNote>
         <Button kind="main" type="submit" busy={save.busy}>{save.busy ? "Checking the code" : "Connect"}</Button>

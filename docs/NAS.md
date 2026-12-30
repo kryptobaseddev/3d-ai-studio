@@ -10,9 +10,13 @@ used on a Linux PC. The ARM image has not been built.
 | Intel or AMD | `linux/amd64` | Everything |
 | ARM | `linux/arm64` | Everything except the last step. Bambu Lab has no Bambu Studio for ARM Linux, so the app gives you the turned model and the settings, and you finish in Bambu Studio on a computer |
 
-The storage or device page in UGOS names the processor.
+The DXP4800 Pro and DXP8800 Ultra are Intel, so they run everything, slicing included.
 
 ## Set it up
+
+Run it on one NAS only, next to your other containers (here the DXP4800 Pro). Two copies would each have their own account and
+prints. Port 8765 must be free; change `APP_PORT` if not. Idle it uses about 120 MB of memory, and slicing a big model can take
+a few GB for a minute. Put `data` on an SSD volume if you have one.
 
 1. Put this repository in a shared folder on the NAS, and copy `.env.example` to `.env`.
 2. In `.env` set, with your NAS's own address:

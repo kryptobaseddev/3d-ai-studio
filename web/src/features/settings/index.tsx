@@ -53,15 +53,13 @@ function Phone({ account }: { account: Account }) {
     <section className="card">
       <h2>Add a phone</h2>
       {!code ? <>
-        <p className="soft">Scan a code with the phone's camera and it is signed in. No typing.</p>
         <ErrorNote>{add.error}</ErrorNote>
         <div><Button kind="main" icon={<DeviceMobile size={20} />} busy={add.busy} onClick={() => void add.run()}>Show the code</Button></div>
       </> : <>
-        {base ? <><Qr text={`${base}/welcome#code=${code}`} /><p className="soft">Point the phone's camera here. The phone must be on the same network as this app.</p></>
+        {base ? <><Qr text={`${base}/welcome#code=${code}`} /><p className="soft">Scan with the phone's camera, on the same network. Works once, for ten minutes.</p></>
           : <p className="soft">{account.container
             ? "Phones can't reach the app yet. Set APP_BIND=0.0.0.0 and STUDIO3D_URL to this computer's address in the .env file, then restart it."
             : "Phones can't reach the app yet. Start it with --host 0.0.0.0 to open it to your home network."}</p>}
-        <p className="soft">The code works once, for ten minutes.</p>
       </>}
     </section>
   );
@@ -103,7 +101,7 @@ function Me() {
     <section className="card">
       <h2>Your account</h2>
       <p>{me.name}<br /><span className="soft">{me.email}</span></p>
-      {open && <form className="stack" onSubmit={(e) => { e.preventDefault(); void save.run(); }}>{box("now", "Current password")}{box("next", "New password", "At least 8 characters.")}
+      {open && <form className="stack" onSubmit={(e) => { e.preventDefault(); void save.run(); }}>{box("now", "Current password")}{box("next", "New password, 8 characters or more")}
         <ErrorNote>{save.error}</ErrorNote><div className="row"><Button kind="main" type="submit" busy={save.busy}>Save</Button><Button kind="quiet" onClick={() => setOpen(false)}>Not now</Button></div></form>}
       {!open && <div className="row"><Button onClick={() => setOpen(true)}>Change password</Button><Button busy={leave.busy} onClick={() => void leave.run()}>Sign out</Button></div>}
     </section>
@@ -119,10 +117,10 @@ function Install() {
   const how = /iPhone|iPad/.test(ua) ? "In Safari, tap Share, then Add to Home Screen." : /Android/.test(ua) ? "In Chrome, open the menu, then Add to Home screen." : /Mac/.test(ua) && !/Chrome|Firefox/.test(ua) ? "In Safari, open the File menu, then Add to Dock." : "In Chrome or Edge, use the install button at the end of the address bar.";
   return (
     <section className="card">
-      <h2>Keep it as an app</h2>
-      <p className="soft">It gets its own icon and opens without the browser around it.{!ask && ` ${how}`}</p>
+      <h2>Install as an app</h2>
+      {!ask && <p>{how}</p>}
       {ask ? <div><Button icon={<DownloadSimple size={20} />} onClick={() => void ask.prompt()}>Install</Button></div>
-        : !isSecureContext && <p className="soft">On this address some browsers only make a shortcut. The full app needs a secure (https) address.</p>}
+        : !isSecureContext && <p className="soft">Some browsers need an https address for this.</p>}
     </section>
   );
 }

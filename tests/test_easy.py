@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -218,6 +219,41 @@ def test_page_prepares_a_download(page, me):
     assert page(f"/files/{job}/plan.json", person=me)[0] == 404
     jobs = json.loads(page("/api/jobs", person=me)[1])["jobs"]
     assert [j["job"] for j in jobs] == [job] and "dir" not in jobs[0]
+
+
+def test_prints_can_be_hidden_and_deleted(page, me, tmp_path):
+    out = tmp_path / "out"
+    make = {"download": "hook.stl", "printer": "H3C", "material": "PLA", "goal": "fast"}
+    job = json.loads(page("/api/prepare", make, me)[1])["job"]
+    hidden = lambda: [j["hidden"] for j in json.loads(page("/api/jobs", person=me)[1])["jobs"]]
+    assert hidden() == [False]
+    assert page("/api/jobs/hide", {"jobs": [job], "on": True}, me)[0] == 200 and hidden() == [True]
+    assert page("/api/jobs/hide", {"jobs": [job], "on": False}, me)[0] == 200 and hidden() == [False]
+    page("/api/jobs/hide", {"jobs": [job], "on": True}, me)
+    os.utime(out / job / "plan.json", (time.time() + 60,) * 2)                           # made again
+    assert hidden() == [False]
+    d = out / "_builds" / "clip"
+    d.mkdir(parents=True)
+    hook().export(d / "model.stl")
+    (d / "report.json").write_text('{"print_ready": true}')
+    (out / "camera").mkdir()
+    for bad in ({"jobs": [job, "nope"]}, {"jobs": ["../x"]}, {"jobs": ["_uploads"]}, {"jobs": ["camera"]}, {"jobs": [job], "designs": ["../clip"]}):
+        assert page("/api/jobs/delete", bad, me)[0] == 400
+    assert (out / job).exists() and d.exists() and (out / "_uploads" / "hook.stl").exists()
+    assert page("/api/jobs/delete", {"jobs": [job]}, headers={"X-Private": "1"})[0] == 404   # not for a model to press
+    assert page("/api/jobs/delete", {"jobs": [job], "designs": ["clip"]}, me)[0] == 200
+    assert not (out / job).exists() and not d.exists() and not (out / "_uploads" / "hook.stl").exists() and hidden() == []
+    assert (tmp_path / "dl" / "hook.stl").exists()                                       # the person's own download stays
+
+
+def test_deleting_a_print_keeps_a_model_others_still_use(page, me, tmp_path):
+    out = tmp_path / "out"
+    job = json.loads(page("/api/prepare", {"download": "hook.stl", "printer": "H3C", "material": "PLA", "goal": "fast"}, me)[1])["job"]
+    chat = out / "_maker" / "abc"
+    chat.mkdir(parents=True)
+    (chat / "events.jsonl").write_text(json.dumps({"type": "model", "upload": "hook.stl"}) + "\n")
+    assert page("/api/jobs/delete", {"jobs": [job]}, me)[0] == 200
+    assert not (out / job).exists() and (out / "_uploads" / "hook.stl").exists()
 
 
 def test_agents_designs_show_up_and_can_be_printed(page, me, tmp_path):
