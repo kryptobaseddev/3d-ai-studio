@@ -49,6 +49,9 @@ benchmark. A static React + three.js app previews results.
     `print` report, `.summary()` the tidy one, `.wait_change(version)` blocks until news. Never open a second
     connection. Bambuddy, bambu-printer-mcp and Bambu Studio are GPL/AGPL: use facts, never code.
     Tests: `tests/test_bambu.py` (simulated printer).
+  - `plate/` — the build plate editor's engine: arrange, cut, paint, and slice what's on it. `plate.change(out, id, ops)` does every change. Painting
+    and packing are Rust in `harness/plate-core`, built to `plate/core.wasm` by `bin/build-plate`; the browser runs the same file. Screen:
+    `web/src/features/plate`. See docs/APP.md. Tests: `tests/test_plate.py`.
   - `find/`: search model sites and bring a model in with its creator and license (docs/FIND.md)
 - **Loading model (hybrid, optimized for ~0 always-on cost):**
   - `skills/` — ONLY the native user-invocable entry points: `model3d`, `grill-me`.

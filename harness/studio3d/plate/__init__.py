@@ -825,6 +825,9 @@ def _do_swap(out, p, op, have):
     got = files.read(rich) if made and os.path.isfile(rich) else files.read(os.path.join(out, "_uploads", upload))
     new = [q for g in got for q in g["parts"]]
     old = [{**q, "v": _mesh(out, q)[0] * o["size"], "f": _mesh(out, q)[1], "paint": _paint(out, q)} for q in o["parts"]]
+    if np.prod(o["size"]) < 0:
+        for q in old:
+            q["f"], q["paint"] = core.turned_over(q["v"], q["f"], q["paint"])
     olo, ohi = np.min([q["v"].min(0) for q in old], 0), np.max([q["v"].max(0) for q in old], 0)
     nlo, nhi = new[0]["v"].min(0), new[0]["v"].max(0)
     same = np.abs((nhi - nlo) - (ohi - olo)).max() < .05
@@ -863,7 +866,10 @@ def as_upload(out: str, id: str, object: str) -> str:
     import trimesh
     flip = np.prod(o["size"]) < 0
     m = trimesh.util.concatenate([trimesh.Trimesh(_mesh(out, q)[0] * o["size"], _mesh(out, q)[1][:, ::-1] if flip else _mesh(out, q)[1], process=False) for q in o["parts"]])
-    name = f"{slugify(o['name']) or 'model'}-{o['id']}.stl"
+    base, n = slugify(o["name"]) or "model", 1
+    while os.path.exists(os.path.join(out, "_uploads", name := f"{base}{f'-{n}' if n > 1 else ''}.stl")):
+        n += 1
+    os.makedirs(os.path.join(out, "_uploads"), exist_ok=True)
     m.export(os.path.join(out, "_uploads", name))
     return name
 

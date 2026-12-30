@@ -132,6 +132,24 @@ def test_a_print_keeps_places_paint_and_the_way_back(out, p):
     assert plate.start(out, f"print:{plan['job']}")["id"] == again["id"]
 
 
+def test_words_come_back_on_the_same_model_with_its_paint(out, p):
+    from studio3d.tools import export
+    _go(out, p, {"do": "mirror", "axis": "x"}, {"do": "paint", "color": "#2a9d8f", "where": {"from_mm": 10, "to_mm": 14}}, {"do": "move", "x": 90, "y": 80})
+    o = plate._raw(out, p["id"])["objects"][0]
+    up = plate.as_upload(out, p["id"], o["id"])
+    words = trimesh.creation.box((20, 6, 1))
+    words.apply_translation((5, 0, 30.5))
+    block = trimesh.creation.box((60, 40, 30))
+    block.apply_translation((0, 0, 15))
+    os.makedirs(os.path.join(out, "_tools", "made"))
+    part = lambda n, c: SimpleNamespace(piece="main", name=n, color=c)
+    export.color_3mf([(block, part("model", "#8ecae6")), (words, part("Text", "#023047"))], os.path.join(out, "_tools", "made", "model.3mf"), "made")
+    q = _go(out, p, {"do": "swap", "object": o["id"], "upload": up, "made": "made"})["objects"]
+    assert len(q) == 1 and q[0]["id"] == o["id"] and np.allclose(q[0]["at"], [90, 80])
+    by = _area_by_color(out, p)
+    assert by["#2a9d8f"] == pytest.approx(800, rel=.02) and by["#023047"] == pytest.approx(words.area) and "#8ecae6" not in by
+
+
 def test_overlaps_are_not_sliced(out, p):
     q = _go(out, p, {"do": "copy"})
     _go(out, p, *[{"do": "move", "object": o["id"], "x": 100, "y": 100} for o in q["objects"]])

@@ -71,6 +71,11 @@ def read_3mf(path: str, palette: list | None = None) -> list[dict]:
                     palette = [c[:7] for c in json.loads(z.read("Metadata/project_settings.config")).get("filament_colour") or []]
                 except (ValueError, AttributeError, TypeError):
                     pass
+            if "Metadata/bambuly.config" in names and not named:      # files this app writes name their colors here
+                try:
+                    palette = [str(c)[:7] for c in json.loads(z.read("Metadata/bambuly.config")).get("colors") or []] or palette
+                except (ValueError, AttributeError, TypeError):
+                    pass
             if "Metadata/model_settings.config" in names:
                 for ob in xml(z.read("Metadata/model_settings.config")).iter("object"):
                     for el in (ob, *ob.iter("part")):
