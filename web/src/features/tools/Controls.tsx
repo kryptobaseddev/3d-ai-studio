@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
-import { ErrorNote, Field, Switch } from "../../ui";
+import { Choices, ErrorNote, Field, Switch, useHelp } from "../../ui";
+import { ScrollRow } from "../../ui/ScrollRow";
 import type { Param } from "./catalog";
 import "./controls.css";
 
@@ -9,7 +10,7 @@ export type Values = Record<string, unknown>;
 
 /** What the form starts with: the given values, or each setting's usual one. */
 export const start = (params: Param[], given: Values = {}): Values => Object.fromEntries(params.map((p) => {
-  const x = given[p.name] ?? p.default;
+  const x = given[p.name] ?? (p.default || p.example || p.default);
   return [p.name, p.type === "list" && Array.isArray(x) ? x.join("\n") : x ?? (p.type === "bool" ? false : "")];
 }));
 
@@ -24,12 +25,54 @@ export function filled(params: Param[], v: Values): Values {
   return out;
 }
 
-/** The settings of a design, a template or a model from the chat. The less used ones fold away. */
+const isFont = (p: Param) => p.type === "choice" && /(^|_)font$/.test(p.name);
+const FILES = ["image", "model", "svg", "audio"];
+const kindOf = (p: Param) => p.advanced ? "more" : p.type === "color" ? "colors" : p.type === "number" || p.type === "integer" ? "size"
+  : FILES.includes(p.type) || p.type === "text" || p.type === "list" || isFont(p) ? "words" : "style";
+
+/** The settings of a design, a template or a model from the chat. More than a handful are sorted into tabs, so each is a tap away. */
 export function Controls({ params, value, onChange }: { params: Param[]; value: Values; onChange: (name: string, x: unknown) => void }) {
   const used = params.filter((p) => Object.entries(p.show_if ?? {}).every(([k, ok]) => ok.includes(value[k])));
-  const main = used.filter((p) => !p.advanced), more = used.filter((p) => p.advanced);
-  const show = (p: Param) => <Control key={p.name} p={p} value={value[p.name]} set={(x) => onChange(p.name, x)} />;
-  return <>{main.map(show)}{more.length > 0 && <details open={!main.length || undefined}><summary>More choices</summary><div className="stack">{more.map(show)}</div></details>}</>;
+  const of = (k: string) => used.filter((p) => kindOf(p) === k);
+  const words = of("words"), files = words.filter((p) => FILES.includes(p.type)).length;
+  const tabs = [{ id: "words", name: !files ? "Words" : files === words.length ? "File" : "Content" }, { id: "style", name: "Style" }, { id: "size", name: "Size" },
+    { id: "colors", name: "Colors" }, { id: "more", name: "More" }].filter((t) => of(t.id).length);
+  const [tab, setTab] = useState("");
+  const now = tabs.find((t) => t.id === tab) ?? tabs[0];
+  const base = useId();
+  const few = used.length <= 4;
+  const show = (list: Param[]) => list.map((p) => <Control key={p.name} p={p} value={value[p.name]} set={(x) => onChange(p.name, x)} />);
+  if (few || !now) return <div className="settings">{show([...used].sort((a, b) => Number(!!a.advanced) - Number(!!b.advanced)))}</div>;
+  const step = (e: KeyboardEvent) => {
+    const way = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!way) return;
+    e.preventDefault();
+    const next = tabs[(tabs.indexOf(now) + way + tabs.length) % tabs.length];
+    setTab(next.id); document.getElementById(base + next.id)?.focus();
+  };
+  return <>
+    <div className="tabs" role="tablist" aria-label="Settings" onKeyDown={step}>{tabs.map((t) => <button key={t.id} id={base + t.id} type="button" role="tab"
+      aria-selected={t === now} aria-controls={base} tabIndex={t === now ? 0 : -1} onClick={() => setTab(t.id)}>{t.name}</button>)}</div>
+    <div className={`settings of-${now.id}`} role="tabpanel" id={base} aria-labelledby={base + now.id}>{show(of(now.id))}</div>
+  </>;
+}
+
+/** Lettering, each shown in itself. The files are the ones the model is cut from. */
+export function Fonts({ p, value, set }: { p: Param; value: unknown; set: (v: unknown) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ inline: "center", block: "nearest" }); }, []);
+  return <div ref={ref} className="fonts"><style>{p.choices!.map((c) => `@font-face{font-family:"cut-${c.value}";src:url(/api/tools/font?id=${c.value});font-display:swap}`).join("")}</style>
+    <b>{p.label}</b><ScrollRow label={p.label}>{p.choices!.map((c) => <button key={c.value} type="button" aria-pressed={c.value === value} style={{ fontFamily: `"cut-${c.value}"` }} onClick={() => set(c.value)}>{c.label}</button>)}</ScrollRow></div>;
+}
+
+/** A size on one line: its name, a slider, and a box to type in. */
+function Size({ p, value, set }: { p: Param; value: unknown; set: (v: unknown) => void }) {
+  const id = useId();
+  const { button, note } = useHelp(p.label, p.help, id + "h");
+  return <div className="size"><span className="label"><label htmlFor={id}>{p.label}</label>{button}</span>
+    <input type="range" tabIndex={-1} aria-hidden min={p.min!} max={p.max!} step={p.step ?? (p.type === "integer" ? 1 : "any")} value={Number(value)} onChange={(e) => set(e.target.value)} />
+    <span className="amount"><input id={id} aria-describedby={p.help ? id + "h" : undefined} required={p.required} type="number" inputMode="decimal" min={p.min!} max={p.max!} step={p.type === "integer" ? 1 : "any"} value={String(value)} onChange={(e) => set(e.target.value)} />{p.unit && <small>{p.unit}</small>}</span>
+    {note}</div>;
 }
 
 /** Runs `work` with the newest values as someone moves a setting. One at a time; values it can't keep up with are skipped. */
@@ -66,8 +109,9 @@ function Control({ p, value, set }: { p: Param; value: unknown; set: (v: unknown
   });
   if (p.type === "bool") return <Switch label={p.label} help={p.help} checked={!!value} onChange={set} />;
   const number = p.type === "number" || p.type === "integer";
-  const step = p.step ?? (p.type === "integer" ? 1 : undefined);
-  const slider = number && p.min != null && p.max != null;
+  if (number && p.min != null && p.max != null) return <Size p={p} value={value} set={set} />;
+  if (isFont(p)) return <Fonts p={p} value={value} set={set} />;
+  if (p.type === "choice" && p.choices!.length <= 5) return <Choices label={p.label} value={String(value)} options={p.choices!} onChange={set} />;
   return (
     <Field label={p.unit ? `${p.label} (${p.unit})` : p.label} help={p.help}>
       {(id, h) => {
@@ -78,8 +122,6 @@ function Control({ p, value, set }: { p: Param; value: unknown; set: (v: unknown
         if (["image", "model", "svg", "audio"].includes(p.type)) return <>
           <label className="btn">{up.busy ? "Loading" : value ? "Change the file" : "Choose a file"}<input id={id} aria-describedby={h} type="file" accept={p.accept ?? undefined} onChange={(e) => void up.run(e.target.files?.[0])} /></label>
           {!!value && <p className="help">{String(value)}</p>}<ErrorNote>{up.error}</ErrorNote></>;
-        if (slider) return <div className="slide"><input type="range" tabIndex={-1} aria-hidden min={p.min!} max={p.max!} step={step ?? "any"} value={Number(value)} onChange={(e) => set(e.target.value)} />
-          <input {...common} type="number" inputMode="decimal" min={p.min!} max={p.max!} step={p.type === "integer" ? 1 : "any"} value={String(value)} onChange={(e) => set(e.target.value)} /></div>;
         return <input {...common} type={number ? "number" : "text"} step={number ? (p.type === "integer" ? 1 : "any") : undefined} min={p.min ?? undefined} max={p.max ?? undefined} value={String(value ?? "")} onChange={(e) => set(e.target.value)} />;
       }}
     </Field>

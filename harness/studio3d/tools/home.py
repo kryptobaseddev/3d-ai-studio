@@ -10,12 +10,12 @@ from .core import Build, Part, color, num, numbers, pick, tool, whole, words, ye
 from .names import FONT, backing, colors
 from .shapes import C, M, ext, grow, join, rect
 
-BODY = lambda d="#3d5a80": color("base_color", "Colour", d)
-INK = color("ink_color", "Lettering colour", "#ffffff")
+BODY = lambda d="#3d5a80": color("base_color", "Color", d)
+INK = color("ink_color", "Lettering color", "#ffffff")
 
 
 def cells(total: float, wall: float, count: int, ratios: list[float]) -> list[tuple[float, float]]:
-    """(centre, width) of each compartment along one direction."""
+    """(center, width) of each compartment along one direction."""
     r = ratios or [1.0] * count
     room = total - wall * (len(r) + 1)
     if room / sum(r) * min(r) < 4:
@@ -134,7 +134,7 @@ def grid_bin(p):
 @tool("hinged_box", "Hinged box", "home", "A box with a lid that prints already joined, with a click-shut catch.",
       [num("width", "Inside width", 80, 25, 200), num("depth", "Inside depth", 55, 20, 140), num("height", "Inside height", 30, 10, 120), num("wall", "Wall", 2, 1.4, 5, step=.2), num("gap", "Hinge gap", .4, .2, .8, step=.05, advanced=True),
        words("text", "Words on the lid", "", 30), FONT, *colors("#264653", "#e9c46a")],
-      "case container lid clasp print in place gift jewellery", ("Hinged Box Maker",))
+      "case container lid clasp print in place gift jewelry", ("Hinged Box Maker",))
 def hinged_box(p):
     t, g = p.wall, p.gap
     W, D = p.width + 2 * t, p.depth + 2 * t
@@ -176,7 +176,7 @@ def hinged_box(p):
       [pick("shape", "Shape", "rounded", ["rounded", "circle", "square", "heart", "star", "hexagon", "flower", "stocking", "tree", "house", "cat", "bear", "cloud", "paw", "bone", "shield"]),
        num("width", "Width", 90, 25, 280), num("depth", "Depth", 0, 0, 280, help="0 keeps the shape's normal proportions."), num("height", "Height", 40, 10, 200), num("wall", "Wall", 1.8, 1, 5, step=.2),
        num("fit", "Lid gap", .25, .05, .8, step=.05, advanced=True), words("text", "Words on the lid", "", 30), FONT, *colors("#9b2226", "#fefae0")],
-      "present jewellery stocking heart container keepsake", ("Stocking Box Maker", "Stackable Canister Maker"))
+      "present jewelry stocking heart container keepsake", ("Stocking Box Maker", "Stackable Canister Maker"))
 def lidded_box(p):
     c = S.shape(p.shape, p.width, p.depth or None, True if p.depth else None)
     c = grow(grow(c, 1), -1)
@@ -245,7 +245,7 @@ def screw_jar(p):
 @tool("drawers", "Drawer unit", "home", "A cabinet with sliding drawers, for the desktop or screwed under it.",
       [pick("mount", "Where it goes", "desk", [("desk", "On the desk"), ("under", "Screwed under a desk")]), num("width", "Drawer inside width", 100, 40, 290), num("depth", "Drawer inside depth", 110, 40, 290), num("height", "Drawer inside height", 35, 12, 120),
        whole("drawers", "Drawers", 2, 1, 6), num("wall", "Wall", 2, 1.2, 4, step=.2), num("gap", "Sliding gap", .5, .2, 1.2, step=.05, advanced=True), words("labels", "Labels", "", 120, help="One for each drawer, with | between them."), FONT, *colors("#8d99ae", "#f8f9fa"),
-       color("drawer_color", "Drawer colour", "#fca311")],
+       color("drawer_color", "Drawer color", "#fca311")],
       "under desk cabinet storage tower slide rail pull", ("Under-Desk Drawer Maker", "Storage Tower Builder"))
 def drawers(p):
     t, g = p.wall, p.gap
@@ -279,8 +279,8 @@ def drawers(p):
 
 @tool("swing_tower", "Swing-out tower", "home", "A stack of trays that swing out round one post.",
       [num("size", "Tray size", 90, 40, 200), num("height", "Tray height", 22, 10, 80), whole("trays", "Trays", 4, 1, 10), num("wall", "Wall", 1.8, 1.2, 4, step=.2), num("fit", "Post gap", .4, .15, 1, step=.05, advanced=True), words("labels", "Labels", "", 120, help="One for each tray, with | between them."), FONT,
-       *colors("#5f0f40", "#ffffff"), color("tray_color", "Tray colour", "#fb8b24")],
-      "storage rotating drawers beads jewellery screws", ("Storage Tower Builder",))
+       *colors("#5f0f40", "#ffffff"), color("tray_color", "Tray color", "#fb8b24")],
+      "storage rotating drawers beads jewelry screws", ("Storage Tower Builder",))
 def swing_tower(p):
     s, h, t = p.size, p.height, p.wall
     post, eye = 9, 17
@@ -383,7 +383,7 @@ def bracket(p):
     t, W = p.thickness, p.width
     a = math.radians(p.angle)
     u = np.array([math.cos(a), math.sin(a)])
-    n = np.array([u[1], -u[0]])                      # towards the inside of the corner
+    n = np.array([u[1], -u[0]])                      # toward the inside of the corner
     armb = S.poly([(0, 0), tuple(u * p.arm_b), tuple(u * p.arm_b + n * t), tuple(n * t)])
     prof = join(rect(p.arm_a, t).translate((p.arm_a / 2, t / 2)), armb)
     prof = S.fill(grow(grow(prof, 1), -1))

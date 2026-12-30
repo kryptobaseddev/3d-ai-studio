@@ -9,6 +9,7 @@ import shutil
 import time
 from urllib.parse import unquote
 
+from ... import origin
 from ...easy import about, brands, fins, pipeline, printer, settings, sources
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, number, one_of, text, whole, yes
@@ -40,7 +41,7 @@ def _all_jobs(out: str) -> list[dict]:
                 p |= about.read(e.path, p)
                 p["waiting"] = printer.waiting(e.path)
                 made = os.stat(f.name).st_mtime
-                jobs.append({**p, "made": made, "hidden": is_hidden(e.path, made)})
+                jobs.append({**p, "made": made, "hidden": is_hidden(e.path, made), "adjustable": origin.adjustable(origin.of_print(e.path))})
             except (OSError, ValueError):
                 continue
     return sorted(jobs, key=lambda j: -j["made"])

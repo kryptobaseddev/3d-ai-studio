@@ -13,7 +13,7 @@ import os
 
 END = ".origin"
 PLAIN = ("This is a plain 3D file: only the finished shape, with no sizes to change. You can resize, cut or add to it, "
-         "or ask for an adjustable copy.")
+         "or ask for a copy with settings.")
 SCULPTED = "This shape was sculpted, so it has no sizes to change. You can resize, cut or add to it."
 RESIZED = "Resizing or changing it as a whole left a plain shape. Open the version before it to change its settings."
 FIXED = "This model has no settings yet. Ask for the ones you want."
@@ -82,6 +82,20 @@ def why_not(made: dict | None, how: str = "file") -> str | None:
     return {"meshy": SCULPTED, "resized": RESIZED}.get(how, PLAIN)
 
 
+def adjustable(made: dict | None) -> bool:
+    """The mark on a model. A finished shape kept as a template can only be resized, so it still counts as fixed."""
+    from . import templates
+    return why_not(made) is None and not (made.get("design") and templates.is_shape(made["design"]["tool"]))
+
+
+def of_print(d: str) -> dict | None:
+    try:
+        with open(os.path.join(d, "origin.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
 def locate(out: str, ref: str) -> tuple[dict | None, str, str]:
     """(how it was made, the model file, its name) for print:JOB, design:NAME or file:UPLOAD."""
     kind, _, name = str(ref).partition(":")
@@ -109,11 +123,7 @@ def locate(out: str, ref: str) -> tuple[dict | None, str, str]:
         except (OSError, ValueError):
             raise FileNotFoundError("that print is gone") from None
         title = os.path.splitext(plan["source"])[0]
-        try:
-            with open(os.path.join(d, "origin.json"), encoding="utf-8") as f:
-                made = json.load(f)
-        except (OSError, ValueError):
-            made = None
+        made = of_print(d)
         for p in (*(os.path.join(d, n) for n in sorted(os.listdir(d)) if n.startswith("source.") and n.count(".") == 1),
                   os.path.join(out, "_uploads", plan["source"]), os.path.join(d, "print.stl")):
             if os.path.isfile(p):

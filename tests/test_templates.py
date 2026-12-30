@@ -291,3 +291,41 @@ def test_the_guide_is_true():
     assert X.save(**{k: d[k] for k in ("name", "blurb", "group", "keywords", "params", "recipe")})["id"] == "pen-cup"
     for op in R.OPS:
         assert op in text, op
+
+
+def test_which_settings_come_first_can_change_later():
+    a = X.save("Hook a", base="wall-hook", values={})["id"]                      # its own settings
+    b = X.save("Tag b", base="name_keychain", values={"text": "Mia"})["id"]      # a built-in design's
+    for tid in (a, b):
+        name = X.tool(tid).params[-1].name
+        X.edit(tid, ask=[name, "nothing"])
+        assert [p.name for p in X.tool(tid).params if not p.advanced] == [name]
+        X.edit(tid, name="New name")
+        assert [p.name for p in X.tool(tid).params if not p.advanced] == [name]
+
+
+def test_shipped_outlines_never_cross_themselves(monkeypatch):
+    # At every mix of smallest, usual and largest sizes, an outline is sound or the template says no.
+    import itertools
+    from shapely.geometry import Polygon
+    crossed, real, now = {}, S.poly, {}
+
+    def poly(points, *a, **k):
+        if not Polygon(points).is_valid:
+            crossed.setdefault(now["id"], dict(now["values"]))
+        return real(points, *a, **k)
+    monkeypatch.setattr(S, "poly", poly)
+    tried = 0
+    for tid, t in X.tools().items():
+        with open(os.path.join(X.folder(tid)[0], "template.json"), encoding="utf-8") as f:
+            if '"outline"' not in f.read():
+                continue
+        sizes = [p for p in t.params if p.type in ("number", "integer")]
+        for mix in itertools.product(*[(p.min, p.default, p.max) for p in sizes]):
+            now.update(id=tid, values=dict(zip([p.name for p in sizes], mix)))
+            tried += 1
+            try:
+                T.build(tid, now["values"])
+            except ValueError:
+                pass
+    assert tried > 200 and crossed == {}

@@ -25,7 +25,7 @@ import shutil
 from urllib.parse import unquote
 
 from .. import origin
-from . import asks, keys, prompt, tools
+from . import asks, keys, measure, prompt, shape, tools
 from .room import Room
 
 FILE = re.compile(r"v\d+/(model\.stl|model\.glb|color\.3mf|preview\.png|views\.png)|seen/[0-9a-f]{40}\.(png|jpg|webp)")
@@ -125,9 +125,15 @@ def adjustable(room: Room, q: dict) -> dict:
     if source.startswith("template:"):
         made, name = {"design": {"tool": source.partition(":")[2]}}, None
     else:
-        made, _, name = origin.locate(room.out, source)
+        made, path, name = origin.locate(room.out, source)
     why = origin.why_not(made)
-    return {"adjustable": why is None, "why": why, "name": name}
+    out = {"adjustable": why is None, "why": why, "name": name}
+    if why and why != origin.FIXED and q.get("check"):
+        try:
+            out["rebuild"] = measure.sizes(shape.load(path))["rebuild"]
+        except ValueError as e:                                      # too much detail, or not a solid shape
+            out["rebuild"] = {"fit": "poor", "percent": None, "says": f"{str(e)[:1].upper()}{str(e)[1:]}."}
+    return out
 
 
 def toolbox() -> dict:

@@ -1,0 +1,9 @@
+.model-head { display: flex; align-items: center; gap: 12px; } .model-head > div:not(.model-acts) { flex: 1; min-width: 0; } .model-head > .btn { width: 44px; padding: 0; margin-left: -10px; }
+.model-acts { display: flex; gap: 8px; flex: none; } .model-acts .bad { color: var(--bad); }
+.model-panel { min-width: 0; }
+@media (max-width: 899px) {                          /* the model and its settings share one screen */
+  .page.model-page { padding-top: 6px; gap: 6px; }
+  .model-head { gap: 4px; } .model-head h1 { font-size: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .model-head p { display: none; }
+  .model-acts { gap: 0; } .model-acts .btn { width: 44px; min-height: 44px; padding: 0; border: 0; background: none; } .model-acts .btn > span { display: none; }
+  .model-page .split { gap: 8px; }
+}

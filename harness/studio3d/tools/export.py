@@ -1,4 +1,4 @@
-"""Write a design: one STL per piece, a colour 3MF for Bambu Studio, a GLB and a picture."""
+"""Write a design: one STL per piece, a color 3MF for Bambu Studio, a GLB and a picture."""
 from __future__ import annotations
 
 import os
@@ -12,11 +12,30 @@ from .. import native
 from ..exporters import _hex_to_rgba, _xml_escape
 
 
-def write(meshes: list, folder: str, slug: str) -> dict:
-    """``meshes`` is [(trimesh, Part)], already placed on the plate."""
+def write(meshes: list, folder: str, slug: str, look: bool = False) -> dict:
+    """``meshes`` is [(trimesh, Part)], already placed on the plate. ``look`` writes only what a screen needs, which is many
+    times quicker."""
     path = lambda n: os.path.join(folder, n)
+    glb(meshes, path("model.glb"))
+    files = {"glb": "model.glb"}
+    pieces: dict[str, list] = {}
+    for m, x in meshes:
+        pieces.setdefault(x.piece, []).append(m)
+    if len(pieces) > 1:
+        files["pieces"] = [f"parts/{i:02d}-{re.sub(r'[^a-z0-9]+', '-', k.lower()).strip('-') or 'part'}.stl" for i, k in enumerate(pieces, 1)]
+    if look:
+        return files
     trimesh.util.concatenate([m for m, _ in meshes]).export(path("model.stl"))
     color_3mf(meshes, path("model.3mf"), slug)
+    picture(meshes, path("preview.png"))
+    if len(pieces) > 1:
+        os.makedirs(path("parts"), exist_ok=True)
+        for n, ms in zip(files["pieces"], pieces.values()):
+            trimesh.util.concatenate(ms).export(path(n))
+    return {"stl": "model.stl", "3mf": "model.3mf", "preview": "preview.png", **files}
+
+
+def glb(meshes: list, path: str) -> None:
     scene = trimesh.Scene()
     for i, (m, x) in enumerate(meshes):
         g = m.copy()
@@ -24,24 +43,11 @@ def write(meshes: list, folder: str, slug: str) -> dict:
             baseColorFactor=_linear(x.color), metallicFactor=0.0, roughnessFactor=0.7))
         scene.add_geometry(g, geom_name=f"{i + 1} {x.name}")
     scene.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))   # GLB is Y-up
-    scene.export(path("model.glb"))
-    picture(meshes, path("preview.png"))
-    files = {"stl": "model.stl", "3mf": "model.3mf", "glb": "model.glb", "preview": "preview.png"}
-    pieces: dict[str, list] = {}
-    for m, x in meshes:
-        pieces.setdefault(x.piece, []).append(m)
-    if len(pieces) > 1:
-        os.makedirs(path("parts"), exist_ok=True)
-        files["pieces"] = []
-        for i, (k, ms) in enumerate(pieces.items(), 1):
-            n = f"parts/{i:02d}-{re.sub(r'[^a-z0-9]+', '-', k.lower()).strip('-') or 'part'}.stl"
-            trimesh.util.concatenate(ms).export(path(n))
-            files["pieces"].append(n)
-    return files
+    scene.export(path)
 
 
 def _linear(color: str) -> list[float]:
-    """glTF wants linear light, not the usual screen values; without this colours look washed out."""
+    """glTF wants linear light, not the usual screen values; without this colors look washed out."""
     c = np.array(_hex_to_rgba(color)[:3], float) / 255
     return [*np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4), 1.0]
 
@@ -52,7 +58,7 @@ def _mesh_xml(m) -> tuple[str, str]:
 
 
 def color_3mf(meshes: list, path: str, title: str) -> None:
-    """Bambu Studio / OrcaSlicer 3MF. Each piece is one object; its colours are parts inside it,
+    """Bambu Studio / OrcaSlicer 3MF. Each piece is one object; its colors are parts inside it,
     so a raised letter stays on top of its plate instead of dropping to the bed."""
     slots: list[str] = []
     for _, x in meshes:
@@ -101,7 +107,7 @@ def color_3mf(meshes: list, path: str, title: str) -> None:
 
 
 def picture(meshes: list, path: str, width: int = 900, view=(-62, 38)) -> None:
-    """Shaded colour picture with true hidden surfaces. Draws at 1.6x and shrinks, for smooth edges."""
+    """Shaded color picture with true hidden surfaces. Draws at 1.6x and shrinks, for smooth edges."""
     from PIL import Image
     a, e = np.radians(view[0]), np.radians(view[1])
     toward = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
@@ -129,7 +135,7 @@ def picture(meshes: list, path: str, width: int = 900, view=(-62, 38)) -> None:
 
 
 def _draw(layers: list, w: int, h: int, background: int) -> np.ndarray:
-    """The picture's pixels. Each layer is (corners on screen, faces, shade per face, colour)."""
+    """The picture's pixels. Each layer is (corners on screen, faces, shade per face, color)."""
     depth, img = np.full(w * h, -np.inf), np.full((w * h, 3), background, np.uint8)
     for points, faces, shade, color in layers:
         tri, rgb = points[faces], np.array(color)

@@ -12,16 +12,16 @@ from .names import FONT, GIFT, backing, loop_at, plate_room, slotted_stand
 from .shapes import C, M, ext, grow, join, rect
 
 ART = [upload("image", "image", "Picture", False, help="A simple picture on a plain background works best."),
-       words("text", "Or words", "", 40, help="Used when there is no picture. Use | to start a new line."),
-       pick("look", "Look", "colors", [("colors", "Flat colours"), ("relief", "Raised like a coin"), ("silhouette", "One-colour outline")]),
-       whole("colors", "Colours", 4, 2, 8, show_if={"look": ["colors"]}),
+       words("text", "Or words", "", 40, example="Luna", help="Used when there is no picture. Use | to start a new line."),
+       pick("look", "Look", "colors", [("colors", "Flat colors"), ("relief", "Raised like a coin"), ("silhouette", "One-color outline")]),
+       whole("colors", "Colors", 4, 2, 8, show_if={"look": ["colors"]}),
        pick("outline", "Edge", "follow", [("follow", "Follow the picture")] + [(s, s.replace("_", " ").capitalize()) for s in GIFT + ["square"]])]
-ART_COLORS = [color("base_color", "Base colour", "#ffffff"), color("ink_color", "Lettering or outline colour", "#1f3a5f"),
+ART_COLORS = [color("base_color", "Base color", "#ffffff"), color("ink_color", "Lettering or outline color", "#1f3a5f"),
               num("thickness", "Base thickness", 2.4, 1, 12, step=.2, advanced=True), num("margin", "Space around the picture", 2.5, .8, 15, advanced=True, step=.1), FONT]
 
 
 def art(p, w: float) -> tuple[C, object]:
-    """(outline of the plate, function(z) -> coloured parts to put on top of it)."""
+    """(outline of the plate, function(z) -> colored parts to put on top of it)."""
     follow = p.outline == "follow"
     if not p.image:
         if not p.text.strip():
@@ -72,7 +72,7 @@ def art(p, w: float) -> tuple[C, object]:
     areas = [(p.ink_color, P.drop_specks(P.trace(mask, k), 1).translate(spot))] if p.look == "silhouette" else P.color_areas(im, mask, p.colors, k)
 
     def flat(z):
-        return [Part(f"colour {i + 1}", ext(c if clip is None else c ^ clip, .8, z), col) for i, (col, c) in enumerate(areas)]
+        return [Part(f"color {i + 1}", ext(c if clip is None else c ^ clip, .8, z), col) for i, (col, c) in enumerate(areas)]
     return plate, flat
 
 
@@ -101,7 +101,7 @@ def with_loop(p, plate, put):
 HOLE = lambda d: num("hole", "Ring hole", d, 1.5, 12)
 keepsake("picture_keychain", "Picture keychain", "A picture as a keychain.", 50, 20, 120, "photo logo key ring bag tag pet",
          ("Keychain Maker", "Photo to Charm"), [HOLE(5)], with_loop)
-keepsake("charm", "Charm", "A small picture charm for a bracelet, zip or shoe.", 22, 10, 50, "photo jewellery pendant necklace",
+keepsake("charm", "Charm", "A small picture charm for a bracelet, zipper or shoe.", 22, 10, 50, "photo jewelry pendant necklace",
          ("Photo to Charm",), [HOLE(2.4)], with_loop, margin=1.2, thickness=1.8, colors=3)
 keepsake("picture_ornament", "Picture ornament", "A picture as a hanging ornament.", 80, 35, 200, "photo christmas pet family",
          ("Christmas Ornament Maker",), [HOLE(4)], with_loop, outline="circle")
@@ -113,7 +113,7 @@ def _earrings(p, plate, put):
     return Build([Part(q.name, q.solid, q.color, "left") for q in one] + two, ["Use nickel-free hooks. Printed plastic should not go through the ear itself."])
 
 
-keepsake("earrings", "Earrings", "A matching pair, one mirrored.", 28, 12, 70, "jewellery dangle pair", ("Earring Maker",), [HOLE(1.8)], _earrings,
+keepsake("earrings", "Earrings", "A matching pair, one mirrored.", 28, 12, 70, "jewelry dangle pair", ("Earring Maker",), [HOLE(1.8)], _earrings,
          margin=1.2, thickness=1.6, colors=3)
 
 
@@ -277,7 +277,7 @@ def _tray(p, plate, put):
     return Build(parts + [Part("wall", ext(wall, p.depth, p.thickness), p.ink_color)])
 
 
-keepsake("trinket_tray", "Trinket tray", "A small tray in the shape of your picture.", 120, 60, 240, "ring dish catch all key jewellery glass cocktail snack", ("Photo to Trinket Tray", "Cocktail Glass Tray Maker"),
+keepsake("trinket_tray", "Trinket tray", "A small tray in the shape of your picture.", 120, 60, 240, "ring dish catch all key jewelry glass cocktail snack", ("Photo to Trinket Tray", "Cocktail Glass Tray Maker"),
          [num("depth", "Wall height", 14, 5, 50)], _tray, margin=6)
 
 
@@ -296,7 +296,7 @@ keepsake("play_cookie", "Play cookie", "A pretend decorated cookie for a play ki
       [upload("image", "image", "Photo"), pick("style", "Shape", "flat", [("flat", "Flat panel with a stand"), ("curved", "Curved, stands by itself"),
        ("lamp", "Round lamp shade"), ("card", "Card with a frame")]), num("width", "Width", 100, 40, 300, help="On a lamp the photo goes round four times, so the lamp is about 1.3 times this wide."),
        num("thinnest", "Thinnest part", .6, .4, 2, step=.1, advanced=True), num("thickest", "Thickest part", 3, 1.5, 6, step=.1), yes("invert", "Swap light and dark", advanced=True),
-       words("caption", "Caption", "", 40), color("base_color", "Colour", "#f8f6f0")],
+       words("caption", "Caption", "", 40), color("base_color", "Color", "#f8f6f0")],
       "photo light lamp night light picture backlit", ("Lithophane Maker", "Image to Lampshade", "Lithophane Card Builder"))
 def lithophane(p):
     if p.thickest <= p.thinnest:
@@ -374,13 +374,13 @@ def filament_art(p):
     if p.frame:
         parts.append(Part("frame", ext(frame, p.base + n * p.layer + 1.5), p.dark))
     return Build(parts, [f"Slice with {p.layer:g} mm layers, a {p.layer:g} mm first layer and 100% infill."] + notes +
-                 ["With an AMS, the 3MF already has the colours. How they blend depends on how see-through your filaments are."])
+                 ["With an AMS, the 3MF already has the colors. How they blend depends on how see-through your filaments are."])
 
 
 @tool("cookie_cutter", "Cookie cutter", "pictures", "A cutter in any shape, with an optional stamp for the details.",
       [upload("image", "image", "Picture", False), pick("shape", "Or a ready shape", "heart", list(S.SHAPES)), words("text", "Or letters", "", 12),
        num("size", "Size", 80, 25, 200), num("height", "Height", 15, 8, 40), num("blade", "Cutting edge", .8, .4, 2, step=.1), yes("stamp", "Add a stamp", True),
-       color("base_color", "Colour", "#ef476f")], "baking dough clay fondant biscuit stamp", ("Cookie Cutter Factory",))
+       color("base_color", "Color", "#ef476f")], "baking dough clay fondant biscuit stamp", ("Cookie Cutter Factory",))
 def cookie_cutter(p):
     lines = C()
     if p.image:
@@ -419,9 +419,9 @@ def cookie_cutter(p):
                  ["Only the largest shape was used, because a cutter must be one piece."] if len(bits) > 1 else [])
 
 
-@tool("stained_glass", "Stained glass picture", "pictures", "A picture as coloured see-through panes with dark lines between them.",
-      [upload("image", "image", "Picture"), num("width", "Width", 120, 50, 280), whole("colors", "Colours", 5, 2, 8), whole("panes", "How many panes", 60, 8, 400),
-       num("lead", "Line width", 1.6, .8, 5, step=.1), num("thickness", "Glass thickness", 1, .4, 3, step=.1), yes("loop", "Add a hanging loop", True), color("ink_color", "Line colour", "#111111")],
+@tool("stained_glass", "Stained glass picture", "pictures", "A picture as colored see-through panes with dark lines between them.",
+      [upload("image", "image", "Picture"), num("width", "Width", 120, 50, 280), whole("colors", "Colors", 5, 2, 8), whole("panes", "How many panes", 60, 8, 400),
+       num("lead", "Line width", 1.6, .8, 5, step=.1), num("thickness", "Glass thickness", 1, .4, 3, step=.1), yes("loop", "Add a hanging loop", True), color("ink_color", "Line color", "#111111")],
       "suncatcher window mosaic", ("Photo to Stained Glass",))
 def stained_glass(p):
     from skimage.segmentation import slic
@@ -452,12 +452,12 @@ def stained_glass(p):
         glass = {l: c - cut for l, c in glass.items()}
     parts.append(Part("lines", ext(lead, p.thickness + .8), p.ink_color))
     parts += [Part(f"glass {l + 1}", ext(c, p.thickness), "#%02x%02x%02x" % tuple(int(np.clip(x, 0, 255)) for x in cent[l])) for l, c in glass.items()]
-    return Build(parts, ["Use clear or see-through filament for the glass colours, then hang it in a window."])
+    return Build(parts, ["Use clear or see-through filament for the glass colors, then hang it in a window."])
 
 
 @tool("papel_picado", "Paper-cut panel", "pictures", "A picture or words cut out of a thin banner with a scalloped edge.",
       [upload("image", "image", "Picture", False), words("text", "Or words", "Fiesta", 40), num("width", "Width", 140, 60, 280), num("thickness", "Thickness", 1.2, .6, 4, step=.1),
-       num("bridge", "Thinnest strip left", 1.2, .6, 4, step=.1), color("base_color", "Colour", "#d81159"), FONT],
+       num("bridge", "Thinnest strip left", 1.2, .6, 4, step=.1), color("base_color", "Color", "#d81159"), FONT],
       "banner party mexican stencil cut out", ("Photo to Papel Picado",))
 def papel_picado(p):
     w = p.width
@@ -499,10 +499,10 @@ def papel_picado(p):
                  [f"{len(bits) - 1} loose islands were tied in with thin strips."] if len(bits) > 1 else [])
 
 
-@tool("svg_to_model", "SVG to 3D", "pictures", "Gives a flat drawing or logo thickness, keeping its colours.",
+@tool("svg_to_model", "SVG to 3D", "pictures", "Gives a flat drawing or logo thickness, keeping its colors.",
       [upload("svg", "svg", "SVG drawing"), num("width", "Width", 80, 5, 320), num("thickness", "Thickness", 3, .4, 100, step=.2),
        yes("base", "Put it on a base plate"), num("base_thickness", "Base thickness", 2, .6, 20, step=.2, show_if={"base": [True]}), num("margin", "Base border", 3, 0, 40, show_if={"base": [True]}),
-       color("base_color", "Base colour", "#ffffff"), num("edge", "Rounded edge", 0, 0, 10, advanced=True, step=.1)],
+       color("base_color", "Base color", "#ffffff"), num("edge", "Rounded edge", 0, 0, 10, advanced=True, step=.1)],
       "logo vector extrude laser icon", ("SVG to STL",))
 def svg_to_model(p):
     layers = P.svg_outline(p.svg)
@@ -519,8 +519,8 @@ def svg_to_model(p):
 
 @tool("picture_to_model", "Picture to flat 3D", "pictures", "Turns a drawing or logo into a raised model. For a full 3D figure from a photo, use the Make screen.",
       [upload("image", "image", "Picture"), num("width", "Size", 80, 10, 320), num("thickness", "Thickness", 4, .6, 60, step=.2),
-       pick("look", "Look", "solid", [("solid", "Solid cut-out"), ("layers", "Colour layers"), ("relief", "Raised by brightness")]), whole("colors", "Colours", 4, 2, 8, show_if={"look": ["layers"]}),
-       yes("invert", "Swap high and low", advanced=True), color("base_color", "Colour", "#3a86ff")],
+       pick("look", "Look", "solid", [("solid", "Solid cut-out"), ("layers", "Color layers"), ("relief", "Raised by brightness")]), whole("colors", "Colors", 4, 2, 8, show_if={"look": ["layers"]}),
+       yes("invert", "Swap high and low", advanced=True), color("base_color", "Color", "#3a86ff")],
       "image to stl logo drawing kids art relief heightmap silhouette", ("Image to STL",))
 def picture_to_model(p):
     if p.look == "relief":
@@ -537,13 +537,13 @@ def picture_to_model(p):
     areas = P.color_areas(im, mask, p.colors, k)
     base = P.trace(mask, k)
     parts = [Part("back", ext(base, p.thickness * .5), areas[0][0])]
-    return Build(parts + [Part(f"colour {i + 1}", ext(c, p.thickness * (.5 + .12 * i), p.thickness * .5), col) for i, (col, c) in enumerate(areas)])
+    return Build(parts + [Part(f"color {i + 1}", ext(c, p.thickness * (.5 + .12 * i), p.thickness * .5), col) for i, (col, c) in enumerate(areas)])
 
 
 @tool("tool_tracer", "Tool tray from a photo", "home", "Traces things in a photo and makes a tray with a fitted hole for each.",
       [upload("image", "image", "Photo from straight above", help="Lay the items on plain paper and take the photo from directly above."),
        num("photo_width", "Real width of the photo", 297, 20, 1500, help="How wide the area in the photo is. A sheet of A4 on its side is 297 mm."),
-       num("depth", "Hole depth", 15, 3, 60), num("clearance", "Extra room", .8, 0, 5, step=.1), num("border", "Border", 8, 3, 40), yes("finger", "Finger notches", True), color("base_color", "Colour", "#2d3142")],
+       num("depth", "Hole depth", 15, 3, 60), num("clearance", "Extra room", .8, 0, 5, step=.1), num("border", "Border", 8, 3, 40), yes("finger", "Finger notches", True), color("base_color", "Color", "#2d3142")],
       "shadow board foam insert organizer drawer kit outline custom", ("Photo to Organizer", "Bathroom Organizer"))
 def tool_tracer(p):
     im = P.open_image(p.image, 900)

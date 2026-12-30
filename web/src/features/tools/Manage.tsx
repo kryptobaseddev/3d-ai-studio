@@ -1,13 +1,11 @@
 import { ArrowLeft, Eye, EyeSlash, MagnifyingGlass, PencilSimple, Plus, ShareNetwork, Star, Trash } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { api } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
-import { Button, ErrorNote, Field, Page, Sheet, Skeleton } from "../../ui";
+import { Button, ErrorNote, Page, Skeleton } from "../../ui";
 import { ScrollRow } from "../../ui/ScrollRow";
-import { AddTemplate } from "./Keep";
-import { catalogQuery, Picture, useMark, type Catalog, type Tool } from "./catalog";
+import { AddTemplate, DeleteTemplate, EditTemplate } from "./Keep";
+import { catalogQuery, Picture, useMark, type Tool } from "./catalog";
 import "./tools.css";
 
 type Show = "" | "mine" | "star" | "hide";
@@ -42,7 +40,7 @@ export function Manage() {
           <Link to="/tools/$id" params={{ id: t.id }}><Picture tool={t} /><span><b>{t.name}</b><small>{data.groups.find((g) => g.id === t.group)?.name}</small></span></Link>
           <div>
             {t.mine && <>
-              <Icon label={`Rename ${t.name}`} onClick={() => setOpen({ what: "edit", tool: t })}><PencilSimple size={20} /></Icon>
+              <Icon label={`Edit ${t.name}`} onClick={() => setOpen({ what: "edit", tool: t })}><PencilSimple size={20} /></Icon>
               <a className="btn quiet" href={`/api/templates/share?ids=${t.id}`} download aria-label={`Share ${t.name}`} title="Share"><ShareNetwork size={20} /></a>
               <Icon label={`Delete ${t.name}`} onClick={() => setOpen({ what: "delete", tool: t })}><Trash size={20} /></Icon></>}
             <Icon label={`Star ${t.name}`} on={!!t.star} onClick={() => void mark.run(t.id, { star: !t.star })}><Star size={20} weight={t.star ? "fill" : "regular"} /></Icon>
@@ -50,49 +48,12 @@ export function Manage() {
           </div>
         </li>))}</ul>
       {open?.what === "add" && <AddTemplate onClose={close} onAdded={() => setShow("mine")} />}
-      {open?.what === "edit" && open.tool && <Edit tool={open.tool} groups={data.groups} onClose={close} />}
-      {open?.what === "delete" && open.tool && <Delete tool={open.tool} onClose={close} />}
+      {open?.what === "edit" && open.tool && <EditTemplate tool={open.tool} groups={data.groups} onClose={close} />}
+      {open?.what === "delete" && open.tool && <DeleteTemplate tool={open.tool} onClose={close} />}
     </Page>
   );
 }
 
 function Icon({ label, on, onClick, children }: { label: string; on?: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" className="btn quiet" aria-label={label} title={label.split(" ")[0]} aria-pressed={on} onClick={onClick}>{children}</button>;
-}
-
-function Edit({ tool, groups, onClose }: { tool: Tool; groups: Catalog["groups"]; onClose: () => void }) {
-  const client = useQueryClient();
-  const [d, setD] = useState({ name: tool.name, blurb: tool.blurb, group: tool.group });
-  const save = useAction(async () => {
-    await api("/api/templates/edit", { id: tool.id, ...d });
-    await client.invalidateQueries({ queryKey: catalogQuery.queryKey });
-    onClose();
-  });
-  return (
-    <Sheet title="Change template" onClose={onClose}>
-      <form className="stack" onSubmit={(e) => { e.preventDefault(); void save.run(); }}>
-        <Field label="Name">{(id) => <input id={id} type="text" required maxLength={60} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />}</Field>
-        <Field label="What it is">{(id) => <input id={id} type="text" maxLength={160} value={d.blurb} onChange={(e) => setD({ ...d, blurb: e.target.value })} />}</Field>
-        <Field label="Section">{(id) => <select id={id} value={d.group} onChange={(e) => setD({ ...d, group: e.target.value })}>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>}</Field>
-        <ErrorNote>{save.error}</ErrorNote>
-        <Button kind="main" type="submit" busy={save.busy}>Save</Button>
-      </form>
-    </Sheet>
-  );
-}
-
-function Delete({ tool, onClose }: { tool: Tool; onClose: () => void }) {
-  const client = useQueryClient();
-  const del = useAction(async () => {
-    await api("/api/templates/delete", { id: tool.id });
-    await client.invalidateQueries({ queryKey: catalogQuery.queryKey });
-    onClose();
-  });
-  return (
-    <Sheet title={`Delete ${tool.name}?`} onClose={onClose}>
-      <p>This can't be undone.</p>
-      <ErrorNote>{del.error}</ErrorNote>
-      <div className="row"><Button kind="danger" busy={del.busy} onClick={() => void del.run()}>Delete</Button><Button onClick={onClose}>Keep it</Button></div>
-    </Sheet>
-  );
 }

@@ -45,16 +45,22 @@ export function Fit({ of, children }: { of: string; children: ReactNode }) {
   const last = useRef<{ r: number; w: number; h: number } | null>(null);
   const { camera, controls, size, invalidate } = useThree();
   useLayoutEffect(() => {
-    const s = new Box3().setFromObject(ref.current!).getBoundingSphere(new Sphere());
+    const box = new Box3().setFromObject(ref.current!), s = box.getBoundingSphere(new Sphere());
     if (!(s.radius > 0) || !(camera instanceof PerspectiveCamera)) return;
     const was = last.current, same = was?.w === size.width && was.h === size.height;
-    if (was && same && s.radius / was.r > 0.6 && s.radius / was.r < 1.12) { invalidate(); return; }
+    if (was && same && s.radius / was.r > 0.8 && s.radius / was.r < 1.12) { invalidate(); return; }
     const c = controls as unknown as { target: Vector3; update: () => void } | null;
     const way = was && c ? camera.position.clone().sub(c.target) : new Vector3(0.5, -0.75, 0.5);
     last.current = { r: s.radius, w: size.width, h: size.height };
-    const half = (camera.fov * Math.PI) / 360;
-    const narrow = Math.min(half, Math.atan(Math.tan(half) * (size.width / size.height)));
-    camera.position.copy(way.normalize().multiplyScalar((s.radius * 1.05) / Math.sin(narrow)).add(s.center));
+    way.normalize();
+    const tall = Math.tan((camera.fov * Math.PI) / 360), wide = (tall * size.width) / size.height;
+    const right = new Vector3().crossVectors(camera.up, way).normalize(), up = new Vector3().crossVectors(way, right);
+    let far = s.radius;                                      // the nearest spot from which all eight corners show
+    for (let i = 0; i < 8; i++) {
+      const p = new Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(s.center);
+      far = Math.max(far, p.dot(way) + Math.max(Math.abs(p.dot(right)) / wide, Math.abs(p.dot(up)) / tall));
+    }
+    camera.position.copy(way.multiplyScalar(far * 1.12).add(s.center));
     camera.lookAt(s.center);
     c?.target.copy(s.center); c?.update();
     invalidate();
