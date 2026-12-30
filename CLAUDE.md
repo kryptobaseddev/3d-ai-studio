@@ -61,7 +61,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     natively; they are served **on demand** by the MCP server.
   - `mcp/server.py` + `.mcp.json` only start `studio3d mcp`: the app's tools over stdio. The running app serves the same list at
     `/mcp`. Tools are declared per feature in `harness/studio3d/app/features/` (`Feature(tools=[…])`); the protocol is in
-    `app/agents.py`. Every new feature adds its own. Read `docs/MCP.md`. Tests: `tests/test_mcp.py`.
+    `app/agents.py`. Every new feature adds its own. Read `docs/MCP.md`. Tests: `tests/test_mcp.py`, and `tests/test_connect.py` for agents that sign in.
 - `harness/studio3d/app/` — the app's private engine: API and `/mcp`, one module per area in `features/`. Only the web server
   can reach it. Contract and rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
   Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or

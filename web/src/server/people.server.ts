@@ -30,11 +30,11 @@ const openSignups = (db: DatabaseSync, on: boolean) =>
   void db.prepare("insert into app_settings(name, value) values('signups', ?) on conflict(name) do update set value=excluded.value").run(on ? "on" : "off");
 
 export const anyone = (db: DatabaseSync) => !!db.prepare('select 1 from "user" limit 1').get();
+const active = (r: unknown) => (r && !(r as Row).banned ? asPerson(r as Row) : null);
 /** Who holds a folder, for an agent's key. Nobody if they are gone or blocked. */
-export function personAt(db: DatabaseSync, home: string): Person | null {
-  const r = db.prepare('select * from "user" where home=?').get(home) as unknown as Row | undefined;
-  return r && !r.banned ? asPerson(r) : null;
-}
+export const personAt = (db: DatabaseSync, home: string): Person | null => active(db.prepare('select * from "user" where home=?').get(home));
+/** The same, by account id, for an agent that signed in. */
+export const personWith = (db: DatabaseSync, id: string): Person | null => active(db.prepare('select * from "user" where id=?').get(id));
 
 /** The email in STUDIO3D_ADMIN is always an admin's, and the only one that can claim an empty app. */
 export const adminEmail = () => (process.env.STUDIO3D_ADMIN ?? "").trim().toLowerCase();

@@ -19,7 +19,7 @@ The DXP4800 Pro and DXP8800 Ultra are Intel, so they run everything, slicing inc
 
 | Setting | What it is |
 |---|---|
-| `STUDIO3D_URL` | The address people use, such as `https://bambuly.example.com` |
+| `STUDIO3D_URL` | The address people use, such as `https://bambuly.example.com`. Claude can connect to it too, see [MCP.md](MCP.md) |
 | `STUDIO3D_ADMIN` | Your email address. Only it can make the first account, and it is always an admin. Set it when strangers can reach the address |
 | `STUDIO3D_LAN_IP` | This NAS's own address at home, used to look for printers |
 | `STUDIO3D_PROXIES` | The network the proxy is in, from `docker network inspect npm_default`. Only from there is the visitor's address believed |

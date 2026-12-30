@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_app")({
     const me = await getMe();
     if (moveOn(me.build)) throw redirect({ href: location.href, reloadDocument: true });
     if (!me.user) throw redirect({ to: "/welcome", search: location.href === "/" ? {} : { to: location.href } });
-    return { me: { ...me.user, session: me.session } };
+    return { me: { ...me.user, session: me.session, agentsSignIn: me.agentsSignIn } };
   },
   component: Shell,
 });

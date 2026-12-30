@@ -67,7 +67,7 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
   the engine refuses a call without a home. The same headers sent by a browser are thrown away.
 - Whatever a model steers uses private routes only. So anything a person must decide (approve a print, spend money, save an
   access code or a key) belongs in `routes`, and must never become a private route.
-- An agent outside the app uses its own key, made in Settings, which opens `/mcp` only, as the person who made it: it can never do
+- An agent outside the app uses its own key, made in Settings, or signs in and is allowed by the person (docs/MCP.md). Either opens `/mcp` only, as the person who made it: it can never do
   more than they can, and stops when they are blocked or removed. Two switches on each key, off at first,
   let that agent start prints or spend Meshy credits without asking. Only a signed-in person can flip them.
 - Changes need the `X-App: 1` header, which another website can't send. `web/src/lib/api.ts` adds it.

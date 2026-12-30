@@ -12,6 +12,11 @@ const local = () => ["", "127.0.0.1", "localhost", "::1"].includes(process.env.A
  * still opened as http://localhost here, where Safari drops such cookies. Nothing else can reach it unencrypted, so plain ones are safe. */
 export const secure = () => !!process.env.APP_TLS_CERT || (!!process.env.STUDIO3D_URL?.startsWith("https:") && !local());
 
+/** The app's own address: the one set, or this computer's. */
+export const origin = () => {
+  try { return new URL(process.env.STUDIO3D_URL ?? "").origin; } catch { return `${process.env.APP_TLS_CERT ? "https" : "http"}://localhost:${process.env.APP_PORT ?? "8765"}`; }
+};
+
 /** Signs the login cookies. Made once and kept beside the accounts. */
 export function authSecret() {
   const path = join(configDir(), "auth-secret");
