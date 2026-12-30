@@ -34,7 +34,8 @@ slices if Bambu Studio is installed, and opens the result there. Agents get the 
   computer, readable only by you.
 - **Starting a print** from the page is off until you allow it for that printer, needs Developer Mode on the
   printer, and asks every time. Agents have no way to approve a print.
-- **Not tested yet:** the fins and presets have not been checked with real prints, and the printer link has only
+- **Build plate:** assumes the textured PEI plate; the bed temperature depends on it.
+- **Not tested yet:** slicing works for both printers, but the fins and presets have not been checked with real prints, and the printer link has only
   been tested against a stand-in, not a real printer. Print something small first.
 - Model search opens MakerWorld, Printables, Thingiverse and STL Buddy; it does not scrape them.
 

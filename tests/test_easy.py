@@ -78,6 +78,18 @@ def test_flatten_resolves_inherits_and_include(tmp_path):
     assert "inherits" not in r and "include" not in r
 
 
+@pytest.mark.parametrize("pk", ["h3c", "a1"])
+def test_slicer_is_told_the_build_plate(tmp_path, pk):
+    p, preset = settings.PRINTERS[pk], settings.build(pk, "PETG", "everyday")
+    for kind, name in (("machine", p["machine"]), ("process", preset["process"]["inherits"]),
+                       ("filament", preset["filament"]["inherits"])):
+        (tmp_path / kind).mkdir()
+        (tmp_path / kind / f"{name}.json").write_text(json.dumps({"name": name}))
+    out = settings.write_slicer_profiles(pk, preset, str(tmp_path), base=str(tmp_path))
+    with open(out["process"]) as f:
+        assert json.load(f)["curr_bed_type"] == "Textured PEI Plate"
+
+
 # ---- print direction
 
 def test_upright_rod_is_laid_down():
@@ -140,7 +152,8 @@ def test_open_mesh_is_refused():
 
 # ---- the whole job
 
-def test_prepare_writes_a_complete_job_and_clears_old_slices(tmp_path):
+def test_prepare_writes_a_complete_job_and_clears_old_slices(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_BAMBU", str(tmp_path / "missing"))
     src = tmp_path / "Wall Hook.stl"
     hook().export(src)
     old = tmp_path / "out" / "wall-hook"

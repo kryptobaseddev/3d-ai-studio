@@ -145,7 +145,8 @@ def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dic
     out = os.path.join(job, "print.gcode.3mf")
     res = _run([exe, "--load-settings", f"{prof['machine']};{prof['process']}", "--load-filaments", prof["filament"],
                 "--arrange", "1", "--orient", "0", "--slice", "0", "--export-3mf", out,
-                os.path.join(job, "print.stl")], timeout, dict(os.environ))
+                os.path.join(job, "print.stl")], timeout, dict(os.environ),
+               cwd=job)   # Bambu Studio drops a result.json where it runs
     text = _read_gcode_from_3mf(out) if os.path.exists(out) else ""
     if not text:
         if os.path.exists(out):

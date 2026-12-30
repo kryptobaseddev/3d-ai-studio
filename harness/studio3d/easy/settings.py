@@ -59,6 +59,9 @@ def printer(key: str) -> dict:
     return PRINTERS[k]
 
 
+PLATE = "Textured PEI Plate"   # the stock plate, and default_bed_type, on both the H3C and the A1
+
+
 def build(printer_key: str, material: str, goal: str) -> dict:
     """Return {process, filament, layer_mm, notes} — two importable Bambu presets."""
     p = printer(printer_key)
@@ -152,6 +155,8 @@ def write_slicer_profiles(printer_key: str, preset: dict, out_dir: str, base: st
     docs = {"machine": flatten(base, "machine", p["machine"]),
             "process": flatten(base, "process", preset["process"]["inherits"], preset["process"]),
             "filament": flatten(base, "filament", preset["filament"]["inherits"], preset["filament"])}
+    # Without this the CLI assumes the Cool Plate: PETG is refused and PLA gets a 35 C bed.
+    docs["process"]["curr_bed_type"] = PLATE
     paths = {}
     for kind, d in docs.items():
         d["from"] = "system"

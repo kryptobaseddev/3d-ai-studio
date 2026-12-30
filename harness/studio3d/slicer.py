@@ -304,9 +304,9 @@ def slice_model(model_path: str, material: str = "PLA", timeout: float = 240.0) 
     return {"available": False, "method": "proxy", "reason": f"unhandled slicer kind {kind}"}
 
 
-def _run(argv: list, timeout: float, env: dict) -> dict:
+def _run(argv: list, timeout: float, env: dict, cwd: str | None = None) -> dict:
     try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env, cwd=cwd)
         # NOTE: Bambu/Orca always print a non-fatal GLFW/OpenGL error in headless mode;
         # success is judged by the OUTPUT artifact, not the return code or that message.
         return {"rc": p.returncode, "tail": (p.stderr or p.stdout or "").strip()[-800:]}
