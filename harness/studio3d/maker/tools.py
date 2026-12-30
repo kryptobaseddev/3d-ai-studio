@@ -70,9 +70,8 @@ TOOLS = [
            "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3,
                     "description": "direction of the main force on the model, if it carries load"},
            "fins": {"type": "boolean", "description": "false leaves out the snap-off supports"},
-           "tweaks": {"type": "object", "additionalProperties": False, "description":
-                      "only to fix a fault seen in a print, or when asked. Change one or two at a time",
-                      "properties": {k: {"type": "boolean"} if k == "slicer_supports" else NUM for k in settings.TWEAKS}}},
+           "changes": shop.CHANGES,
+           "saved": {**STR, "description": "name of saved settings to start from; they bring their own goal and brand"}},
           ["printer", "material", "goal"]),
     *shop.TOOLS,
 ]
@@ -378,7 +377,7 @@ class Work:
         self.emit(type="working", text=f"Working in {service.title()}")
         return extras.call(service, tool, inputs)
 
-    def _get_ready_to_print(self, printer, material, goal, pull=None, brand=None, fins=True, tweaks=None):
+    def _get_ready_to_print(self, printer, material, goal, pull=None, brand=None, fins=True, changes=None, saved=None):
         now = self.info()
         c = shape.check(shape.load(self.path(now)), settings.PRINTERS[printer]["bed"], material, now["pieces"])
         if not c["ready"]:
@@ -389,7 +388,7 @@ class Work:
         self.emit(type="working", text="Getting it ready to print")
         with self.lock:
             plan = pipeline.prepare(self.path(now), printer, material, goal, pull=pull, out=self.out,
-                                    brand=brand, fins=fins, tweaks=tweaks,
+                                    brand=brand, fins=fins, changes=changes, saved=saved,
                                     name=f"{slugify(now['name']) or 'model'}-{self.chat[:6]}")
         plan["check"] = c
         self.emit(type="job", job=plan["job"], version=now["version"], upload=self._upload(now), printer=printer,

@@ -46,8 +46,8 @@ without a yes. The app makes the Meshy shape and hands Blender the file, `curren
 ## What it can do
 
 Besides making and changing models, the chat can see the printers and filament, set what is loaded, pause, resume and cancel,
-start from one of the ready-made designs, get a model ready to print, and change print settings to fix a problem (`TWEAKS` in
-`easy/settings.py` keeps each one in a safe range). It can ask to print, but the print starts only when the person presses the
+start from one of the ready-made designs, get a model ready to print, and find, explain, change, save and undo
+any print or filament setting (`easy/options.py` keeps each one in a safe range; it needs Bambu Studio on the machine). It can ask to print, but the print starts only when the person presses the
 button. Those tools are in `maker/shop.py` and are not offered to outside agents.
 
 Adding other MCP servers in Settings is not built.

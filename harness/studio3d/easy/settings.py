@@ -82,53 +82,7 @@ BRANDS = {("SUNLU", "PETG"): {"h3c": {**_SUNLU, "filament_flow_ratio": "0.95", "
                               "a1": {**_SUNLU, "filament_flow_ratio": "0.94", "filament_max_volumetric_speed": "9"}}}
 
 
-# What may be changed to fix or improve a print, and how far. Temperatures stay inside each filament's safe range.
-TWEAKS = {"walls": (1, 8), "infill_percent": (0, 60), "outer_wall_mm_s": (20, 200), "fan_percent": (0, 100),
-          "retraction_mm": (0.2, 1.5), "brim_mm": (0, 10), "nozzle_c": {"PLA": (190, 235), "PETG": (225, 265), "ABS": (240, 280), "ASA": (240, 280), "PLA-CF": (200, 240), "PETG-CF": (240, 270)},
-          "bed_c": {"PLA": (45, 65), "PETG": (60, 80), "ABS": (80, 110), "ASA": (85, 110), "PLA-CF": (45, 65), "PETG-CF": (60, 80)}, "slicer_supports": (0, 1)}
-
-
-def _tweak(tweaks: dict, mat: str, process: dict, filament: dict, n_proc: int, n_fil: int) -> list[str]:
-    """Apply TWEAKS on top of a goal. Returns what was changed, in plain words."""
-    said = []
-    for k, v in tweaks.items():
-        if k not in TWEAKS:
-            raise ValueError(f"can't change {k!r}; choose from {', '.join(TWEAKS)}")
-        lo, hi = TWEAKS[k][mat] if isinstance(TWEAKS[k], dict) else TWEAKS[k]
-        if isinstance(v, bool) != (k == "slicer_supports") or not isinstance(v, (int, float)) or not lo <= v <= hi:
-            raise ValueError(f"{k} is yes or no" if k == "slicer_supports" else f"{k} must be from {lo:g} to {hi:g} for {mat}")
-        n = f"{v:g}" if k == "retraction_mm" else str(round(v))
-        if k == "walls":
-            process["wall_loops"] = n
-            said.append(f"{n} walls")
-        elif k == "infill_percent":
-            process["sparse_infill_density"] = n + "%"
-            said.append(f"{n}% infill")
-        elif k == "outer_wall_mm_s":
-            process["outer_wall_speed"] = [n] * n_proc
-            said.append(f"outer wall at {n} mm/s")
-        elif k == "brim_mm":
-            process.update(brim_type="outer_only" if v else "no_brim", brim_width=n)
-            said.append(f"{n} mm brim" if v else "no brim")
-        elif k == "slicer_supports":
-            process["enable_support"] = str(int(v))
-            said.append("slicer supports " + ("on" if v else "off"))
-        elif k == "nozzle_c":
-            filament.update(nozzle_temperature=[n] * n_fil, nozzle_temperature_initial_layer=[str(min(round(v) + 5, hi))] * n_fil)
-            said.append(f"nozzle at {n}°C")
-        elif k == "bed_c":
-            filament.update(textured_plate_temp=[n], textured_plate_temp_initial_layer=[n])
-            said.append(f"plate at {n}°C")
-        elif k == "fan_percent":
-            filament.update(fan_max_speed=[n], fan_min_speed=[str(round(v / 2))])
-            said.append(f"fan up to {n}%")
-        elif k == "retraction_mm":
-            filament["filament_retraction_length"] = [n] * n_fil
-            said.append(f"{n} mm retraction")
-    return said
-
-
-def build(printer_key: str, material: str, goal: str, brand: str | None = None, tweaks: dict | None = None,
+def build(printer_key: str, material: str, goal: str, brand: str | None = None,
           changes: dict | None = None) -> dict:
     """Return {process, filament, layer_mm, notes}: two importable Bambu presets. `changes` are single settings, see options.py."""
     p = printer(printer_key)
@@ -166,10 +120,6 @@ def build(printer_key: str, material: str, goal: str, brand: str | None = None, 
         filament[k] = v if isinstance(v, list) else [v] * n_fil
 
     notes = [g["why"]]
-    if tweaks:
-        notes.append("Changed for this print: " + ", ".join(_tweak(tweaks, mat, process, filament, n_proc, n_fil)) + ".")
-        process["name"] = process["print_settings_id"] = name + " changed"      # never replaces the usual preset on import
-        filament["name"], filament["filament_settings_id"] = fname + " changed", [fname + " changed"]
     if brand and not tuned:
         notes.append(f"No special settings for {brand} {mat}, so this uses the general {mat} ones.")
     if m.get("note"):
