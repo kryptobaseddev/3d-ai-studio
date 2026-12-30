@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import re
 import signal
 import socket
 import threading
@@ -63,6 +64,7 @@ def ask(port, method, path, body=None, secret=SECRET, person="ada", **headers):
         if kept.get("content-type") == "application/json" and body:       # spaces between the parts may differ
             kept.pop("content-length", None)
             body = json.dumps(json.loads(body)).encode()
+            body = re.sub(rb'"free": \d+', b'"free": 0', body)              # the disk fills a little between two calls
         return r.status, kept, body
     finally:
         c.close()
