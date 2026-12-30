@@ -34,8 +34,9 @@ benchmark. A static React + three.js app previews results.
     `docs/MAKER.md` first. Paid steps need the person's yes; never give an agent a way to answer. The conversation itself is
     TanStack AI in `web/src/server/ai/`. `maker/engines/` runs Sculta and Blender with no window; the app fetches both.
     Tests: `tests/test_maker.py`, `tests/test_engines.py`, `tests/test_chat.py` (needs the built screens).
-  - `tools/` — 94 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
+  - `tools/` — 95 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
     definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
+    `tools/onto.py` puts words and pictures on any finished model; its screen is `/add` (docs/APP.md). Tests: `tests/test_onto.py`.
   - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.
   - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed. Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
@@ -109,7 +110,8 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
   model_settings.config + N-filament project_settings.config from `data/bbs/project_template_a1.json`).
   Per-object routing verified to survive a Bambu round-trip. `step.py` = dependency-free faceted
   AP214 STEP (no OCP on 3.14; structurally verified, CAD import not round-trip-confirmed).
-- `spools/` — filament inventory (SQLite in the config dir, or `STUDIO3D_SPOOLS_DB`). Printer data comes only from
+- `spools/` — filament inventory (SQLite in the config dir, or `STUDIO3D_SPOOLS_DB`). Runs in Rust (`rust/spools`), with this Python as the
+  reference: change both, see docs/APP.md "The Rust engine". Printer data comes only from
   `easy.printer.link()`; `track.py` follows prints while the app runs. Never guess an unnamed spool; ask.
   `spools/catalog/`: SUNLU, ELEGOO and Bambu Lab types, named colors, spool weights, barcodes. The three brand files are built by
   `scripts/build_filament_catalog.py`; corrections go in `fixes.json`. Temperatures are not there: they belong to `easy/brands.py`.

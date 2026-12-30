@@ -1,6 +1,6 @@
 # Design tools
 
-94 ready-made tools, plus templates (below). A person fills in a short form on the Templates screen; an agent uses `design_tools`, `design_tool_details` and
+95 ready-made tools, plus templates (below). A person fills in a short form on the Templates screen; an agent uses `design_tools`, `design_tool_details` and
 `design_make` over MCP; a terminal uses `./bin/studio3d tools list|show|make`. All three run the same code.
 
 ```bash
@@ -21,7 +21,8 @@ same on every computer. To add one, put `<id>.ttf` there with its license and ad
 
 ## Fixed and Custom
 
-- **Fixed:** a finished shape, such as a downloaded STL. It can be resized, cut and added to, but it has no settings.
+- **Fixed:** a finished shape, such as a downloaded STL. It can be resized, cut and added to, but it has no settings. Words and pictures
+  go on it in their own screen (docs/APP.md, "Adding text and images") or with `add_to_model`, and stay changeable.
 - **Custom:** built from settings, so it can be changed again. `origin.adjustable()` decides, from how the file was made.
 - **Template:** a Custom model kept as a starting point. A 3D file kept as a template stays Fixed.
 

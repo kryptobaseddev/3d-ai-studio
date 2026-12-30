@@ -1,0 +1,27 @@
+# Bambuly on a NAS, behind a reverse proxy that runs in Docker on the same machine (Nginx Proxy Manager).
+# Nothing is opened on the NAS itself: only the proxy can reach the app, as http://bambuly:8765. See docs/NAS.md.
+services:
+  bambuly:
+    image: ghcr.io/kryptobaseddev/bambuly:${BAMBULY_VERSION:-edge}
+    container_name: bambuly
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/Los_Angeles}
+      STUDIO3D_URL: ${STUDIO3D_URL:?the https address people use, such as https://bambuly.example.com}
+      STUDIO3D_LAN_IP: ${STUDIO3D_LAN_IP:?the address of this NAS at home, needed to find printers}
+      STUDIO3D_PROXIES: ${STUDIO3D_PROXIES:-172.16.0.0/12,192.168.0.0/16}   # Docker's own networks, where the proxy is
+    volumes:
+      - data:/data                      # accounts, keys, printers, spools and prints. Back this up
+    networks: [proxy]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${BAMBULY_MEMORY:-3g}    # slicing something huge fails with a message instead of slowing the whole NAS down
+    pids_limit: 512
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  proxy:
+    name: ${PROXY_NETWORK:-npm_default}
+    external: true
+volumes:
+  data:
+    name: bambuly_data

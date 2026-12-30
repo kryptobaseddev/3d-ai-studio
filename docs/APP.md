@@ -83,6 +83,17 @@ server and the Python engine. It checks the secret and passes every route that h
 
 Until an area has moved, add to it in Python as described above.
 
+**Moved: filament** (`rust/spools`). The engine answers the Filament screen itself. The rest of the app, which is still Python,
+reaches the same Rust functions through `harness/native`: `@either` in `spools/rust.py` marks each function that has a Rust twin.
+
+- Change both. `tests/test_spools.py` runs against each version, and `tests/test_spools_match.py` makes the same random calls to
+  both and compares every answer and the file they leave. The Python version goes once Rust has held up in daily use.
+- Run `bin/build-native` after changing the Rust. The catalog's JSON files are read as they are, with nothing to build.
+- One program must not open `spools.db` from both Python and Rust: two copies of SQLite can undo each other's locks. So don't call
+  `store.db()` from outside `spools/`; add an `@either` function instead.
+- Still Python: asking a printer, reading a photo of a barcode, and reading the grams out of a sliced file.
+- `STUDIO3D_RUST=0` goes back to Python for all of it. Both use the same file.
+
 ## The Rust part
 
 `harness/native` is an optional Rust package for the slow number work. `bin/build-native` builds it for this computer; the Docker
@@ -97,6 +108,7 @@ missing or fails. `tests/test_native.py` puts the same models through both. If y
 | `score_turns` | `_measure` in easy/strength.py | choosing which way up to print |
 | `broken_edges` | `_non_manifold_edge_count` in validate.py | mesh check |
 | `mesh_xml` | `_mesh_xml` in tools/export.py | color 3MF |
+| `lay_on` | `_lay` in tools/onto.py | bending words and pictures onto a model |
 
 Not worth moving: shape building, booleans and ray casting (manifold3d and Embree are compiled already), slicing (Bambu Studio),
 and anything that waits for a printer or a web service. To add one: measure first, keep the Python, add both to the test, then
@@ -106,6 +118,21 @@ break the Rust on purpose once and check that the test fails.
 into settings: Bambu's own profile for its filaments, the maker's temperatures (`data/filament_lines.json`) at the speed the print really reaches
 for SUNLU and ELEGOO, and what a person typed off the box over both. Each slot in the live report carries it as `filament` when known.
 `POST /api/printer/plate` sends one camera picture to Claude, only when a person presses the button; it can warn, never approve.
+
+## Adding text and images to a finished model
+
+The screen is `/add?from=print:JOB`, `design:NAME` or `file:UPLOAD` (`web/src/features/add/`), its API is `app/features/add.py`, and the
+shapes are made by `tools/onto.py`. The original is copied once to `<output>/_bases/` and never changed. Everything added is a list of
+items kept beside the made file by `origin.py`, so opening the print again brings each one back to move, change or remove. Nothing is
+joined until Done, which makes the file again and remakes the print with its own choices.
+
+- An item is words or a picture, a point on the surface with the way it faces, a size, a depth, a turn, and raised, cut in or level.
+- `POST /api/add/look` draws one change. While a finger moves it, cut-outs are left for the exact redraw that follows.
+- A model with items still counts as Fixed: `origin.base(made)` says so.
+- Agents use `model_add`, and the chat uses the `add_to_model` design. All three make the same thing.
+- `back=plate:ID:OBJECT` in the address sends Done to `/plate?at=ID:OBJECT&upload=FILE&made=NAME`. `_tools/NAME/model.3mf` holds each part
+  apart with its own color, and `design.json` lists them.
+- Models over 600,000 triangles are refused, the same limit the other model tools have.
 
 ## Tests
 

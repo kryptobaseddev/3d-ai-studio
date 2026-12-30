@@ -33,7 +33,7 @@ const kindOf = (p: Param) => p.advanced ? "more" : p.type === "color" ? "colors"
 
 /** The settings of a design, a template or a model from the chat. More than a handful are sorted into tabs, so each is a tap away. */
 export function Controls({ params, value, onChange }: { params: Param[]; value: Values; onChange: (name: string, x: unknown) => void }) {
-  const used = params.filter((p) => Object.entries(p.show_if ?? {}).every(([k, ok]) => ok.includes(value[k])));
+  const used = params.filter((p) => p.type !== "items" && Object.entries(p.show_if ?? {}).every(([k, ok]) => ok.includes(value[k])));
   const of = (k: string) => used.filter((p) => kindOf(p) === k);
   const words = of("words"), files = words.filter((p) => FILES.includes(p.type)).length;
   const tabs = [{ id: "words", name: !files ? "Words" : files === words.length ? "File" : "Content" }, { id: "style", name: "Style" }, { id: "size", name: "Size" },

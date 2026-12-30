@@ -3,6 +3,7 @@
 It is optional. If it was never built, or STUDIO3D_RUST=0, the web server talks to Python directly, as before."""
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -10,6 +11,8 @@ import sys
 import threading
 import time
 import urllib.request
+
+from ..spools import rust
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -30,7 +33,8 @@ class Front:
             self.port = s.getsockname()[1]
         self.url = f"http://127.0.0.1:{self.port}"
         self._exe, self._closed, self._lock = exe, threading.Event(), threading.Lock()
-        self._env = {**os.environ, "ENGINE_PORT": str(self.port), "ENGINE_SECRET": secret, "PYTHON_ENGINE": f"127.0.0.1:{python_port}"}
+        self._env = {**os.environ, "ENGINE_PORT": str(self.port), "ENGINE_SECRET": secret, "PYTHON_ENGINE": f"127.0.0.1:{python_port}",
+                     "ENGINE_PLACES": json.dumps(rust.places())}
         self._run = self._start()
 
     def _start(self) -> subprocess.Popen:

@@ -168,8 +168,7 @@ def on_printer(name: str, model: str, slots: list[dict]) -> list[dict]:
     from ..spools import store
     from .settings import PRINTERS
     tag = PRINTERS[model]["tag"]
-    with store.db() as c:
-        sure = {r["slot"]: r["spool_id"] for r in c.execute("SELECT slot, spool_id FROM slots WHERE printer=? AND sure=1", (name,))}
+    sure = store.in_slots(name)
     out = []
     for s in slots:
         ref = sure.get(f"ext:{s['unit']}" if s["unit"] >= 254 else f"{s['unit']}:{s['slot']}")

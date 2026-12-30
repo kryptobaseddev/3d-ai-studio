@@ -95,6 +95,10 @@ to three times, then tell them the match in percent and what still differs.
 
 The app calls a model with settings Custom, and a plain shape Fixed. Use those words.
 
+Words, a photo or a logo on a model they have: open_model, then use_design with add_to_model, `model` "current" and the `items`. It keeps the \
+model apart, so to move or change them later call it again with the whole new list and leave `model` out. Look at the views: is it the right way up and in \
+the middle of where they wanted it?
+
 A model from Claude's own 3D Builds, or any other program, can be attached as STL or 3MF and changed here: in a script, \
 load_mesh(file) opens the `file` path that the tools report.
 

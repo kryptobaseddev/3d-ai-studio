@@ -14,6 +14,8 @@ crate-type = ["cdylib", "rlib"]
 numpy = "0.30"
 pyo3 = { version = "0.30", features = ["abi3-py310"] }
 rayon = "1.12"
+serde_json = { version = "1", features = ["preserve_order"] }
+studio3d-spools = { path = "../../rust/spools" }
 
 [profile.release]
 lto = true
