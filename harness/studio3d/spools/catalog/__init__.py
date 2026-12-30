@@ -59,6 +59,9 @@ def _load(files) -> dict:
                 L = B["lines"].setdefault(key(x["line"]), {"material": re.split(r"[ +]", x["line"])[0].upper(), "finish": "standard", "empty_g": None, "colors": {}})
                 L.update({k: v for k, v in x.items() if k != "colors"})
                 for c in x.get("colors", []):
+                    if c.get("drop"):
+                        L["colors"].pop(key(c["name"]), None)
+                        continue
                     C = L["colors"].setdefault(key(c["name"]), {"hex": ["#808080"], "codes": {}})
                     C.update({**c, "codes": {**C["codes"], **c.get("codes", {})}})
     return out
@@ -118,6 +121,17 @@ def by_code(code: str) -> list[dict]:
         return []
     hits = list(_codes(tuple((p, _stamp(p)) for p in [*(os.path.join(HERE, f) for f in FILES), _mine()])).get(k, []))
     return hits or _studio(k)
+
+
+def stem(code) -> str | None:
+    """SUNLU spools carry a number like 02860311Z. It looks like four digits for the product and then the batch, so the
+    first four can suggest a filament. Nobody has confirmed that, so what it finds is always shown as "probably"."""
+    m = re.fullmatch(r"(\d{4})\d{4,6}Z", code_key(code))
+    return m[1] if m else None
+
+
+def by_stem(s: str) -> list[dict]:
+    return [_entry(B, L, c) for B in brands().values() for L in B["lines"].values() for c in L["colors"].values() if s in c.get("stems", ())]
 
 
 @lru_cache(maxsize=2)

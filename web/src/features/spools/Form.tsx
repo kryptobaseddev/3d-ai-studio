@@ -8,7 +8,7 @@ import { Scan } from "./Scan";
 import { Catalog, FINISH, FINISHES, near, printText, same, type Finish, type Found, type Print, type Slot, type Spool } from "./types";
 
 type Mode = "many" | "one" | "edit";
-type Props = { start: Partial<Spool> | Slot; mode: Mode; own: Spool[]; submit: string; onSubmit: (d: Record<string, unknown>) => Promise<unknown>; onOwn?: (id: number) => void; /** Its own pop-up, with the main button always in view. */ sheet?: { title: string; onClose: () => void } };
+type Props = { start: Partial<Spool> | Slot; mode: Mode; own: Spool[]; places: string[]; submit: string; onSubmit: (d: Record<string, unknown>) => Promise<unknown>; onOwn?: (id: number) => void; /** Its own pop-up, with the main button always in view. */ sheet?: { title: string; onClose: () => void } };
 
 const OTHER = "\0other";
 const MATERIALS = ["PLA", "PETG", "ABS", "ASA", "TPU", "PLA-CF", "PETG-CF", "PC", "PA", "PVA"];
@@ -34,7 +34,7 @@ export function SpoolForm(p: Props) {
   return p.sheet ? <Sheet {...p.sheet}>{wait}</Sheet> : wait;
 }
 
-function Form({ start, mode, own, submit, onSubmit, onOwn, sheet, catalog }: Props & { catalog: Catalog }) {
+function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalog }: Props & { catalog: Catalog }) {
   const s = start as Partial<Spool>;
   // a printer puts Bambu's own type in `name`; on a spool of ours that is `line`
   const first = "slot" in start ? { ...s, line: start.name, brand: start.name ? "Bambu Lab" : null, name: null } : mode === "many" ? { brand: [...own].sort((a, b) => b.id - a.id)[0]?.brand } : s;
@@ -49,7 +49,7 @@ function Form({ start, mode, own, submit, onSubmit, onOwn, sheet, catalog }: Pro
   const [empty, setEmpty] = useState(mode === "edit" && s.empty_g && !s.empty_guessed ? String(s.empty_g) : "");
   const [code, setCode] = useState("");
   const [label, setLabel] = useState<ReturnType<typeof boxes> | null>(null);
-  const [typing, type] = useState({ brand: false, line: false, size: false });
+  const [typing, type] = useState({ brand: false, line: false, size: false, place: false });
   const [picking, pick] = useState(false);
   const save = useAction(onSubmit);
   const formId = useId();
@@ -82,7 +82,7 @@ function Form({ start, mode, own, submit, onSubmit, onOwn, sheet, catalog }: Pro
     if (!f) return;
     const known = catalog.brands.find((b) => same(b.brand, f.brand))?.lines.find((l) => same(l.line, f.line))?.colors.some((x) => same(x.name, f.name));
     setBrand(f.brand ?? ""); setLine(f.line ?? ""); setMaterial(f.material); setName(f.name ?? ""); setHex([f.color, ...f.more_colors]); setFinish(f.finish);
-    toSize(String(f.net_g)); setCustom(!known); pick(false); setLabel(f.label ? boxes(f.label) : null); type({ brand: false, line: false, size: false });
+    toSize(String(f.net_g)); setCustom(!known); pick(false); setLabel(f.label ? boxes(f.label) : null); type({ ...typing, brand: false, line: false, size: false });
   };
 
   const send = (e: FormEvent<HTMLFormElement>) => {
@@ -118,8 +118,8 @@ function Form({ start, mode, own, submit, onSubmit, onOwn, sheet, catalog }: Pro
       {typing.line && text("Type on the box", { value: line, onChange: (e) => setLine(e.target.value), placeholder: "Matte, Silk, High Speed" })}
 
       {!free && <Field label="Color">{(id) => <button type="button" id={id} className="pick" aria-expanded={picking} onClick={() => pick(!picking)}>
-        {chosen ? <><Reel of={{ color: hex[0]!, more_colors: hex.slice(1), finish }} size={26} /><span>{chosen.name}</span>{finish !== "standard" && <small>{FINISH[finish]}</small>}</> : <span className="soft">Choose a color</span>}</button>}</Field>}
-      {!free && picking && <Swatches key={line} colors={seen ? [...colors].sort((a, b) => near(a.hex[0]!, seen) - near(b.hex[0]!, seen)) : colors} value={chosen?.name} onPick={toColor} onOther={() => { setCustom(true); setName(""); pick(false); }} />}
+        {chosen ? <><Reel of={{ color: hex[0]!, more_colors: hex.slice(1), finish, line }} size={30} /><span>{chosen.name}</span>{finish !== "standard" && <small>{FINISH[finish]}</small>}</> : <span className="soft">Choose a color</span>}</button>}</Field>}
+      {!free && picking && <Swatches key={line} line={line} colors={seen ? [...colors].sort((a, b) => near(a.hex[0]!, seen) - near(b.hex[0]!, seen)) : colors} value={chosen?.name} onPick={toColor} onOther={() => { setCustom(true); setName(""); pick(false); }} />}
       {free && (!B || line || typing.line || custom) && <>
         <div className="pair">
           {text("Color name", { value: name, onChange: (e) => setName(e.target.value) })}
@@ -139,7 +139,9 @@ function Form({ start, mode, own, submit, onSubmit, onOwn, sheet, catalog }: Pro
           : text("Grams left", { ...number, min: 0, max: 20000, value: left, required: true, onChange: (e) => setLeft(e.target.value) })}
         {mode === "many" && text("How many", { name: "count", type: "number", inputMode: "numeric", min: 1, max: 50, defaultValue: 1 })}
       </div>
-      {mode !== "one" && !s.in_printer?.sure && text("Shelf or box", { name: "location", defaultValue: s.location ?? "", placeholder: "Optional" })}
+      {mode !== "one" && !s.in_printer?.sure && (typing.place || (!places.length && !s.location) ? text("Kept in", { name: "location", maxLength: 40, autoFocus: typing.place, placeholder: "Shelf, dry box" }) :
+        <Field label="Kept in">{(id) => <select id={id} name="location" defaultValue={s.location ?? ""} onChange={(e) => { if (e.target.value === OTHER) type({ ...typing, place: true }); }}>
+          <option value="">Not said</option>{places.map((x) => <option key={x}>{x}</option>)}<option value={OTHER}>A new place</option></select>}</Field>)}
 
       <details><summary>Print settings<small className="soft">{printText(label ? unbox(label) : { ...usual, ...s.label })}</small></summary>
         <div className="stack">
@@ -157,7 +159,7 @@ function Form({ start, mode, own, submit, onSubmit, onOwn, sheet, catalog }: Pro
   return sheet ? <Sheet {...sheet} foot={<>{save.error && <ErrorNote>{save.error}</ErrorNote>}{go}</>}>{form}</Sheet> : form;
 }
 
-function Swatches({ colors, value, onPick, onOther }: { colors: { name: string; hex: string[]; finish: Finish; old: boolean }[]; value?: string; onPick: (c: { name: string; hex: string[]; finish: Finish }) => void; onOther: () => void }) {
+function Swatches({ line, colors, value, onPick, onOther }: { line: string; colors: { name: string; hex: string[]; finish: Finish; old: boolean }[]; value?: string; onPick: (c: { name: string; hex: string[]; finish: Finish }) => void; onOther: () => void }) {
   const [q, setQ] = useState("");
   const [old, showOld] = useState(false);
   const fits = colors.filter((c) => c.name.toLowerCase().replace("grey", "gray").includes(q.trim().toLowerCase().replace("grey", "gray")));
@@ -165,7 +167,7 @@ function Swatches({ colors, value, onPick, onOther }: { colors: { name: string; 
   return (
     <div className="swatches">
       {colors.length > 12 && <input type="search" aria-label="Find a color" placeholder="Find a color" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (now[0]) onPick(now[0]); } }} />}
-      <div className="grid">{now.map((c) => <button type="button" key={c.name} aria-pressed={c.name === value} onClick={() => onPick(c)}><Reel of={{ color: c.hex[0]!, more_colors: c.hex.slice(1), finish: c.finish }} size={26} /><span>{c.name}</span></button>)}</div>
+      <div className="grid">{now.map((c) => <button type="button" key={c.name} aria-pressed={c.name === value} onClick={() => onPick(c)}><Reel of={{ color: c.hex[0]!, more_colors: c.hex.slice(1), finish: c.finish, line }} size={34} /><span>{c.name}</span></button>)}</div>
       <div className="row">{!old && fits.length > now.length && <Button kind="quiet" onClick={() => showOld(true)}>{`${fits.length - now.length} no longer sold`}</Button>}<Button kind="quiet" onClick={onOther}>Another color</Button></div>
     </div>
   );

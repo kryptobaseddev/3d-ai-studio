@@ -137,6 +137,20 @@ def best_fins(mesh: trimesh.Trimesh, layer: float = 0.2, material: str = "PLA") 
             "fin_volume_mm3": 0.0 if fins is None else round(abs(float(fins.volume)), 1), "foot": bool(st.get("padTriangles")), "warnings": warnings}
 
 
+def joined(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+    """Bodies that touch or overlap made into one, so that a letter standing on a plate isn't taken for an overhang."""
+    if mesh.body_count < 2:
+        return mesh
+    try:
+        parts = _to_manifold(mesh).decompose()
+        if any(p.volume() <= 0 for p in parts):                  # a hollow inside, not a part of its own
+            return mesh
+        one = _to_mesh(m3.Manifold.batch_boolean(parts, m3.OpType.Add))
+    except ValueError:                                           # not a closed solid
+        return mesh
+    return one if len(one.faces) and one.is_watertight and np.allclose(one.bounds, mesh.bounds, atol=0.01) else mesh
+
+
 def _lighter(mesh: trimesh.Trimesh, many: int = 100_000) -> trimesh.Trimesh:
     """A copy with fewer triangles for the engine to look at, at most a quarter of the fin gap away from the real shape."""
     if len(mesh.faces) <= many:

@@ -9,7 +9,8 @@ import { Address, Detail, qr } from "./Detail";
 import { SpoolForm } from "./Form";
 import { Left, Reel, SpoolRow } from "./parts";
 import "./spools.css";
-import { ago, grams, isIn, titleOf, Data, Spool, type PrinterView, type Question, type Slot } from "./types";
+import { All, Places } from "./All";
+import { ago, colorWords, grams, isIn, kindOf, nameOf, titleOf, Data, Spool, type PrinterView, type Question, type Slot } from "./types";
 
 type Result = { id?: number; added?: number[]; warning?: string };
 type Synced = { refreshed: { which_spool_is_in: string[] }[]; problems: { printer: string; problem: string }[] };
@@ -19,9 +20,10 @@ function SlotCard({ p, x, d, pick }: { p: PrinterView; x: Slot; d: Data; pick: (
   const s = d.spools.find((o) => o.id === x.spool);
   if (!x.present) return <div className="slot none"><span>{x.label}</span><span className="soft">Empty</span></div>;
   return (
-    <button type="button" className={s ? "slot" : "slot ask"} onClick={() => (s ? void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }) : pick())} aria-label={`${p.name}, ${x.label}: ${s ? `${titleOf(s)}, ${grams(s.left_g)} left` : "which spool is this?"}`}>
-      <span className="slot-head"><span>{x.label}</span><Reel of={s ?? x} size={32} /></span>
-      <b>{s ? titleOf(s) : x.material ?? "Unknown"}</b>
+    <button type="button" className={s ? "slot" : "slot ask"} onClick={() => (s ? void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }) : pick())} aria-label={`${p.name}, ${x.label}: ${s ? `${titleOf(s)}, ${grams(s.left_g)} left` : `${colorWords(x)} ${x.material ?? ""}, which spool is this?`}`}>
+      <span className="slot-head"><span>{x.label}</span><Reel of={s ?? x} size={44} /></span>
+      <b>{s ? nameOf(s) : colorWords(x)}</b>
+      <span className="soft">{s ? kindOf(s) : x.name ?? x.material ?? "Unknown material"}</span>
       {s ? <><span className={s.low ? "low" : "soft"}>{grams(s.left_g)} left</span><Left s={s} /></> : <span className="which">Choose spool</span>}
     </button>
   );
@@ -44,12 +46,12 @@ function Which({ p, x, d, act, onClose }: { p: PrinterView; x: Slot; d: Data; ac
   const list = (l: Spool[]) => <div className="stack">{l.map((s) => <SpoolRow key={s.id} s={s} d={d} onClick={() => void put.run(s.id)} />)}</div>;
   return (
     <Sheet title={`Which spool is in ${x.label.toLowerCase()}?`} onClose={onClose}>
-      <p className="soft">{p.name} says it holds {x.material ?? "a filament nobody has named"}.</p>
+      <p className="soft">{p.name} says it holds {x.material ? `${colorWords(x).toLowerCase()} ${x.material}` : "a filament nobody has named"}.</p>
       <ErrorNote>{put.error}</ErrorNote>
       {likely.length > 0 && <><h3>Most likely</h3>{list(likely)}</>}
       {rest.length > 0 && <details><summary>Another spool on my list</summary>{list(rest)}</details>}
       <h3>It is not on my list yet</h3>
-      <SpoolForm start={x} mode="one" submit="Add it" own={d.spools} onOwn={(id) => void put.run(id)} onSubmit={(b) => act("adopt", { ...b, printer: p.name, slot: x.slot })} />
+      <SpoolForm start={x} mode="one" submit="Add it" own={d.spools} places={d.places} onOwn={(id) => void put.run(id)} onSubmit={(b) => act("adopt", { ...b, printer: p.name, slot: x.slot })} />
     </Sheet>
   );
 }
@@ -79,7 +81,8 @@ function Labels({ d, reload }: { d: Data; reload: () => Promise<unknown> }) {
 export function Spools({ spool: ref }: { spool?: string }) {
   const navigate = useNavigate();
   const { data: d, error, refetch: reload } = useQuery({ ...load("/api/spools", Data), refetchInterval: 30_000 });
-  const [only, setOnly] = useState("");
+  const [shownPrinter, setPrinter] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem("spools-printer") ?? ""));
+  const [arranging, arrange] = useState(false);
   const [adding, setAdding] = useState(false);
   const [slot, setSlot] = useState<{ p: string; x: Slot } | null>(null);
   const [said, say] = useState("");
@@ -108,8 +111,8 @@ export function Spools({ spool: ref }: { spool?: string }) {
   if (!d) return <Page title="Filament">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
   if (ref === "labels") return <Labels d={d} reload={reload} />;
 
-  const materials = [...new Set(d.spools.map((s) => s.material))].sort();
-  const shown = d.spools.filter((s) => !materials.includes(only) || s.material === only);
+  const at = d.printers.find((p) => p.name === shownPrinter)?.name ?? (shownPrinter === "*" ? "*" : d.printers[0]?.name);
+  const see = (p: string) => { setPrinter(p); localStorage.setItem("spools-printer", p); };
   const open = known ?? (ref ? gone : null);
   const live = slot && d.printers.find((p) => p.name === slot.p);
   const close = () => { say(""); void navigate({ to: "/spools", replace: true }); };
@@ -118,14 +121,15 @@ export function Spools({ spool: ref }: { spool?: string }) {
       <ErrorNote>{check.error}</ErrorNote>
       {said && !open && <p className="note" role="status">{said}</p>}
       {d.questions.map((q) => <Ask key={q.print} q={q} d={d} act={act} />)}
-      {d.printers.map((p) => <PrinterSlots key={p.name} p={p} d={d} pick={(x) => { say(""); setSlot({ p: p.name, x }); }} />)}
+      {d.printers.length > 1 && <Choices label="Printer" value={at ?? "*"} onChange={see} options={[...d.printers.map((p) => ({ value: p.name, label: p.name })), { value: "*", label: "All" }]} />}
+      {d.printers.filter((p) => at === "*" || p.name === at).map((p) => <PrinterSlots key={p.name} p={p} d={d} pick={(x) => { say(""); setSlot({ p: p.name, x }); }} />)}
       {d.spools.length === 0
         ? <Empty icon={<Disc />} title="No spools yet" action={<Button onClick={() => setAdding(true)}>Add spools</Button>} />
-        : <section className="stack"><div className="page-head"><h2>All spools</h2><Button kind="quiet" onClick={() => void navigate({ to: "/spools/$ref", params: { ref: "labels" } })}>Print labels</Button></div>
-          {materials.length > 1 && <Choices label="Material" value={materials.includes(only) ? only : ""} onChange={setOnly} options={[{ value: "", label: "All" }, ...materials.map((m) => ({ value: m, label: m }))]} />}
-          <div className="spools">{shown.map((s) => <SpoolRow key={s.id} s={s} d={d} onClick={() => { say(""); void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }); }} />)}</div></section>}
+        : <All d={d} open={(s) => { say(""); void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }); }}
+          action={<span className="row"><Button kind="quiet" onClick={() => arrange(true)}>Storage places</Button><Button kind="quiet" onClick={() => void navigate({ to: "/spools/$ref", params: { ref: "labels" } })}>Print labels</Button></span>} />}
+      {arranging && <Places d={d} act={act} onClose={() => { say(""); arrange(false); }} />}
       {open && <Detail key={open.id} s={open} d={d} act={act} reload={reload} onClose={close} note={said} />}
-      {adding && <SpoolForm sheet={{ title: "Add spools", onClose: () => setAdding(false) }} start={{}} mode="many" submit="Add" own={d.spools} onOwn={(id) => { setAdding(false); void navigate({ to: "/spools/$ref", params: { ref: String(id) } }); }}
+      {adding && <SpoolForm sheet={{ title: "Add spools", onClose: () => setAdding(false) }} start={{}} mode="many" submit="Add" own={d.spools} places={d.places} onOwn={(id) => { setAdding(false); void navigate({ to: "/spools/$ref", params: { ref: String(id) } }); }}
         onSubmit={async (b) => { const r = await act("add", b) as Result; const n = r.added ?? []; setAdding(false);
           say(n.length > 1 ? `Added spools no. ${n[0]} to ${n.at(-1)}. Write each number on its spool, or print labels.` : `Added spool no. ${n[0]}.`); }} />}
       {slot && live && <Which p={live} x={live.slots.find((x) => x.slot === slot.x.slot) ?? slot.x} d={d} onClose={() => setSlot(null)} act={async (a, b) => { await act(a, b); setSlot(null); }} />}

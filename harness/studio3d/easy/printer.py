@@ -17,6 +17,7 @@ import time
 
 from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError
 from ..bambu.state import SPEEDS, describe_filaments, print_slot
+from . import brands
 from ..profiles import config_dir
 
 STARTS = {"a1": "file:///sdcard/", "h3c": "ftp:///"}      # where each model looks for a file we sent
@@ -151,7 +152,6 @@ def _save_pins(name: str, serial: str, pins: dict) -> None:
 
 def summary(name: str) -> dict:
     """The tidy report, with the brand and line of each filament we know (`filament`)."""
-    from . import brands
     s = link(name).summary()
     try:
         s["filaments"] = brands.on_printer(name, _get(name)["model"], s["filaments"])
@@ -447,7 +447,7 @@ def request_start(name: str, job_dir: str, slot: list | None = None) -> dict:
     f = _choose(_ready(link(name)), plan["material"], slot)
     now = next((x.get("filament") for x in summary(name)["filaments"] if (x["unit"], x["slot"]) == (f["unit"], f["slot"])), None)
     made = plan.get("tuned_for")
-    warning = f"This was made for {made}, but {f['label'].lower()} holds {now}. Get it ready again to match." if now and made and now != made else None
+    warning = f"This was made for {made}, but {f['label'].lower()} holds {now}. Get it ready again to match." if now and made and not brands.same(now, made) else None
     t = {"warning": warning, "id": secrets.token_hex(8), "printer": name, "sha256": _sha(sliced), "made": time.time(), "approved": False,
          "material": plan["material"], "slot": [f["unit"], f["slot"]],
          "filament": {k: f.get(k) for k in ("label", "material", "color")}}

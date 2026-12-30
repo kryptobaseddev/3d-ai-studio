@@ -6,7 +6,8 @@ colours, hex values, finish, usual empty spool weight, and the barcodes and prod
 
 - **Don't edit those three.** `scripts/build_filament_catalog.py` rebuilds them.
 - **Corrections go in `fixes.json`**: the same shape, in a list. It is laid over the built files by brand, line and
-  colour name, and adds what is missing.
+  colour name, and adds what is missing. `"drop": true` takes a colour out. `stems` are the first four digits of the
+  numbers SUNLU puts on spools (02860311Z); a match on them is only ever a suggestion.
 - A person's own additions can go in `filament-catalog.json` in the app's config folder, same shape again. Codes they
   teach the app by scanning live in their `spools.db`.
 - Temperatures and drying are not here. They come from `easy/brands.py`.

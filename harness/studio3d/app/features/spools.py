@@ -74,8 +74,11 @@ FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spool
          {"material": text(), "need_g": number(), "refresh": yes(), "archived": yes("the finished ones instead")}, kind="read"),
     Tool("filament_catalog", "What SUNLU, ELEGOO and Bambu Lab sell: types with their usual temperatures, and named colours with hex values. "
          "Give a line or a colour to see the colours themselves.", _t_catalog, {"brand": text(), "line": text(), "material": text(), "color": text("part of a colour name")}, kind="read"),
-    Tool("filament_find_code", "Which filament a barcode or product number on a box stands for. Empty `found`: ask what it is, then pass the code "
+    Tool("filament_find_code", "Which filament a barcode or product number on a box stands for. `sure` false: only the product part of the number matched, so ask before using it. Empty `found`: ask what it is, then pass the code "
          "to spools_save and it is remembered.", lambda call, code: api.run("find", {"code": code}), {"code": text()}, ("code",), "read"),
+    Tool("spools_places", "The person's own storage places (shelf, dry box). `new` alone adds one, `name` with `new` renames, `name` alone removes it and "
+         "leaves its spools without a place, so only when they ask. Put a spool in one with spools_save `location`.",
+         lambda call, name=None, new=None: api.run("place-names", {"name": name, "new": new}), {"name": text(), "new": text()}),
     Tool("spools_get", "One spool with its history.", lambda call, spool: api.run("get", {"spool": spool}), {"spool": SPOOL}, ("spool",), "read"),
     Tool("spools_save", "Add spools (no `spool`) or change one. `count` adds several identical ones. To add the spool already sitting in "
          "a slot, pass printer and slot; material and colour come from the printer. Leave brand out if unknown. With brand, line and name as "
