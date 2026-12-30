@@ -48,6 +48,7 @@ class Param:
     required: bool = False
     advanced: bool = False
     show_if: dict | None = None      # {"other setting": [values that make this one matter]}
+    moves: tuple | None = None       # ("words", "x"): this is where that part is, so it can also be dragged in the preview
     filled: bool = False             # in a template: leaving it out uses the default, even where it is required
 
     def public(self) -> dict:

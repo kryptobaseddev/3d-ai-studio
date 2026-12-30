@@ -3,10 +3,12 @@ import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { call, load } from "../../lib/api";
+import { modelFile } from "../../lib/files";
 import { useAction } from "../../lib/hooks";
 import { Button, Choices, ErrorNote, Page, Skeleton } from "../../ui";
 import { TokenForm } from "./Connect";
-import { DownloadCard, LinkView, ModelSheet, ResultCard, SiteList } from "./parts";
+import { DirectLink, DownloadCard, LinkView, ModelSheet, ResultCard, SiteList } from "./parts";
+import { FromSites } from "./FromSites";
 import { Download, Licences, Search, downloads, status as statusQuery, type Licence, type Result, type Sort } from "./types";
 import "./find.css";
 
@@ -29,7 +31,7 @@ export function Find({ q = "", sort = "relevant" }: { q?: string; sort?: Sort })
         <Button kind="main" type="submit">Search</Button>
       </form>
       <ErrorNote>{error?.message}</ErrorNote>
-      {q ? <Results key={q + sort} q={q} sort={sort} setSort={(s) => search(q, s)} /> : (
+      {q && status && isFile(q, status.sites) ? <DirectLink key={q} url={q} /> : q ? <Results key={q + sort} q={q} sort={sort} setSort={(s) => search(q, s)} /> : (
         <section className="stack"><h2 className="sr">Ideas</h2>
           <div className="row">{IDEAS.map((i) => <Button key={i} onClick={() => search(i, sort)}>{i}</Button>)}</div>
         </section>
@@ -40,6 +42,13 @@ export function Find({ q = "", sort = "relevant" }: { q?: string; sort?: Sort })
       {!q && offer}
     </Page>
   );
+}
+
+/** A web address that isn't a page on one of the model sites: the app can fetch the file behind it. */
+function isFile(q: string, sites: { url: string }[]) {
+  if (!/^https?:\/\/\S+$/i.test(q)) return false;
+  const host = (u: string) => URL.canParse(u) ? new URL(u).hostname.replace(/^www\./, "") : "";
+  return !sites.some((s) => host(s.url) === host(q));
 }
 
 function Offer({ url }: { url: string }) {
@@ -64,7 +73,7 @@ function Results({ q, sort, setSort }: { q: string; sort: Sort; setSort: (s: Sor
   if (first.link) return <LinkView l={first.link} />;
   const d = pages[pages.length - 1];
   const others = d.sites.filter((s) => !(s.inside && d.connected && !d.problem));
-  const elsewhere = <section className="stack"><h2>{d.connected ? "Look on the other sites too" : "Where to look"}</h2><SiteList sites={others} q={q} /></section>;
+  const elsewhere = <section className="stack"><h2>Search on the sites themselves</h2><SiteList sites={others} q={q} /></section>;
   return (
     <>
       {d.connected && (
@@ -76,6 +85,7 @@ function Results({ q, sort, setSort }: { q: string; sort: Sort; setSort: (s: Sor
           {found.hasNextPage && <div className="row"><Button busy={found.isFetchingNextPage} onClick={() => void found.fetchNextPage()}>Show more</Button></div>}
         </section>
       )}
+      <FromSites q={q} />
       {elsewhere}
       {open && <ModelSheet id={open.id} title={open.title} onClose={() => setOpen(null)} />}
     </>
@@ -88,7 +98,7 @@ function Arrivals() {
   const [added, setAdded] = useState<Download[]>([]);
   const [since] = useState(() => Date.now() / 1000);
   const [all, setAll] = useState(false);
-  const add = useAction(async (f?: File) => { if (f) { const d = await call(Download, "/api/find/add", f); setAdded((o) => [d, ...o.filter((x) => x.file !== d.file)]); } });
+  const add = useAction(async (f?: File) => { if (f) { const d = await call(Download, "/api/find/add", await modelFile(f, true)); setAdded((o) => [d, ...o.filter((x) => x.file !== d.file)]); } });
   const drop = useRef(add.run);
   drop.current = add.run;
   useEffect(() => {
@@ -104,7 +114,7 @@ function Arrivals() {
     <section className={files.some(isNew) ? "stack has-new" : "stack"}>
       <div className="find-head">
         <div><h2>Your downloads</h2></div>
-        <label className="btn"><UploadSimple size={20} aria-hidden />{add.busy ? "Adding" : "Add a file"}<input type="file" accept=".stl,.3mf,.obj,.ply,.glb,.zip" disabled={add.busy} onChange={(e) => { void add.run(e.target.files?.[0]); e.target.value = ""; }} /></label>
+        <label className="btn"><UploadSimple size={20} aria-hidden />{add.busy ? "Adding" : "Add a file"}<input type="file" disabled={add.busy} onChange={(e) => { void add.run(e.target.files?.[0]); e.target.value = ""; }} /></label>
       </div>
       <ErrorNote>{add.error}</ErrorNote>
       <ul className="find-files" aria-live="polite">{shown.map((d) => <DownloadCard key={d.where + d.file} d={d} fresh={isNew(d)} />)}</ul>

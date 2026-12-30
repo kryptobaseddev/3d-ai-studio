@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
+import { sendModel } from "../../lib/upload";
 import { Choices, ErrorNote, Field, Switch, useHelp } from "../../ui";
 import { ScrollRow } from "../../ui/ScrollRow";
 import type { Param } from "./catalog";
@@ -28,7 +29,7 @@ export function filled(params: Param[], v: Values): Values {
 
 const isFont = (p: Param) => p.type === "choice" && /(^|_)font$/.test(p.name);
 const FILES = ["image", "model", "svg", "logo", "audio"];
-const kindOf = (p: Param) => p.advanced ? "more" : p.type === "color" ? "colors" : p.type === "number" || p.type === "integer" ? "size"
+const kindOf = (p: Param) => p.advanced ? "more" : p.moves ? "place" : p.type === "color" ? "colors" : p.type === "number" || p.type === "integer" ? "size"
   : FILES.includes(p.type) || p.type === "text" || p.type === "list" || isFont(p) ? "words" : "style";
 
 /** The settings of a design, a template or a model from the chat. More than a handful are sorted into tabs, so each is a tap away. */
@@ -36,7 +37,7 @@ export function Controls({ params, value, onChange }: { params: Param[]; value: 
   const used = params.filter((p) => p.type !== "items" && Object.entries(p.show_if ?? {}).every(([k, ok]) => ok.includes(value[k])));
   const of = (k: string) => used.filter((p) => kindOf(p) === k);
   const words = of("words"), files = words.filter((p) => FILES.includes(p.type)).length;
-  const tabs = [{ id: "words", name: !files ? "Words" : files === words.length ? "File" : "Content" }, { id: "style", name: "Style" }, { id: "size", name: "Size" },
+  const tabs = [{ id: "words", name: !files ? "Words" : files === words.length ? "File" : "Content" }, { id: "style", name: "Style" }, { id: "size", name: "Size" }, { id: "place", name: "Position" },
     { id: "colors", name: "Colors" }, { id: "more", name: "More" }].filter((t) => of(t.id).length);
   const [tab, setTab] = useState("");
   const now = tabs.find((t) => t.id === tab) ?? tabs[0];
@@ -108,7 +109,7 @@ const Paint = ({ p, value, set }: { p: Param; value: unknown; set: (v: unknown) 
 function Control({ p, value, set }: { p: Param; value: unknown; set: (v: unknown) => void }) {
   const up = useAction(async (f: File | undefined) => {
     if (!f) return;
-    set((await api<{ upload: string }>(p.type === "model" ? "/api/upload" : "/api/tools/upload", f)).upload);
+    set(p.type === "model" ? await sendModel(f) : (await api<{ upload: string }>("/api/tools/upload", f)).upload);
   });
   if (p.type === "bool") return <Switch label={p.label} help={p.help} checked={!!value} onChange={set} />;
   const number = p.type === "number" || p.type === "integer";
@@ -123,7 +124,7 @@ function Control({ p, value, set }: { p: Param; value: unknown; set: (v: unknown
         if (p.type === "choice") return <select {...common} value={String(value)} onChange={(e) => set(p.choices!.find((c) => String(c.value) === e.target.value)?.value)}>{p.choices?.map((c) => <option key={String(c.value)} value={String(c.value)}>{c.label}</option>)}</select>;
         if (p.type === "list") return <textarea {...common} rows={3} placeholder="One per line" value={String(value)} onChange={(e) => set(e.target.value)} />;
         if (["image", "model", "svg", "logo", "audio"].includes(p.type)) return <>
-          <label className="btn">{up.busy ? "Loading" : value ? "Change the file" : "Choose a file"}<input id={id} aria-describedby={h} type="file" accept={p.accept ?? undefined} onChange={(e) => void up.run(e.target.files?.[0])} /></label>
+          <label className="btn">{up.busy ? "Loading" : value ? "Change the file" : "Choose a file"}<input id={id} aria-describedby={h} type="file" accept={p.type === "model" ? undefined : p.accept ?? undefined} onChange={(e) => void up.run(e.target.files?.[0])} /></label>
           {!!value && <p className="help">{String(value)}</p>}<ErrorNote>{up.error}</ErrorNote></>;
         return <input {...common} type={number ? "number" : "text"} step={number ? (p.type === "integer" ? 1 : "any") : undefined} min={p.min ?? undefined} max={p.max ?? undefined} value={String(value ?? "")} onChange={(e) => set(e.target.value)} />;
       }}

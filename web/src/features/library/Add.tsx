@@ -7,7 +7,7 @@ import { call, load } from "../../lib/api";
 import { listPeople, type Member } from "../../lib/auth";
 import { useAction } from "../../lib/hooks";
 import { Button, ErrorNote, Field, Sheet, Switch } from "../../ui";
-import { fromDrop, fromInput, MOST, TAKES, type Picked } from "./files";
+import { fromDrop, fromInput, MOST, type Picked } from "./files";
 import { Got, useFresh } from "./data";
 
 /** One thing on its way in: a file of this device, or one in a folder of the NAS. */
@@ -80,8 +80,8 @@ export function AddToLibrary({ first, admin, onClose }: { first?: Promise<Picked
           {going && <Button onClick={() => { stop.current?.abort(); setWays((w) => w.map((x) => (x.state === "busy" ? { ...x, state: "waiting" } : x))); }}>Stop</Button>}</>}
     </div>}>
       <div className={ways.length ? "lib-drop small" : "lib-drop"} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void drop.run(fromDrop(e.dataTransfer)); }}>
-        <label className={ways.length ? "btn" : "btn main"}><UploadSimple size={20} aria-hidden />Choose files<input type="file" multiple accept={TAKES.join(",")} disabled={going} onChange={(e) => { put(fromInput(e.target.files!)); e.target.value = ""; }} /></label>
-        {canFolder && <label className="btn"><FolderOpen size={20} aria-hidden />Choose a folder<input type="file" multiple disabled={going} ref={(el) => el?.setAttribute("webkitdirectory", "")} onChange={(e) => { put(fromInput(e.target.files!)); e.target.value = ""; }} /></label>}
+        <label className={ways.length ? "btn" : "btn main"}><UploadSimple size={20} aria-hidden />Choose files<input type="file" multiple disabled={going} onChange={(e) => { const input = e.currentTarget; void fromInput(input.files!).then((p) => { put(p); input.value = ""; }); }} /></label>
+        {canFolder && <label className="btn"><FolderOpen size={20} aria-hidden />Choose a folder<input type="file" multiple disabled={going} ref={(el) => el?.setAttribute("webkitdirectory", "")} onChange={(e) => { const input = e.currentTarget; void fromInput(input.files!).then((p) => { put(p); input.value = ""; }); }} /></label>}
         {!!folder?.files.length && <Button icon={<HardDrives size={20} aria-hidden />} disabled={going} onClick={fromNas}>{folder.files.length + folder.more} in the connected folder</Button>}
       </div>
       <ErrorNote>{drop.error ?? go.error ?? (none ? "There is no model or template in that. Use STL, 3MF, OBJ, PLY, GLB, .template or a zip." : null)}</ErrorNote>

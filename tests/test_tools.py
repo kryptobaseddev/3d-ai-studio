@@ -187,10 +187,17 @@ def test_pen_case_opens_holds_full_size_pens_and_lets_the_tray_out():
     for k in range(3):
         low = pen.translate((0, -s.win / 2 + (k + .5) * s.slot + k * cases.THIN, 2.52 + 11))
         assert hit(low, base) + hit(low, tray) < .01
-    step = (s.win - 1 - cases.THIN) / 5
-    for k in range(5):
-        high = pen.translate((0, (k - 2) * step, s.tray + cases.TRAY + 11.05))
+    slot = (s.win - 1 - s.bay - 6 * cases.THIN) / 4
+    assert slot >= 22.5
+    for y in (s.bay / 2 + cases.THIN + slot / 2, s.bay / 2 + 2 * cases.THIN + 1.5 * slot):
+        high = pen.translate((0, y, s.tray + cases.TRAY + 11.05))
+        assert hit(high.mirror((0, 1, 0)), tray) < .01
         assert hit(high, base) + hit(high, tray) + hit(high, lid) < .01
+    # nothing of the tray is outside the case, and 14 mm is free on both sides of its handle
+    b, t = [(-s.L / 2, -s.W / 2), (s.L / 2, s.W / 2)], tray.bounding_box()
+    assert b[0][0] < t[0] and b[0][1] < t[1] and t[3] < b[1][0] and t[4] < b[1][1] and t[5] < s.top - cases.TOP
+    for k in (-1, 1):
+        assert hit(S.box(60, 14, 13, z=s.tray + cases.TRAY + .75).translate((0, k * 8.7, 0)), tray) < .01
     # the latch: free of the case, held behind its bar, and out of the way when it swings up
     bar = cases.outside(s, 0, False, S.cyl(5, 40).translate((0, 0, -20)).rotate((0, 90, 0)).translate((0, cases.OFF, s.catch[1])))
     blade = cases.latch(s.catch[0] - s.catch[1])
@@ -199,11 +206,23 @@ def test_pen_case_opens_holds_full_size_pens_and_lets_the_tray_out():
     assert hit(at(5), bar) > 1 and hit(at(30), bar) + hit(at(30), base) + hit(at(30), lid) < .01
 
 
+def test_pen_case_words_and_logo_go_where_they_are_put():
+    from studio3d.tools import cases
+    def at(**more):
+        p = core.Settings(core.read_params(T.get("pen_case"), {"text": "Ada", **more}))
+        return {n: c.bounds() for n, c, _ in cases.drawing(p, 176, 120)}
+    was, now = at(), at(text_x=30, text_y=-12, logo_x=-40)
+    assert np.allclose(np.subtract(now["words"], was["words"]), [30, -12, 30, -12], atol=.01)
+    assert np.allclose(np.subtract(now["logo"], was["logo"]), [-40, 0, -40, 0], atol=.01)
+    far = at(text_x=90, text_y=90, logo_x=-90, logo_y=-90)
+    assert far["words"][2] <= 88.01 and far["words"][3] <= 60.01 and far["logo"][0] >= -88.01 and far["logo"][1] >= -60.01
+
+
 @pytest.mark.parametrize("pins", ["printed", "screws"])
 def test_pen_case_prints_on_one_plate_in_its_colors(pins, tmp_path, monkeypatch):
     from studio3d.easy import colors, pipeline
     r = T.make("pen_case", {"text": "Insulin Pens", "pins": pins}, out=str(tmp_path / "d"))
-    assert not r["warnings"] and r["size_mm"][0] <= 324 and r["size_mm"][1] <= 314
+    assert not r["warnings"] and r["size_mm"][0] <= 327 and r["size_mm"][1] <= 314
     (tmp_path / "up").mkdir()
     name = core.hand_over(r["dir"], str(tmp_path / "up"))
     path = str(tmp_path / "up" / name)

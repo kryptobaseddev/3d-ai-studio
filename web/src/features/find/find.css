@@ -33,3 +33,10 @@
   .find-files > li > .btn { grid-column: 1 / -1; }
   .find-files img, .find-files .blank { width: 56px; height: 56px; }
 }
+.find-address { overflow-wrap: anywhere; }
+.find-found { list-style: none; display: grid; gap: 10px; }
+.find-found button { width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--R); padding: 14px 18px; color: var(--ink); font: inherit; cursor: pointer; }
+.find-found button:hover { background: var(--sunk); }
+.find-found b, .find-found small { display: block; overflow-wrap: anywhere; }
+.find-found small { color: var(--soft); font-size: .9375rem; }
+.find-found svg { flex: none; color: var(--soft); }

@@ -10,6 +10,7 @@
     "types": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "0.135.0",
     "@better-auth/cimd": "1.7.32",
     "@better-auth/mcp": "1.7.32",
     "@fontsource-variable/outfit": "6.0.0",

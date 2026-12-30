@@ -81,7 +81,8 @@ def sizes(p) -> SimpleNamespace:
     s = SimpleNamespace(slot=p.pen_width + 1.0, long=p.pen_length + 4.0)
     s.lin = s.long + 2 * WALL + 1.0                                            # inside the case
     s.strip = 54.0                                                             # the row for cartridges, needles and wipes
-    s.win = max(5 * s.slot + 6 * THIN + 1.0, 3 * s.slot + 2 * THIN + WALL + s.strip)
+    s.bay = 32.0                                                               # the middle of the tray, for a hand
+    s.win = max(4 * s.slot + 6 * THIN + s.bay + 1.0, 3 * s.slot + 2 * THIN + WALL + s.strip)
     s.L, s.W = s.lin + 2 * WALL, s.win + 2 * WALL
     s.strip = s.win - 3 * s.slot - 2 * THIN - WALL
     s.room = max(p.pen_width, 17) + 1.2                                        # height for one layer of pens
@@ -143,8 +144,6 @@ def base(s, p) -> M:
     if p.stackable:
         b = join(b, *[S.cyl(21, 2.0, z=.5).translate((*at, 0)) for at in four(s.stud)]) ^ join(shell(s, s.rim), S.box(.1, .1, .1))
         b -= join(*[S.cyl(16.7, 1.45, z=-.01).translate((*at, 0)) for at in four(s.stud)])
-    # an opening in each end for the tray's handles
-    b -= join(*[S.box(8, 46, 60, z=s.tray - .3).translate((k * s.L / 2, 0, 0)) for k in (-1, 1)])
     h, inner = SPAN / 2, 7.78
     for x in (-s.hinge, s.hinge):
         k = join(knuckle(-h, -h + 10.38, s.rim, s.rim - 20, s.rim), knuckle(-inner / 2, inner / 2, s.rim, s.rim - 20, s.rim), knuckle(h - 10.38, h, s.rim, s.rim - 20, s.rim))
@@ -174,23 +173,24 @@ def under(s) -> M:
 
 
 def tray(s, p) -> M:
-    """Standing on the table. The handles lean out at 45 degrees, so they print in the air and fingers fit under them."""
+    """Standing on the table. The handle is a fin in the middle with room for fingers on both sides, just lower than the lid."""
     L, W, tall = s.lin - 1.0, s.win - 1.0, s.rim - s.tray + 2.6
-    slot = (W - 6 * THIN) / 5
+    slot = (W - s.bay - 6 * THIN) / 4
     b = ext(rect(L, W, 5.5), tall) - S.box(L - 2 * WALL, W - 2 * THIN, 99, 4, TRAY)
-    b = join(b, fences([(k - 1.5) * (slot + THIN) for k in range(4)], L - 2 * WALL, s.slot / 2, TRAY - .01))
-    up = s.rim - s.tray - .4
-    out = up - .6
-    wing = S.poly([(-1, .6), (0, .6), (out, up), (out, up + .01), (out - 2.0, up + .01), (-.6, 3.6), (-1, 3.6)])
-    grip = ext(rect(45, 40, 5).translate((0, 20 + out - 40)), 60).rotate((0, 0, -90))
-    wing = (ext(wing, 45).rotate((90, 0, 0)).translate((0, 22.5, 0))) ^ grip
-    wing = wing.translate((L / 2, 0, 0))
-    return join(b, wing, wing.mirror((1, 0, 0)))
+    near, half = s.bay / 2 + THIN / 2, s.slot / 2
+    b = join(b, fences([k * y for k in (-1, 1) for y in (near, near + slot + THIN)], L - 2 * WALL, half, TRAY - .01))
+    # two cross walls carry the fin and tie it to the rest; what is left at each end is a tray for needle tips
+    h = s.room - .8
+    fin = S.poly([(-1.6, 0), (1.6, 0), (1.6, h - 7.0), (3.6, h - 5.0), (3.6, h - 1.5), (2.1, h), (-2.1, h), (-3.6, h - 1.5), (-3.6, h - 5.0), (-1.6, h - 7.0)])
+    side = S.poly([(-37, 0), (37, 0), (37, half), (32, h - 3), (29, h), (-29, h), (-32, h - 3), (-37, half)])
+    fin = along_x(fin, -40, 40) ^ ext(side, 40).rotate((90, 0, 0)).translate((0, 20, 0))
+    cross = [S.box(WALL, s.bay + .5, half).translate((k * 36.15, 0, 0)) for k in (-1, 1)]
+    foot = S.box(72, s.bay + .5, .73)                                              # a thicker floor where it is pulled
+    return join(b, join(fin, foot, *cross).translate((0, 0, TRAY - .01)))
 
 
-def drawing(p, w: float, h: float) -> list[tuple[str, C, str]]:
-    """What goes on the lid, seen from above: the logo over the words, together in w x h."""
-    logo = None
+def artwork(p):
+    """The logo, about 1 wide, or None."""
     if p.picture:
         if p.picture.lower().endswith(".svg"):
             logo = join(*[c for _, c in P.svg_outline(p.picture)])
@@ -200,35 +200,46 @@ def drawing(p, w: float, h: float) -> list[tuple[str, C, str]]:
             logo = P.drop_specks(P.trace(~mask if p.picture_look == "light" else mask, 100 / im.width), .15)
         if logo.is_empty():
             raise ValueError("nothing in that picture stands out; try another look")
-    elif p.emblem == "plus":
-        logo = join(rect(1, .34, .05), rect(.34, 1, .05))
-    elif p.emblem != "none":
-        logo = S.shape(p.emblem, 1)
-    out = []
+        return logo
+    if p.emblem == "plus":
+        return join(rect(1, .34, .05), rect(.34, 1, .05))
+    return None if p.emblem == "none" else S.shape(p.emblem, 1)
+
+
+def drawing(p, w: float, h: float) -> list[tuple[str, C, str]]:
+    """What goes on the lid, seen from above. The logo starts over the words, and each can be moved anywhere in w x h."""
+    logo, out, space, high, tall = artwork(p), [], h, 0, 0
     has = p.text.strip()
-    space = h
     if logo is not None:
-        size = min(p.logo_size, h if not has else h * .62)
-        logo = S.fit(logo, w, size)
+        logo = S.fit(logo, w, min(p.logo_size, h * .62 if has else h))
         tall = S.size(logo)[1]
         space = h - tall - 6
-        out.append(["logo", logo, p.logo_color])
     if has:
         t = S.text(p.text, p.text_size, p.font, max_w=w, max_h=space)
         high = S.size(t)[1]
-        if out:
-            total = high + 6 + tall
-            out[0][1] = logo.translate((0, total / 2 - tall / 2))
-            t = t.translate((0, -total / 2 + high / 2))
-        out.append(["words", t, p.ink_color])
-    return out
+    total = high + tall + (6 if high and tall else 0)
+
+    def put(c: C, x: float, y: float) -> C:
+        cw, ch = S.size(c)
+        lim = lambda v, room: max(-room, min(room, v))
+        return S.center(c).translate((lim(x, (w - cw) / 2), lim(y, (h - ch) / 2)))
+    if has:
+        t = put(t, p.text_x, p.text_y - total / 2 + high / 2)
+        out.append(("words", t, p.ink_color))
+    if logo is not None:
+        logo = put(logo, p.logo_x, p.logo_y + total / 2 - tall / 2)
+        out.append(("logo", logo - grow(t, .01) if has else logo, p.logo_color))             # where they cross, the words are on top
+    return [x for x in out if not x[1].is_empty()]
 
 
 def closed(p) -> tuple[SimpleNamespace, dict]:
     """The three big parts where they are in the closed case, and the lid's drawings."""
     s = sizes(p)
     top = lid(s, p)
-    art = drawing(p, s.L - 24, s.W - 50 if p.stackable else s.W - 24)
+    art = drawing(p, s.L - 12, s.W - 12)
+    if p.stackable:
+        sockets = join(*[S.circle(18).translate(at) for at in four(s.stud)])
+        art = [(n, c - sockets, hue) for n, c, hue in art]
     inks = [(n, ext(c, INK).translate((0, 0, s.top - INK)), hue) for n, c, hue in art]
     for _, c, _ in art:                                                     # a hair wider, so the colors touch but share no faces
         top -= ext(grow(c, .01), INK + 1).translate((0, 0, s.top - INK - .005))
@@ -258,17 +269,20 @@ def trial(s, made: dict, p) -> Build:
 
 
 @tool("pen_case", "Insulin and peptide pen case", "home",
-      "Eight pens, needles, cartridges and wipes in a stackable case with a lift-out tray, strong hinges and your logo on the lid.",
+      "Seven pens, needles, cartridges and wipes in a stackable case with a lift-out tray, strong hinges and your logo on the lid.",
       [words("text", "Words on the lid", "", 60, example="Insulin Pens", help="Use | to start a new line."), FONT, num("text_size", "Letter height", 15, 5, 50, step=1),
        pick("emblem", "Logo", "heart", [("none", "None"), ("heart", "Heart"), ("plus", "Plus"), ("drop", "Drop"), ("star", "Star"), ("shield", "Shield"), ("flower", "Flower"), ("leaf", "Leaf"), ("paw", "Paw"), ("cat", "Cat")]),
        upload("picture", "logo", "Your own logo", required=False, help="An SVG, or a simple picture with strong contrast. It takes the place of the logo above."),
        pick("picture_look", "What to keep of it", "dark", [("dark", "The dark parts"), ("light", "The light parts"), ("shape", "Its outline, filled")], advanced=True),
-       num("logo_size", "Logo height", 34, 8, 90, step=1), color("base_color", "Case color", "#f4f4f2"), color("ink_color", "Word color", "#1d3557"), color("logo_color", "Logo color", "#1d3557"),
+       num("logo_size", "Logo height", 34, 8, 90, step=1),
+       num("text_x", "Words, side to side", 0, -90, 90, step=1, moves=("words", "x"), help="You can also drag the words in the picture."), num("text_y", "Words, front to back", 0, -90, 90, step=1, moves=("words", "y")),
+       num("logo_x", "Logo, side to side", 0, -90, 90, step=1, moves=("logo", "x"), help="You can also drag the logo in the picture."), num("logo_y", "Logo, front to back", 0, -90, 90, step=1, moves=("logo", "y")),
+       color("base_color", "Case color", "#f4f4f2"), color("ink_color", "Word color", "#1d3557"), color("logo_color", "Logo color", "#1d3557"),
        color("tray_color", "Tray color", "#f4f4f2", help="A second color here makes the print much slower. The lid's words and logo hardly do."),
        color("latch_color", "Latch color", "#f4f4f2", advanced=True),
        pick("pins", "Hinge pins", "printed", [("printed", "Printed, nothing to buy"), ("screws", "M5 x 40 screws and lock nuts, 4 of each")]),
        pick("make", "Make", "case", [("case", "The whole case"), ("test", "A small test of the hinge and latch")]),
-       yes("stackable", "Stackable", True), num("pen_length", "Longest pen", 177, 100, 185, step=1), num("pen_width", "Thickest pen", 22, 14, 23, advanced=True)],
+       yes("stackable", "Lock cases together when stacked", False, help="Adds four round sockets to the lid and studs that fit in them. Without them, cases still stack, but can slide."), num("pen_length", "Longest pen", 177, 100, 185, step=1), num("pen_width", "Thickest pen", 22, 14, 23, advanced=True)],
       "insulin peptide injector diabetes needle cartridge vial alcohol wipe medical medicine travel organizer glp", print_with={"wall_loops": "4", "enable_support": "0"})
 def pen_case(p):
     s, made = closed(p)
@@ -295,8 +309,8 @@ def pen_case(p):
         parts += [Part(f"stacking stud {i + 1}", stud.translate((side + 94 + i % 2 * 20, y + 8.1 + i // 2 * 20, 0)), white, f"stacking stud {i + 1}") for i in range(4)]
     how = ("Push a printed pin into each hinge and two into the latch, from the round side, until the split end clicks." if p.pins == "printed" else
            "Use four M5 x 40 socket head screws with lock nuts: two hinges, the latch, and the bar it grabs. Stop tightening while the lid still swings freely.")
-    notes = [f"Holds pens up to {p.pen_length:g} mm long and {p.pen_width:g} mm thick: 5 in the tray and 3 under it.", how, "No supports needed. 4 walls and 0.24 mm layers are fast and strong here."]
+    notes = [f"Holds pens up to {p.pen_length:g} mm long and {p.pen_width:g} mm thick: 4 in the tray and 3 under it.", how, "No supports needed. 4 walls and 0.24 mm layers are fast and strong here."]
     if p.stackable:
-        notes.append("To stack cases, press the four studs into the lid, with a drop of glue. Leave them out for a flat lid.")
-    warnings = [] if s.L + s.win + 3 <= 324 and s.W <= 138 else ["At this length not everything fits on one H3C plate. Print the tray by itself."]
+        notes.append("To stack cases, press the four studs into the lid, with a drop of glue. They stay in when you take the cases apart.")
+    warnings = [] if s.L + s.win + 3 <= 326.5 and s.W <= 138 else ["At this length not everything fits on one H3C plate. Print the tray by itself."]
     return Build(parts, notes, warnings, laid=True, show=apart(s, made, p))

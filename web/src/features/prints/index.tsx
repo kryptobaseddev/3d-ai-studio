@@ -7,11 +7,12 @@ import { call, load } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { jobs, Uploaded, type Job } from "../../lib/schemas";
 import { ago } from "../../lib/text";
+import { ModelInput } from "../../lib/upload";
 import { Button, Empty, ErrorNote, Page, Skeleton } from "../../ui";
 import { Kind, KIND } from "../../ui/Kind";
 import { ApprovePrint } from "./Approve";
 import { Tidy } from "./Tidy";
-import { FILES, useUpload } from "./upload";
+import { useUpload } from "./upload";
 import "./prints.css";
 
 const Design = z.object({ id: z.string(), ready: z.boolean(), issues: z.array(z.string()), made: z.number(), picture: z.boolean(), hidden: z.boolean(), removable: z.boolean() });
@@ -54,7 +55,7 @@ export function Prints({ search }: { search: Search }) {
   const chosen = rows.filter((r) => picked?.has(r.key));
 
   return (
-    <Page title="My prints" action={<div className="row"><Button onClick={() => void navigate({ to: "/plate" })}>Plates</Button>{all.length > 0 && <Button aria-pressed={!!picked} disabled={!rows.length && !picked} onClick={() => setPicked(picked ? undefined : new Set())}>{picked ? "Done" : "Select"}</Button>}<label className="btn main"><Plus size={20} aria-hidden />{up.busy ? "Opening it" : "Open a file"}<input type="file" accept={FILES} disabled={up.busy} onChange={(e) => void up.run(e.target.files?.[0])} /></label></div>}>
+    <Page title="My prints" action={<div className="row"><Button onClick={() => void navigate({ to: "/plate" })}>Plates</Button>{all.length > 0 && <Button aria-pressed={!!picked} disabled={!rows.length && !picked} onClick={() => setPicked(picked ? undefined : new Set())}>{picked ? "Done" : "Select"}</Button>}<label className="btn main"><Plus size={20} aria-hidden />{up.busy ? "Opening it" : "Open a file"}<ModelInput run={up.run} disabled={up.busy} /></label></div>}>
       <ErrorNote>{up.error ?? use.error ?? error?.message}</ErrorNote>
       {data?.jobs.filter((j) => j.waiting).map((j) => <ApprovePrint key={j.waiting!.ticket} job={j} ask={j.waiting!} done={() => void refetch()} />)}
       {all.length > 0 && <div className="p-tools">

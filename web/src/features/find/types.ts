@@ -19,10 +19,15 @@ export const Licences = z.object({ licences: z.record(z.string(), Licence.nullab
 export const Download = z.object({ file: z.string(), where: z.enum(["downloads", "added"]), modified: z.number(), title: z.string(), site: text, page: text, creator: text, licence: Licence.nullable(), picture: z.boolean(), inside: z.array(z.string()) });
 export type Download = z.infer<typeof Download>;
 
+/** Pages found on the sites that only let people download. */
+export const Pages = z.object({ connected: z.boolean(), results: z.array(z.object({ site: z.string(), title: z.string(), creator: text, page: z.string() })) });
+export type Found = z.infer<typeof Pages>["results"][number];
+export const Fetched = z.union([z.object({ upload: z.string() }), z.object({ choose: Download })]);
+
 export const status = load("/api/find", z.object({ thingiverse: z.object({ connected: z.boolean(), get_a_token: z.string() }), sites: z.array(Site) }));
 export const downloads = load("/api/find/downloads", z.object({ watching: z.boolean(), why: z.string().optional(), files: z.array(Download) }));
 
 export const FindSearch = z.object({ q: z.string().optional(), sort: z.enum(["relevant", "popular", "makes", "newest"]).optional().catch(undefined) });
 export type Sort = NonNullable<z.infer<typeof FindSearch>["sort"]>;
-export const SITE: Record<string, string> = { makerworld: "MakerWorld", printables: "Printables", thingiverse: "Thingiverse", stlbuddy: "STLBuddy" };
+export const SITE: Record<string, string> = { makerworld: "MakerWorld", printables: "Printables", thingiverse: "Thingiverse", cults3d: "Cults", myminifactory: "MyMiniFactory", stlbuddy: "STLBuddy" };
 export const picture = (u: string) => `/api/find/picture?u=${encodeURIComponent(u)}`;

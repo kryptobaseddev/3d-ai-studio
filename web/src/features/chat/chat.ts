@@ -2,7 +2,9 @@ import type { ContentPart } from "@tanstack/ai";
 import { fetchServerSentEvents, useChat as useTanStackChat, type UIMessage } from "@tanstack/ai-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { z } from "zod";
 import { api, ApiError } from "../../lib/api";
+import type { Licence } from "../find/types";
 import type { Param as Setting } from "../tools/catalog";
 import { Show } from "./show";
 
@@ -10,6 +12,8 @@ import { Show } from "./show";
 export type Param = Partial<Setting> & { name: string; label: string; value?: unknown };
 export interface Model { version: number; name?: string; preview?: string; stl?: string; glb?: string; color_3mf?: string | null; size_mm?: number[]; params?: Param[]; checks?: string[]; upload?: string | null; adjustable?: { yes: boolean; why: string | null }; by_hand?: number | null }
 export interface Attachment { id: string; photo: boolean; name: string }
+/** Models on other sites, and the sites a person has to look on themselves. */
+export interface Found { words: string; results: { site: string; id: string; title: string; creator?: string | null; page: string; picture?: string | null; makes?: number | null; licence?: Licence | null; can_import: boolean }[]; sites: { name: string; url: string; tip: string }[] }
 type Body =
   | { type: "user"; text: string; attachments: { name: string; url?: string | null }[] }
   | { type: "text"; text: string }
@@ -17,6 +21,7 @@ type Body =
   | { type: "ask"; ask: string; text: string; cost?: string | null; picture?: string; answer?: boolean }
   | { type: "picture"; url: string; text: string }
   | { type: "job"; job: string }
+  | { type: "found"; found: Found }
   | { type: "plate"; plate: string; name: string; url: string }
   | { type: "print"; job: string; ticket: string }
   | { type: "show"; show: Show }
@@ -26,7 +31,9 @@ export type Item = Body & { key: string };
 /** What a tool did, from the engine: see harness/studio3d/maker/room.py. `call` is the tool call it belongs to. */
 type News = { type: string; at: number; call: string | null } & Record<string, any>;
 
-const link = (a: string) => `/api/maker/file?attachment=${a}`;
+/** A model carries its name after the #, for the card in the talk. */
+const link = (f: Attachment) => `/api/maker/file?attachment=${f.id}${f.photo ? "" : `#${encodeURIComponent(f.name.slice(0, 80))}`}`;
+const named = (u: string) => { try { return decodeURIComponent(u.split("#")[1] ?? "") || "3D file"; } catch { return "3D file"; } };
 const connection = fetchServerSentEvents("/api/chat", { headers: { "X-App": "1" } });
 
 /** One tool's news as cards. An answered question stays one card. */
@@ -39,6 +46,7 @@ function cards(news: News[]): Item[] {
       case "ask": return [{ key, type: "ask", ask: e.ask, text: e.text, cost: e.cost, picture: e.picture, answer: news.find((x) => x.type === "answered" && x.ask === e.ask)?.yes }];
       case "picture": return [{ key, type: "picture", url: e.url, text: e.text }];
       case "plate": return [{ key, type: "plate", plate: e.plate, name: e.name, url: e.picture }];
+      case "found": return [{ key, type: "found", found: e as unknown as Found }];
       case "job": return [{ key, type: "job", job: e.job }];
       case "print": return [{ key, type: "print", job: e.job, ticket: e.ticket }];
       default: return [];
@@ -47,6 +55,16 @@ function cards(news: News[]): Item[] {
 }
 
 const inputs = (p: { input?: unknown; arguments: string }): unknown => { if (p.input !== undefined) return p.input; try { return JSON.parse(p.arguments); } catch { return undefined; } };
+
+const Pages = z.object({ results: z.array(z.object({ site: z.string(), title: z.string(), creator: z.string().nullable(), page: z.string().startsWith("https://") })) });
+/** What a site search answered. It is kept as text, sometimes inside a part. */
+function pages(content: unknown): z.infer<typeof Pages>["results"] {
+  try {
+    const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((c: { content?: string }) => c.content ?? "").join("") : content;
+    const r = Pages.safeParse(typeof text === "string" ? JSON.parse(text) : text);
+    return r.success ? r.data.results : [];
+  } catch { return []; }
+}
 
 /** The words and the cards, in the order they happened. */
 export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
@@ -58,16 +76,21 @@ export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
     after.set(at, [...(after.get(at) ?? []), e]);
   }
   const said = new Map(messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-result" ? [[p.toolCallId, JSON.stringify(p.content)] as const] : []))));
+  const sites = new Map(messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-result" ? [[p.toolCallId, p.content] as const] : []))));
   const out = messages.flatMap((m): Item[] => {
     if (m.role === "user") {
       const text = m.parts.flatMap((p) => (p.type === "text" && !p.content.startsWith("[App: ") ? [p.content] : [])).join("\n");
-      const attachments = m.parts.flatMap((p) => (p.type === "image" ? [{ name: "photo", url: "value" in p.source ? p.source.value : null }] : p.type === "document" ? [{ name: "3D file" }] : []));
+      const attachments = m.parts.flatMap((p) => (p.type === "image" ? [{ name: "photo", url: "value" in p.source ? p.source.value : null }] : p.type === "document" ? [{ name: "value" in p.source ? named(p.source.value) : "3D file" }] : []));
       return text || attachments.length ? [{ key: m.id, type: "user", text, attachments }] : [];
     }
     return m.parts.flatMap((p, i): Item[] => {
       if (p.type === "text" && p.content.trim()) return [{ key: `${m.id}-${i}`, type: "text", text: p.content }];
       if (p.type !== "tool-call") return [];
       if (p.name === "show") { const show = Show.safeParse(inputs(p)); return show.success ? [{ key: p.id, type: "show", show: show.data }] : []; }
+      if (p.name === "search_model_sites") {              // these sites only let people download, except Thingiverse
+        const results = pages(sites.get(p.id)).map((r) => ({ ...r, id: r.page, can_import: r.site === "thingiverse" }));
+        return results.length ? [{ key: p.id, type: "found", found: { words: String((inputs(p) as { words?: unknown })?.words ?? ""), results, sites: [] } }] : [];
+      }
       if (p.name === "remember") return said.get(p.id)?.includes("kept") ? [{ key: p.id, type: "learned", text: String((inputs(p) as { text?: unknown })?.text ?? "") }] : [];
       return cards(after.get(p.id) ?? []);
     });
@@ -94,7 +117,7 @@ export function useChat(id: string, at?: string) {
       const e = data as News;
       if (type === "working") setWorking(e.text);
       else if (type === "note") setNote(e.text);
-      else if (["model", "ask", "answered", "picture", "plate", "job", "print"].includes(type)) {
+      else if (["model", "ask", "answered", "picture", "plate", "found", "job", "print"].includes(type)) {
         setNews((o) => (o.some((x) => x.at === e.at && x.type === e.type && x.call === e.call) ? o : [...o, e]));      // a rejoined answer starts over
         if (type === "print" || type === "job") void queries.invalidateQueries({ queryKey: ["/api/jobs"] });
       }
@@ -111,7 +134,7 @@ export function useChat(id: string, at?: string) {
   const items = useMemo(() => [...lines(chat.messages, news), ...(note ? [{ key: "note", type: "error" as const, text: note }] : [])], [chat.messages, news, note]);
   const send = async (text: string, files: Attachment[], on = at) => {
     setNote(null); setError(null);
-    const content: ContentPart[] = [...files.map((f) => ({ type: f.photo ? "image" : "document", source: { type: "url", value: link(f.id) } }) as ContentPart), ...(text ? [{ type: "text", content: text } as ContentPart] : [])];
+    const content: ContentPart[] = [...files.map((f) => ({ type: f.photo ? "image" : "document", source: { type: "url", value: link(f) } }) as ContentPart), ...(text ? [{ type: "text", content: text } as ContentPart] : [])];
     void chat.sendMessage({ content }, on ? { body: { at: on } } : undefined);
   };
 

@@ -92,6 +92,8 @@ Then run `scripts/print_tables.py`, which lists the tools for the Rust engine. A
 A tool that needs certain print settings names them in `print_with`; the person's own go on top. A `Build` with `laid=True` keeps its pieces where
 the tool put them, and goes to the print screen as a 3MF when it has several colors. `show` holds the parts put together, for the preview, when the plate hides what matters.
 
+Settings with `moves=("words", "x")` go under Position, and the part of that name can be dragged on the preview.
+
 Rules: raise `ValueError` with a sentence the person can act on. Lay parts out the way they should print, without supports. The print step
 does not turn them or add fins. No brand names, logos or characters: make a generic version.
 

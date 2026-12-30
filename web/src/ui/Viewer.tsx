@@ -1,7 +1,7 @@
 import { Grid, OrbitControls } from "@react-three/drei";
 import { Canvas, useLoader, useThree } from "@react-three/fiber";
 import { Component, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
-import { Box3, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Sphere, Vector3 } from "three";
+import { Box3, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Plane, Raycaster, Sphere, Vector2, Vector3, type Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
@@ -32,9 +32,67 @@ function ThreeMf({ url, color }: { url: string; color: string }) {
   return <primitive object={copy} />;
 }
 
-function Glb({ url }: { url: string }) {
+type Move = (part: string, dx: number, dy: number) => void;
+
+/** Drag a named part over its own flat face. It moves at once; `onMove` hears how far when it is let go. */
+function useDrag(copy: Group, parts: string, onMove?: Move) {
+  const { gl, camera, invalidate } = useThree();
+  const tell = useRef(onMove);
+  tell.current = onMove;
+  useEffect(() => {
+    if (!parts) return;
+    const el = gl.domElement, ray = new Raycaster(), names = parts.split(" ");
+    const found: { part: string; o: Object3D; box: Box3 }[] = [];
+    copy.updateWorldMatrix(true, true);
+    copy.traverse((o) => { const part = names.find((n) => new RegExp(`^\\d+_${n}$`).test(o.name)); if (part) found.push({ part, o, box: new Box3().setFromObject(o) }); });
+    let on: { part: string; o: Object3D; z: number; from: Vector3; home: Vector3; id: number; by: Vector3 } | null = null;
+    const at = (e: PointerEvent, z: number) => {
+      const r = el.getBoundingClientRect();
+      ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), camera);
+      return ray.ray.intersectPlane(new Plane(new Vector3(0, 0, 1), -z), new Vector3());
+    };
+    const under = (e: PointerEvent) => {                       // the whole box counts, so a fingertip needn't hit a thin letter
+      for (const f of found) {
+        const p = at(e, f.box.max.z), room = e.pointerType === "touch" ? 6 : 2;
+        if (camera.position.z > f.box.max.z && p && p.x > f.box.min.x - room && p.x < f.box.max.x + room && p.y > f.box.min.y - room && p.y < f.box.max.y + room) return { ...f, p };
+      }
+    };
+    const down = (e: PointerEvent) => {
+      if (on || !e.isPrimary || e.button) return;
+      const f = under(e);
+      if (!f) return;
+      on = { part: f.part, o: f.o, z: f.box.max.z, from: f.p, home: f.o.position.clone(), id: e.pointerId, by: new Vector3() };
+      el.setPointerCapture(e.pointerId);
+      el.style.cursor = "grabbing";
+      e.stopImmediatePropagation();
+    };
+    const move = (e: PointerEvent) => {
+      if (!on) { if (e.pointerType === "mouse" && !e.buttons) el.style.cursor = under(e) ? "grab" : ""; return; }
+      e.stopImmediatePropagation();
+      const p = e.pointerId === on.id && at(e, on.z), holder = on.o.parent;
+      if (!p || !holder) return;
+      on.by = p.sub(on.from);
+      on.o.position.copy(on.home).add(holder.worldToLocal(on.by.clone()).sub(holder.worldToLocal(new Vector3())));
+      invalidate();
+    };
+    const up = (e: PointerEvent) => {
+      if (!on || e.pointerId !== on.id) return;
+      const { part, by, o, home } = on;
+      on = null;
+      el.style.cursor = "";
+      e.stopImmediatePropagation();
+      if (e.type === "pointerup" && by.length() > 0.5) tell.current?.(part, by.x, by.y); else { o.position.copy(home); invalidate(); }
+    };
+    const all = [["pointerdown", down], ["pointermove", move], ["pointerup", up], ["pointercancel", up]] as const;
+    for (const [k, f] of all) el.addEventListener(k, f, true);
+    return () => { for (const [k, f] of all) el.removeEventListener(k, f, true); el.style.cursor = ""; };
+  }, [copy, parts, gl, camera, invalidate]);
+}
+
+function Glb({ url, parts, onMove }: { url: string; parts: string; onMove?: Move }) {
   const { scene } = useLoader(GLTFLoader, url);
   const copy = useMemo(() => scene.clone(), [scene]);
+  useDrag(copy, parts, onMove);
   return <group rotation={[Math.PI / 2, 0, 0]}><primitive object={copy} /></group>;   // glTF files are Y-up
 }
 
@@ -69,10 +127,10 @@ export function Fit({ of, children }: { of: string; children: ReactNode }) {
 }
 
 /** The model on screen stays until the next one has loaded, so changing a size doesn't blink. */
-function Model({ url, kind, color }: { url: string; kind: "stl" | "glb" | "3mf"; color: string }) {
+function Model({ url, kind, color, parts, onMove }: { url: string; kind: "stl" | "glb" | "3mf"; color: string; parts: string; onMove?: Move }) {
   const shown = useDeferredValue(url);
   useEffect(() => () => useLoader.clear(kind === "glb" ? GLTFLoader : kind === "3mf" ? ThreeMFLoader : STLLoader, shown), [shown, kind]);
-  return <Fit of={shown}>{kind === "glb" ? <Glb url={shown} /> : kind === "3mf" ? <ThreeMf url={shown} color={color} /> : <Stl url={shown} color={color} />}</Fit>;
+  return <Fit of={shown}>{kind === "glb" ? <Glb url={shown} parts={parts} onMove={onMove} /> : kind === "3mf" ? <ThreeMf url={shown} color={color} /> : <Stl url={shown} color={color} />}</Fit>;
 }
 
 class Guard extends Component<{ url: string; children: ReactNode; fallback: ReactNode }, { bad: boolean }> {
@@ -82,8 +140,8 @@ class Guard extends Component<{ url: string; children: ReactNode; fallback: Reac
   render() { return this.state.bad ? this.props.fallback : this.props.children; }
 }
 
-/** Turn a model with a finger or the mouse. `url` is an .stl, unless `kind` or `glb` says otherwise. */
-export default function Viewer({ url, glb, kind = glb ? "glb" : "stl", color = "#ff6b35", bed = 256 }: { url: string; glb?: boolean; kind?: "stl" | "glb" | "3mf"; color?: string; bed?: number }) {
+/** Turn a model with a finger or the mouse. `parts` are the ones that can be dragged about. `url` is an .stl, unless `kind` or `glb` says otherwise. */
+export default function Viewer({ url, glb, kind = glb ? "glb" : "stl", color = "#ff6b35", bed = 256, parts = [], onMove }: { url: string; glb?: boolean; kind?: "stl" | "glb" | "3mf"; color?: string; bed?: number; parts?: string[]; onMove?: Move }) {
   return (
     <Guard url={url} fallback={<p className="viewer-note">This model can't be shown in 3D on this device.</p>}>
       <div className="viewer" role="img" aria-label="3D model. Drag to turn it.">
@@ -91,7 +149,7 @@ export default function Viewer({ url, glb, kind = glb ? "glb" : "stl", color = "
           <hemisphereLight intensity={1.1} color="#ffffff" groundColor="#6b7078" />
           <directionalLight position={[bed * 0.6, -bed * 0.8, bed * 1.3]} intensity={2.1} castShadow shadow-mapSize={[1024, 1024]} />
           <directionalLight position={[-bed, bed * 0.4, bed * 0.6]} intensity={0.6} />
-          <Suspense fallback={null}><Model key={kind} url={url} kind={kind} color={color} /></Suspense>
+          <Suspense fallback={null}><Model key={kind} url={url} kind={kind} color={color} parts={[...new Set(parts)].join(" ")} onMove={onMove} /></Suspense>
           <Grid args={[bed, bed]} position={[0, 0, -0.05]} rotation={[Math.PI / 2, 0, 0]} cellSize={10} sectionSize={50} cellThickness={0.6}
             sectionThickness={1} cellColor="#8b919b" sectionColor="#737985" fadeDistance={bed * 5} />
           <OrbitControls makeDefault enableDamping minDistance={5} />
