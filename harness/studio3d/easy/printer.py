@@ -509,10 +509,12 @@ def start(job_dir: str) -> dict:
         raise PermissionError("starting prints from here is off for this printer")
     l = link(t["printer"])
     _save_ticket(job_dir, {**t, "approved": False})       # one approval, one attempt; if sending fails they can press again
-    f = _choose(_ready(l, p["model"]), t["material"], t["slot"])      # still true since the approval?
+    s = _ready(l, p["model"])
+    f = _choose(s, t["material"], t["slot"])              # still true since the approval?
     title = os.path.basename(os.path.abspath(job_dir))
     remote = f"{title}-{t['sha256'][:8]}.gcode.3mf"
-    l.upload(sliced, "/" + remote)
+    built_in = s["storage"] == "built-in"
+    (l.keep(sliced, remote) if built_in else l.upload(sliced, "/" + remote))
     try:
         os.remove(os.path.join(job_dir, "ticket.json"))
     except FileNotFoundError:                             # said no meanwhile, or pressed twice
@@ -520,7 +522,7 @@ def start(job_dir: str) -> dict:
     flat, pairs = print_slot(f)
     task = str(int(time.time()) % 2_000_000_000)          # a fresh number, or the printer may see a repeat of the last job
     l.command("print", "project_file", {
-        "param": "Metadata/plate_1.gcode", "url": STARTS[p["model"]] + remote, "file": remote, "md5": "",
+        "param": "Metadata/plate_1.gcode", "url": ("brtc://emmc/" if built_in else STARTS[p["model"]]) + remote, "file": remote, "md5": "",
         "project_id": task, "profile_id": "0", "task_id": task, "subtask_id": task, "subtask_name": title,
         "bed_type": "auto", "bed_leveling": True, "auto_bed_leveling": 1, "flow_cali": False, "extrude_cali_flag": 2,
         "vibration_cali": True, "layer_inspect": False, "timelapse": False,

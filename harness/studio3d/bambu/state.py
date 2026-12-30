@@ -136,7 +136,9 @@ def developer_mode(p: dict) -> bool | None:
 
 
 def storage(p: dict) -> str | None:
-    """The USB drive or memory card that takes the files we send: ok, missing or unusable. None means it has not said."""
+    """Where a file we send goes: ok (a USB drive or memory card), built-in, missing or unusable. None means it has not said."""
+    if p.get("sdcard") is not True and p.get("fun2") and _hex(p["fun2"]) & 1:       # can print from its own storage
+        return "built-in"
     if p.get("sdcard") is False:
         return "missing"
     flag = _num(p.get("home_flag"), int)
