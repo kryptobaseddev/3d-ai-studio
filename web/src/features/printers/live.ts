@@ -14,7 +14,7 @@ function connect(name: string, qc: QueryClient) {
   let es: EventSource, timer = 0, gone = false;
   const start = () => {
     es = new EventSource(`/api/printer/live?name=${q(name)}`);
-    es.onmessage = (e) => { const r = Live.safeParse(JSON.parse(e.data)); if (r.success) set({ live: r.data }); else console.error(r.error); };
+    es.onmessage = (e) => { const r = Live.safeParse(JSON.parse(e.data)); if (r.success) set({ live: r.data }); else { console.error(r.error); set({ live: undefined, error: "It answered with something Bambuly doesn't understand." }); } };
     es.onerror = async () => {
       es.close();
       // a stream can't say why it failed, so ask once in the ordinary way
