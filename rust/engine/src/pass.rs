@@ -69,9 +69,13 @@ fn strip(h: &mut HeaderMap) {
     }
 }
 
-/// `message` is shown to the person. It must not need escaping in JSON.
-pub fn error(status: u16, message: &'static str) -> Response {
-    let mut r = Response::new(Body::from(format!("{{\"error\": \"{message}\"}}")));
+/// `message` is shown to the person.
+pub fn error(status: u16, message: &str) -> Response {
+    json(status, &serde_json::json!({"error": message}))
+}
+
+pub fn json(status: u16, v: &serde_json::Value) -> Response {
+    let mut r = Response::new(Body::from(v.to_string()));
     *r.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     r.headers_mut()
         .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));

@@ -1,5 +1,6 @@
 // Runs the built app: its files from dist/client, everything else from TanStack Start.
 import { createReadStream, readFileSync, statSync } from "node:fs";
+import { BlockList } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,19 @@ function file(path) {
   } });
 }
 
+// A reverse proxy in front (Nginx Proxy Manager, Traefik) hides who is calling. Only when the call comes from an address in
+// STUDIO3D_PROXIES is its word taken, and then only the last name it wrote down: a caller can invent the ones before it.
+const proxies = new BlockList();
+for (const x of (process.env.STUDIO3D_PROXIES ?? "").split(",").map((x) => x.trim()).filter(Boolean)) {
+  const [ip, bits] = x.split("/"), kind = ip.includes(":") ? "ipv6" : "ipv4";
+  proxies.addSubnet(ip, Number(bits ?? (kind === "ipv4" ? 32 : 128)), kind);
+}
+function caller(request) {
+  const from = (request.ip ?? "unknown").replace(/^::ffff:/, "");
+  const known = from !== "unknown" && proxies.check(from, from.includes(":") ? "ipv6" : "ipv4");
+  return (known && request.headers.get("x-forwarded-for")?.split(",").pop().trim()) || from;
+}
+
 const { APP_TLS_CERT: cert, APP_TLS_KEY: key, APP_HOST: hostname = "127.0.0.1", APP_PORT: port = "8765" } = process.env;
 const server = serve({
   hostname, port: Number(port), silent: true, gracefulShutdown: false, maxRequestBodySize: 210 * 1024 * 1024,
@@ -31,7 +45,7 @@ const server = serve({
     const { pathname } = new URL(request.url);
     const found = request.method === "GET" && file(pathname);
     if (found) return found;
-    request.headers.set("x-client-ip", request.ip ?? "unknown");       // for slowing down password guesses; never taken from outside
+    request.headers.set("x-client-ip", caller(request));       // for slowing down password guesses
     return app.fetch(request);
   },
 });

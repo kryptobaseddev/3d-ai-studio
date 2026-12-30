@@ -57,7 +57,11 @@ def ask(port, method, path, body=None, secret=SECRET, person="ada", **headers):
         c.request(method, path, body, {k: v for k, v in h.items() if v is not None})
         r = c.getresponse()
         kept = {k.lower(): v for k, v in r.getheaders() if k.lower() not in ("date", "server", "connection", "transfer-encoding")}
-        return r.status, kept, r.read()
+        body = r.read()
+        if kept.get("content-type") == "application/json" and body:       # spaces between the parts may differ
+            kept.pop("content-length", None)
+            body = json.dumps(json.loads(body)).encode()
+        return r.status, kept, body
     finally:
         c.close()
 
@@ -177,6 +181,34 @@ def test_python_alone_when_it_is_missing_broken_or_switched_off(monkeypatch, tmp
     monkeypatch.delenv("STUDIO3D_ENGINE")
     monkeypatch.setenv("STUDIO3D_RUST", "0")
     assert front.program() is None
+
+
+def test_filament_is_kept_in_one_list_whoever_writes_it(both, tmp_path, monkeypatch):
+    port = both[1].port
+    post = lambda to, action, **d: json.loads(ask(to, "POST", f"/api/spools/{action}", json.dumps(d).encode())[2])      # noqa: E731
+    assert post(port, "add", brand="SUNLU", line="PETG", name="Ceramic", net_g=20000)["color"] == "#F4F9FF"
+    assert post(both[0], "add", material="PLA", color="#112233")["added"] == [2]
+    ts = [threading.Thread(target=post, args=(both[0] if i % 2 else port, "use"), kwargs={"spool": 1, "grams": 1, "job": f"job {i // 4}"}) for i in range(80)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert post(port, "get", spool=1)["left_g"] == 19980                    # each job once, though four asked at the same time
+    for path in ("/api/spools", "/api/spools/", "/api/spools/catalog", "/api/spools/nothing", "/api/spools%2Fcatalog"):
+        same(both, "GET", path)
+    for action, d in (("get", {"spool": 2}), ("get", {}), ("get", {"spool": 9}), ("list", {"need_g": 5}), ("find", {"code": "18200"}), ("use-file", {"file": "/etc/passwd"}),
+                      ("weigh", {"spool": 1}), ("update", {"spool": 1, "color": "red"}), ("nothing", {}), ("photo", {}), ("address", {"address": "http://localhost"})):
+        same(both, "POST", f"/api/spools/{action}", json.dumps(d).encode())
+    for who in ({"person": None}, {"secret": "wrong"}, {"person": None, "X_Private": "1"}):
+        assert same(both, "GET", "/api/spools", **who)[0] in (401, 403, 404)
+    assert ask(port, "POST", "/api/spools/add", b"[1")[0] == 400
+
+
+def test_filament_answers_without_python():
+    f = front.Front(front.program(), 9, SECRET)
+    try:
+        assert not f.ready(1)
+        assert ask(f.port, "GET", "/api/spools")[0] == 200
+    finally:
+        f.close()
 
 
 def test_a_plain_answer_when_python_is_not_there():

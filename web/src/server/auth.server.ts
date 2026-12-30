@@ -40,7 +40,7 @@ function build(db: DatabaseSync) {
     trustedOrigins: (req) => { const h = req?.headers.get("host"); return h ? [`http://${h}`, `https://${h}`] : []; },
     emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
     session: { expiresIn: 60 * 60 * 24 * 180, updateAge: 60 * 60 * 24 },
-    rateLimit: { enabled: true, window: 60, max: 200, customRules: { "/sign-in/email": { window: 600, max: 20 } } },
+    rateLimit: { enabled: true, window: 60, max: 200, customRules: { "/sign-in/email": { window: 600, max: 10 }, "/sign-up/email": { window: 600, max: 5 } } },
     advanced: { useSecureCookies: secure(), cookiePrefix: "studio", ipAddress: { ipAddressHeaders: ["x-client-ip"] } },
     telemetry: { enabled: false },
     databaseHooks: { user: { create: { before: async () => {

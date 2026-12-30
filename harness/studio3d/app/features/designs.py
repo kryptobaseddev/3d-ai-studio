@@ -123,7 +123,7 @@ def _t_get(call: Call, design: str) -> list:
         except ValueError:                               # its template is gone
             known, made["params"] = (), {}
         hide = {p.name for p in known if p.type in core.FILES}          # paths on the app's computer
-        out |= {"tool": made["tool"], "params": {k: v for k, v in made["params"].items() if k not in hide}, "size_mm": made["size_mm"]}
+        out |= {"tool": made["tool"], "params": core.with_paths(T.get(made["tool"]), {k: v for k, v in made["params"].items() if k not in hide}, os.path.basename) if known else {}, "size_mm": made["size_mm"]}
     return [words(out), *([picture(_thumb(d))] if _thumb(d) else [])]
 
 

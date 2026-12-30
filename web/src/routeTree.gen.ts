@@ -15,6 +15,7 @@ import { Route as McpRouteImport } from './routes/mcp'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppAddRouteImport } from './routes/_app/add'
 import { Route as AppFindRouteImport } from './routes/_app/find'
 import { Route as AppPrintRouteImport } from './routes/_app/print'
 import { Route as AppPrintersRouteImport } from './routes/_app/printers'
@@ -66,6 +67,11 @@ const WelcomeRoute = WelcomeRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAddRoute = AppAddRouteImport.update({
+  id: '/add',
+  path: '/add',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFindRoute = AppFindRouteImport.update({
@@ -190,6 +196,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
+  '/add': typeof AppAddRoute
   '/find': typeof AppFindRoute
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
@@ -219,6 +226,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
+  '/add': typeof AppAddRoute
   '/find': typeof AppFindRoute
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
@@ -251,6 +259,7 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
+  '/_app/add': typeof AppAddRoute
   '/_app/find': typeof AppFindRoute
   '/_app/print': typeof AppPrintRoute
   '/_app/printers': typeof AppPrintersRoute
@@ -284,6 +293,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/setup'
     | '/welcome'
+    | '/add'
     | '/find'
     | '/print'
     | '/printers'
@@ -313,6 +323,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/setup'
     | '/welcome'
+    | '/add'
     | '/find'
     | '/print'
     | '/printers'
@@ -344,6 +355,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/setup'
     | '/welcome'
+    | '/_app/add'
     | '/_app/find'
     | '/_app/print'
     | '/_app/printers'
@@ -427,6 +439,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/add': {
+      id: '/_app/add'
+      path: '/add'
+      fullPath: '/add'
+      preLoaderRoute: typeof AppAddRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/find': {
@@ -594,6 +613,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAddRoute: typeof AppAddRoute
   AppFindRoute: typeof AppFindRoute
   AppPrintRoute: typeof AppPrintRoute
   AppPrintersRoute: typeof AppPrintersRoute
@@ -614,6 +634,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAddRoute: AppAddRoute,
   AppFindRoute: AppFindRoute,
   AppPrintRoute: AppPrintRoute,
   AppPrintersRoute: AppPrintersRoute,
