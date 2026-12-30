@@ -15,6 +15,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse, parse_qs
 
+from ..bambu.discover import discover
 from . import pipeline, printer, settings, sources
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html")
@@ -94,10 +95,60 @@ class Handler(BaseHTTPRequestHandler):
                 "downloads": [{"name": d["name"]} for d in sources.recent_downloads(self.server.downloads)]})
         elif u.path == "/api/links":
             self._run(lambda: {"links": sources.search_links(parse_qs(u.query).get("q", [""])[0])})
+        elif u.path == "/api/printer/live":
+            self._live(parse_qs(u.query).get("name", [""])[0])
+        elif u.path == "/api/printer/camera.mjpg":
+            self._camera(parse_qs(u.query).get("name", [""])[0])
         elif u.path.startswith("/files/"):
             self._file(u.path)
         else:
             self._json({"error": "not found"}, 404)
+
+    def _start_stream(self, ctype: str):
+        self.close_connection = True
+        self.send_response(200)
+        for k, v in {"Content-Type": ctype, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                     "Cross-Origin-Resource-Policy": "same-origin"}.items():
+            self.send_header(k, v)
+        self.end_headers()
+
+    def _live(self, name: str):
+        """Server-sent events: the printer summary, each time it changes."""
+        try:
+            l = printer.link(name)
+        except (ValueError, RuntimeError) as e:
+            return self._json({"error": str(e)}, 400)
+        self._start_stream("text/event-stream")
+        seen = -1
+        try:
+            while True:
+                seen = l.wait_change(seen)
+                self.wfile.write(f"data: {json.dumps({'name': name, **l.summary()})}\n\n".encode())
+                self.wfile.flush()
+                if not l.online:
+                    return           # the page reconnects, which reopens the link
+        except OSError:
+            pass                     # the page was closed
+
+    def _camera(self, name: str):
+        """Moving picture for an <img>. A1 only; the H3C gives single pictures."""
+        try:
+            if not printer._get(name)["model"].startswith("a1"):
+                raise ValueError("this printer has no simple local video")
+            frames = printer.link(name).frames()
+            img = next(frames)
+        except (ValueError, RuntimeError) as e:
+            return self._json({"error": str(e)}, 400)
+        self._start_stream("multipart/x-mixed-replace; boundary=frame")
+        try:
+            while True:
+                self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(img)
+                                 + img + b"\r\n")
+                img = next(frames)
+        except (OSError, RuntimeError, StopIteration):
+            pass
+        finally:
+            frames.close()
 
     def _file(self, path: str):
         try:
@@ -127,6 +178,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._run(lambda: self._upload(body))
         routes = {"/api/prepare": self._prepare, "/api/open": self._open, "/api/printer/save": self._save,
                   "/api/printer/read": self._read, "/api/printer/stop": self._stop,
+                  "/api/printer/control": lambda d: printer.control(d["name"], d["action"], d.get("value")),
+                  "/api/printer/filament": lambda d: printer.set_filament(d["name"], int(d["unit"]), int(d["slot"]),
+                                                                          d["material"], d["color"]),
+                  "/api/printer/discover": lambda d: {"printers": discover()},
                   "/api/print/request": self._request, "/api/print/approve": self._approve}
         if path not in routes:
             return self._json({"error": "not found"}, 404)
@@ -159,7 +214,7 @@ class Handler(BaseHTTPRequestHandler):
             path = hit[0]["path"]
         with self.server.lock:
             return pipeline.prepare(path, d["printer"], d["material"], d["goal"], pull=d.get("pull"),
-                                    fins=bool(d.get("fins", True)), out=self.server.out)
+                                    fins=bool(d.get("fins", True)), out=self.server.out, brand=d.get("brand"))
 
     def _open(self, d):
         return pipeline.open_in_studio(self.server.job_dir(d["job"]))
@@ -180,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
         return printer.stop(d["name"], d["action"])
 
     def _request(self, d):
-        return printer.request_start(d["name"], self.server.job_dir(d["job"]))
+        return printer.request_start(d["name"], self.server.job_dir(d["job"]), d.get("slot"))
 
     def _approve(self, d):
         job = self.server.job_dir(d["job"])
@@ -195,3 +250,5 @@ def serve(port: int = 8765, out: str = "output/easy") -> None:
         s.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        printer.close_all()

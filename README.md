@@ -26,17 +26,20 @@ React + three.js preview UI.
 Pick a model, pick what matters (everyday, strong, fast, pretty), press one button. It turns the part to its
 strongest low-support direction, adds thin snap-off fins under overhangs, writes tuned Bambu Studio presets,
 slices if Bambu Studio is installed, and opens the result there. Agents get the same through the MCP tools
-`easy_prepare`, `easy_find_models`, `easy_open` and `easy_printer`.
+`easy_prepare`, `easy_find_models`, `easy_open`, `easy_printer`, `easy_set_filament` and `easy_request_print`.
 
-- **Printer link (optional).** Status, filaments, camera and pause go through
-  [bambu-printer-mcp](https://github.com/DMontgomery40/bambu-printer-mcp) (GPL-2.0), run by `npx` as a separate
-  program. None of its code is included here. You type the access code on the local page; it stays on your
-  computer, readable only by you.
-- **Starting a print** from the page is off until you allow it for that printer, needs Developer Mode on the
-  printer, and asks every time. Agents have no way to approve a print.
+- **Printer link.** The app talks to your printers directly over your own network: live status, filament slots,
+  camera, light, speed, pause, resume, cancel, PETG drying in the H3C, and telling the printer what is loaded.
+  You type the access code on the local page; it stays on your computer, readable only by you, and is sent only to
+  the exact printer you saved.
+- **What each printer setting allows.** Status and filaments work in normal cloud mode. The H3C camera also needs
+  *LAN Only Liveview* on its screen, which keeps the cloud working. Every control, and starting prints, needs
+  *Developer Mode*, which turns off Bambu's cloud and phone app for that printer.
+- **Starting a print** is off until you allow it for that printer, and asks every time. Agents can ask for a print
+  but have no way to approve one.
 - **Build plate:** assumes the textured PEI plate; the bed temperature depends on it.
 - **Not tested yet:** slicing works for both printers, but the fins and presets have not been checked with real prints, and the printer link has only
-  been tested against a stand-in, not a real printer. Print something small first.
+  been tested against a simulated printer. Print something small first.
 - Model search opens MakerWorld, Printables, Thingiverse and STL Buddy; it does not scrape them.
 
 ## New in v0.4 — the print-readiness moat (beat Meshy where it's structurally weak)

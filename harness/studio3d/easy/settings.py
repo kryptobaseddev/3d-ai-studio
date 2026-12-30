@@ -62,7 +62,14 @@ def printer(key: str) -> dict:
 PLATE = "Textured PEI Plate"   # the stock plate, and default_bed_type, on both the H3C and the A1
 
 
-def build(printer_key: str, material: str, goal: str) -> dict:
+# Values from Bambu's own "SUNLU PETG" preset, which it offers for the A1 but not for the H3C.
+_SUNLU = {"filament_vendor": ["SUNLU"], "textured_plate_temp": ["60"], "textured_plate_temp_initial_layer": ["60"],
+          "nozzle_temperature_range_low": ["230"], "nozzle_temperature_range_high": ["280"]}
+BRANDS = {("SUNLU", "PETG"): {"h3c": {**_SUNLU, "filament_flow_ratio": "0.95", "filament_max_volumetric_speed": "12"},
+                              "a1": {**_SUNLU, "filament_flow_ratio": "0.94", "filament_max_volumetric_speed": "9"}}}
+
+
+def build(printer_key: str, material: str, goal: str, brand: str | None = None) -> dict:
     """Return {process, filament, layer_mm, notes} — two importable Bambu presets."""
     p = printer(printer_key)
     pk = p["tag"].lower()
@@ -89,21 +96,24 @@ def build(printer_key: str, material: str, goal: str) -> dict:
     for k, v in speeds.items():
         process[k] = [str(v)] * n_proc
 
-    fname = f"Easy {mat} {p['tag']}"
+    tuned = BRANDS.get(((brand or "").strip().upper(), mat), {})
+    fname = f"Easy {'SUNLU ' if tuned else ''}{mat} {p['tag']}"
     filament = {
         "from": "User", "name": fname, "version": BUNDLE_VERSION, "filament_settings_id": [fname],
         "inherits": f"{m['parent']} @BBL {p['tag']}", "filament_extruder_variant": list(p["filament_variants"]),
     }
-    for k, v in m[pk].items():
+    for k, v in {**m[pk], **tuned.get(pk, {})}.items():
         filament[k] = v if isinstance(v, list) else [v] * n_fil
 
     notes = [g["why"]]
+    if brand and not tuned:
+        notes.append(f"No special settings for {brand} {mat}, so this uses the general {mat} ones.")
     if m["dry"]:
         d = m["dry"]
         where = f" Slots {' and '.join(map(str, p['dry_slots']))} can dry it in the printer." if p["dry_slots"] else ""
         notes.append(f"Dry {mat} at {d['temp_c']}°C for {d['hours']} hours first. "
                      f"Damp filament strings whatever the settings.{where}")
-    return {"process": process, "filament": filament, "layer_mm": g["layer"], "notes": notes}
+    return {"material": mat, "process": process, "filament": filament, "layer_mm": g["layer"], "notes": notes}
 
 
 def write_bundle(presets: list[dict], path: str) -> str:

@@ -36,10 +36,11 @@ def load(path: str) -> tuple[trimesh.Trimesh, list[str]]:
 
 def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = "everyday",
             pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
-            name: str | None = None, do_slice: bool = True) -> dict:
+            name: str | None = None, do_slice: bool = True,
+            brand: str | None = None) -> dict:
     """Build a job folder and return its plan. Nothing is ever sent to a printer here."""
     p = settings.printer(printer)
-    preset = settings.build(printer, material, goal)
+    preset = settings.build(printer, material, goal, brand)
     mesh, notes = load(path)
     slug = slugify(name or os.path.splitext(os.path.basename(path))[0]) or "model"
     job = os.path.join(out, slug)
@@ -152,7 +153,7 @@ def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dic
         if os.path.exists(out):
             os.remove(out)
         return {"sliced": False, "reason": (res.get("tail") or "Bambu Studio made no print file.")[-500:]}
-    return {"sliced": True, **_parse_gcode_text(text, preset["filament"]["name"].split()[1])}
+    return {"sliced": True, **_parse_gcode_text(text, preset["material"])}
 
 
 def open_in_studio(job_dir: str) -> dict:

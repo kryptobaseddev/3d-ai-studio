@@ -31,9 +31,14 @@ benchmark. A static React + three.js app previews results.
   - `generative.py` — Meshy async backend + deterministic mock fallback (no key needed)
   - `spec.py` — `ModelSpec` + `PRINTER_PROFILES`
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
-    `fins` (snap-off supports), `pipeline` (the job), `sources`, `printer` (bridge to bambu-printer-mcp as a separate
-    GPL process; copy no code from it), `server` + `page.html` (loopback page). `printer.approve` may only be called
+    `fins` (snap-off supports), `pipeline` (the job), `sources`, `printer` (saved printers, controls,
+    print tickets), `server` + `page.html` (loopback page). `printer.approve` may only be called
     from the page: never expose it, or `start`, to the CLI or MCP. Tests: `tests/test_easy.py`.
+  - `bambu/` — our own printer link: `state` (reports → one dict), `link` (MQTT, FTPS, camera, certificate
+    pinning), `discover`. Other code gets the live connection with `easy.printer.link(name)`: `.raw` is the merged
+    `print` report, `.summary()` the tidy one, `.wait_change(version)` blocks until news. Never open a second
+    connection. Bambuddy, bambu-printer-mcp and Bambu Studio are GPL/AGPL: use facts, never code.
+    Tests: `tests/test_bambu.py` (simulated printer).
 - **Loading model (hybrid, optimized for ~0 always-on cost):**
   - `skills/` — ONLY the native user-invocable entry points: `model3d`, `grill-me`.
     (Skills live at repo root, NOT in `.claude-plugin/` — only plugin.json/marketplace.json go there.)
@@ -74,7 +79,7 @@ cd web && npm install && npm run dev                          # live viewer (por
 `gen` · `gen-script` (`--params`/`--no-slice`) · `run-script` · `validate` (`--slice`/`--parts`) ·
 `slice` · `slicer {status,install,profiles}` · `step` · `tweak` · `orient` · `certify` · `kb` ·
 `muse` · `render` · `manifest` · `printers` · `profile {list,show,use,add}` · `import` · `history` · `examples` · `doctor` ·
-`easy {prepare,serve,open,links,downloads,printers,status,filaments,camera,pause,cancel,request-print}`
+`easy {prepare,serve,open,links,downloads,printers,status,filaments,camera,discover,pause,resume,cancel,speed,light,dry,set-filament,request-print}`
 
 ## v0.4 modules (the "beat Meshy" moat — see docs/V3-COMPETE-WITH-MESHY.md)
 - `slicer.py` — real headless slice for D2 (Orca/Bambu/Prusa/Super/Cura; native/AppImage/.app/flatpak),

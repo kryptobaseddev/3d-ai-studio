@@ -17,7 +17,8 @@ and, if it carries load, which way it gets pulled. Choose the rest.
    If `uncovered_mm2` is large, say which area still droops, and redesign or use the slicer's supports there.
 4. **Hand it over.** `easy_open`. The person checks the slicer preview and presses Print.
    Agents cannot approve a print; that button is only on the local page.
-5. **Watch it.** `easy_printer` with `status` or `camera`. Pause if it is clearly failing. Cancel only when asked.
+5. **Watch it.** `easy_printer` with `status` or `camera`. Pause if it is clearly failing. Cancel, resume, speed, light
+   and dry only when asked. If it says Developer Mode is needed, use Bambu Studio; do not push the person to turn it on.
 
 ## Joints and strength
 
