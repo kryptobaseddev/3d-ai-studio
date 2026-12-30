@@ -39,7 +39,7 @@ def _bring(req: Request) -> dict:
 
 def _share(req: Request) -> Response:
     ids = [x for x in req.query.get("ids", "").split(",") if x]
-    name, body = X.share(ids or [i for i in X.tools() if X.folder(i)[1] == "mine"])
+    name, body = X.share(ids or [i for i in X.tools() if X.folder(i)[1] == "mine"], all_mine=not ids)
     return Response(body, "application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 

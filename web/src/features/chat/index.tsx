@@ -1,13 +1,16 @@
-import { Cube, NotePencil, Printer } from "@phosphor-icons/react";
+import { CircleNotch, Cube, NotePencil, Printer } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { jobs } from "../../lib/schemas";
 import { ApprovePrint } from "../prints/Approve";
 import { useAction } from "../../lib/hooks";
 import { Button, ErrorNote, Page, Sheet } from "../../ui";
 import { Asks } from "./Asides";
-import { useChat, type Item, type Model, type Param } from "./chat";
+import type { Param as Setting } from "../tools/catalog";
+import { COPY } from "../tools/ChangeModel";
+import { Controls, filled, start, useLiveWork, type Values } from "../tools/Controls";
+import { useChat, type Item, type Model } from "./chat";
 import { Composer } from "./Composer";
 import { Using } from "./Connect";
 
@@ -75,7 +78,7 @@ function Stage({ m, chat }: { m: Model; chat: Chat }) {
   const src = m.glb ?? m.stl;
   return <>
     <div className="stage-view">{src && <Suspense fallback={<div className="viewer-wait" />}><Viewer url={src} glb={!!m.glb} /></Suspense>}</div>
-    {!!m.params?.length && <Sliders key={m.version} params={m.params} chat={chat} />}
+    <Sliders key={m.by_hand || m.version} m={m} chat={chat} />
     {!!m.checks?.length && <ul className="notes">{m.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
     <div className="row">
       {m.upload && <Link className="btn main" to="/print" search={{ upload: m.upload }}><Printer size={20} />Print this</Link>}
@@ -85,17 +88,23 @@ function Stage({ m, chat }: { m: Model; chat: Chat }) {
   </>;
 }
 
-function Sliders({ params, chat }: { params: Param[]; chat: Chat }) {
-  const [v, setV] = useState(() => Object.fromEntries(params.map((p) => [p.name, p.value])));
-  const [changed, setChanged] = useState(false);
-  const apply = useAction(async () => { await chat.adjust(v); setChanged(false); });
+/** The model's settings, changing it as they move. A plain shape has none, and says so. */
+function Sliders({ m, chat }: { m: Model; chat: Chat }) {
+  const params = useMemo(() => (m.params ?? []).map((p) => ({ type: "number", default: p.value, ...p }) as Setting), [m.params]);
+  const [v, setV] = useState<Values>(() => start(params, Object.fromEntries((m.params ?? []).map((p) => [p.name, p.value]))));
+  const moved = useRef(new Set<string>());
+  const live = useLiveWork(async (now: Values) => {
+    const some = params.filter((p) => moved.current.has(p.name));
+    await chat.adjust(filled(some, now));
+  });
+  if (!params.length) return m.adjustable?.why ? (
+    <div className="plain-shape"><p className="soft">{m.adjustable.why}</p>
+      <Button disabled={chat.busy} onClick={() => void chat.send(COPY, [])}>Make an adjustable copy</Button></div>) : null;
   return (
-    <form className="sliders" onSubmit={(e) => { e.preventDefault(); void apply.run(); }}>
-      {params.map((p) => (
-        <label key={p.name}><span>{p.label}</span><output>{v[p.name]}{p.unit ? ` ${p.unit}` : ""}</output>
-          <input type="range" min={p.min} max={p.max} step={p.step ?? "any"} value={v[p.name]} onChange={(e) => { setV((o) => ({ ...o, [p.name]: Number(e.target.value) })); setChanged(true); }} /></label>))}
-      <ErrorNote>{apply.error}</ErrorNote>
-      {changed && <Button kind="main" type="submit" busy={apply.busy || chat.busy}>Update the model</Button>}
+    <form className="sliders" aria-busy={live.busy} onSubmit={(e) => e.preventDefault()}>
+      <fieldset disabled={chat.busy}><Controls params={params} value={v} onChange={(k, x) => { const now = { ...v, [k]: x }; moved.current.add(k); setV(now); live.push(now); }} /></fieldset>
+      {live.busy && <span className="pill"><CircleNotch className="spin" size={16} aria-hidden />Updating</span>}
+      <ErrorNote>{live.error}</ErrorNote>
     </form>
   );
 }

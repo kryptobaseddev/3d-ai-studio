@@ -95,7 +95,16 @@ class Chat:
         if not self.turn.acquire(blocking=False):
             raise ValueError("still working on the last message; wait or press stop")
         try:
-            return self.work.card(self.work.adjust(values))
+            return self.work.card(self.work.by_hand(values))
+        finally:
+            self.turn.release()
+
+    def open(self, source: str, params: dict | None = None) -> dict:
+        """Bring in a model the person already has, for a page that is about to talk about it."""
+        if not self.turn.acquire(blocking=False):
+            raise ValueError("still working on the last message; wait or press stop")
+        try:
+            return self.work.card(self.work.open(source, params))
         finally:
             self.turn.release()
 

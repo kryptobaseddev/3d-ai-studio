@@ -13,7 +13,7 @@ from urllib.parse import quote
 import numpy as np
 import trimesh
 
-from .. import native
+from .. import native, origin
 from ..spec import slugify
 from ..validate import heal, validate
 from . import settings, strength
@@ -147,6 +147,8 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
             "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
             "settings": {"process": preset["process"]["name"], "filament": preset["filament"]["name"]},
             "notes": notes + preset["notes"], "issues": rep.issues, "warnings": rep.warnings + fin_info.get("warnings", [])}
+    if os.path.dirname(os.path.abspath(path)) != plan["dir"]:       # a remake from the job's own copy keeps what it has
+        origin.keep(job, origin.of(path))
     with open(os.path.join(job, "plan.json"), "w", encoding="utf-8") as f:
         json.dump(plan, f, indent=2)
     return plan

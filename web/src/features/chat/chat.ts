@@ -3,9 +3,11 @@ import { fetchServerSentEvents, useChat as useTanStackChat, type UIMessage } fro
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api";
+import type { Param as Setting } from "../tools/catalog";
 
-export interface Param { name: string; label: string; value: number; min: number; max: number; step?: number; unit?: string }
-export interface Model { version: number; name?: string; preview?: string; stl?: string; glb?: string; color_3mf?: string | null; size_mm?: number[]; params?: Param[]; checks?: string[]; upload?: string | null }
+/** Older chats have only numbers, without a type. */
+export type Param = Partial<Setting> & { name: string; label: string; value?: unknown };
+export interface Model { version: number; name?: string; preview?: string; stl?: string; glb?: string; color_3mf?: string | null; size_mm?: number[]; params?: Param[]; checks?: string[]; upload?: string | null; adjustable?: { yes: boolean; why: string | null }; by_hand?: number | null }
 export interface Attachment { id: string; photo: boolean; name: string }
 type Body =
   | { type: "user"; text: string; attachments: { name: string; url?: string | null }[] }
@@ -27,7 +29,8 @@ function cards(news: News[]): Item[] {
   return news.flatMap((e, i): Item[] => {
     const key = `${e.call}-${e.at}-${i}`;
     switch (e.type) {
-      case "model": return [{ key, type: "model", model: e as unknown as Model }];
+      case "model": if (e.by_hand && news.some((x, k) => k > i && x.type === "model" && x.by_hand === e.by_hand)) return [];      // one card while a setting is moved
+        return [{ key, type: "model", model: e as unknown as Model }];
       case "ask": return [{ key, type: "ask", ask: e.ask, text: e.text, cost: e.cost, answer: news.find((x) => x.type === "answered" && x.ask === e.ask)?.yes }];
       case "job": return [{ key, type: "job", job: e.job }];
       case "print": return [{ key, type: "print", job: e.job, ticket: e.ticket }];
@@ -106,12 +109,13 @@ export function useChat(id: string) {
     id, items, busy, ready: !chat.isHydrating, gone, working, error: error ?? chat.error?.message ?? null, send,
     stop: () => api("/api/chat/stop", { chat: id }).catch((e) => setError(e.message)),
     answer: async (ask: string, yes: boolean) => { await api("/api/maker/answer", { ask, yes }); },
-    adjust: async (params: Record<string, number>) => { await api("/api/maker/adjust", { chat: id, params }); await reload(); },
+    adjust: async (params: Record<string, unknown>) => { await api("/api/maker/adjust", { chat: id, params }); await reload(); },
   };
 }
 
 /** Start a chat. Its page sends the first message as soon as it opens. */
 const waiting = new Map<string, { text: string; files: Attachment[] }>();
+export const sayFirst = (chat: string, text: string) => { waiting.set(chat, { text, files: [] }); };
 export async function begin(text: string, files: Attachment[]) {
   const { chat } = await api<{ chat: string }>("/api/maker/new", {});
   waiting.set(chat, { text, files });

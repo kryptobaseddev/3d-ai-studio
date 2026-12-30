@@ -10,16 +10,40 @@ import secrets
 import shutil
 import time
 
-from .. import kb
+from .. import kb, origin
 from ..easy import pipeline, settings
 from ..sandbox import run_script_text
 from ..spec import slugify
-from . import asks, extras, keys, meshy, shape, shop
+from . import asks, extras, keys, measure, meshy, shape, shop
 
 CURRENT = "current-model.stl"      # what Blender finds in the exchange folder
 PHOTOS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif")
 NUM = {"type": "number"}
 STR = {"type": "string"}
+KINDS = ("number", "integer", "text", "choice", "bool", "color")
+
+
+def as_params(sliders) -> list[dict]:
+    """A script's settings the way the design tools describe theirs, so one form shows both."""
+    out = []
+    for s in sliders:
+        kind = s.get("type", "number")
+        p = {"name": s["key"], "label": s["label"], "type": kind, "default": s["value"], "advanced": bool(s.get("advanced"))}
+        if kind in ("number", "integer"):
+            p |= {"min": s.get("min"), "max": s.get("max"), "unit": s.get("unit", "mm"),
+                  "step": 1 if kind == "integer" or (s.get("max") or 0) - (s.get("min") or 0) >= 20 else 0.1}
+        if kind == "choice":
+            p["choices"] = s.get("choices") or []
+        out.append(p)
+    return out
+
+
+def _read(s: dict, value):
+    """One setting's new value, or a sentence about what is wrong with it."""
+    from ..templates import _param
+    if s.get("type", "number") in ("number", "integer") and (isinstance(value, bool) or not isinstance(value, (int, float))):
+        raise ValueError(f"{s['label']} needs a number")
+    return _param(as_params([s])[0]).read(value)
 
 
 def _tool(name, description, props, required=()):
@@ -34,15 +58,31 @@ TOOLS = [
           "sides, holes, fits or measurements, and for simple figures.",
           {"name": {**STR, "description": "short name, like 'desk hook'"},
            "script": {**STR, "description": "defines build() returning a Solid. Read adjustable sizes from P, e.g. P['width']"},
-           "sliders": {"type": "array", "maxItems": 8, "description": "the few sizes a person would want to change",
+           "sliders": {"type": "array", "maxItems": 24, "description": "what a person can change without you: the few that matter most first. "
+                       "Derive every other size from them in the script, so any mix in range still works. A size needs min and max; "
+                       "words, a choice (with choices) or a switch need type",
                        "items": {"type": "object", "additionalProperties": False,
-                                 "properties": {"key": STR, "label": {**STR, "description": "plain words, like 'Hook width'"},
-                                                "value": NUM, "min": NUM, "max": NUM, "unit": STR},
-                                 "required": ["key", "label", "value", "min", "max"]}},
+                                 "properties": {"key": {**STR, "pattern": "^[a-z][a-z0-9_]{0,30}$"}, "label": {**STR, "description": "plain words, like 'Hook width'"},
+                                                "type": {"type": "string", "enum": list(KINDS)},
+                                                "value": {"type": ["number", "string", "boolean"]}, "min": NUM, "max": NUM, "unit": STR,
+                                                "choices": {"type": "array", "items": STR, "minItems": 2, "maxItems": 40},
+                                                "advanced": {"type": "boolean", "description": "true tucks it under More choices"}},
+                                 "required": ["key", "label", "value"]}},
            "pieces": {"type": "integer", "minimum": 1, "description": "separate parts on purpose; default 1"}},
           ["name", "script"]),
-    _tool("set_sliders", "Rebuild the current model with new slider values, keeping its script.",
-          {"values": {"type": "object", "additionalProperties": NUM}}, ["values"]),
+    _tool("set_sliders", "Rebuild the current model with new values for its settings, keeping its script.",
+          {"values": {"type": "object"}}, ["values"]),
+    _tool("open_model", "Make something the person already has the current model, to change it: a print, a finished design, a template, a file "
+          "or an earlier version. Returns its settings, and its script if it has one, so you can change those instead of starting over. "
+          "`adjustable` false means it is only a shape, and says why: tell the person that plainly. Without `source` it describes the "
+          "current model.",
+          {"source": {**STR, "description": "print:JOB, design:NAME, template:ID, file:UPLOAD or version:NUMBER"}}),
+    _tool("measure_model", "Read the sizes off the current model: flat faces and their heights, round holes and posts with diameter and place, "
+          "and its outline at a height. Use it to rebuild a plain 3D file as a script with settings, or to answer 'how wide is this'.",
+          {"slice_at_mm": {**NUM, "description": "height above the bed for the outline; default is the middle"}}),
+    _tool("compare_model", "How closely the current model matches an earlier version, usually the plain file you are rebuilding. Gives the share "
+          "that overlaps and where it differs. Aim for 98 or more, and tell the person the result.",
+          {"version": {"type": "integer"}}, ["version"]),
     _tool("use_file", "Make an attached 3D file the current model, or a file Blender exported into this chat's folder. "
           "Repairs it if needed. Returns four views and a print check.",
           {"file": {**STR, "description": "attachment id, or the exported file's name"},
@@ -140,6 +180,7 @@ class Work:
         self.emit, self.stopped, self.wait = emit, stopped, wait_for_yes
         self.lock = lock or contextlib.nullcontext()
         self.may_spend, self.spent = may_spend, []       # an agent the person lets spend credits without asking each time
+        self._hand: int | None = None                    # while a person moves a setting: the version they started from
         os.makedirs(self.dir, exist_ok=True)
 
     # ---- versions
@@ -168,6 +209,10 @@ class Work:
                 f.write(script)
         bed = max((p["bed"] for p in settings.PRINTERS.values()), key=lambda b: b[0] * b[1] * b[2])
         check = shape.check(mesh, bed, pieces=pieces)
+        if "opened" not in more and v > 1 and (was := self.info().get("opened")):
+            more["opened"] = was                               # which print or design this chat is working on
+        if self._hand:
+            more["by_hand"] = self._hand
         info = {"version": v, "name": name[:60], "how": how, "pieces": pieces, "notes": [n for n in notes if n],
                 "sliders": list(sliders), "check": check, **more}
         with open(os.path.join(folder, "info.json"), "w", encoding="utf-8") as f:
@@ -181,10 +226,20 @@ class Work:
         checks = [p.split(": ", 1)[-1] for p in c["problems"] + c["warnings"]] + info["notes"]
         return {"version": info["version"], "name": info["name"], "preview": f + "preview.png", "stl": f + "model.stl",
                 "glb": f + "model.glb", "color_3mf": f + "color.3mf" if info.get("colors", 1) > 1 else None, "size_mm": c["size_mm"], "ready": c["ready"], "checks": checks,
-                "upload": self._upload(info) if c["ready"] else None,
-                "params": [{"name": s["key"], "label": s["label"], "value": s["value"], "min": s["min"], "max": s["max"],
-                            "step": 1 if s["max"] - s["min"] >= 20 else 0.1, "unit": s.get("unit", "mm")}
-                           for s in info["sliders"]]}
+                "upload": self._upload(info) if c["ready"] else None, "by_hand": info.get("by_hand"),
+                "adjustable": self._adjustable(info), "params": self.params(info)}
+
+    def _adjustable(self, info: dict) -> dict:
+        why = origin.why_not(origin.of_folder(os.path.dirname(self.path(info))), info["how"])
+        return {"yes": why is None, "why": why}
+
+    def params(self, info: dict) -> list[dict]:
+        """Every setting a person can change on this version, with its value now."""
+        if d := info.get("design"):
+            from ..tools import core
+            t = core.every().get(d["tool"])
+            return [{**p.public(), "value": d["params"].get(p.name)} for p in t.params if p.type not in core.FILES] if t else []
+        return [{**p, "value": p["default"]} for p in as_params(info["sliders"])]
 
     def _upload(self, info: dict) -> str:
         """Hand the STL to the app's shared print screen."""
@@ -194,6 +249,7 @@ class Work:
         shutil.copyfile(self.path(info), os.path.join(d, name))
         if pipeline.is_laid_out(self.path(info)):
             pipeline.keep_as_laid(os.path.join(d, name))
+        origin.note(os.path.join(d, name), origin.of_folder(os.path.dirname(self.path(info))))
         return name
 
     def _show(self, info: dict) -> list[dict]:
@@ -243,8 +299,9 @@ class Work:
     def _build_model(self, name, script, sliders=(), pieces=1):
         self.emit(type="working", text=f"Building {name}")
         for s in sliders:
-            if not s["min"] <= s["value"] <= s["max"]:
-                raise ValueError(f"slider {s['key']}: the value must sit between min and max")
+            s["value"] = _read(s, s["value"])
+        if len({s["key"] for s in sliders}) < len(sliders):
+            raise ValueError("two settings have the same key")
         mesh = run_script_text(script, timeout=90, cpu_seconds=80, params={s["key"]: s["value"] for s in sliders})
         return self._show(self._keep(mesh, name, "script", pieces, script=script, sliders=sliders))
 
@@ -253,17 +310,14 @@ class Work:
 
     def adjust(self, values: dict) -> dict:
         now = self.info()
-        if not now["sliders"]:
-            raise ValueError("this model has no sliders")
-        known = {s["key"]: s for s in now["sliders"]}
-        for k, v in values.items():
-            if k not in known or isinstance(v, bool) or not isinstance(v, (int, float)):
-                raise ValueError(f"no slider {k!r}; there are {sorted(known)}")
-            if not known[k]["min"] <= v <= known[k]["max"]:
-                raise ValueError(f"{known[k]['label']} goes from {known[k]['min']:g} to {known[k]['max']:g}")
-        sliders = [{**s, "value": values.get(s["key"], s["value"])} for s in now["sliders"]]
+        known = {p["name"] for p in self.params(now)}
+        if not known:
+            raise ValueError(self._adjustable(now)["why"] or "this model has no settings")
+        if extra := sorted(set(values) - known):
+            raise ValueError(f"there is no setting called {extra[0]!r}; there are {', '.join(sorted(known))}")
         if now.get("design"):
             return shop.remake(self, now, values)
+        sliders = [{**s, "value": _read(s, values[s["key"]])} if s["key"] in values else s for s in now["sliders"]]
         with open(self.path(now, "script.py"), encoding="utf-8") as f:
             script = f.read()
         mesh = run_script_text(script, timeout=90, cpu_seconds=80, params={s["key"]: s["value"] for s in sliders})
@@ -282,6 +336,78 @@ class Work:
         if max(mesh.extents) < 5:
             notes.append("This is tiny. It was probably saved in metres or inches: ask how big it should be, then resize.")
         return self._show(self._keep(mesh, name, how, pieces, notes))
+
+    def by_hand(self, values: dict) -> dict:
+        """The person moved a setting. While they keep moving, only the newest two of these versions are kept.
+        ``by_hand`` is the version they started from."""
+        before = self.info()
+        self._hand = before.get("by_hand") or before["version"]
+        try:
+            info = self.adjust(values)
+        finally:
+            self._hand = None
+        if before.get("by_hand"):
+            older = [v for v in self.versions() if v < before["version"]]
+            if older and self.info(older[-1]).get("by_hand"):
+                shutil.rmtree(os.path.dirname(self.path({"version": older[-1]})), ignore_errors=True)
+        return info
+
+    def open(self, source: str, params: dict | None = None) -> dict:
+        """Bring in something the person already has. Its settings or script come along if it has them."""
+        opened = {"from": source}
+        kind, _, name = source.partition(":")
+        if kind == "version":
+            if not name.isdigit():
+                raise ValueError("give the number of the version")
+            old = self.info(int(name))
+            made, path, name, how = origin.of_folder(os.path.dirname(self.path(old))), self.path(old), old["name"], old["how"]
+            opened = old.get("opened")
+        elif kind == "template":
+            from .. import tools as T
+            made, path, name, how = {"design": {"tool": T.get(name).id, "params": params or {}}}, None, None, "design"
+        else:
+            made, path, name = origin.locate(self.out, source)
+            how = "file"
+        if made and made.get("design") and origin.why_not(made) is None:
+            r = shop.make(self, made["design"]["tool"], {**made["design"]["params"], **(params or {})}, name, opened=opened)
+            if "version" not in r:
+                raise ValueError("that one gives an answer, not a model")
+            return r
+        if made and made.get("script"):
+            mesh = run_script_text(made["script"], timeout=90, cpu_seconds=80, params={s["key"]: s["value"] for s in made["sliders"]})
+            return self._keep(mesh, name, "script", made["pieces"], script=made["script"], sliders=made["sliders"], opened=opened)
+        mesh, note = shape.make_solid(shape.load(path))
+        info = self._keep(mesh, name, how, max(1, int(mesh.body_count)), [note, origin.GONE if made else None], opened=opened)
+        if pipeline.is_laid_out(path):
+            pipeline.keep_as_laid(self.path(info))
+        return info
+
+    def _open_model(self, source=None):
+        if source:
+            self.emit(type="working", text="Opening the model")
+        info = self.open(source) if source else self.info()
+        r = self._show(info)
+        keep = ("name", "label", "type", "value", "min", "max", "unit", "choices", "help")
+        more = {"adjustable": self._adjustable(info)["yes"], "why": self._adjustable(info)["why"],
+                "settings": [{k: p[k] for k in keep if p.get(k) not in (None, "")} for p in self.params(info)]}
+        if info.get("design"):
+            more["change_with"] = f"use_design with id {info['design']['tool']!r} and only the settings that change"
+        elif os.path.isfile(self.path(info, "script.py")):
+            more["change_with"] = "set_sliders for its settings, or build_model with a changed copy of the script"
+            with open(self.path(info, "script.py"), encoding="utf-8") as f:
+                more["script"] = f.read()
+        r[0]["text"] = json.dumps({**json.loads(r[0]["text"]), **{k: v for k, v in more.items() if v is not None}})
+        return r
+
+    def _measure_model(self, slice_at_mm=None):
+        now = self.info()
+        return {"version": now["version"], **measure.sizes(shape.load(self.path(now)), slice_at_mm)}
+
+    def _compare_model(self, version):
+        now = self.info()
+        if version == now["version"]:
+            raise ValueError("that is the current model; give an earlier version")
+        return measure.compare(shape.load(self.path(self.info(version))), shape.load(self.path(now)))
 
     def _use_file(self, file, longest_mm=None):
         self.emit(type="working", text="Opening the 3D file")

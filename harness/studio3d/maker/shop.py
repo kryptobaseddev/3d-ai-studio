@@ -42,8 +42,8 @@ TOOLS = [
        "If the current model already came from this design, its other settings are kept. Returns four views and a print check.",
        {"id": STR, "settings": {"type": "object"}}, ["id", "settings"]),
     _t("save_template", "Keep something as one of the person's own templates, to reuse from the Templates screen. Only when they ask. Give just "
-       "a name to keep the current model, if it came from a ready-made design. To make a new kind of shape reusable, call with `guide` "
-       "true first, then give recipe and params.",
+       "a name to keep the current model with its settings, whether it came from a design or your script. Only templates from a design or a "
+       "recipe can be shared with other people: for that, call with `guide` true first, then give recipe and params.",
        {"name": STR, "blurb": STR, "group": {"type": "string", "enum": ["names", "pictures", "home", "parts", "play", "wear", "change"]},
         "ask": {"type": "array", "items": STR, "description": "settings to ask for each time"},
         "guide": {"type": "boolean"}, "recipe": {"type": "object"}, "params": {"type": "array", "items": {"type": "object"}}}),
@@ -110,7 +110,7 @@ def use_design(work, id, settings):
     if now and now["tool"] == id:
         given = {**now["params"], **given}
     work.emit(type="working", text=f"Making the {t.name.lower()}")
-    r = _make(work, id, given)
+    r = make(work, id, given)
     return r if t.makes == "answer" else work._show(r)
 
 
@@ -121,9 +121,16 @@ def save_template(work, name="", blurb="", group=None, ask=None, guide=False, re
             return {"guide": f.read()}
     if recipe:
         return {"saved": X.save(name, recipe=recipe, params=params, group=group, blurb=blurb)}
-    d = work.info().get("design")
+    now = work.info()
+    d = now.get("design")
     if not d:
-        raise ValueError("this model didn't come from a ready-made design. Write it as a recipe instead; call with guide true to learn how")
+        from .tools import as_params
+        if not os.path.isfile(work.path(now, "script.py")):
+            raise ValueError("this is a plain shape with no settings. Rebuild it with build_model and sliders first, or keep it as it is from the Templates screen")
+        with open(work.path(now, "script.py"), encoding="utf-8") as f:
+            script = f.read()
+        ps = [{**p, "advanced": p["name"] not in ask} if ask is not None else p for p in as_params(now["sliders"])]
+        return {"saved": X.save(name, script=script, params=ps, group=group, blurb=blurb)}
     return {"saved": X.save(name, base=d["tool"], values=d["params"], ask=ask, group=group, blurb=blurb)}
 
 
@@ -141,10 +148,10 @@ def _file(work, ref: str) -> str:
 def remake(work, now: dict, values: dict) -> dict:
     """Sliders on a ready-made design."""
     d = now["design"]
-    return _make(work, d["tool"], {**d["params"], **values}, now["name"])
+    return make(work, d["tool"], {**d["params"], **values}, now["name"])
 
 
-def _make(work, tool: str, params: dict, name: str | None = None):
+def make(work, tool: str, params: dict, name: str | None = None, **more):
     from .. import tools as T
     from ..easy import pipeline
     out = os.path.join(work.dir, "design")
@@ -162,12 +169,14 @@ def _make(work, tool: str, params: dict, name: str | None = None):
     t = T.get(tool)
     sliders = [{"key": p.name, "label": p.label, "value": r["params"][p.name], "min": p.min, "max": p.max, "unit": p.unit or ""}
                for p in t.params if p.type in ("number", "integer") and not p.advanced and not p.show_if
-               and p.min is not None and p.max is not None and r["params"][p.name] is not None][:6]
+               and p.min is not None and p.max is not None and r["params"][p.name] is not None][:6]      # the few Claude hears about each time
     info = work._keep(mesh, name or r["name"].replace("-", " "), "design", max(1, int(mesh.body_count)), notes, sliders=sliders,
                       design={"tool": tool, "params": r["params"]}, colors=colors,
-                      parts=[{k: p[k] for k in ("name", "color", "size_mm")} for p in r["parts"]][:12])
+                      parts=[{k: p[k] for k in ("name", "color", "size_mm")} for p in r["parts"]][:12], **more)
     if pipeline.is_laid_out(made):
         pipeline.keep_as_laid(work.path(info))
+    if r["files"].get("glb"):                                     # the one with its colours
+        shutil.copyfile(os.path.join(r["dir"], r["files"]["glb"]), work.path(info, "model.glb"))
     if colors > 1:
         shutil.copyfile(os.path.join(r["dir"], r["files"]["3mf"]), work.path(info, "color.3mf"))
     return info

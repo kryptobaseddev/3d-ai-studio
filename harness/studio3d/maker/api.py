@@ -3,9 +3,10 @@
 `get` and `post` are for a signed-in person's browser. `answer` spends money, so nothing a model steers may reach it.
 
 For the page:
-GET  /api/maker/status | asks | previews | made?chat= | file?chat=&name= | file?attachment=
+GET  /api/maker/status | asks | previews | adjustable?from= | made?chat= | file?chat=&name= | file?attachment=
 POST /api/maker/new {} -> {chat}          /api/maker/attach (raw file, X-File-Name)
      /api/maker/answer {ask, yes}         /api/maker/adjust {chat, params}
+     /api/maker/open {from, params?, chat?} -> {chat, model}       from: print:JOB, design:NAME, template:ID, file:UPLOAD
      /api/maker/stop {chat}               /api/maker/keys {service, key}      /api/maker/blender {on}
       /api/maker/test {service} -> {ok, text}
 
@@ -20,8 +21,10 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 from urllib.parse import unquote
 
+from .. import origin
 from . import asks, keys, prompt, tools
 from .room import Room
 
@@ -37,6 +40,8 @@ def get(room: Room, path: str, q: dict):
         return {"previews": room.previews()}
     if what == "asks":
         return {"asks": room.questions()}
+    if what == "adjustable":
+        return adjustable(room, q)
     if what == "made":
         return {"events": room.get(q.get("chat", "")).events()}
     if what == "file":
@@ -75,6 +80,8 @@ def post(room: Room, path: str, d: dict) -> dict:
         return {"ask": a["id"], "yes": a["state"] == "yes"}
     if what == "adjust":
         return room.get(d["chat"]).adjust(d["params"])
+    if what == "open":
+        return _open(room, d)
     if what == "stop":
         room.get(d["chat"]).stop()
         return {"stopped": True}
@@ -91,6 +98,36 @@ def post(room: Room, path: str, d: dict) -> dict:
     if what == "blender":
         return keys.set_blender(d.get("on") is True)
     raise FileNotFoundError("not found")
+
+
+def _open(room: Room, d: dict) -> dict:
+    from .. import tools as T
+    from ..tools import core
+    source, params = str(d.get("from")), dict(d.get("params") or {})
+    if source.startswith("template:"):
+        for p in T.get(source.partition(":")[2]).params:
+            if p.type in core.FILES and params.get(p.name):          # a file sent to the app before, by its name
+                params[p.name] = os.path.join(room.out, "_uploads", os.path.basename(str(params[p.name])))
+    elif params:
+        raise ValueError("only a template is opened with settings")
+    chat = room.get(d["chat"]) if d.get("chat") else room.new()
+    try:
+        return {"chat": chat.id, "model": chat.open(source, params)}
+    except Exception:
+        if not d.get("chat"):
+            shutil.rmtree(chat.work.dir, ignore_errors=True)         # nothing opened, so no empty chat is left behind
+        raise
+
+
+def adjustable(room: Room, q: dict) -> dict:
+    """What a page can say about a model before opening it."""
+    source = str(q.get("from"))
+    if source.startswith("template:"):
+        made, name = {"design": {"tool": source.partition(":")[2]}}, None
+    else:
+        made, _, name = origin.locate(room.out, source)
+    why = origin.why_not(made)
+    return {"adjustable": why is None, "why": why, "name": name}
 
 
 def toolbox() -> dict:
