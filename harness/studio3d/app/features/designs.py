@@ -1,4 +1,4 @@
-"""Models made outside the app, by the model3d skill or an agent's studio3d_build, ready to print."""
+"""Models made outside the app, by an agent or `studio3d gen-script`, ready to print."""
 from __future__ import annotations
 
 import json
@@ -8,6 +8,7 @@ import shutil
 
 from ... import tools as T
 from ...tools import core, core as design
+from ..people import MAIN
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, text
 from .printing import is_hidden
@@ -15,7 +16,8 @@ from .printing import is_hidden
 
 def _roots(app) -> list[str]:
     from ..server import ROOT
-    return [os.path.join(app.out, "_builds"), os.path.join(app.out, "_designs"), os.path.join(ROOT, "output")]
+    return [os.path.join(app.out, "_builds"), os.path.join(app.out, "_designs"),
+            *([os.path.join(ROOT, "output")] if app.home == MAIN else [])]
 
 
 def find(app, name: str) -> str:

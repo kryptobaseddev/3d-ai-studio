@@ -1,5 +1,5 @@
-"""Tests for the v3 "beat Meshy" capabilities: kernel metrics, heal, parametric
-source + params, real-slice D2 (proxy fallback), certificate, domain-RAG, MUSE,
+"""Tests for the modeling engine: kernel metrics, heal, parametric
+source + params, real-slice D2 (proxy fallback), domain-RAG,
 assembly interference, multi-object 3MF."""
 import json
 import os
@@ -13,7 +13,7 @@ if HARNESS not in sys.path:
     sys.path.insert(0, HARNESS)
 
 import trimesh  # noqa: E402
-from studio3d import dsl, exporters, kb, muse  # noqa: E402
+from studio3d import dsl, exporters, kb  # noqa: E402
 from studio3d.sandbox import run_script_text, execute_in_process  # noqa: E402
 from studio3d.validate import validate, heal, orient_for_print  # noqa: E402
 from studio3d.spec import ModelSpec  # noqa: E402
@@ -154,23 +154,6 @@ def test_slicer_os_detection_and_install_recipe():
     assert det is None or ("kind" in det and "invocation" in det)
 
 
-# ---------------------------------------------------------------- certificate
-def test_certificate_records_provenance(tmp_path):
-    from studio3d.certify import build_certificate
-    script = "def build():\n    return box(20,20,20)"
-    m = run_script_text(script, timeout=40)
-    spec = ModelSpec(prompt="cube", name="c", category="mechanical", script=script, formats=["stl"])
-    rep = validate(m)
-    bdir = tmp_path / "c"
-    exporters.write_bundle(m, str(bdir), spec, rep, ["stl"])
-    cert = build_certificate(spec, rep, str(bdir), {"engine": "csg"}, timestamp="2026-06-17T00:00:00Z")
-    assert cert["deterministic"] is True
-    assert len(cert["script_sha256"]) == 64
-    assert cert["dimensions"]["D1_mesh_integrity"] is True
-    assert cert["file_sha256"].get("model.stl")
-    assert cert["human_approved"] is None
-
-
 # ---------------------------------------------------------------- assembly interference
 def test_interference_detects_collision():
     a = dsl.box(20, 20, 20)
@@ -297,15 +280,3 @@ def test_bundle_can_emit_step(tmp_path):
     entry = exporters.write_bundle(m, str(tmp_path / "c"), spec, rep, ["stl", "step"])
     assert entry["files"].get("step") == "model.step"
     assert (tmp_path / "c" / "model.step").exists()
-
-
-# ---------------------------------------------------------------- MUSE benchmark
-def test_fabrication_reliability_high():
-    # INTERNAL self-check (NOT the MUSE benchmark): the deterministic CSG + validate
-    # pipeline should reliably fabricate the bundled reference scripts to watertight,
-    # print-passing solids. This measures pipeline reliability, not text→CAD quality.
-    res = muse.run(do_slice=False, timeout=90)
-    assert "NOT the MUSE benchmark" in res["what_this_is"]
-    assert res["reliability_score"] >= 95.0, res
-    assert res["dimensions_pct"]["geometry_valid"] == 100.0
-    assert all(c.get("print_ready") for c in res["cases"]), [c["name"] for c in res["cases"] if not c.get("print_ready")]

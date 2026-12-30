@@ -8,15 +8,20 @@ import numpy as np
 import pytest
 import trimesh
 
-from studio3d import slicer
+from studio3d import rust, slicer
 from studio3d.easy import about, brands, fins, options, pipeline, settings
 
 node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
 studio = pytest.mark.skipif(not settings.profiles_dir(), reason="needs Bambu Studio's own profiles")
 
 
-@pytest.fixture(autouse=True)
-def config(tmp_path, monkeypatch):
+@pytest.fixture(autouse=True, params=["python", "rust"])
+def config(request, tmp_path, monkeypatch):
+    """Every test runs against both versions: Python is the reference until it is removed."""
+    if request.param == "python":
+        monkeypatch.setenv("STUDIO3D_RUST", "0")
+    elif not rust.on():
+        pytest.skip("the Rust part is not built")
     monkeypatch.setenv("STUDIO3D_CONFIG", str(tmp_path / "cfg"))
 
 
@@ -160,13 +165,12 @@ def test_bambus_own_filament_uses_bambus_own_profile():
     assert settings.build("a1", "PLA", "everyday", "Bambu Lab")["filament"]["inherits"].startswith("Bambu PLA Basic @BBL A1")
 
 
-def test_what_the_box_says_wins(monkeypatch):
+def test_what_the_box_says_wins():
     from studio3d.spools import store
     label = {"nozzle": [{"speed": None, "c": [200, 210]}], "bed_c": [45, 50]}
-    monkeypatch.setattr(store, "get", lambda n: {"id": n, "label": label})
-    slot = {"material": "PLA", "filament_id": "GFL99"}
-    name = brands.in_slot("H3C", slot, {"id": 7, "brand": "Acme", "line": None, "label": label})
-    assert name == "Acme PLA, spool 7"
+    spool = store.add({"brand": "Acme", "material": "PLA", "color": "#808080", "label": label})
+    name = brands.in_slot("H3C", {"material": "PLA", "filament_id": "GFL99"}, spool)
+    assert name == "Acme PLA, spool 1"
     p = settings.build("h3c", "PLA", "everyday", name)
     assert p["filament"]["nozzle_temperature"][0] == "210" and p["filament"]["textured_plate_temp"] == ["50"] and p["known"] == "Acme PLA"
 

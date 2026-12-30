@@ -33,6 +33,16 @@ ACTIONS = ["status", "camera", "pause", "resume", "cancel", "speed", "light", "d
 EVENTS = {"weighed": "weigh", "used": "use", "dried": "dried", "finished": "archive", "back": "restore",
           "placed": "place", "taken_out": "take-out"}
 
+# What a tool needs its person to be allowed. Looking is always fine; the camera shows someone's home, so it isn't only looking.
+NEEDS = {"printer": "prints", "set_slot": "prints", "save_spool": "prints", "log_spool": "prints", "ask_to_print": "prints"}
+
+
+def needs(name: str, args: dict) -> str | None:
+    if name == "printer" and args.get("action") == "status" or name == "saved_settings" and args.get("action") == "list":
+        return None
+    return "prints" if name == "saved_settings" else NEEDS.get(name)
+
+
 TOOLS = [
     _t("find_design", "Search over 100 ready-made designs and the person's own templates (name signs, keychains, lithophanes, cookie cutters, boxes, brackets, "
        "dice, flexi toys, changes to an existing model such as split, hollow or add text). Try this before writing a script "
@@ -42,12 +52,15 @@ TOOLS = [
        "For a picture, SVG or 3D file setting pass an attachment id, or 'current' for the model in this chat. "
        "If the current model already came from this design, its other settings are kept. Returns four views and a print check.",
        {"id": STR, "settings": {"type": "object"}}, ["id", "settings"]),
-    _t("save_template", "Keep something as one of the person's own templates, to reuse from the Templates screen. Only when they ask. Give just "
+    _t("save_template", "Keep something as one of the person's own templates, to reuse from the Library. Only when they ask. Give just "
        "a name to keep the current model with its settings, whether it came from a design or your script. Only templates from a design or a "
        "recipe can be shared with other people: for that, call with `guide` true first, then give recipe and params.",
        {"name": STR, "blurb": STR, "group": {"type": "string", "enum": ["names", "pictures", "home", "parts", "play", "wear", "change"]},
         "ask": {"type": "array", "items": STR, "description": "settings to ask for each time"},
         "guide": {"type": "boolean"}, "recipe": {"type": "object"}, "params": {"type": "array", "items": {"type": "object"}}}),
+    _t("my_library", "The person's own models and the ones others here share. words searches it. id gives one's facts and its `source`, for "
+       "open_model and plate. keep puts a model in the library, when they ask: 'current', or print:JOB. Only the person can share it with others, "
+       "in the Library.", {"words": STR, "id": STR, "keep": STR, "name": STR, "collection": {**STR, "description": "a folder name, such as Hooks"}}),
     _t("my_printers", "Every saved printer: what it is doing, problems, and the filament in each slot. "
        "If there are none, the person adds one on the Printers screen; they type its access code there, never here.", {}),
     _t("printer", "Look at or control one printer. camera shows you the print, to check on it or see what went wrong. Pause at "
@@ -144,14 +157,33 @@ def save_template(work, name="", blurb="", group=None, ask=None, guide=False, re
     if not d:
         from .tools import as_params
         if not os.path.isfile(work.path(now, "script.py")):
-            raise ValueError("this is a plain shape with no settings. Rebuild it with build_model and sliders first, or keep it as it is from the Templates screen")
+            raise ValueError("this is a plain shape with no settings. Rebuild it with build_model and sliders first, or keep it as it is from the Library")
         if now.get("engine"):
-            raise ValueError("a shape made in Sculta or Blender can't become a template with settings yet. The person can keep it as it is from the Templates screen")
+            raise ValueError("a shape made in Sculta or Blender can't become a template with settings yet. The person can keep it as it is from the Library")
         with open(work.path(now, "script.py"), encoding="utf-8") as f:
             script = f.read()
         ps = [{**p, "advanced": p["name"] not in ask} if ask is not None else p for p in as_params(now["sliders"])]
         return {"saved": X.save(name, script=script, params=ps, group=group, blurb=blurb)}
     return {"saved": X.save(name, base=d["tool"], values=d["params"], ask=ask, group=group, blurb=blurb)}
+
+
+def my_library(work, words="", id=None, keep=None, name=None, collection=""):
+    from .. import origin, shelf
+    from ..shelf import store
+    from ..templates import me
+    who, creator = me()
+    if keep:
+        made, path, title = origin.locate(work.out, f"design:{work.chat}" if keep == "current" else keep)
+        return {"kept": shelf.add_model(who, creator, path, name or shelf.title(title), folder=collection, made=made)}
+    facts = lambda d: {**{k: d[k] for k in ("id", "name", "note", "collection", "mine", "creator") if d[k] not in (None, "")}, "size_mm": d["about"].get("size_mm"),
+                       **({"license": d["about"]["licence"]["plain"]} if d["about"].get("licence") else {})}
+    if id:
+        d = store.get(who, id)
+        if d["kind"] != "model":
+            raise ValueError("that is a template: use find_design and use_design")
+        return {**facts(d), "source": f"file:{shelf.use(who, id, os.path.join(work.out, '_uploads'))}"}
+    hits = [d for d in store.listing(who) if d["kind"] == "model" and not d["hide"] and all(w in f"{d['name']} {d['note']} {d['collection']} {d['creator']}".lower() for w in words.lower().split())]
+    return {"models": [facts(d) for d in hits[:20]], "more": max(0, len(hits) - 20)}
 
 
 def _file(work, ref: str) -> str:
@@ -370,6 +402,6 @@ def saved_settings(work, action, name=None, printer=None, material=None, goal="e
 
 
 RUN = {"plate": plate, "plate_ready": plate_ready, "print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design,
-       "save_template": save_template, "my_printers": my_printers, "printer": use_printer,
+       "save_template": save_template, "my_library": my_library, "my_printers": my_printers, "printer": use_printer,
        "set_slot": set_slot, "my_filament": my_filament, "save_spool": save_spool, "log_spool": log_spool,
        "my_prints": my_prints, "change_print": change_print, "ask_to_print": ask_to_print}

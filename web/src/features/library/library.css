@@ -1,0 +1,31 @@
+.lib.over .page { outline: 3px dashed var(--accent); outline-offset: -8px; border-radius: var(--R); }
+.lib-tabs { display: flex; gap: 4px; padding: 4px; border-radius: var(--r); background: var(--sunk); }
+.lib-tabs button { flex: 1; min-height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: none; color: var(--soft); font-weight: 500; cursor: pointer; }
+.lib-tabs button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.lib-filters { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .lib-filters select { flex: none; width: auto; max-width: 220px; }
+.lib-tile { position: relative; display: grid; min-width: 0; } .lib-tile .star { top: 2px; right: 2px; } .lib-tile:hover > .star { opacity: 1; }
+.lib-tile .tile > img { padding: 8px; background: var(--surface); }
+.lib-line { display: flex; align-items: center; gap: 6px; } .lib-line svg { flex: none; }
+.tool-list small { display: flex; align-items: center; gap: 6px; font-size: .9375rem; }
+.tool-list button:not(.star) { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 2px 14px; align-content: start; padding: 12px 48px 12px 12px; border: 0; border-radius: var(--r); background: none; text-align: left; cursor: pointer; }
+.tool-list button:not(.star):hover { background: var(--sunk); } .tool-list .picked { outline: 3px solid var(--accent); }
+.tool-list .tick { position: absolute; top: 10px; right: 10px; color: var(--soft); } .tool-list .picked .tick { color: var(--accent-ink); }
+.lib-found { min-height: 60px; padding: 6px 16px 6px 8px; } .lib-found img { flex: none; width: 64px; height: 48px; object-fit: contain; } .lib-found > svg { margin-left: auto; flex: none; color: var(--soft); }
+.lib-drop { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 10px; min-height: 200px; padding: 20px; border: 2px dashed var(--line); border-radius: var(--R); } .lib-drop.small { min-height: auto; padding: 12px; }
+.lib-drop .btn { position: relative; }
+.lib-ways { display: grid; gap: 12px; } .lib-ways ul { list-style: none; } .lib-ways h3 { padding: 8px 0 4px; }
+.lib-ways label { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 44px; overflow-wrap: anywhere; } .lib-ways label > span { display: grid; min-width: 0; }
+.lib-ways input { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
+.lib-ways li { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); } .lib-ways small { color: var(--soft); } .lib-ways li > small, .lib-ways li > svg { flex: none; }
+.lib-ways .bad small, .lib-ways .bad > svg { color: var(--bad); } .lib-ways :is(.done, .had) > svg { color: var(--accent-ink); }
+.lib .p-tools, .lib-filters { align-items: center; }
+@media (min-width: 768px) and (pointer: fine) { .lib-tabs button { min-height: 34px; } }
+:root:has(.p-bar) .dock-open { display: none; }
+@media (max-width: 767px) {
+  /* the first models show without scrolling */
+  .lib .page-head { flex-direction: row; align-items: center; flex-wrap: nowrap; } .lib .page-head > .row { gap: 8px; } .lib .page-head > .row > .btn { flex: none; }
+  .lib .page { gap: 14px; } .lib-tabs { flex-basis: 100%; }
+  .lib-filters { flex-wrap: wrap; gap: 6px 12px; } .lib-filters > .scroll-row { width: 100%; } .lib-filters select { width: 100%; max-width: none; }
+  .lib .p-bar { display: flex; gap: 0 4px; padding: 8px; } .lib .p-bar b { padding-left: 8px; } .lib .p-bar::after { content: ""; order: 1; flex-basis: 100%; }
+  .lib .p-bar > .btn:not(.quiet) { order: 2; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 6px 0; border: 0; background: none; font-size: .8125rem; line-height: 1.15; white-space: normal; text-align: center; }
+}

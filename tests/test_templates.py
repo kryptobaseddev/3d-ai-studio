@@ -15,6 +15,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 
+from conftest import HOME
 from studio3d import templates as X, tools as T  # noqa: E402
 from studio3d.app.agents import Call  # noqa: E402
 from studio3d.app.server import App, Workspace  # noqa: E402
@@ -77,25 +78,26 @@ def test_every_slider_end_works_or_explains_itself(tid):
 def test_save_and_use_a_picture_design(cat, tmp_path):
     r = X.save("Cat magnet", base="magnet", values={"image": cat, "size": 40}, ask=["text"])
     os.remove(cat)                                                    # the template keeps its own copy
-    assert r["id"] == "cat-magnet" and r["kind"] == "mine" and X.picture("cat-magnet")
-    t = T.get("cat-magnet")
+    mine = r["id"]
+    assert r["kind"] == "mine" and X.picture(mine) and X.folder("cat-magnet") == X.folder(mine)      # its name finds it too
+    t = T.get(mine)
     assert next(p for p in t.params if p.name == "size").default == 40
     assert [p.name for p in t.params if not p.advanced] == ["text"]
     assert str(tmp_path) not in json.dumps(t.public())
-    made = T.make("cat-magnet", {}, out=str(tmp_path / "out"))
+    made = T.make(mine, {}, out=str(tmp_path / "out"))
     assert max(made["size_mm"]) == pytest.approx(40, abs=1.5)
-    assert "cat-magnet" in [x["id"] for x in T.find("cat magnet")]
-    again = X.save("Bigger cat", base="cat-magnet", values={"size": 60})     # a template of a template
-    assert T.build(again["id"], {})[2].parts and again["id"] == "bigger-cat"
+    assert mine in [x["id"] for x in T.find("cat magnet")]
+    again = X.save("Bigger cat", base=mine, values={"size": 60})     # a template of a template
+    assert T.build(again["id"], {})[2].parts
 
 
 def test_change_rename_and_delete():
     a = X.save("Cup", recipe=CUP, params=CUP_PARAMS, group="home")["id"]
     b = X.save("Cup", recipe=CUP, params=CUP_PARAMS)["id"]
-    assert (a, b) == ("cup", "cup-2")
-    assert X.save("Mug", base="cup", values={"width": 70}, change="cup")["id"] == "cup"
-    assert S.size(T.build("cup", {})[2].parts[0].solid)[0] == pytest.approx(70, abs=.1)
-    assert X.edit("cup", name=" My  mug ", group="play")["name"] == "My mug"
+    assert a != b
+    assert X.save("Mug", base=a, values={"width": 70}, change=a)["id"] == a
+    assert S.size(T.build(a, {})[2].parts[0].solid)[0] == pytest.approx(70, abs=.1)
+    assert X.edit(a, name=" My  mug ", group="play")["name"] == "My mug"
     for tid in ("wall-hook", "name_sign", "../cup", "nope"):
         with pytest.raises(ValueError):
             X.delete(tid)
@@ -103,16 +105,29 @@ def test_change_rename_and_delete():
             X.edit(tid, name="x")
     with pytest.raises(ValueError, match="own"):
         X.save("x", base="wall-hook", change="wall-hook")
-    X.delete("cup")
+    X.delete(a)
     with pytest.raises(ValueError, match="no tool"):
-        T.get("cup")
+        T.get(a)
+    assert T.get(b)
 
 
 def test_names_never_clash_with_ready_made_ones():
-    assert X.save("dice", recipe=CUP, params=CUP_PARAMS)["id"] == "dice-2"
-    assert X.save("Wall hook", recipe=CUP, params=CUP_PARAMS)["id"] == "wall-hook-2"
-    assert X.save("manage", recipe=CUP, params=CUP_PARAMS)["id"] == "manage-2"
-    assert X.save("Ünï ✨", recipe=CUP, params=CUP_PARAMS)["id"]
+    shipped = X.folder("wall-hook")
+    for name in ("dice", "Wall hook", "manage", "Ünï ✨"):
+        d = X.save(name, recipe=CUP, params=CUP_PARAMS)
+        assert T.get(d["id"]).name == name
+    assert X.folder("wall-hook") == shipped and T.get("dice").makes and X.folder("dice") != X.folder(d["id"])
+
+
+def test_prints_keep_working_after_a_template_changes_or_goes():
+    a = X.save("Cup", recipe=CUP, params=CUP_PARAMS)["id"]
+    old = {p["name"]: p.get("default") for p in CUP_PARAMS}
+    X.save("Cup", recipe=CUP["parts"] and {"parts": [{"shape": {"op": "box", "size": ["side", 20, 20]}}]},
+           params=[{"name": "side", "type": "number", "min": 5, "max": 50, "default": 20}], change=a)
+    assert [p.name for p in X.fitting(a, {"side": 9}).params] == ["side"]
+    assert {p.name for p in X.fitting(a, old).params} == set(old)
+    X.delete(a)
+    assert X.tool(a) is None                                  # not offered any more
 
 
 def test_star_and_hide():
@@ -126,15 +141,15 @@ def test_star_and_hide():
 # ---- sharing
 
 def test_share_and_bring_in(cat, monkeypatch, tmp_path):
-    X.save("Cat magnet", base="magnet", values={"image": cat})
-    X.save("Cup", recipe=CUP, params=CUP_PARAMS)
-    name, body = X.share(["cat-magnet", "cup"])
+    ids = [X.save("Cat magnet", base="magnet", values={"image": cat})["id"], X.save("Cup", recipe=CUP, params=CUP_PARAMS)["id"]]
+    name, body = X.share(ids)
     assert name.endswith(X.END)
     monkeypatch.setenv("STUDIO3D_CONFIG", str(tmp_path / "friend"))
     r = X.bring_in(body)
-    assert {x["id"] for x in r["added"]} == {"cat-magnet", "cup"} and not r["failed"]
-    assert T.build("cat-magnet", {})[2].parts
-    assert {x["id"] for x in X.bring_in(body)["added"]} == {"cat-magnet-2", "cup-2"}     # never replaces what is there
+    assert {x["name"] for x in r["added"]} == {"Cat magnet", "Cup"} and not r["failed"]
+    here = {x["id"] for x in r["added"]}
+    assert not here & set(ids) and all(T.build(x, {})[2].parts for x in here)
+    assert not {x["id"] for x in X.bring_in(body)["added"]} & here                      # never replaces what is there
 
 
 def test_a_model_becomes_a_template(tmp_path):
@@ -163,11 +178,11 @@ def shaped(shape, **k):
 def test_only_known_files_come_out_of_a_template(tmp_path):
     body = zipped({"cup/template.json": cup(source="javascript:alert(1)", author="Ada", evil="x"), "../../evil.txt": "x", "/etc/evil": "x", "cup/run.py": "x",
                    "cup/files/../../up.stl": "x", "cup/files/extra.stl": "x", "cup/picture.png": b"not a picture"})
-    X.bring_in(body)
-    here = sorted(os.path.relpath(os.path.join(b, f), X.mine_dir()) for b, _, fs in os.walk(X.mine_dir()) for f in fs)
-    assert here == ["cup/picture.webp", "cup/template.json"]
+    [cup_] = X.bring_in(body)["added"]
+    at = X.folder(cup_["id"])[0]
+    assert sorted(os.path.relpath(os.path.join(b, f), at) for b, _, fs in os.walk(at) for f in fs) == ["picture.webp", "template.json"]
     assert not [f for b, _, fs in os.walk(tmp_path) for f in fs if "evil" in f or f == "up.stl"]
-    with open(os.path.join(X.mine_dir(), "cup", "template.json")) as f:
+    with open(os.path.join(at, "template.json")) as f:
         d = json.load(f)
     assert "source" not in d and "evil" not in d and d["author"] == "Ada"
 
@@ -251,7 +266,7 @@ def app(tmp_path):
 
 
 def HEAD(s):
-    return {"X-Engine-Secret": s.secret, "X-Person": "ada"}
+    return {**HOME, "X-Engine-Secret": s.secret, "X-Person": "ada"}
 
 
 def test_app_saves_shares_and_brings_in(app, cat, tmp_path):
@@ -260,17 +275,19 @@ def test_app_saves_shares_and_brings_in(app, cat, tmp_path):
     code, body = app("/api/templates/save", {"tool": "charm", "params": {"image": up}, "ask": [], "name": "Cat"})
     assert code == 200 and str(tmp_path).encode() not in body, body
     mine = lambda: [t for t in json.loads(app("/api/tools")[1])["tools"] if t["mine"]]
-    assert [t["id"] for t in mine()] == ["cat"] and mine()[0]["picture"]
-    assert app("/api/tools/make", {"tool": "cat", "params": {}})[0] == 200
-    code, file = app("/api/templates/share?ids=cat")
+    [t] = mine()
+    cid = t["id"]
+    assert t["name"] == "Cat" and t["picture"]
+    assert app("/api/tools/make", {"tool": cid, "params": {}})[0] == 200
+    code, file = app(f"/api/templates/share?ids={cid}")
     assert code == 200
     assert app("/api/templates/bring", file, X_File_Name="x.template")[0] == 200
     assert app("/api/templates/bring", b"nope", X_File_Name="x.template")[0] == 400
     box = trimesh.creation.box((10, 10, 10)).export(file_type="stl")
     assert json.loads(app("/api/templates/bring", box, X_File_Name="My_box.stl")[1])["added"][0]["name"] == "My box"
-    assert len(mine()) == 3
-    assert app("/api/templates/mark", {"id": "cat", "star": True})[0] == 200 and app("/api/templates/mark", {"id": "nope", "star": True})[0] == 400
-    assert app("/api/templates/delete", {"id": "cat"})[0] == 200 and app("/api/templates/delete", {"id": "wall-hook"})[0] == 400
+    assert len(mine()) == 2 and [m["name"] for m in json.loads(app("/api/shelf")[1])["models"]] == ["My box"]     # a plain model is no template
+    assert app("/api/templates/mark", {"id": cid, "star": True})[0] == 200 and app("/api/templates/mark", {"id": "nope", "star": True})[0] == 400
+    assert app("/api/templates/delete", {"id": cid})[0] == 200 and app("/api/templates/delete", {"id": "wall-hook"})[0] == 400
     assert app("/api/templates/save", {"tool": "charm", "params": {"image": "../../etc/x.png"}, "name": "x"})[0] == 400
 
 
@@ -280,34 +297,37 @@ def test_agents_can_add_and_manage_templates(tmp_path):
     first = lambda r: json.loads(r[0]["text"])
     assert "Shapes" in call("template_guide")[0]["text"]
     saved = call("template_save", name="Cup", recipe=CUP, params=CUP_PARAMS)
-    assert [c["type"] for c in saved] == ["text", "image"] and X.folder("cup")
+    assert [c["type"] for c in saved] == ["text", "image"]
+    cup_ = first(saved)["id"]
+    assert X.folder(cup_)
     with pytest.raises(ValueError, match="part"):
         call("template_save", name="Bad", recipe={"parts": []})
-    call("template_edit", id="cup", name="Mug", star=True)
-    assert X.details("cup")["name"] == "Mug" and X.marks()["star"] == ["cup"]
+    call("template_edit", id=cup_, name="Mug", star=True)
+    assert X.details(cup_)["name"] == "Mug" and X.marks()["star"] == [cup_]
     ids = lambda show: [t["id"] for t in first(call("templates_list", show=show))["templates"]]
-    assert ids("mine") == ids("starred") == ["cup"]
-    call("template_edit", id="cup", hide=True)
-    assert ids("hidden") == ["cup"]
-    core.make("cup", {"width": 55}, str(tmp_path / "out" / "_designs"))
+    assert ids("mine") == ids("starred") == [cup_]
+    call("template_edit", id=cup_, hide=True)
+    assert ids("hidden") == [cup_]
+    core.make(cup_, {"width": 55}, str(tmp_path / "out" / "_designs"))
     [made] = os.listdir(tmp_path / "out" / "_designs")
     mine = first(call("template_save", name="Wide cup", design=made))["id"]
     assert next(p.default for p in T.get(mine).params if p.name == "width") == 55
     with pytest.raises(ValueError, match="one of"):
         call("template_save", name="Nothing")
     X.delete(mine)
-    assert first(call("template_share", ids=["cup"]))["link"]
+    assert first(call("template_share", ids=[cup_]))["link"]
     [shared] = (tmp_path / "out" / "_shared").iterdir()
-    assert first(call("template_delete", id="cup"))["deleted"] == "cup" and not X.folder("cup")
+    assert first(call("template_delete", id=cup_))["deleted"] == cup_ and not X.folder(cup_)
     shared.replace(os.path.join(ws.uploads, "cup.zip"))
-    assert first(call("template_bring", file="cup.zip"))["added"][0]["name"] == "Mug" and X.folder("cup")
+    [new] = first(call("template_bring", file="cup.zip"))["added"]
+    assert new["name"] == "Mug" and X.folder(new["id"]) and not X.folder(cup_)
 
 
 def test_the_guide_is_true():
     with open(os.path.join(os.path.dirname(X.__file__), "GUIDE.md"), encoding="utf-8") as f:
         text = f.read()
     d = json.loads(text.split("```json")[1].split("```")[0])
-    assert X.save(**{k: d[k] for k in ("name", "blurb", "group", "keywords", "params", "recipe")})["id"] == "pen-cup"
+    assert X.save(**{k: d[k] for k in ("name", "blurb", "group", "keywords", "params", "recipe")})["name"] == d["name"]
     for op in R.OPS:
         assert op in text, op
 

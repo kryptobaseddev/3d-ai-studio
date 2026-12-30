@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, call, load } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { Button, Choices, Empty, ErrorNote, Page, Sheet, Skeleton } from "../../ui";
 import { Address, Detail, qr } from "./Detail";
 import { SpoolForm } from "./Form";
@@ -79,6 +79,7 @@ function Labels({ d, reload }: { d: Data; reload: () => Promise<unknown> }) {
 }
 
 export function Spools({ spool: ref }: { spool?: string }) {
+  const may = useMay();
   const navigate = useNavigate();
   const { data: d, error, refetch: reload } = useQuery({ ...load("/api/spools", Data), refetchInterval: 30_000 });
   const [shownPrinter, setPrinter] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem("spools-printer") ?? ""));
@@ -111,22 +112,23 @@ export function Spools({ spool: ref }: { spool?: string }) {
   if (!d) return <Page title="Filament">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
   if (ref === "labels") return <Labels d={d} reload={reload} />;
 
+  const mine = may("prints");
   const at = d.printers.find((p) => p.name === shownPrinter)?.name ?? (shownPrinter === "*" ? "*" : d.printers[0]?.name);
   const see = (p: string) => { setPrinter(p); localStorage.setItem("spools-printer", p); };
   const open = known ?? (ref ? gone : null);
   const live = slot && d.printers.find((p) => p.name === slot.p);
   const close = () => { say(""); void navigate({ to: "/spools", replace: true }); };
   return (
-    <Page title="Filament" action={<span className="row"><Button onClick={() => void check.run()} busy={check.busy}>Refresh</Button><Button kind="main" icon={<Plus size={20} aria-hidden />} onClick={() => { say(""); setAdding(true); }}>Add spools</Button></span>}>
+    <Page title="Filament" action={mine && <span className="row"><Button onClick={() => void check.run()} busy={check.busy}>Refresh</Button><Button kind="main" icon={<Plus size={20} aria-hidden />} onClick={() => { say(""); setAdding(true); }}>Add spools</Button></span>}>
       <ErrorNote>{check.error}</ErrorNote>
       {said && !open && <p className="note" role="status">{said}</p>}
-      {d.questions.map((q) => <Ask key={q.print} q={q} d={d} act={act} />)}
+      {mine && d.questions.map((q) => <Ask key={q.print} q={q} d={d} act={act} />)}
       {d.printers.length > 1 && <Choices label="Printer" value={at ?? "*"} onChange={see} options={[...d.printers.map((p) => ({ value: p.name, label: p.name })), { value: "*", label: "All" }]} />}
-      {d.printers.filter((p) => at === "*" || p.name === at).map((p) => <PrinterSlots key={p.name} p={p} d={d} pick={(x) => { say(""); setSlot({ p: p.name, x }); }} />)}
+      {d.printers.filter((p) => at === "*" || p.name === at).map((p) => <PrinterSlots key={p.name} p={p} d={d} pick={(x) => { if (!mine) return; say(""); setSlot({ p: p.name, x }); }} />)}
       {d.spools.length === 0
-        ? <Empty icon={<Disc />} title="No spools yet" action={<Button onClick={() => setAdding(true)}>Add spools</Button>} />
+        ? <Empty icon={<Disc />} title="No spools yet" action={mine && <Button onClick={() => setAdding(true)}>Add spools</Button>} />
         : <All d={d} open={(s) => { say(""); void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }); }}
-          action={<span className="row"><Button kind="quiet" onClick={() => arrange(true)}>Storage places</Button><Button kind="quiet" onClick={() => void navigate({ to: "/spools/$ref", params: { ref: "labels" } })}>Print labels</Button></span>} />}
+          action={<span className="row">{mine && <Button kind="quiet" onClick={() => arrange(true)}>Storage places</Button>}<Button kind="quiet" onClick={() => void navigate({ to: "/spools/$ref", params: { ref: "labels" } })}>Print labels</Button></span>} />}
       {arranging && <Places d={d} act={act} onClose={() => { say(""); arrange(false); }} />}
       {open && <Detail key={open.id} s={open} d={d} act={act} reload={reload} onClose={close} note={said} />}
       {adding && <SpoolForm sheet={{ title: "Add spools", onClose: () => setAdding(false) }} start={{}} mode="many" submit="Add" own={d.spools} places={d.places} onOwn={(id) => { setAdding(false); void navigate({ to: "/spools/$ref", params: { ref: String(id) } }); }}

@@ -1,17 +1,7 @@
-"""studio3d.cli — the callable harness command line.
+"""studio3d.cli: the command line, for people and for agents on this computer.
 
-This is the tool the Claude Code plugin (and the user) invokes. Every command
-emits a single JSON object on stdout so an agent can parse the result; human logs
-go to stderr.
-
-Commands:
-    gen          full pipeline from a ModelSpec (file or --json/stdin)
-    gen-script   quick pipeline from a raw DSL script + flags
-    run-script   sandbox-execute a DSL script to a mesh file (low level)
-    validate     validate an existing mesh file -> print-readiness report
-    manifest     (re)build output/manifest.json
-    examples     list / emit bundled example DSL scripts
-    doctor       environment + dependency check
+Every command prints one JSON object on stdout, so an agent can read the result; messages for people go to stderr.
+`studio3d --help` lists the commands. The app is `studio3d app serve`.
 """
 from __future__ import annotations
 
@@ -35,7 +25,7 @@ def _emit(obj: dict, ok: bool = True):
 
 def _bundle_dir(output_root: str, slug: str, variant: bool = False) -> str:
     """One evolving folder per design (output/<slug>/). Regeneration OVERWRITES
-    it in place — git history captures the change, so there is no -001/-002 spam.
+    it in place, so there is no -001/-002 spam.
     Pass variant=True only when the user explicitly wants a separate copy."""
     os.makedirs(output_root, exist_ok=True)
     if not variant:
@@ -79,22 +69,13 @@ def _fabricate(spec, output_root: str, timeout: float = 60.0, do_slice: bool = T
     from .validate import validate
     from . import exporters
 
-    engine = spec.resolved_engine
-    provenance = {"engine": engine}
+    provenance = {"engine": "csg"}
 
-    if engine == "csg":
-        if not spec.script:
-            raise SystemExit("spec.engine=csg requires a `script` (DSL source)")
-        from .sandbox import run_script_text
-        _eprint(f"[studio3d] executing CSG script in sandbox (timeout={timeout}s)…")
-        mesh = run_script_text(spec.script, timeout=timeout, params=spec.parameters or {})
-    else:
-        from .generative import generate
-        _eprint("[studio3d] routing to generative backend…")
-        mesh, gen_info = generate(spec)
-        provenance.update(gen_info)
-        if gen_info.get("heal"):
-            _eprint(f"[studio3d] healed generative mesh: watertight {gen_info['heal'].get('watertight_after')}")
+    if not spec.script:
+        raise SystemExit("this needs a `script` (DSL source)")
+    from .sandbox import run_script_text
+    _eprint(f"[studio3d] executing the script in the sandbox (timeout={timeout}s)…")
+    mesh = run_script_text(spec.script, timeout=timeout, params=spec.parameters or {})
 
     bed, prof = _apply_profile(spec)
     if prof:
@@ -103,12 +84,6 @@ def _fabricate(spec, output_root: str, timeout: float = 60.0, do_slice: bool = T
     # how many separate bodies SHOULD this be? 1 for a single part; the part count
     # for a declared assembly. >this means detached/levitating fragments (a defect).
     expected_components = 1
-    plan = getattr(spec, "_plan", None)
-    if plan is not None:
-        parts = plan.data.get("parts") or []
-        asm = plan.data.get("assembly") or {}
-        if asm.get("mates") or len(parts) > 1:
-            expected_components = max(1, len(parts))
     if isinstance(getattr(spec, "parameters", None), dict) and spec.parameters.get("_expected_components"):
         expected_components = int(spec.parameters["_expected_components"])
 
@@ -130,27 +105,7 @@ def _fabricate(spec, output_root: str, timeout: float = 60.0, do_slice: bool = T
     # stash provenance
     with open(os.path.join(bundle_dir, "provenance.json"), "w") as f:
         json.dump(provenance, f, indent=2)
-    # persist the design plan (the regenerable base design) into the bundle
-    plan = getattr(spec, "_plan", None)
-    if plan is not None:
-        plan.save(os.path.join(bundle_dir, "design.json"))
-    # write the auditable Print-Readiness Certificate (prompt -> script hash ->
-    # file hashes -> D1-D4 -> slice -> human-approval slot)
-    try:
-        from .certify import write_certificate
-        from datetime import datetime, timezone
-        write_certificate(spec, report, bundle_dir, provenance,
-                          timestamp=datetime.now(timezone.utc).isoformat())
-    except Exception as e:
-        _eprint(f"[studio3d] (certificate skipped: {e})")
     manifest_path = exporters.write_manifest(output_root)
-    # commit this revision to the design history (single evolving bundle)
-    try:
-        from .history import commit_bundle
-        commit_bundle(bundle_dir, f"{spec.name}: {spec.prompt[:60]}")
-    except Exception as e:
-        _eprint(f"[studio3d] (history commit skipped: {e})")
-
     return {
         "bundle_dir": bundle_dir,
         "manifest": manifest_path,
@@ -168,28 +123,12 @@ def _fabricate(spec, output_root: str, timeout: float = 60.0, do_slice: bool = T
             "warnings": report.warnings,
             "suggestions": report.suggestions,
         },
-        "engine": engine,
+        "engine": "csg",
     }
 
 
 # ----------------------------------------------------------------------
 # command handlers
-# ----------------------------------------------------------------------
-
-def cmd_gen(args) -> int:
-    from .spec import ModelSpec
-    if args.json:
-        spec = ModelSpec.from_json(args.json)
-    elif args.spec and args.spec != "-":
-        spec = ModelSpec.load(args.spec)
-    else:
-        spec = ModelSpec.from_json(sys.stdin.read())
-    try:
-        res = _fabricate(spec, args.out, timeout=args.timeout,
-                         do_slice=not getattr(args, "no_slice", False))
-    except Exception as e:
-        return _emit({"error": f"{type(e).__name__}: {e}"}, ok=False)
-    return _emit(res)
 
 
 def cmd_gen_script(args) -> int:
@@ -201,33 +140,20 @@ def cmd_gen_script(args) -> int:
             params = json.loads(args.params)
         except Exception as e:
             return _emit({"error": f"--params is not valid JSON: {e}"}, ok=False)
-    plan = None
-    if getattr(args, "plan", None):
-        from .design_plan import DesignPlan
-        plan = DesignPlan.load(args.plan)
-        spec = plan.to_spec(script=script)
-        spec.formats = [f.strip() for f in args.formats.split(",") if f.strip()]
-        if params:
-            spec.parameters = {**(spec.parameters or {}), **params}
-        if args.color:
-            spec.color = args.color
-    else:
-        spec = ModelSpec(
-            prompt=args.prompt or args.name or "model",
-            name=args.name or "model",
-            category=args.category,
-            style=getattr(args, "style", "clean"),
-            engine="csg",
-            script=script,
-            parameters=params,
-            printer_profile=args.profile,
-            material=args.material,
-            color=args.color,
-            multicolor=args.multicolor,
-            formats=[f.strip() for f in args.formats.split(",") if f.strip()],
-        )
+    spec = ModelSpec(
+        prompt=args.prompt or args.name or "model",
+        name=args.name or "model",
+        category=args.category,
+        style=getattr(args, "style", "clean"),
+        script=script,
+        parameters=params,
+        printer_profile=args.profile,
+        material=args.material,
+        color=args.color,
+        multicolor=args.multicolor,
+        formats=[f.strip() for f in args.formats.split(",") if f.strip()],
+    )
     spec._variant = getattr(args, "variant", False)
-    spec._plan = plan  # stashed so _fabricate can copy design.json into the bundle
     try:
         res = _fabricate(spec, args.out, timeout=args.timeout,
                          do_slice=not getattr(args, "no_slice", False))
@@ -280,40 +206,6 @@ def cmd_slice(args) -> int:
     return _emit(res, ok=bool(res.get("sliced")))
 
 
-def cmd_tweak(args) -> int:
-    """Edit ONE named parameter on a design plan and regenerate deterministically
-    in place — the proof a model is forever-editable, which Meshy's dead mesh isn't."""
-    from .design_plan import DesignPlan
-    plan = DesignPlan.load(args.plan)
-    # parse --set key=value pairs (numbers stay numeric)
-    for kv in (args.set or []):
-        if "=" not in kv:
-            return _emit({"error": f"--set expects key=value, got {kv!r}"}, ok=False)
-        k, v = kv.split("=", 1)
-        try:
-            val = json.loads(v)        # 4.0 -> float, "x" -> needs quotes, true -> bool
-        except Exception:
-            val = v
-        plan.set_param(k.strip(), val)
-    plan.bump_revision()
-    plan.save(args.plan)
-    if not args.script:
-        return _emit({"plan": args.plan, "revision": plan.data.get("revision"),
-                      "parameters": plan.data.get("parameters", {}),
-                      "hint": "pass --script model.py to regenerate now"})
-    script = open(args.script).read()
-    spec = plan.to_spec(script=script)
-    spec._plan = plan
-    try:
-        res = _fabricate(spec, args.out, timeout=args.timeout,
-                         do_slice=not getattr(args, "no_slice", False))
-    except Exception as e:
-        return _emit({"error": f"{type(e).__name__}: {e}"}, ok=False)
-    res["revision"] = plan.data.get("revision")
-    res["parameters"] = plan.data.get("parameters", {})
-    return _emit(res)
-
-
 def cmd_kb(args) -> int:
     """Query the local DFAM/CSG domain-RAG (grounds the cad-author in documented
     rules — the report's BlenderRAG capability lever, offline)."""
@@ -323,16 +215,6 @@ def cmd_kb(args) -> int:
                       "hint": "studio3d kb 'overhang limit and supports'"})
     hits = kb.search(args.query, k=args.k)
     return _emit({"query": args.query, "hits": hits, "n": len(hits)})
-
-
-def cmd_muse(args) -> int:
-    """Run the internal MUSE-style print-readiness benchmark + report the score."""
-    from . import muse
-    res = muse.run(do_slice=getattr(args, "slice", False), timeout=args.timeout)
-    if not args.full:
-        res["cases"] = [{"name": c["name"], "muse": c["muse"], "print_ready": c.get("print_ready"),
-                         "error": c.get("error")} for c in res["cases"]]
-    return _emit(res)
 
 
 def cmd_orient(args) -> int:
@@ -404,22 +286,6 @@ def cmd_slicer(args) -> int:
     return _emit({"error": f"unknown slicer action {action!r}"}, ok=False)
 
 
-def cmd_certify(args) -> int:
-    """Sign off a Print-Readiness Certificate (human approval, audit trail)."""
-    cert_path = os.path.join(args.bundle, "certificate.json")
-    if not os.path.exists(cert_path):
-        return _emit({"error": f"no certificate.json in {args.bundle}"}, ok=False)
-    with open(cert_path) as f:
-        cert = json.load(f)
-    cert["human_approved"] = bool(args.approve)
-    if args.note:
-        cert["human_note"] = args.note
-    with open(cert_path, "w") as f:
-        json.dump(cert, f, indent=2)
-    return _emit({"certificate": cert_path, "human_approved": cert["human_approved"],
-                  "print_ready": cert.get("print_ready"), "score": cert.get("score")})
-
-
 def cmd_manifest(args) -> int:
     from . import exporters
     path = exporters.write_manifest(args.out)
@@ -489,8 +355,6 @@ def cmd_doctor(args) -> int:
         from .library import list_subjects, list_styles
         checks["reference_library"] = f"{len(list_subjects())} subjects"
         checks["style_system"] = f"{len(list_styles())} styles"
-        from .design_plan import schema
-        checks["design_plan_schema"] = "ok" if schema().get("$id") else "MISSING"
     except Exception as e:
         checks["library_error"] = str(e)
     from . import native
@@ -572,32 +436,18 @@ def cmd_import(args) -> int:
         mesh = solid.on_bed().center_xy().mesh if args.reorient else solid.mesh
         name = args.name or os.path.splitext(os.path.basename(args.file))[0]
         spec = ModelSpec(prompt=f"imported from {os.path.basename(args.file)}", name=name,
-                         category="mechanical", engine="csg", color=args.color,
+                         category="mechanical", color=args.color,
                          formats=["stl", "3mf", "glb"])
         bed, prof = _apply_profile(spec)
         report = validate(mesh, printer_profile=spec.printer_profile, material=spec.material, bed_mm=bed)
         bundle = _bundle_dir(args.out, spec.slug)
         entry = exporters.write_bundle(mesh, bundle, spec, report, spec.formats)
         exporters.write_manifest(args.out)
-        try:
-            from .history import commit_bundle
-            commit_bundle(bundle, f"import {name}")
-        except Exception:
-            pass
     except Exception as e:
         return _emit({"error": f"{type(e).__name__}: {e}"}, ok=False)
     return _emit({"bundle_dir": bundle, "print_ready": report.print_ready, "score": report.score,
                   "files": entry["files"], "bbox_mm": report.metrics.get("bbox_mm"),
                   "hint": "Modify it by writing a DSL script that calls load_mesh('<bundle>/model.stl') then booleans/transforms, and run `studio3d gen-script`."})
-
-
-def cmd_history(args) -> int:
-    from . import history as H
-    if args.revert:
-        ok = H.revert_bundle(args.out, args.bundle, args.revert)
-        return _emit({"reverted": args.bundle, "to": args.revert} if ok else {"error": "revert failed"}, ok=ok)
-    log = H.history(args.out, bundle=args.bundle, limit=args.limit)
-    return _emit({"count": len(log), "history": log})
 
 
 def cmd_reference(args) -> int:
@@ -621,34 +471,9 @@ def cmd_styles(args) -> int:
     return _emit({"styles": list_styles()})
 
 
-def cmd_plan(args) -> int:
-    from .design_plan import DesignPlan
-    if args.action == "new":
-        plan = DesignPlan.new(
-            subject=args.subject, name=args.name, style=args.style,
-            category=args.category, prompt=args.prompt or args.subject,
-            dimensions_mm={"height": args.height} if args.height else None,
-            wall_thickness_mm=args.wall, printer_profile=args.profile,
-            colors=[{"hex": args.color, "name": "primary", "part": "body"}] if args.color else None,
-        )
-        errs = plan.validate()
-        path = args.out or f"{plan.name}.design.json"
-        plan.save(path)
-        return _emit({"saved": path, "valid": not errs, "errors": errs,
-                      "brief": plan.brief()})
-    if args.action in ("show", "validate", "brief"):
-        plan = DesignPlan.load(args.file)
-        if args.action == "validate":
-            errs = plan.validate()
-            return _emit({"valid": not errs, "errors": errs}, ok=not errs)
-        if args.action == "brief":
-            return _emit({"brief": plan.brief()})
-        return _emit({"plan": plan.data, "errors": plan.validate()})
-    return _emit({"error": f"unknown plan action {args.action!r}"}, ok=False)
-
-
 def cmd_app(args) -> int:
-    """The web app: `serve` runs it, `open` starts it if needed and opens it here, `reset` is for a forgotten password."""
+    """The web app: `serve` runs it, `open` starts it if needed and opens it here, `password` lets the first account choose a new
+    password, `reset` forgets everyone."""
     from .profiles import config_dir
     if args.action == "reset":
         for end in ("", "-wal", "-shm"):
@@ -656,6 +481,14 @@ def cmd_app(args) -> int:
             if os.path.exists(p):
                 os.remove(p)
         return _emit({"ok": True, "next": "restart the app, then create your account again. Printers, prints and keys are kept"})
+    if args.action == "password":
+        import secrets
+        import time
+        code, path = secrets.token_urlsafe(24), os.path.join(config_dir(), "owner-link")
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump({"code": code, "until": time.time() + 3600}, f)
+        base = (os.environ.get("STUDIO3D_URL") or f"http://localhost:{args.port}").rstrip("/")
+        return _emit({"ok": True, "open": f"{base}/welcome#join=main.{code}", "next": "open this within an hour to choose a new password for the first account"})
     if args.action == "open":
         return _app_open(args)
     from .app.server import serve
@@ -873,17 +706,9 @@ def _read_script(args) -> str:
 # ----------------------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="studio3d", description="agentic text/image-to-3D-print harness")
+    p = argparse.ArgumentParser(prog="studio3d", description="Bambuly's command line")
     p.add_argument("--version", action="version", version=f"studio3d {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
-
-    g = sub.add_parser("gen", help="full pipeline from a ModelSpec")
-    g.add_argument("--spec", help="path to spec.json ('-' or omit for stdin)")
-    g.add_argument("--json", help="inline ModelSpec JSON string")
-    g.add_argument("--out", default="output", help="output root (default: output)")
-    g.add_argument("--timeout", type=float, default=60.0)
-    g.add_argument("--no-slice", action="store_true", help="skip the real D2 slice (use the labeled proxy)")
-    g.set_defaults(func=cmd_gen)
 
     gs = sub.add_parser("gen-script", help="full pipeline from a raw DSL script")
     gs.add_argument("--script", help="path to a .py DSL script ('-' for stdin)")
@@ -900,7 +725,6 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--out", default="output")
     gs.add_argument("--timeout", type=float, default=60.0)
     gs.add_argument("--variant", action="store_true", help="write a separate copy instead of overwriting the design in place")
-    gs.add_argument("--plan", help="design.json plan to fabricate from (sets style/size/color/category)")
     gs.add_argument("--params", help="JSON dict of named parameters injected as P (e.g. '{\"hole_d\":4.5}')")
     gs.add_argument("--no-slice", action="store_true", help="skip the real D2 slice (use the labeled proxy)")
     gs.set_defaults(func=cmd_gen_script)
@@ -928,25 +752,10 @@ def build_parser() -> argparse.ArgumentParser:
     sl.add_argument("--timeout", type=float, default=120.0)
     sl.set_defaults(func=cmd_slice)
 
-    tw = sub.add_parser("tweak", help="edit one design-plan parameter and regenerate in place")
-    tw.add_argument("--plan", required=True, help="design.json to tweak")
-    tw.add_argument("--set", action="append", help="key=value (repeatable), value is JSON (4.0, true, \"text\")")
-    tw.add_argument("--script", help="model.py to regenerate from (omit to only edit the plan)")
-    tw.add_argument("--out", default="output")
-    tw.add_argument("--timeout", type=float, default=60.0)
-    tw.add_argument("--no-slice", action="store_true")
-    tw.set_defaults(func=cmd_tweak)
-
     kbp = sub.add_parser("kb", help="query the local DFAM/CSG domain knowledge base")
     kbp.add_argument("query", nargs="?", help="what to look up (e.g. 'overhang limit')")
     kbp.add_argument("-k", type=int, default=4, help="number of chunks to return")
     kbp.set_defaults(func=cmd_kb)
-
-    mu = sub.add_parser("muse", help="internal fabrication-reliability self-check (NOT the MUSE benchmark; self-scored on bundled reference scripts)")
-    mu.add_argument("--slice", action="store_true", help="use real slicing for D2 (needs a slicer)")
-    mu.add_argument("--full", action="store_true", help="include per-case dimension detail")
-    mu.add_argument("--timeout", type=float, default=60.0)
-    mu.set_defaults(func=cmd_muse)
 
     orp = sub.add_parser("orient", help="find the support-minimizing print orientation (SEG)")
     orp.add_argument("mesh", help="path to STL/3MF/GLB/OBJ/PLY")
@@ -964,12 +773,6 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("mesh", help="path to STL/3MF/GLB/OBJ/PLY")
     sp.add_argument("--out", help="output .step path (default: alongside input)")
     sp.set_defaults(func=cmd_step)
-
-    cf = sub.add_parser("certify", help="human sign-off on a bundle's Print-Readiness Certificate")
-    cf.add_argument("bundle", help="bundle dir containing certificate.json")
-    cf.add_argument("--approve", action="store_true", help="mark human_approved=true")
-    cf.add_argument("--note", help="reviewer note")
-    cf.set_defaults(func=cmd_certify)
 
     m = sub.add_parser("manifest", help="(re)build output/manifest.json")
     m.add_argument("--out", default="output")
@@ -1015,13 +818,6 @@ def build_parser() -> argparse.ArgumentParser:
     im.add_argument("--out", default="output")
     im.set_defaults(func=cmd_import)
 
-    h = sub.add_parser("history", help="show / revert design change history (git-tracked)")
-    h.add_argument("--bundle", help="scope to one bundle id (folder name)")
-    h.add_argument("--revert", help="commit SHA to restore the bundle to (point-in-time recovery)")
-    h.add_argument("--limit", type=int, default=20)
-    h.add_argument("--out", default="output")
-    h.set_defaults(func=cmd_history)
-
     ref = sub.add_parser("reference", help="packaged subject reference (cues + proportions + recipe)")
     ref.add_argument("subject", nargs="?", help="subject to look up (owl, cat, vase…); omit to list all")
     ref.add_argument("--style", default="clean")
@@ -1030,21 +826,6 @@ def build_parser() -> argparse.ArgumentParser:
     st = sub.add_parser("styles", help="list artistic styles or show one's parameters")
     st.add_argument("name", nargs="?", help="style to show; omit to list all")
     st.set_defaults(func=cmd_styles)
-
-    pl = sub.add_parser("plan", help="create / show / validate a design plan (the base design)")
-    pl.add_argument("action", choices=["new", "show", "validate", "brief"])
-    pl.add_argument("file", nargs="?", help="design.json path (for show/validate/brief)")
-    pl.add_argument("--subject", help="subject for 'new'")
-    pl.add_argument("--name")
-    pl.add_argument("--style", default="clean")
-    pl.add_argument("--category", default="organic")
-    pl.add_argument("--prompt", default="")
-    pl.add_argument("--height", type=float)
-    pl.add_argument("--wall", type=float, default=2.0)
-    pl.add_argument("--profile", default="fdm_0.4")
-    pl.add_argument("--color")
-    pl.add_argument("--out", help="output path for 'new'")
-    pl.set_defaults(func=cmd_plan)
 
     sp = sub.add_parser("spools", help="filament inventory: what you own, where it is, how much is left")
     sp.add_argument("action", help="list, sync, add, adopt, update, place, take-out, weigh, use, use-file, dried, archive, "
@@ -1063,7 +844,7 @@ def build_parser() -> argparse.ArgumentParser:
     mc.set_defaults(func=cmd_mcp)
 
     ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
-    ap.add_argument("action", choices=["serve", "open", "reset"])
+    ap.add_argument("action", choices=["serve", "open", "password", "reset"])
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets phones on your network reach it")
     ap.add_argument("--out", default="output/easy")

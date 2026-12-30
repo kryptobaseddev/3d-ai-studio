@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { renderSVG } from "uqr";
 import { api } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { Button, ErrorNote, Field, Sheet } from "../../ui";
 import { SpoolForm } from "./Form";
 import { Left, Reel } from "./parts";
@@ -70,7 +70,7 @@ function Label({ s, address, reload }: { s: Spool; address: string | null; reloa
 }
 
 export function Detail({ s, d, act, reload, onClose, note }: { s: Spool; d: Data; act: Act; reload: () => Promise<unknown>; onClose: () => void; note?: string }) {
-  const inside = isIn(s);
+  const inside = isIn(s), may = useMay();
   const quick = useAction((action: string, body: Record<string, unknown>) => act(action, { spool: s.id, ...body }));
   const slots = d.printers.flatMap((p) => p.slots.filter((x) => !x.uuid && !(inside?.printer === p.name && inside.slot === x.slot)).map((x) => ({ p, x })));
   return (
@@ -79,7 +79,7 @@ export function Detail({ s, d, act, reload, onClose, note }: { s: Spool; d: Data
         <p className="soft">No. {s.id}. {placeOf(s, d)}.</p><p className="soft">{s.dried_at ? `Dried ${ago(s.dried_at)}.` : "Not marked as dried."}</p>{printText(s.print) && <p className="soft">{printText(s.print)}</p>}</div><Left s={s} /></div>
       {note && <p className="note" role="status">{note}</p>}
       <ErrorNote>{quick.error}</ErrorNote>
-      {s.archived ? <div><Button onClick={() => void quick.run("restore", {})}>Put it back on the list</Button></div> : <>
+      {!may("prints") ? null : s.archived ? <div><Button onClick={() => void quick.run("restore", {})}>Put it back on the list</Button></div> : <>
         {!s.bambu_tag && slots.length > 0 && <div className="stack"><h3>{inside ? "Move it to" : "Put it in"}</h3>
           {d.printers.map((p) => { const mine = slots.filter((o) => o.p === p); return mine.length > 0 && <div key={p.name} className="stack tight">
             {d.printers.length > 1 && <span className="soft">{p.name}</span>}

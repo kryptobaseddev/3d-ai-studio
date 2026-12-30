@@ -6,11 +6,13 @@ import { lazy, Suspense, useState } from "react";
 import type { z } from "zod";
 import { call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
-import { home, Job, jobs, type Changes, type PrintSearch, type Slot } from "../../lib/schemas";
+import { home, Job, jobs, type Changes, Uploaded, type PrintSearch, type Slot } from "../../lib/schemas";
 import { nice } from "../../lib/text";
 import { Button, ErrorNote, Field, Options, Page, Skeleton, Switch } from "../../ui";
 import { ModelPage } from "../../ui/ModelPage";
 import { useLive } from "../printers/live";
+import { PickModel } from "../library";
+import { SaveToLibrary } from "../library/Save";
 import { Library } from "./Library";
 import { none, Tune } from "./Tune";
 import { FILES, useUpload } from "./upload";
@@ -36,6 +38,7 @@ export function Prepare({ search }: { search: Search }) {
 function Pick({ downloads }: { downloads: { name: string }[] }) {
   const navigate = useNavigate();
   const up = useUpload();
+  const pick = useAction(async (id: string) => navigate({ to: "/print", search: { upload: (await call(Uploaded, "/api/shelf/use", { id })).upload } }));
   return (
     <Page title="Which file?">
       <div className="card">
@@ -43,6 +46,8 @@ function Pick({ downloads }: { downloads: { name: string }[] }) {
         <ErrorNote>{up.error}</ErrorNote>
         {downloads.length > 0 && <><h2>In your Downloads folder</h2><div className="row">{downloads.slice(0, 8).map((d) => <Button key={d.name} onClick={() => void navigate({ to: "/print", search: { download: d.name } })}>{d.name}</Button>)}</div></>}
       </div>
+      <PickModel busy={pick.busy} onPick={(id) => void pick.run(id)} />
+      <ErrorNote>{pick.error}</ErrorNote>
       <Library />
     </Page>
   );
@@ -118,6 +123,7 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
           <Button kind="main" type="submit" busy={make.busy}>{make.busy ? "Getting it ready" : "Get it ready"}</Button>
           <p className="sr" role="status">{make.busy ? "Getting it ready" : ""}</p>
         </form>
+        {!again && search.upload && <div className="row"><SaveToLibrary from={`file:${search.upload}`} /></div>}
     </ModelPage>
   );
 }

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from .rust import either
+from ..rust import either
 
 RACK_SLOTS = 9
 

@@ -3,7 +3,7 @@
 //! The Python engine starts it (harness/studio3d/app/front.py) and stays behind it: every route that has not moved to
 //! Rust is passed on, unchanged and piece by piece.
 
-mod filament;
+mod moved;
 mod pass;
 
 use axum::{Router, body::Body, extract::State, http::Request, response::Response};
@@ -13,7 +13,7 @@ use tokio::io::AsyncReadExt;
 struct App {
     secret: String,
     python: pass::Python,
-    spools: Option<studio3d_spools::Ctx>,
+    places: Option<moved::Places>,
 }
 
 #[tokio::main]
@@ -22,7 +22,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let app = Arc::new(App {
         secret: need("ENGINE_SECRET")?,
         python: pass::Python::new(&need("PYTHON_ENGINE")?)?,
-        spools: filament::places(),
+        places: moved::places(),
     });
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
     let router = Router::new().fallback(any).with_state(app);
@@ -55,8 +55,8 @@ async fn any(State(app): State<Arc<App>>, request: Request<Body>) -> Response {
     if request.uri().path() != "/health" && !bool::from(subtle::ConstantTimeEq::ct_eq(given, app.secret.as_bytes())) {
         return pass::error(403, "not allowed");
     }
-    match &app.spools {
-        Some(ctx) if filament::ours(&request) => filament::answer(ctx.clone(), request).await,
+    match &app.places {
+        Some(places) if moved::ours(places, &request) => moved::answer(places.clone(), request).await,
         _ => app.python.ask(request).await,
     }
 }

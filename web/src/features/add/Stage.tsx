@@ -198,7 +198,7 @@ function Around({ told, item, m, onScreen, onChange }: { told: Told; item: Item;
   const move = (e: Press<HTMLButtonElement>) => { const h = held.current; if (h) { h.last = h.go(h.mid, xy(e)); onChange(h.last, false); } };
   const up = () => { const h = held.current; held.current = null; if (h?.last) onChange(h.last, true); };
   return <>
-    <Line points={[...ring, ring[0]]} color="#ff6b35" lineWidth={2} depthTest={false} transparent renderOrder={5} raycast={() => null} />
+    <Line points={[...ring, ring[0]]} color="#ff642b" lineWidth={2} depthTest={false} transparent renderOrder={5} raycast={() => null} />
     <Html position={ring[24]} zIndexRange={[5, 5]}><button ref={(el) => { knob.current = el; if (el) invalidate(); }} type="button" className="add-grip" tabIndex={-1} aria-hidden onPointerDown={press} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><ArrowsClockwise size={16} weight="bold" /></button></Html>
   </>;
 }

@@ -466,7 +466,7 @@ def write_bundle(mesh: trimesh.Trimesh, out_dir: str, spec, report, formats: Ite
         "name": spec.name,
         "prompt": spec.prompt,
         "category": spec.category,
-        "engine": spec.resolved_engine,
+        "engine": "csg",
         "printer_profile": spec.printer_profile,
         "files": files,
         "editable": bool(script),
@@ -505,8 +505,7 @@ def write_manifest(output_root: str) -> str:
             for fn, key in (("model.stl", "stl"), ("model.3mf", "3mf"),
                             ("model.glb", "glb"), ("model.step", "step"),
                             ("thumb.png", "thumb"),
-                            ("model.py", "source"), ("params.json", "params"),
-                            ("design.json", "plan"), ("certificate.json", "certificate")):
+                            ("model.py", "source"), ("params.json", "params")):
                 if os.path.exists(os.path.join(d, fn)):
                     files[key] = fn
             bundles.append({

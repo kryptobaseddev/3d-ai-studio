@@ -1,6 +1,7 @@
 import { toolDefinition, type AnyTool, type ContentPart, type JSONSchema, type ModelMessage } from "@tanstack/ai";
 import { Show } from "../../features/chat/show";
 import { engine, engineRaw } from "../engine.server";
+import type { Person } from "../rights";
 
 interface Toolbox { system: string; tools: { name: string; description: string; input_schema: JSONSchema }[] }
 type Answer = { type: "result"; error: boolean; content: ({ type: "text"; text: string } | { type: "image"; url: string })[] };
@@ -11,12 +12,12 @@ type News = { type: string; call: string } | Answer;
  * printer, waits inside the engine until a signed-in person has said yes, so nothing in this file or in the browser's
  * copy of the chat can skip that.
  */
-export async function toolbox(chat: string): Promise<{ system: string; tools: AnyTool[] }> {
-  const box = await engine<Toolbox>("/api/maker/tools");
+export async function toolbox(chat: string, who: Person): Promise<{ system: string; tools: AnyTool[] }> {
+  const box = await engine<Toolbox>("/api/maker/tools", { for: "nobody" });
   return {
     system: box.system,
     tools: box.tools.map((t) => toolDefinition({ name: t.name, description: t.description, inputSchema: t.input_schema }).server(async (inputs, ctx) => {
-      const r = await engineRaw("/api/maker/tool", { body: { chat, call: ctx?.toolCallId, tool: t.name, inputs }, signal: ctx?.abortSignal });
+      const r = await engineRaw("/api/maker/tool", { for: who, body: { chat, call: ctx?.toolCallId, tool: t.name, inputs }, signal: ctx?.abortSignal });
       for await (const e of lines<News>(r)) {
         if (e.type !== "result") { if (e.type !== "waiting") ctx?.emitCustomEvent(e.type, e); continue; }
         const { content, error } = e as Answer;

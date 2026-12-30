@@ -67,7 +67,7 @@ function Things(p: Hands) {
   useCamera(p, here, loaded);
   return <>
     {here.map((o) => <One key={o.id} o={o} plate={plate} seeing={seeing.current} />)}
-    {here.filter((o) => o.id === picked || bad.has(o.id)).map((o) => <Edges key={o.id} o={o} color={bad.has(o.id) ? "#ff4d5e" : "#ff6b35"} />)}
+    {here.filter((o) => o.id === picked || bad.has(o.id)).map((o) => <Edges key={o.id} o={o} color={bad.has(o.id) ? "#ff4d5e" : "#ff642b"} />)}
     {spot && <mesh name="tower" position={[spot.x, spot.y, tall / 2]}><boxGeometry args={[spot.size, spot.size, tall]} /><meshBasicMaterial color="#aeb6c2" transparent opacity={0.32} depthWrite={false} /></mesh>}
     {one && tool === "turn" && <Around o={one} />}
     {one && tool === "cut" && cut && <Knife o={one} cut={cut} />}
@@ -127,8 +127,8 @@ function Around({ o }: { o: Thing }) {
   const [a, b] = dims(o), r = Math.hypot(a, b) / 2 + 6;
   const face = new Vector3(1, 0, 0).applyQuaternion(new Quaternion(...o.turn)), way = Math.atan2(face.y, face.x);
   const points = useMemo(() => Array.from({ length: 73 }, (_, i) => [Math.cos((i / 36) * Math.PI) * r, Math.sin((i / 36) * Math.PI) * r, 0.2] as [number, number, number]), [r]);
-  return <group position={[o.at[0], o.at[1], 0]}><Line points={points} color="#ff6b35" lineWidth={3} raycast={() => null} />
-    <mesh name="turner" position={[Math.cos(way) * r, Math.sin(way) * r, 0.5]}><sphereGeometry args={[Math.max(3, r * 0.07), 24, 16]} /><meshBasicMaterial color="#ff6b35" /></mesh></group>;
+  return <group position={[o.at[0], o.at[1], 0]}><Line points={points} color="#ff642b" lineWidth={3} raycast={() => null} />
+    <mesh name="turner" position={[Math.cos(way) * r, Math.sin(way) * r, 0.5]}><sphereGeometry args={[Math.max(3, r * 0.07), 24, 16]} /><meshBasicMaterial color="#ff642b" /></mesh></group>;
 }
 
 function Knife({ o, cut }: { o: Thing; cut: Cut }) {
@@ -137,7 +137,7 @@ function Knife({ o, cut }: { o: Thing; cut: Cut }) {
   at[k] = [o.at[0] + lo[0], o.at[1] + lo[1], 0][k] + cut.at;
   const args: [number, number] = k === 2 ? [a + pad * 2, b + pad * 2] : k === 0 ? [c + pad, b + pad * 2] : [a + pad * 2, c + pad];
   return <mesh position={at as [number, number, number]} rotation={k === 2 ? [0, 0, 0] : k === 0 ? [0, Math.PI / 2, 0] : [Math.PI / 2, 0, 0]} raycast={() => null}>
-    <planeGeometry args={args} /><meshBasicMaterial color="#ff6b35" transparent opacity={0.35} side={DoubleSide} depthWrite={false} /></mesh>;
+    <planeGeometry args={args} /><meshBasicMaterial color="#ff642b" transparent opacity={0.35} side={DoubleSide} depthWrite={false} /></mesh>;
 }
 
 function useCamera({ look, plate }: StageProps, here: Thing[], loaded: number) {

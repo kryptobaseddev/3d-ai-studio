@@ -5,7 +5,7 @@ Guidance for Claude Code working in this repository.
 ## What this is
 Bambuly: a self-hosted app that runs Bambu Lab printers, print jobs, filament and 3D models, for people (web and phone) and agents (MCP).
 It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking and export code it still uses; the package is still called
-`studio3d`. New work goes in the app, not the plugin.
+`studio3d`.
 
 ## Layout
 - `harness/studio3d/` — the Python harness (the real engine). Package home; run via
@@ -22,11 +22,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     loop** (Blender Workbench headless; matplotlib fallback). `studio3d render <stl>`.
   - `profiles.py` + `data/printers.json` — printer DB (29 machines) + user profiles
     (YAML in XDG config). Active profile drives bed-fit, wall mins, AMS color.
-  - `history.py` — git-tracked design history in an ISOLATED store
-    (`output/.studio3d-history`, never a `.git` at root). One evolving bundle per
-    design (overwrite in place); revisions are commits. No version spam.
   - `exporters.py` — STL/3MF/GLB/thumbnail/manifest. 3MF is a hand-authored OPC zip (mm units + color) so it carries AMS color; trimesh's 3MF can't.
-  - `generative.py` — Meshy async backend + deterministic mock fallback (no key needed)
   - `spec.py` — `ModelSpec` + `PRINTER_PROFILES`
   - `maker/` — the chat: words, photos and sliders to a printable model, with optional Meshy and Blender. Read
     `docs/MAKER.md` first. Paid steps need the person's yes; never give an agent a way to answer. The conversation itself is
@@ -37,10 +33,11 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     `tools/onto.py` puts words and pictures on any finished model; its screen is `/add` (docs/APP.md). Tests: `tests/test_onto.py`.
   - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.
   - `../engine/`: the exact Rust engine that builds template recipes and STEP files. Read `docs/ENGINE.md`. Tests: `tests/test_exact.py`.
+  - `shelf/` — the Library: whose models and templates are whose, private until shared. `store.py` alone opens `library.db`. Read docs/APP.md, "The Library". Tests: `tests/test_shelf.py`.
   - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed. Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job), `colors` (prints in several colors), `sources`, `printer` (saved printers, controls,
-    print tickets). Screens and API are in `app/`. `printer.approve` and `start` may only be called
+    print tickets). Screens and API are in `app/`. `settings`, `options` and `brands` have a Rust twin (`rust/settings`): change both. `printer.approve` and `start` may only be called
     from the page, and in the `print_request` tool behind `call.may("prints")`, a switch only a signed-in person can flip. Never from the CLI or the chat.
     `printer.hands_on` (heat, fans, moving, loading) is for a person at the page only: no tool, no private route. Tests: `tests/test_easy.py`.
   - `bambu/` — our own printer link: `state` (reports → one dict), `video` (H family camera), `link` (MQTT, FTPS, camera, certificate
@@ -51,19 +48,16 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   - `plate/` — the build plate editor's engine: arrange, cut, paint, and slice what's on it. `plate.change(out, id, ops)` does every change. Painting
     and packing are Rust in `harness/plate-core`, built to `plate/core.wasm` by `bin/build-plate`; the browser runs the same file. Screen:
     `web/src/features/plate`. See docs/APP.md. Tests: `tests/test_plate.py`.
-  - `find/`: search model sites and bring a model in with its creator and license (docs/FIND.md)
-- **Loading model (hybrid, optimized for ~0 always-on cost):**
-  - `skills/` — ONLY the native user-invocable entry points: `model3d`, `grill-me`.
-    (Skills live at repo root, NOT in `.claude-plugin/` — only plugin.json/marketplace.json go there.)
-  - `registry/skills/` + `registry/agents/` — the reference skills (print-readiness,
-    cad-authoring, 3d-modeling-foundations, printer-setup) + specialist agents
-    (spec-analyst, cad-author, mesh-validator, design-critic). These are NOT loaded
-    natively; they are served **on demand** by the MCP server.
-  - `mcp/server.py` + `.mcp.json` only start `studio3d mcp`: the app's tools over stdio. The running app serves the same list at
-    `/mcp`. Tools are declared per feature in `harness/studio3d/app/features/` (`Feature(tools=[…])`); the protocol is in
-    `app/agents.py`. Every new feature adds its own. Read `docs/MCP.md`. Tests: `tests/test_mcp.py`.
+  - `find/`: search model sites and bring a model in with its creator and license (docs/FIND.md). Has a Rust twin (`rust/find`): change both
+- `registry/skills/` + `registry/agents/`: the reference skills (print-readiness, cad-authoring, 3d-modeling-foundations, printer-setup, easy-printing)
+  and specialist agents, served on demand by the MCP server and searched by `kb.py`.
+- `mcp/server.py` only starts `studio3d mcp`: the app's tools over stdio. The running app serves the same list at
+  `/mcp`. Tools are declared per feature in `harness/studio3d/app/features/` (`Feature(tools=[…])`); the protocol is in
+  `app/agents.py`. Every new feature adds its own. Read `docs/MCP.md`. Tests: `tests/test_mcp.py`, and `tests/test_connect.py` for agents that sign in.
 - `harness/studio3d/app/` — the app's private engine: API and `/mcp`, one module per area in `features/`. Only the web server
   can reach it. Contract and rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
+  Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or
+  tool must say which right it needs. Tests: `tests/test_people.py`.
 - `web/` — the public server and screens: TanStack Start, Router, Query and AI, Better Auth, React 19, three.js. Screens in
   `src/features/`, addresses in `src/routes/`, server code in `src/server/` (`*.server.ts` never reaches the browser). Versions are
   pinned & coupled: fiber@9 needs react ≥19 <19.3. Tests of the running app: `tests/test_app.py`, `tests/test_chat.py` (build first).
@@ -78,33 +72,28 @@ The trimesh + manifold3d CSG path is the deliberate, verified choice.
 
 ## Run things
 ```bash
-PYTHONPATH=harness ./.venv/bin/python -m pytest tests -q     # tests (64)
+PYTHONPATH=harness ./.venv/bin/python -m pytest tests -q     # tests
 ./bin/studio3d doctor                                         # env + blender + profile
 ./bin/studio3d gen-script --script examples/cable_clip.py --name clip --out output
 ./bin/studio3d render output/clip/model.stl                   # multi-view (visual loop)
 ./bin/studio3d printers --search "bambu a1"                   # printer DB
 ./bin/studio3d profile add --name my-a1 --printer "Bambu Lab A1" --ams true --colors "#000,#fff"
 ./bin/studio3d import some.stl --name thing                   # import to modify
-./bin/studio3d history --bundle clip                          # change history
 cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # the app (port 8765)
 ```
 
 ## CLI commands
-`gen` · `gen-script` (`--params`/`--no-slice`) · `run-script` · `validate` (`--slice`/`--parts`) ·
-`slice` · `slicer {status,install,profiles}` · `step` · `tweak` · `orient` · `certify` · `kb` ·
-`muse` · `render` · `manifest` · `printers` · `profile {list,show,use,add}` · `import` · `history` · `examples` · `doctor` ·
+`gen-script` (`--params`/`--no-slice`) · `run-script` · `validate` (`--slice`/`--parts`) ·
+`slice` · `slicer {status,install,profiles}` · `step` · `orient` · `kb` · `render` · `manifest` · `printers` · `profile {list,show,use,add}` · `import` · `examples` · `reference` · `styles` · `doctor` ·
 `tools {list,show,make}` · `templates {list,guide,save,add,share,delete}` · `easy {prepare,serve,open,downloads,printers,status,filaments,camera,discover,pause,resume,cancel,speed,light,dry,set-filament,request-print}`
 
-## v0.4 modules (the "beat Meshy" moat — see docs/V3-COMPETE-WITH-MESHY.md)
+## More modeling modules
 - `slicer.py` — real headless slice for D2 (Orca/Bambu/Prusa/Super/Cura; native/AppImage/.app/flatpak),
   correct per-slicer CLI (Bambu/Orca `--load-settings`+`--load-filaments`+`--slice`; Prusa `-g --load`),
   Bambu/Orca gcode-header parsing (verified real slice on Bambu 2.7.1). Cross-OS detect + install
   (`studio3d slicer`). NOTE: do NOT pass `--outputdir` with an absolute `--export-3mf` (Bambu doubles the path).
-- `certify.py` — Print-Readiness Certificate (prompt→script/file hashes→D1-D4→slice→human approval).
 - `kb.py` + `data/kb/` — offline BM25 DFAM/CSG domain-RAG over bundled rules + registry skills.
-- `muse.py` — INTERNAL fabrication-reliability self-check (NOT the MUSE benchmark; self-scored
-  on bundled reference scripts). Measures pipeline reliability, not text→CAD quality — don't quote it as a MUSE score.
-- `validate.heal()` (generative path), `validate.orient_for_print()` (SEG), `metrics.kernel_metrics`.
+- `validate.heal()` (meshes from outside), `validate.orient_for_print()` (SEG), `metrics.kernel_metrics`.
 - `dsl.interference()` / `dsl.arrange_on_bed()` — assemblies. `P` dict = named params (sandbox).
 - AMS multicolor: `dsl.paint()` + `dsl.multicolor_union()` keep parts SEPARATE (merged mesh can
   only take one filament); the parts ride through the sandbox in `mesh.metadata['studio3d_parts']`;
@@ -122,7 +111,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
 ## The fidelity loop (how 99% intent-match is reached)
 Generate → `studio3d render` → **Read the view PNGs** → score on the intent rubric
 (feature presence, proportion, function, silhouette, print-readiness) → revise the
-script → regenerate (same `--name` = overwrite in place, git captures it) → stop at
+script → regenerate (same `--name` = overwrite in place) → stop at
 ≥~95 + print_ready or after 4 passes keeping best-so-far. The `design-critic` agent
 does this blind. **A model that validates can still miss intent — always look.**
 

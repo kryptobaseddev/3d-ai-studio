@@ -15,6 +15,7 @@ import pytest
 from mcp import Client, StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
+from conftest import HOME
 from studio3d.app import agents, auth
 from studio3d.app.server import App
 from studio3d.app.web import Tool, text
@@ -47,7 +48,7 @@ def engine(tmp_path):
     mine = auth.new_agent("Test agent")
 
     def run(fn, key=mine["key"], mode="auto"):
-        return talk(base + "/mcp", key, fn, mode, **{"X-Engine-Secret": s.secret, "X-App-Url": base})
+        return talk(base + "/mcp", key, fn, mode, **{**HOME, "X-Engine-Secret": s.secret, "X-App-Url": base})
     run.app, run.id, run.base = s, mine["id"], base
     yield run
     s.shutdown()
@@ -106,7 +107,7 @@ def test_the_daily_list_is_short_and_the_rest_can_be_found_and_used(engine):
         data(await c.call_tool("use_tool", {"name": "nothing"}), error=True)
         data(await c.call_tool("printers_list", {}))                     # its own name works too
     engine(go)
-    head = {"X-Engine-Secret": engine.app.secret}
+    head = {**HOME, "X-Engine-Secret": engine.app.secret}
 
     async def all_of(c):
         return {t.name for t in (await c.list_tools()).tools}
@@ -116,7 +117,7 @@ def test_the_daily_list_is_short_and_the_rest_can_be_found_and_used(engine):
 def test_messages_that_break_the_protocol_are_refused(engine):
     def post(msg, **h):
         r = urllib.request.Request(engine.base + "/mcp", json.dumps(msg).encode(), {
-            "X-Engine-Secret": engine.app.secret, "Authorization": "Bearer " + key, **{k.replace("_", "-"): v for k, v in h.items()}})
+            **HOME, "X-Engine-Secret": engine.app.secret, "Authorization": "Bearer " + key, **{k.replace("_", "-"): v for k, v in h.items()}})
         try:
             with urllib.request.urlopen(r) as x:
                 return x.status, json.loads(x.read())
@@ -180,7 +181,7 @@ def test_file_addresses_work_once_and_only_for_their_file(engine):
 
     def hit(url, body=None):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, body, {"X-Engine-Secret": engine.app.secret}, method="PUT" if body else "GET")) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, body, {**HOME, "X-Engine-Secret": engine.app.secret}, method="PUT" if body else "GET")) as r:
                 return r.status
         except urllib.error.HTTPError as e:
             return e.code

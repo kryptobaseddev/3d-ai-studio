@@ -1,4 +1,4 @@
-"""Folders of the computer or NAS the app may read: models to print, and template files to take in.
+"""Folders of the computer or NAS the app may read: models to print, and models and templates to bring into the library.
 
 STUDIO3D_MODELS and STUDIO3D_TEMPLATES name them. In Docker they are where compose.nas.yaml mounts the NAS's own folders, and
 STUDIO3D_MODELS_NAME and so on carry the names people know them by."""
@@ -10,14 +10,14 @@ import shutil
 import threading
 import time
 
-from ... import templates
 from ...easy.pipeline import EXTS
 from ...find import inbox
 from ...profiles import config_dir
 from ..web import Feature, Request, Tool, text
 
 SKIP = ("@", "#", ".", "$")                       # a NAS's own thumbnails, recycle bin and hidden folders
-MOST, SECONDS, SHOWN = 20_000, 4.0, 200
+MOST, SECONDS, SHOWN, WAITING = 20_000, 4.0, 200, 5000
+ENDS = (*EXTS, ".template", ".zip")
 _taking = threading.Lock()
 
 
@@ -70,63 +70,71 @@ def use(app, path: str) -> dict:
     return {"upload": inbox.bring_in(full, None, app.uploads)}
 
 
+def inside(kind: str, path: str) -> str:
+    """The full path of one file in a connected folder, or an error: nothing outside it can be reached."""
+    top = root(kind) if kind in ("models", "templates") else None
+    full = os.path.realpath(os.path.join(top or "/nowhere", path or ""))
+    if not top or os.path.commonpath([top, full]) != top or not full.lower().endswith(ENDS) or not os.path.isfile(full):
+        raise FileNotFoundError("that file isn't in the folder any more")
+    return full
+
+
 def _brought() -> str:
-    return os.path.join(config_dir(), "templates-taken.json")
+    return os.path.join(config_dir(), "folder-taken.json")
 
 
-def take_templates() -> dict:
-    """Take in template files put in the folder, each once. They go through the same checks as one a person opens."""
-    top, path = root("templates"), _brought()
+def _taken() -> dict:
+    try:
+        with open(_brought(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _key(s: os.stat_result) -> str:
+    return f"{s.st_size}-{int(s.st_mtime)}"
+
+
+def took(kind: str, path: str, why: str | None) -> None:
+    """Remember that a file was brought in, or why it couldn't be, until it changes."""
+    s = os.stat(inside(kind, path))
     with _taking:
-        try:
-            with open(path, encoding="utf-8") as f:
-                done = json.load(f)
-        except (OSError, ValueError):
-            done = {}
-        before = dict(done)
-        try:
-            names = sorted(os.listdir(top)) if top else ()
-        except OSError:                           # not allowed in: Settings says so
-            names = ()
-        for n in names:
-            full = os.path.join(top, n)
-            if not n.lower().endswith(templates.END) or n.startswith(SKIP) or os.path.islink(full) or not os.path.isfile(full):
-                continue
-            try:
-                s = os.stat(full)
-            except OSError:
-                continue
-            key = f"{s.st_size}-{int(s.st_mtime)}"
-            if done.get(n, {}).get("file") == key or time.time() - s.st_mtime < 3:       # still being copied in
-                continue
-            why = None
-            if s.st_size > templates.MAX_ALL:
-                why = "it is too big"
-            else:
+        d = {**_taken(), f"{kind}/{path}": {"file": _key(s), "why": why}}
+        with open(_brought() + ".new", "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(_brought() + ".new", _brought())
+
+
+def waiting() -> dict:
+    """Files in the connected folders that are not in the library yet. Nothing is taken in until the admin says so."""
+    done, out, seen, end, whole = _taken(), [], 0, time.monotonic() + SECONDS, True
+    places = [k for k in ("models", "templates") if root(k)]
+    for kind in places:
+        top = root(kind)
+        for where, folders, names in os.walk(top):
+            folders[:] = sorted(f for f in folders if not f.startswith(SKIP))
+            for n in names:
+                seen += 1
+                full = os.path.join(where, n)
+                if n.startswith(SKIP) or not n.lower().endswith(ENDS) or n.lower().endswith(".gcode.3mf") or os.path.islink(full):
+                    continue
                 try:
-                    with open(full, "rb") as f:
-                        r = templates.bring_in(f.read())
-                    why = r["failed"][0]["why"] if r["failed"] else None
-                except (ValueError, OSError) as e:
-                    why = str(e) if isinstance(e, ValueError) else "it can't be read"
-            done[n] = {"file": key, "why": why}
-        if done != before:
-            with open(path + ".new", "w", encoding="utf-8") as f:
-                json.dump(done, f)
-            os.replace(path + ".new", path)
-        return {n: d["why"] for n, d in done.items() if d["why"] and top and os.path.exists(os.path.join(top, n))}
-
-
-def _watch(app) -> None:
-    def run():
-        while True:
-            try:
-                take_templates()
-            except Exception as e:                # a folder that went away comes back by itself
-                print(f"templates folder: {e}")
-            time.sleep(20)
-    if _named("templates"):
-        threading.Thread(target=run, daemon=True).start()
+                    s = os.stat(full)
+                except OSError:
+                    continue
+                rel = os.path.relpath(full, top)
+                was = done.get(f"{kind}/{rel}") or {}
+                if was.get("file") == _key(s) and not was.get("why"):
+                    continue
+                out.append({"place": kind, "path": rel, "name": n, "folder": os.path.dirname(rel), "size": s.st_size,
+                            "why": was.get("why") if was.get("file") == _key(s) else None})
+            if seen > MOST or time.monotonic() > end:
+                whole = False
+                break
+    out.sort(key=lambda x: (x["folder"].lower(), x["name"].lower()))
+    return {"places": [{"id": k, "name": os.environ.get(f"STUDIO3D_{k.upper()}_NAME") or root(k)} for k in places], "files": out[:WAITING],
+            "more": max(0, len(out) - WAITING), "whole": whole}
 
 
 def storage(app) -> dict:
@@ -137,7 +145,7 @@ def storage(app) -> dict:
         name = os.environ.get(f"STUDIO3D_{kind.upper()}_NAME") or path
         out.append({"id": kind, "set": bool(path), "name": name, "ready": there and (kind != "data" or os.access(path, os.W_OK)),
                     "free": shutil.disk_usage(path).free if there else None})
-    return {"places": out, "refused": [{"file": n, "why": w} for n, w in take_templates().items()]}
+    return {"places": out}
 
 
 def _models_tool(call, query=""):
@@ -148,7 +156,7 @@ FEATURE = Feature("library", {
     "GET /api/library": lambda r: models(r.query.get("q", "")),
     "POST /api/library/use": lambda r: use(r.app, r.json().get("path")),
     "GET /api/storage": lambda r: storage(r.app),
-}, start=_watch, tools=[
+}, tools=[
     Tool("library_models", "Models in the person's own models folder, on their NAS or computer. Search by words in the file or folder name.",
          _models_tool, {"query": text()}, kind="read"),
     Tool("library_use", "Take a model from that folder, by its `path`, so it can be made ready with print_prepare. Returns its upload name.",

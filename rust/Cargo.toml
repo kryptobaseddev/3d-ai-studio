@@ -1,5 +1,5 @@
 [workspace]
-members = ["engine", "spools"]
+members = ["engine", "find", "settings", "spools"]
 resolver = "3"
 
 [workspace.package]

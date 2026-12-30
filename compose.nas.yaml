@@ -8,6 +8,7 @@ services:
     environment:
       TZ: ${TZ:-America/Los_Angeles}
       STUDIO3D_URL: ${STUDIO3D_URL:?the https address people use, such as https://bambuly.example.com}
+      STUDIO3D_ADMIN: ${STUDIO3D_ADMIN:-}              # your email address: only it can make the first account
       STUDIO3D_LAN_IP: ${STUDIO3D_LAN_IP:?the address of this NAS at home, needed to find printers}
       STUDIO3D_MODELS_NAME: ${MODELS_DIR:-}            # shown in Settings, so you know which folder is which
       STUDIO3D_TEMPLATES_NAME: ${TEMPLATES_DIR:-}
@@ -16,7 +17,7 @@ services:
     volumes:
       # accounts, keys, printers, spools and prints. Private: back it up, don't share it. A Docker volume unless you name a folder
       - ${DATA_DIR:-data}:/data
-      # folders of the NAS you can put files in: models to print, and .template files, which are taken in by themselves
+      # folders of the NAS you can put files in: models and .template files. An admin brings them into the Library
       - ${MODELS_DIR:-models}:/library/models:ro
       - ${TEMPLATES_DIR:-templates}:/library/templates:ro
     networks: [proxy]

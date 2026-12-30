@@ -7,6 +7,7 @@ put the card in the right place, and can still do so after a reload.
 from __future__ import annotations
 
 import base64
+import contextvars
 import json
 import os
 import queue
@@ -15,6 +16,7 @@ import secrets
 import threading
 import time
 
+from ..app.people import RIGHTS
 from . import asks
 from .tools import Work, seen
 
@@ -29,7 +31,7 @@ class Chat:
         self._stops = self._mine = 0                # stops so far, and how many there were when this run was asked for
         self._call: str | None = None
         self._out: queue.SimpleQueue | None = None
-        self.work = Work(room.root, cid, room.out, self._emit, lambda: self._stops != self._mine, room.lock)
+        self.work = Work(room.root, cid, room.out, self._emit, lambda: self._stops != self._mine, room.lock, may=room.may)
         self._log = os.path.join(self.work.dir, "events.jsonl")
 
     def _emit(self, **e) -> None:
@@ -64,7 +66,7 @@ class Chat:
                 finally:
                     self._call = self._out = None
             out.put({"type": "result", **r})
-        threading.Thread(target=go, daemon=True).start()
+        threading.Thread(target=contextvars.copy_context().run, args=(go,), daemon=True).start()
         while True:
             try:
                 e = out.get(timeout=QUIET)
@@ -115,7 +117,8 @@ class Chat:
 class Room:
     """Every chat, for one output folder."""
 
-    def __init__(self, out: str, lock=None):
+    def __init__(self, out: str, lock=None, may=lambda: frozenset(RIGHTS)):
+        self.may = may                              # what its owner may do right now
         self.out = os.path.abspath(out)
         self.root = os.path.join(self.out, "_maker")
         self.lock = lock or threading.Lock()

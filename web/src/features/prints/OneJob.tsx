@@ -4,12 +4,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { api, call } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { home, jobs, type Job, type Saved, type Slot } from "../../lib/schemas";
 import { Button, ErrorNote, Field, Page, Sheet, Skeleton } from "../../ui";
 import { Kind } from "../../ui/Kind";
 import { ModelPage } from "../../ui/ModelPage";
 import { useLive } from "../printers/live";
+import { SaveToLibrary } from "../library/Save";
 import { ChangeModel } from "../tools/ChangeModel";
 import { ApprovePrint } from "./Approve";
 import { useTidy } from "./Tidy";
@@ -42,7 +43,8 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
     say(to === "studio" ? "Opened in Bambu Studio. Check the preview there, then press Print." : "Opened in Bambu Connect. Pick your printer there, then press Send.");
   });
   const tidy = useTidy({ keys: [id], hidden: j.hidden, done: (how) => { if (how === "delete" || !j.hidden) void navigate({ to: "/prints" }); } });
-  const mine = h?.printers.filter((p) => p.allow_start && p.model.toUpperCase() === j.printer) ?? [];
+  const may = useMay();
+  const mine = h?.printers.filter((p) => may("prints") && p.allow_start && p.model.toUpperCase() === j.printer) ?? [];
   const direct = j.slice.sliced && !j.waiting && mine.length > 0;
   const changed = j.changes ? count(j.changes) : 0;
   const look = [...new Set([...j.issues, ...j.warnings])];
@@ -83,7 +85,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
           </section>
           <section className="card">
             <dl className="chosen">{chosen.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-            <div className="row"><Button icon={<PaintBrush size={20} aria-hidden />} onClick={() => void navigate({ to: "/plate", search: { from: `print:${id}`, printer: j.printer.toLowerCase() } })}>Paint and arrange</Button><ChangeModel from={`print:${id}`} /><Button icon={<TextT size={20} />} onClick={() => void navigate({ to: "/add", search: { from: `print:${id}` } })}>Add text or an image</Button><Button icon={<NotePencil size={20} />} onClick={() => setSheet("edit")}>Name and note</Button></div>
+            <div className="row"><Button icon={<PaintBrush size={20} aria-hidden />} onClick={() => void navigate({ to: "/plate", search: { from: `print:${id}`, printer: j.printer.toLowerCase() } })}>Paint and arrange</Button><ChangeModel from={`print:${id}`} /><SaveToLibrary from={`print:${id}`} /><Button icon={<TextT size={20} />} onClick={() => void navigate({ to: "/add", search: { from: `print:${id}` } })}>Add text or an image</Button><Button icon={<NotePencil size={20} />} onClick={() => setSheet("edit")}>Name and note</Button></div>
           </section>
       {sheet === "edit" && <Edit j={j} onClose={() => setSheet(undefined)} />}
       {sheet === "export" && <ExportSheet j={j} onClose={() => setSheet(undefined)} />}

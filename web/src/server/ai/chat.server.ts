@@ -5,6 +5,7 @@ import {
 import { createAnthropicChat } from "@tanstack/ai-anthropic";
 import { whoIs } from "../auth.server";
 import { engine, engineRaw } from "../engine.server";
+import { refusal, type Person } from "../rights";
 import { addCost, listChats, loadChat, saveChat, startChat } from "./store.server";
 import { forget, forgetAll, memories, memoryTools, recall } from "./memory.server";
 import { endedWithShow, showTool, toolbox } from "./tools.server";
@@ -24,9 +25,9 @@ async function person(request: Request) {
   if (request.method !== "GET" && request.headers.get("x-app") !== "1") throw no("not allowed", 403);     // see proxy.server.ts
   const s = await whoIs(request.headers);
   if (!s) throw no("sign in first", 401);
-  return s.user.id;
+  return s;
 }
-const answer = (fn: (request: Request, who: string) => Promise<Response>) => async ({ request }: { request: Request }) => {
+const answer = (fn: (request: Request, who: Person) => Promise<Response>) => async ({ request }: { request: Request }) => {
   try { return await fn(request, await person(request)); } catch (e) {
     if (e instanceof Response) return e;
     return no(e instanceof Error ? e.message : "Something went wrong.", 400);
@@ -52,30 +53,31 @@ function newest(messages: readonly unknown[]) {
 
 /** Pictures are kept as links. Claude gets the picture itself, the same bytes every time so its cache stays good. */
 const seen = new Map<string, Promise<ContentPart>>();
-function picture(url: string) {
-  let p = seen.get(url);
+function picture(url: string, who: Person) {
+  const at = `${who.id} ${url}`;
+  let p = seen.get(at);
   if (!p) {
-    p = engineRaw(url).then(async (r): Promise<ContentPart> => ({ type: "image", source: { type: "data", mimeType: r.headers.get("content-type") as "image/png", value: Buffer.from(await r.arrayBuffer()).toString("base64") } }));
-    p.catch(() => seen.delete(url));
-    seen.set(url, p);
+    p = engineRaw(url, { for: who }).then(async (r): Promise<ContentPart> => ({ type: "image", source: { type: "data", mimeType: r.headers.get("content-type") as "image/png", value: Buffer.from(await r.arrayBuffer()).toString("base64") } }));
+    p.catch(() => seen.delete(at));
+    seen.set(at, p);
     if (seen.size > 60) seen.delete(seen.keys().next().value!);
   }
   return p;
 }
-const withPictures = (messages: ModelMessage[]) => Promise.all(messages.map(async (m) => {
+const withPictures = (messages: ModelMessage[], who: Person) => Promise.all(messages.map(async (m) => {
   if (!Array.isArray(m.content)) return m;
-  const parts = await Promise.all(m.content.map((p) => (p.type === "image" && p.source.type === "url" ? picture(p.source.value) : p)));
+  const parts = await Promise.all(m.content.map((p) => (p.type === "image" && p.source.type === "url" ? picture(p.source.value, who) : p)));
   return { ...m, content: parts.filter((p) => p.type !== "document") };      // a 3D file is named by its id in the text
 }));
 
 interface Use { id: string; name: string }
 
 /** `use` is changed when the newest model turns the request down, so the rest of the answer stays on one model. */
-function claude(key: string, use: Use) {
+function claude(key: string, use: Use, who: Person) {
   const adapter = createAnthropicChat(KNOWN.id, key);
   const send = adapter.chatStream.bind(adapter);
   adapter.chatStream = async function* (o) { 
-    const messages = await withPictures(o.messages);
+    const messages = await withPictures(o.messages, who);
     const go = () => send({ ...o, model: use.id as typeof KNOWN.id, messages });
     let first = true;
     for await (const c of go()) {
@@ -144,6 +146,7 @@ async function* told(stream: AsyncIterable<StreamChunk>, ended: () => boolean, d
 
 /** A new message. The answer keeps going if the phone locks or the page closes; opening the chat again picks it up. */
 export const send = answer(async (request, who) => {
+  if (!who.may.includes("chat")) return refusal("chat");
   const p = await chatParamsFromRequest(request);
   const id = p.threadId;
   if (!CHAT.test(id)) throw new Error("unknown chat");
@@ -153,13 +156,13 @@ export const send = answer(async (request, who) => {
   running.set(id, { runId: p.runId, abort });
   const done = () => { if (running.get(id)?.abort === abort) running.delete(id); };
   try {
-    const old = loadChat(id, who);
+    const old = loadChat(id, who.id);
     const [{ key, model }, box, facts] = await Promise.all([
-      engine<{ key: string | null; model: Use | null }>("/api/maker/claude-key"), toolbox(id),
-      engine<{ text: string }>("/api/maker/facts", { body: { chat: id, attachments: files.map((f) => f.id), at: p.forwardedProps?.at } })]);
+      engine<{ key: string | null; model: Use | null }>("/api/maker/claude-key", { for: "nobody" }), toolbox(id, who),
+      engine<{ text: string }>("/api/maker/facts", { for: who, body: { chat: id, attachments: files.map((f) => f.id), at: p.forwardedProps?.at } })]);
     if (!key) throw new Error("Claude isn't connected yet. Add a Claude API key in Settings.");
-    startChat(id, who, text || "From a photo");
-    const known = recall(who, id);
+    startChat(id, who.id, text || "From a photo");
+    const known = recall(who.id, id);
     const message: ModelMessage = { role: "user", content: [
       ...files.map(({ id: a, photo }): ContentPart => ({ type: photo ? "image" : "document", source: { type: "url", value: `/api/maker/file?attachment=${a}` } } as ContentPart)),
       { type: "text", content: `[App: ${facts.text}${known.text}]` },
@@ -167,8 +170,8 @@ export const send = answer(async (request, who) => {
     const use = { ...(model ?? KNOWN) };
     let shown = false;
     const stream = chat({
-      adapter: claude(key, use), messages: [...old.messages, message], threadId: id, runId: p.runId, abortController: abort,
-      systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who, id)], reasoning: { level: EFFORT, summary: false },
+      adapter: claude(key, use, who), messages: [...old.messages, message], threadId: id, runId: p.runId, abortController: abort,
+      systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who.id, id)], reasoning: { level: EFFORT, summary: false },
       // the adapter sends `fallbacks` for this model but its types do not list it yet
       modelOptions: { max_tokens: 64_000, ...({ fallbacks: "default" } as object) }, promptCache: "short",
       agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, use, known.told)],
@@ -183,33 +186,33 @@ export const open = answer(async (request, who) => {
   if (q.has("runId") || request.headers.has("x-run-id")) {
     const run = q.get("runId") ?? request.headers.get("x-run-id");
     const id = [...running].find(([, r]) => r.runId === run)?.[0];
-    if (id) loadChat(id, who);
+    if (id) loadChat(id, who.id);
     return resumeServerSentEventsResponse({ adapter: memoryStream(request) });
   }
   const id = q.get("threadId") ?? "";
-  const { messages, known, usd } = loadChat(id, who);
+  const { messages, known, usd } = loadChat(id, who.id);
   const run = running.get(id);
   return Response.json({ messages: modelMessagesToUIMessages(messages), activeRun: run ? { runId: run.runId } : null, interrupts: null, known, usd });
 });
 
 export const stop = answer(async (request, who) => {
   const { chat: id } = (await request.json()) as { chat: string };
-  loadChat(id, who);
+  loadChat(id, who.id);
   running.get(id)?.abort.abort(RUN_CANCEL_REASON);
-  await engine("/api/maker/stop", { body: { chat: id } });
+  await engine("/api/maker/stop", { for: who, body: { chat: id } });
   return Response.json({ stopped: true });
 });
 
 export const list = answer(async (_request, who) => {
   const { previews } = await engine<{ previews: Record<string, string> }>("/api/maker/previews", { person: who });
-  return Response.json({ chats: listChats(who).map((c) => ({ ...c, at: c.at / 1000, busy: running.has(c.chat), preview: previews[c.chat] ?? null })) });
+  return Response.json({ chats: listChats(who.id).map((c) => ({ ...c, at: c.at / 1000, busy: running.has(c.chat), preview: previews[c.chat] ?? null })) });
 });
 
 /** What it remembers about the person: read it, or delete one or all of it. */
 export const memory = answer(async (request, who) => {
-  if (request.method === "GET") return Response.json({ memories: memories(who) });
+  if (request.method === "GET") return Response.json({ memories: memories(who.id) });
   const { forget: what } = (await request.json()) as { forget: unknown };
-  if (what === "all") forgetAll(who);
-  else if (typeof what !== "number" || !forget(who, what)) throw new Error("that is already gone");
-  return Response.json({ memories: memories(who) });
+  if (what === "all") forgetAll(who.id);
+  else if (typeof what !== "number" || !forget(who.id, what)) throw new Error("that is already gone");
+  return Response.json({ memories: memories(who.id) });
 });

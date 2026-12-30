@@ -21,5 +21,17 @@ export const signOut = () => ask(client.signOut());
 export const changePassword = (currentPassword: string, newPassword: string) => ask(client.changePassword({ currentPassword, newPassword, revokeOtherSessions: false }));
 export const sessions = () => ask(client.listSessions());
 export const endSession = (token: string) => ask(client.revokeSession({ token }));
+type Rights = { admin: boolean; prints: boolean; chat: boolean; credits: boolean };
+export interface Member extends Rights { id: string; name: string; email: string; first: boolean; blocked: boolean; ready: boolean; seen: string | null }
+const people = <T,>(path: string, body?: object) => ask(client.$fetch<T>(`/people/${path}`, body ? { method: "POST", body } : { method: "GET" }));
+export const listPeople = () => people<{ signups: boolean; people: Member[] }>("list");
+export const setSignups = (on: boolean) => people("signups", { on });
+export const addPerson = (v: { name: string; email: string } & Rights) => people<{ id: string; code: string }>("add", v);
+export const changePerson = (v: { id: string; name?: string; email?: string; blocked?: boolean } & Partial<Rights>) => people("change", v);
+export const passwordLink = (id: string) => people<{ code: string }>("link", { id });
+export const removePerson = (id: string) => people("remove", { id });
+export const join = (code: string, password: string) => people<{ signIn: boolean; email: string }>("join", { code, password });
 export const startPairing = () => ask(client.$fetch<{ code: string }>("/pair/start", { method: "POST", body: {} }));
 export const finishPairing = (code: string) => ask(client.$fetch<{ ok: boolean }>("/pair/finish", { method: "POST", body: { code } }));
+/** Allow or refuse an agent that asked to connect. Gives the address that takes the person back to it. */
+export const answerAgent = async (oauth_query: string, accept: boolean) => (await ask(client.$fetch<{ url: string }>("/oauth2/consent", { method: "POST", body: { accept, oauth_query } }))).url;

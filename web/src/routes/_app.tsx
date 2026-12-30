@@ -15,13 +15,14 @@ export const Route = createFileRoute("/_app")({
     const me = await getMe();
     if (moveOn(me.build)) throw redirect({ href: location.href, reloadDocument: true });
     if (!me.user) throw redirect({ to: "/welcome", search: location.href === "/" ? {} : { to: location.href } });
-    return { me: { ...me.user, session: me.session } };
+    return { me: { ...me.user, session: me.session, agentsSignIn: me.agentsSignIn } };
   },
   component: Shell,
 });
 
 function Shell() {
   const router = useRouter();
+  const { me } = Route.useRouteContext();
   const path = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
     const out = () => void router.invalidate();          // asks again who is signed in, and leaves if nobody is
@@ -49,7 +50,7 @@ function Shell() {
         <Link to="/settings" className="gear" aria-current={path === "/settings" ? "page" : undefined}><GearSix size={24} aria-hidden /><span className="sr">Settings</span></Link></div>
       </header>
       <main id="main" key={here?.to ?? path}><Outlet /></main>
-      <Dock />
+      {me.may.includes("chat") && <Dock />}
     </>
   );
 }

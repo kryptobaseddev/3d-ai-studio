@@ -23,7 +23,7 @@ from urllib.parse import parse_qsl, unquote, urlparse
 
 from ..easy import printer
 from ..profiles import config_dir
-from . import agents, auth, front
+from . import agents, auth, front, people
 from .web import Feature, Request, Response
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -59,16 +59,24 @@ def lan_ip() -> str | None:
         return None
 
 
-class Workspace:
-    """The features and the folder they work in, with or without a server around them."""
+class Desk:
+    """One person's folder, and what they may do. This is what a handler gets as `app`."""
 
-    def __init__(self, out: str = "output/easy", downloads: str | None = None):
-        self.out, self.downloads = os.path.abspath(out), downloads
-        self.uploads = os.path.join(self.out, "_uploads")
-        self.lock = threading.Lock()     # one job at a time: slicing is heavy
-        self.features = load_features()
-        self.agents = agents.Agents(self)
+    out: str
+    uploads: str
+    home: str
+    user: str = ""                       # the account's id. It says who, and gives no rights
+    name: str = ""                       # what they are called, to show who made something
+    may: frozenset[str]
+    main: Workspace
+
+    def _open(self, out: str, home: str, may: frozenset[str]) -> None:
+        self.out, self.home, self.may = out, home, may
+        self.uploads = os.path.join(out, "_uploads")
         os.makedirs(self.uploads, exist_ok=True)
+
+    def need(self, right: str) -> None:
+        people.need(self.may, right)
 
     def job_dir(self, job: str) -> str:
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", job or ""):
@@ -84,6 +92,46 @@ class Workspace:
         if not os.path.isfile(p):
             raise FileNotFoundError("upload that file again")
         return p
+
+
+class Workspace(Desk):
+    """The features and the folder they work in, with or without a server around them. It is also the first account's desk."""
+
+    def __init__(self, out: str = "output/easy", downloads: str | None = None):
+        self.downloads = downloads
+        self.lock = threading.Lock()     # one job at a time: slicing is heavy
+        self._open(os.path.abspath(out), people.MAIN, frozenset(people.RIGHTS))
+        self.features = load_features()
+        self.agents = agents.Agents(self)
+        self.main, self._desks = self, {people.MAIN: self}
+
+    def desk(self, home: str, may: frozenset[str], user: str = "", name: str = "") -> Desk:
+        """The desk for a call. Rights are the newest known, also for work this person started earlier."""
+        if home == people.NOBODY:
+            return Nobody()
+        d = self._desks.get(home)
+        if not d:
+            d = Visitor(self, people.folder(self.out, home), home)
+            d = self._desks.setdefault(home, d)
+        d.may, d.user, d.name = may, user or d.user, name or d.name
+        return d
+
+    def forget(self, home: str) -> None:
+        people.forget(self.out, home)
+        self._desks.pop(home, None)
+
+
+class Nobody(Desk):
+    home, may = people.NOBODY, frozenset()
+
+
+class Visitor(Desk):
+    """Anyone but the first account: a folder of their own, the rest shared."""
+
+    def __init__(self, main: Workspace, out: str, home: str):
+        self.main, self.lock, self.features, self.agents = main, main.lock, main.features, main.agents
+        self._open(out, home, frozenset())
+        self.downloads = os.path.join(out, "_downloads")       # never made: the computer's own Downloads belong to its owner
 
 
 class App(Workspace, ThreadingHTTPServer):
@@ -151,10 +199,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True})
         if not secrets.compare_digest(self.headers.get("X-Engine-Secret") or "", self.server.secret):
             return self._json({"error": "not allowed"}, 403)
-        if path == "/mcp":
-            return self._mcp("tools=all" in u.query)
         if path.startswith("/mcp/files/"):
             return self._agent_file(path.removeprefix("/mcp/files/"))
+        try:
+            say = lambda k: self.headers.get(k) or ""  # noqa: E731
+            desk = self.server.desk(say("X-Home"), people.rights(say("X-May")), say("X-User"), unquote(say("X-Name")))
+        except PermissionError as e:
+            return self._json({"error": str(e)}, 403)
+        people.enter(desk)
+        if path == "/mcp":
+            return self._mcp(desk, "tools=all" in u.query)
         person, private = self.headers.get("X-Person") or "", self.headers.get("X-Private") == "1"
         if not person and not private:
             return self._json({"error": "sign in first"}, 401)
@@ -165,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body() if self.command not in ("GET", "HEAD") else b""
         if body is None:
             return
-        self._run(lambda: fn(Request(self.command, path, dict(parse_qsl(u.query)), self.headers, body, "" if private else person, self.server)))
+        self._run(lambda: fn(Request(self.command, path, dict(parse_qsl(u.query)), self.headers, body, "" if private else person, desk)))
 
     do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = _handle
 
@@ -179,16 +233,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": f"Something went wrong ({type(e).__name__})."}, 500)
         self._send(r) if isinstance(r, Response) else self._json(r)
 
-    def _mcp(self, every: bool):
-        who = auth.agent(self.headers.get("Authorization"))
-        if not who:
+    def _mcp(self, desk: Desk, every: bool):
+        aid = self.headers.get("X-Agent")         # one that signed in at the web server, which checked it
+        who = auth.of(desk.home, aid=aid) if aid else auth.agent(self.headers.get("Authorization"))
+        if not who or who["home"] != desk.home:
             return self._json({"error": "a valid agent key is needed"}, 401, {"WWW-Authenticate": "Bearer"})
         if self.command != "POST":
             return self._json({"error": "use POST"}, 405, {"Allow": "POST"})
         body = self._body(agents.MAX_MESSAGE)
         if body is None:
             return
-        status, reply = self.server.agents.http(body, self.headers, who, every)
+        status, reply = self.server.agents.http(desk, body, self.headers, who, every)
         self._send(Response(b"" if reply is None else json.dumps(reply).encode(), "application/json", status))
 
     def _agent_file(self, ticket: str):
@@ -242,7 +297,7 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
     tls = certificate()
     os.environ.update(APP_PORT=str(port), APP_HOST=host)
     threading.Thread(target=app.serve_forever, daemon=True).start()
-    rust = front.start(app.server_address[1], app.secret)
+    rust = front.start(app.server_address[1], app.secret, app)
     env = {**os.environ, "NODE_ENV": "production", "ENGINE_URL": rust.url if rust else f"http://127.0.0.1:{app.server_address[1]}",
            "ENGINE_SECRET": app.secret, "APP_CONFIG": config_dir(), **({"APP_TLS_CERT": tls[0], "APP_TLS_KEY": tls[1]} if tls else {})}
     for f in app.features:

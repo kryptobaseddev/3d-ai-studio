@@ -12,7 +12,8 @@ cd web && npm ci && npm run build && cd ..     # once, and after changing screen
 ./bin/studio3d app serve                       # this computer only
 ./bin/studio3d app serve --host 0.0.0.0        # phones on your network too
 ./bin/studio3d app open                        # open it, starting it first if needed
-./bin/studio3d app reset                       # forget the account and every login; printers and designs stay
+./bin/studio3d app password                    # a link, good for an hour, to choose a new password for the first account
+./bin/studio3d app reset                       # forget every account and login; printers and designs stay
 ```
 
 The displayed name is in `harness/studio3d/app/brand.json` and nowhere else. Don't write it in code, folders or commands.
@@ -30,7 +31,8 @@ takes a `Request` and returns JSON data or a `Response`. End a route with `/*` t
 method to take every method. A ValueError's message is shown to the person. No change is needed in `web/`.
 
 **A private route:** `Feature(…, private={…})`, for the web server's own use: the chat's tools, or a saved key. Browsers can't
-reach these. Call them with `engine(path, {body})` from `web/src/server/engine.server.ts`, leaving `person` out.
+reach these. Call them with `engine(path, {for: person, body})` from `web/src/server/engine.server.ts`, or
+`for: "nobody"` when it touches nobody's things. `{person}` is for a button that person pressed.
 
 **MCP tools:** every feature gives agents what it gives people, in the same file: `Feature(…, tools=[Tool(…)])`, see
 [MCP.md](MCP.md). Leave `mcp/server.py` alone; it only starts the stdio version.
@@ -45,17 +47,59 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 
 ## Who can do what
 
-- The first person to open the app makes the one account. After that, sign-up is closed. A phone can join by scanning a QR code
-  from Settings, which works once, for ten minutes.
-- A route in `routes` needs a signed-in person. The web server passes their id on; `X-Person` or `X-Private` sent by a browser
-  is thrown away.
+- The first person to open the app makes the first account, which is an admin and can't be blocked, demoted or removed. After that,
+  sign-up is closed until an admin turns it on (Settings, People). An admin can also add people: they get a link to choose a password,
+  once, within a week. With `STUDIO3D_ADMIN` set to an email address, only that address can make the first account, it is always an
+  admin, and nobody can sign up with it later. A phone can join by scanning a QR code from Settings, once, within ten minutes.
+- A person can always design, and use templates and search. An admin turns the rest on for each of them: `prints` (printers, camera,
+  filament, saved settings), `chat` (Claude, on the app's key) and `credits` (Meshy). Admins have it all, and only they can change
+  printers, keys, storage and people.
+- **Private to each person:** chats, what Bambuly remembers, prints, uploads, designs, plates and their agents, and their models and templates until they share
+  them ("The Library"). **Shared:** printers, filament and saved print settings.
+- The first account's folder is the app's own `out`. Everyone else has the same layout in `out/_people/<home>`. `req.app` and
+  `call.app` are already the right person's: stick to `app.out`, `app.uploads`, `job_dir()` and `upload_path()` and one person can't
+  reach another's things. `app.user` is their account id, `app.name` what they are called, and `app.main` the shared workspace.
+- Removing a person deletes all of theirs. A feature that keeps something elsewhere clears it in `_gone` in `features/account.py`.
+- **A new route that changes something** goes in `RULES` in `web/src/server/rights.ts` when it needs a right, or in `OPEN` in
+  `tests/test_people.py` when anyone signed in may use it. That list is in the web server because parts of the engine are Rust. Give the
+  same feature's tools `needs="prints"` or `needs="admin"`, and the chat's tools an entry in `NEEDS` in `maker/shop.py`.
+- A route in `routes` needs a signed-in person. The web server tells the engine who with `X-User`, `X-Name`, `X-Home` and `X-May`, and
+  the engine refuses a call without a home. The same headers sent by a browser are thrown away.
 - Whatever a model steers uses private routes only. So anything a person must decide (approve a print, spend money, save an
   access code or a key) belongs in `routes`, and must never become a private route.
-- An agent outside the app uses its own key, made in Settings, which opens `/mcp` only. Two switches on each key, off at first,
+- An agent outside the app uses its own key, made in Settings, or signs in and is allowed by the person (docs/MCP.md). Either opens `/mcp` only, as the person who made it: it can never do
+  more than they can, and stops when they are blocked or removed. Two switches on each key, off at first,
   let that agent start prints or spend Meshy credits without asking. Only a signed-in person can flip them.
 - Changes need the `X-App: 1` header, which another website can't send. `web/src/lib/api.ts` adds it.
 - Requests must name an IP address, a plain machine name, a `.local` name, the one in `STUDIO3D_URL` or one in `STUDIO3D_HOSTS`.
 - Accounts are in `accounts.db`, chats in `chats.db`, keys in `maker.json`, all in the config folder and readable only by its owner.
+
+## The Library
+
+Models and templates, in one page (`web/src/features/library`). Templates are designs with settings (docs/TOOLS.md); everything with a
+finished shape is under Models.
+
+| Whose | Where | Who sees it |
+|---|---|---|
+| Bambuly's | in the code: `templates/shipped`, `tools/` | everyone; nobody can change it, only star, hide or save their own version |
+| A person's | `<config>/library/<id>/v<n>/`, listed in `library.db` | its owner, and everyone once the owner shares it |
+
+- `shelf/store.py` is the only module that opens `library.db`, tests included. `shelf/__init__.py` checks and draws what comes in,
+  `shelf/carry.py` moved the templates from before there was a library, and `app/features/shelf.py` has the routes and tools.
+- An id is random and for good. Names may repeat and change, and nothing on disk is named by a person or a file. `owner` may pass to
+  someone else, `maker` and the `creator` name never do, and `copy_of` says what a copy came from.
+- Someone else's private item answers "not in the library", for an admin too. An admin can stop sharing or delete what is shared.
+- Sharing changes one field. It is refused for chat scripts and for licenses that forbid passing the file on. Only a person can share:
+  agents and the chat can stop it, never start it.
+- A changed template is a new version. The old files stay, and a shared template that is deleted keeps its files unseen, so
+  `templates.fitting()` can still open what people made with it.
+- When an account is removed, what it shared passes to the admin who removed it, under its maker's name. The rest is deleted.
+- Folders of the NAS are only a place to bring things in from (`features/library.py`). An admin only, one file per request, never a path
+  outside the folder.
+
+**For a hosted version:** each version is one folder that never changes under a random name, which is what a storage bucket wants;
+`visibility` can take more values than `private` and `shared`; every call already names a person. Not built: sharing with chosen people,
+a community, sync.
 
 ## Print settings
 
@@ -95,16 +139,19 @@ server and the Python engine. It checks the secret and passes every route that h
 
 Until an area has moved, add to it in Python as described above.
 
-**Moved: filament** (`rust/spools`). The engine answers the Filament screen itself. The rest of the app, which is still Python,
-reaches the same Rust functions through `harness/native`: `@either` in `spools/rust.py` marks each function that has a Rust twin.
+**Moved so far:** filament (`rust/spools`), print settings (`rust/settings`: goals, single settings, saved sets, the files for
+the slicer) and finding models (`rust/find`). The engine answers those screens itself. The rest of the app, which is still Python, reaches the same Rust functions
+through `harness/native`: `@either` in `rust.py` marks each function that has a Rust twin.
 
-- Change both. `tests/test_spools.py` runs against each version, and `tests/test_spools_match.py` makes the same random calls to
-  both and compares every answer and the file they leave. The Python version goes once Rust has held up in daily use.
-- Run `bin/build-native` after changing the Rust. The catalog's JSON files are read as they are, with nothing to build.
+- Change both. `tests/test_spools.py`, `test_settings.py` and `test_find.py` run against each version, and the `_match` tests make the same
+  random calls to both and compare every answer and the files they leave. The Python goes once Rust has held up in daily use.
+- After changing a table in `easy/settings.py`, `options.py` or `brands.py`, run `scripts/print_tables.py`; Rust reads what it writes.
+- Run `bin/build-native` after changing the Rust. The JSON files are read as they are, with nothing to build.
 - One program must not open `spools.db` from both Python and Rust: two copies of SQLite can undo each other's locks. So don't call
   `store.db()` from outside `spools/`; add an `@either` function instead.
-- Still Python: asking a printer, reading a photo of a barcode, and reading the grams out of a sliced file.
-- `STUDIO3D_RUST=0` goes back to Python for all of it. Both use the same file.
+- A person's own folder comes from `X-Home`, checked in `moved.rs` as `app/people.py` does. Rights are the web server's job (`rights.ts`).
+- Still Python: asking a printer, reading a photo of a barcode, reading the grams out of a sliced file, and a zip an agent sends.
+- `STUDIO3D_RUST=0` goes back to Python for all of it. Both use the same files.
 
 ## The Rust part
 

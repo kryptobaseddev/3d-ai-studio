@@ -35,5 +35,7 @@ export const startChat = (id: string, person: string, title: string) =>
 export const saveChat = (id: string, messages: readonly ModelMessage[]) =>
   void open().prepare("update chats set messages=?, at=? where id=?").run(JSON.stringify(messages), Date.now(), id);
 export const addCost = (id: string, usd: number) => void open().prepare("update chats set usd=usd+? where id=?").run(usd, id);
+/** Everything a removed person said, and what was remembered about them. */
+export const forgetPerson = (person: string) => { for (const t of ["chats", "memories"]) open().prepare(`delete from ${t} where person=?`).run(person); };
 export const listChats = (person: string) =>
   open().prepare("select id as chat, title, at, usd from chats where person=? order by at desc limit 60").all(person) as unknown as ChatRow[];

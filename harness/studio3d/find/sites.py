@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from urllib.parse import quote, quote_plus, urlsplit
 
+from ..rust import either
+
 SITES = {
     "makerworld": {"name": "MakerWorld", "home": "https://makerworld.com/en",
                    "search": "https://makerworld.com/en/search/models?keyword={q}",
@@ -41,6 +43,7 @@ def site_of(url: str) -> str | None:
     return _HOSTS.get(host) if u.scheme in ("http", "https") else None
 
 
+@either
 def read_link(url: str) -> dict:
     """{site, name, id, page} for a pasted address. `id` is None when it isn't one model's page."""
     url = url.strip()
@@ -56,11 +59,13 @@ def read_link(url: str) -> dict:
             "page": SITES[site]["home"].split("/en")[0] + quote(path, safe="/:-_.~%"), "tip": SITES[site]["tip"]}
 
 
+@either
 def looks_like_link(text: str) -> bool:
     t = text.strip()
     return bool(re.match(r"(https?://\S+|(www\.)?(makerworld|printables|thingiverse|stlbuddy)\.com\b\S*)$", t, re.I))
 
 
+@either
 def listing(query: str = "") -> list[dict]:
     q = quote_plus(query.strip())
     return [{"site": k, "name": s["name"], "about": s["about"], "tip": s["tip"], "inside": bool(s.get("inside")),

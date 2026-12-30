@@ -2,6 +2,7 @@ import { CaretRight, MagnifyingGlass, Shapes, UploadSimple, X } from "@phosphor-
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { useMay } from "../../lib/hooks";
 import { jobs, now, type Found } from "../../lib/schemas";
 import { Button, ErrorNote, Sheet } from "../../ui";
 import { Asks, Recent } from "../chat/Asides";
@@ -19,6 +20,7 @@ const IDEAS = ["A hook that clips on my desk for headphones", "A box for 40 AA b
 
 export function Home({ start }: { start?: string }) {
   const navigate = useNavigate();
+  const may = useMay();
   const { data: live } = useQuery(now);
   const { data: maker } = useQuery(status);
   const { data: work, refetch } = useQuery({ ...jobs, refetchInterval: 15_000 });
@@ -27,7 +29,9 @@ export function Home({ start }: { start?: string }) {
   const up = useUpload();
   const begin = async (t: string, files: Attachment[]) => navigate({ to: "/chat/$chatId", params: { chatId: await startChat(t, files) } });
   const send = async (t: string, files: Attachment[]) => {
-    if (maker?.claude.connected === false) { setHeld({ text: t, files }); throw new Error("Connect Claude first. What you wrote is kept."); }
+    if (maker?.claude.connected === false) {
+      if (!may("admin")) throw new Error("Claude isn't connected yet. Ask an admin to connect it.");
+      setHeld({ text: t, files }); throw new Error("Connect Claude first. What you wrote is kept."); }
     await begin(t, files);
   };
   return (
@@ -36,13 +40,13 @@ export function Home({ start }: { start?: string }) {
       {work?.jobs.filter((j) => j.waiting).map((j) => <ApprovePrint key={j.waiting!.ticket} job={j} ask={j.waiting!} done={() => void refetch()} />)}
       {live?.printers.filter((p) => p.busy).map((p) => <Running key={p.name} name={p.name} />)}
       <Asks />
-      <section className="stack" aria-label="Describe it">
+      {may("chat") && <section className="stack" aria-label="Describe it">
         <Composer label="Describe what you want" placeholder="Describe it, or add a photo of it" text={text} setText={setText} send={send} />
         <ul className="ideas">{IDEAS.map((i) => <li key={i}><button type="button" onClick={() => setText(i)}>{i}</button></li>)}</ul>
-      </section>
+      </section>}
       <section className="ways" aria-label="Other ways to start">
         <Link to="/find" className="way"><MagnifyingGlass size={28} aria-hidden /><span><b>Find a model</b></span><CaretRight size={20} aria-hidden /></Link>
-        <Link to="/tools" className="way"><Shapes size={28} aria-hidden /><span><b>Use a template</b></span><CaretRight size={20} aria-hidden /></Link>
+        <Link to="/library" search={{ tab: "templates" }} className="way"><Shapes size={28} aria-hidden /><span><b>Use a template</b></span><CaretRight size={20} aria-hidden /></Link>
         <label className="way"><UploadSimple size={28} aria-hidden /><span><b>{up.busy ? "Opening it" : "Open a file"}</b></span><CaretRight size={20} aria-hidden />
           <input type="file" accept={FILES} disabled={up.busy} onChange={(e) => void up.run(e.target.files?.[0])} /></label>
       </section>
@@ -57,8 +61,9 @@ export function Home({ start }: { start?: string }) {
 /** The printers that aren't printing, or the shortest way to connect the first one. */
 function Mine() {
   const { data } = useQuery(now);
+  const may = useMay();
   if (!data) return null;
-  if (!data.printers.length) return <First />;
+  if (!data.printers.length) return may("admin") ? <First /> : null;
   const idle = data.printers.filter((p) => !p.busy);
   return idle.length ? <section className="stack"><h2>Your printers</h2><div className="mine-list">{idle.map((p) => <PrinterRow key={p.name} p={p} />)}</div></section> : null;
 }

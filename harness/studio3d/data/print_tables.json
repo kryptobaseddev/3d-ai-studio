@@ -1,0 +1,563 @@
+{
+ "version": "02.09.00.89",
+ "plate": "Textured PEI Plate",
+ "printers": {
+  "h3c": {
+   "slug": "bambu-h3c",
+   "tag": "H3C",
+   "machine": "Bambu Lab H3C 0.4 nozzle",
+   "bed": [
+    330.0,
+    320.0,
+    325.0
+   ],
+   "process_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow",
+    "Direct Drive TPU285"
+   ],
+   "filament_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow"
+   ],
+   "layers": {
+    "0.16": "0.16mm Standard",
+    "0.2": "0.20mm Standard",
+    "0.24": "0.24mm Standard"
+   },
+   "dry_slots": [
+    6,
+    8
+   ]
+  },
+  "a1": {
+   "slug": "bambu-a1",
+   "tag": "A1",
+   "machine": "Bambu Lab A1 0.4 nozzle",
+   "bed": [
+    256.0,
+    256.0,
+    256.0
+   ],
+   "process_variants": [
+    "Direct Drive Standard"
+   ],
+   "filament_variants": [
+    "Direct Drive Standard"
+   ],
+   "layers": {
+    "0.16": "0.16mm Optimal",
+    "0.2": "0.20mm Standard",
+    "0.24": "0.24mm Draft"
+   },
+   "dry_slots": []
+  }
+ },
+ "goals": {
+  "everyday": {
+   "layer": 0.2,
+   "walls": 3,
+   "infill": "15%",
+   "label": "Everyday",
+   "why": "3 walls and light infill suit most prints.",
+   "about": "A good all-rounder. Start here if you are not sure."
+  },
+  "strong": {
+   "layer": 0.2,
+   "walls": 5,
+   "infill": "25%",
+   "label": "Strong",
+   "why": "Walls carry most of the load, so this adds walls before infill.",
+   "about": "Extra walls, for hooks, brackets and things that carry weight."
+  },
+  "fast": {
+   "layer": 0.24,
+   "walls": 2,
+   "infill": "10%",
+   "label": "Fast",
+   "why": "Thicker layers and less infill mean less to print.",
+   "about": "Done sooner, with rougher layers. Good for trying a size."
+  },
+  "pretty": {
+   "layer": 0.16,
+   "walls": 3,
+   "infill": "15%",
+   "label": "Good looking",
+   "slow_outer": 100,
+   "why": "Thinner layers and a slower outer wall hide the lines.",
+   "about": "Finer layers that hide the lines. Takes the longest."
+  }
+ },
+ "materials": {
+  "PLA": {
+   "parent": "Generic PLA",
+   "dry": null,
+   "h3c": {
+    "filament_retraction_length": "0.6"
+   },
+   "a1": {}
+  },
+  "PETG": {
+   "parent": "Generic PETG",
+   "dry": {
+    "temp_c": 65,
+    "hours": 12
+   },
+   "h3c": {
+    "nozzle_temperature": "245",
+    "nozzle_temperature_initial_layer": "250",
+    "filament_retraction_length": "0.8",
+    "filament_wipe_distance": "2",
+    "fan_min_speed": [
+     "20"
+    ],
+    "fan_max_speed": [
+     "50"
+    ]
+   },
+   "a1": {
+    "nozzle_temperature": "245",
+    "nozzle_temperature_initial_layer": "250",
+    "fan_min_speed": [
+     "30"
+    ],
+    "fan_max_speed": [
+     "50"
+    ]
+   }
+  },
+  "ABS": {
+   "parent": {
+    "h3c": "Bambu ABS",
+    "a1": "Generic ABS"
+   },
+   "dry": {
+    "temp_c": 80,
+    "hours": 8
+   },
+   "h3c": {},
+   "a1": {},
+   "note": "ABS smells and warps. Keep the door shut and the room aired."
+  },
+  "ASA": {
+   "parent": {
+    "h3c": "Bambu ASA",
+    "a1": "Generic ASA"
+   },
+   "dry": {
+    "temp_c": 80,
+    "hours": 8
+   },
+   "h3c": {},
+   "a1": {},
+   "note": "ASA smells and warps. Keep the door shut and the room aired."
+  },
+  "PLA-CF": {
+   "parent": {
+    "h3c": "Generic PLA-CF",
+    "a1": "Generic PLA-CF"
+   },
+   "dry": null,
+   "h3c": {},
+   "a1": {},
+   "note": "Carbon fiber wears out a plain steel nozzle. Use a hardened one."
+  },
+  "PETG-CF": {
+   "parent": {
+    "h3c": "Generic PETG-CF",
+    "a1": "Generic PETG-CF"
+   },
+   "dry": {
+    "temp_c": 65,
+    "hours": 12
+   },
+   "h3c": {},
+   "a1": {},
+   "note": "Carbon fiber wears out a plain steel nozzle. Use a hardened one."
+  }
+ },
+ "petg_speeds": {
+  "outer_wall_speed": 100,
+  "inner_wall_speed": 140,
+  "top_surface_speed": 100
+ },
+ "flow": [
+  {
+   "brand": "SUNLU",
+   "line": "PETG",
+   "h3c": {
+    "filament_flow_ratio": "0.95",
+    "filament_max_volumetric_speed": "12"
+   },
+   "a1": {
+    "filament_flow_ratio": "0.94",
+    "filament_max_volumetric_speed": "9"
+   }
+  }
+ ],
+ "stock_flow": {
+  "PLA": 12,
+  "PETG": {
+   "h3c": 12,
+   "a1": 8
+  }
+ },
+ "easy": {
+  "process": {
+   "layer_height": [
+    "Layer height",
+    "Thinner layers look smoother and take longer."
+   ],
+   "wall_loops": [
+    "Walls",
+    "How many lines make the outside shell. The best way to make a part stronger."
+   ],
+   "sparse_infill_density": [
+    "Infill",
+    "How full the inside is. Above about 30% it adds little strength."
+   ],
+   "sparse_infill_pattern": [
+    "Infill pattern",
+    "The shape of the inside. Gyroid is strong in every direction and never crosses itself."
+   ],
+   "top_shell_layers": [
+    "Top layers",
+    "More layers close the top better and hide the infill."
+   ],
+   "bottom_shell_layers": [
+    "Bottom layers",
+    "Solid layers at the bottom."
+   ],
+   "outer_wall_speed": [
+    "Outer wall speed",
+    "Slower gives a cleaner surface."
+   ],
+   "inner_wall_speed": [
+    "Inner wall speed",
+    "Hidden walls, so they can go faster."
+   ],
+   "sparse_infill_speed": [
+    "Infill speed",
+    "The easiest place to save time."
+   ],
+   "top_surface_speed": [
+    "Top surface speed",
+    "Slower gives a smoother top."
+   ],
+   "initial_layer_speed": [
+    "First layer speed",
+    "Slower sticks to the plate better."
+   ],
+   "outer_wall_acceleration": [
+    "Outer wall acceleration",
+    "Lower reduces ripples next to corners."
+   ],
+   "seam_position": [
+    "Seam",
+    "Where each layer starts and stops, which leaves a faint line."
+   ],
+   "enable_support": [
+    "Slicer supports",
+    "Bambu's own supports. Leave off when snap-off fins hold everything."
+   ],
+   "support_type": [
+    "Support type",
+    "Tree supports touch less of the part and use less filament."
+   ],
+   "support_threshold_angle": [
+    "Support angle",
+    "Slopes flatter than this get supports. A bigger number adds more."
+   ],
+   "support_top_z_distance": [
+    "Gap above supports",
+    "A bigger gap comes off more easily and leaves a rougher underside."
+   ],
+   "support_interface_top_layers": [
+    "Support roof layers",
+    "A denser top on the support gives a cleaner underside."
+   ],
+   "support_on_build_plate_only": [
+    "Supports from the plate only",
+    "Never stands a support on the part itself."
+   ],
+   "brim_type": [
+    "Brim",
+    "A thin edge around the part that helps it stick."
+   ],
+   "brim_width": [
+    "Brim width",
+    "Wider holds better. Peel it off after."
+   ],
+   "raft_layers": [
+    "Raft layers",
+    "A base under the part, for parts that will not stick."
+   ],
+   "ironing_type": [
+    "Ironing",
+    "Smooths flat tops with a hot nozzle. Adds time."
+   ],
+   "fuzzy_skin": [
+    "Fuzzy skin",
+    "A rough, textured outside that hides layer lines."
+   ],
+   "spiral_mode": [
+    "Vase",
+    "One continuous thin wall with no top. Only for vases."
+   ],
+   "only_one_wall_first_layer": [
+    "One wall on the first layer",
+    "A neater bottom."
+   ],
+   "xy_hole_compensation": [
+    "Hole size fix",
+    "Makes holes bigger (plus) or smaller (minus)."
+   ],
+   "xy_contour_compensation": [
+    "Outside size fix",
+    "Makes the outside bigger (plus) or smaller (minus)."
+   ],
+   "elefant_foot_compensation": [
+    "First layer squeeze fix",
+    "Pulls in the bottom edge where it bulges."
+   ],
+   "wall_generator": [
+    "Wall style",
+    "Arachne varies line width and suits thin details and letters."
+   ]
+  },
+  "filament": {
+   "nozzle_temperature": [
+    "Nozzle temperature",
+    "Hotter bonds layers better. Cooler means less stringing."
+   ],
+   "nozzle_temperature_initial_layer": [
+    "Nozzle temperature, first layer",
+    "A little hotter helps it stick."
+   ],
+   "textured_plate_temp": [
+    "Plate temperature",
+    "For the textured plate."
+   ],
+   "textured_plate_temp_initial_layer": [
+    "Plate temperature, first layer",
+    "For the textured plate."
+   ],
+   "chamber_temperatures": [
+    "Chamber temperature",
+    "A warm chamber stops ABS and ASA from warping. 0 is off."
+   ],
+   "fan_min_speed": [
+    "Fan, slow layers off",
+    "Part fan when a layer takes long enough to cool by itself."
+   ],
+   "fan_max_speed": [
+    "Fan, small layers",
+    "Part fan when layers are quick. Less makes PETG stronger, more makes PLA crisper."
+   ],
+   "overhang_fan_speed": [
+    "Fan on overhangs",
+    "More cooling keeps overhangs from drooping."
+   ],
+   "additional_cooling_fan_speed": [
+    "Side fan",
+    "The big extra fan. Too much can lift corners."
+   ],
+   "close_fan_the_first_x_layers": [
+    "Layers with the fan off",
+    "Keeps the first layers warm so they stick."
+   ],
+   "slow_down_layer_time": [
+    "Shortest layer time",
+    "Slows down small layers so each one can set."
+   ],
+   "filament_flow_ratio": [
+    "Flow",
+    "How much plastic comes out. Lower it if surfaces look overfilled."
+   ],
+   "filament_max_volumetric_speed": [
+    "Fastest melt rate",
+    "The real speed limit for a filament. Lower it if walls look thin or dull."
+   ],
+   "filament_retraction_length": [
+    "Pull-back",
+    "How far filament is pulled back before a move. More means fewer strings, up to a point."
+   ],
+   "filament_retraction_speed": [
+    "Pull-back speed",
+    "How fast it is pulled back."
+   ],
+   "filament_z_hop": [
+    "Nozzle lift",
+    "Lifts before moving, so it does not knock the part."
+   ],
+   "filament_wipe_distance": [
+    "Wipe",
+    "Wipes the nozzle on the part before moving. Fewer strings."
+   ],
+   "filament_bridge_speed": [
+    "Bridge speed",
+    "Speed when printing across a gap."
+   ]
+  },
+  "fins": {}
+ },
+ "limits": {
+  "initial_layer_print_height": [
+   0.1,
+   0.28
+  ],
+  "wall_loops": [
+   0,
+   20
+  ],
+  "top_shell_layers": [
+   0,
+   20
+  ],
+  "bottom_shell_layers": [
+   0,
+   20
+  ],
+  "print_flow_ratio": [
+   0.8,
+   1.2
+  ],
+  "initial_layer_flow_ratio": [
+   0.8,
+   1.2
+  ],
+  "top_solid_infill_flow_ratio": [
+   0.8,
+   1.2
+  ],
+  "bridge_flow": [
+   0.5,
+   1.5
+  ],
+  "raft_layers": [
+   0,
+   10
+  ],
+  "support_top_z_distance": [
+   0,
+   0.6
+  ],
+  "support_bottom_z_distance": [
+   0,
+   0.6
+  ],
+  "brim_width": [
+   0,
+   30
+  ],
+  "xy_hole_compensation": [
+   -0.5,
+   0.5
+  ],
+  "xy_contour_compensation": [
+   -0.5,
+   0.5
+  ],
+  "elefant_foot_compensation": [
+   0,
+   0.5
+  ],
+  "infill_wall_overlap": [
+   0,
+   50
+  ],
+  "resolution": [
+   0.001,
+   0.1
+  ],
+  "slice_closing_radius": [
+   0,
+   0.2
+  ],
+  "top_shell_thickness": [
+   0,
+   10
+  ],
+  "bottom_shell_thickness": [
+   0,
+   10
+  ],
+  "filament_flow_ratio": [
+   0.8,
+   1.2
+  ],
+  "filament_retraction_length": [
+   0,
+   2
+  ],
+  "filament_retraction_speed": [
+   10,
+   60
+  ],
+  "filament_deretraction_speed": [
+   0,
+   60
+  ],
+  "filament_z_hop": [
+   0,
+   1
+  ],
+  "filament_wipe_distance": [
+   0,
+   5
+  ],
+  "pressure_advance": [
+   0,
+   0.2
+  ],
+  "filament_shrink": [
+   95,
+   105
+  ],
+  "slow_down_min_speed": [
+   5,
+   100
+  ],
+  "slow_down_layer_time": [
+   0,
+   60
+  ],
+  "filament_retract_restart_extra": [
+   -0.5,
+   0.5
+  ]
+ },
+ "chamber": {
+  "PLA": 35,
+  "PLA-CF": 35,
+  "PETG": 45,
+  "PETG-CF": 45
+ },
+ "kin": [
+  [
+   "silk",
+   "PLA",
+   "Generic PLA Silk"
+  ],
+  [
+   "high speed",
+   "PLA",
+   "Generic PLA High Speed"
+  ],
+  [
+   "rapid",
+   "PLA",
+   "Generic PLA High Speed"
+  ]
+ ],
+ "gritty": [
+  "glow",
+  "luminous",
+  "sparkle",
+  "twinkling",
+  "galaxy",
+  "metal",
+  "wood",
+  "marble"
+ ]
+}

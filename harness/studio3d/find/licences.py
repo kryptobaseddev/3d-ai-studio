@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import re
 
+from ..rust import either
 
+
+@either
 def explain(text: str | None) -> dict | None:
     """{name, sell, change, credit, plain}. True yes, False no, None unknown."""
     name = " ".join((text or "").split())[:200]
@@ -34,6 +37,6 @@ def explain(text: str | None) -> dict | None:
             return out(not nc, False if nd else "same" if sa else True, True)
     if "all rights reserved" in t or "standard digital file" in t:
         return {"name": name, "sell": False, "change": False, "credit": True,
-                "plain": "Print it for yourself only. Don't sell prints, and don't share the file or changed versions."}
+                "share": False, "plain": "Print it for yourself only. Don't sell prints, and don't share the file or changed versions."}
     return {"name": name, "sell": None, "change": None, "credit": None,
             "plain": "Read this license on the model's page before you sell or share anything."}

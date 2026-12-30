@@ -15,6 +15,7 @@ import urllib.request
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
+from conftest import HOME
 from studio3d.bambu import state  # noqa: E402
 from studio3d.bambu import discover as finder  # noqa: E402
 from studio3d.bambu.discover import parse  # noqa: E402
@@ -702,7 +703,7 @@ def test_drying_protects_other_filament(fake):
 
 def test_page_streams_status_and_camera(fake, tmp_path):
     s = App(0, str(tmp_path / "out"), str(tmp_path))
-    door = {"X-Engine-Secret": s.secret, "X-Person": "test"}
+    door = {**HOME, "X-Engine-Secret": s.secret, "X-Person": "test"}
     threading.Thread(target=s.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{s.server_address[1]}/api/printer/"
     try:

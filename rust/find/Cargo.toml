@@ -1,0 +1,21 @@
+[package]
+name = "studio3d-find"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Finding a model on another site and bringing it in, with its creator and license."
+
+[dependencies]
+htmlize = { version = "1.1.0", features = ["unescape"] }
+plist = "1.11.1"
+regex = "1.13.2"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+studio3d-spools = { path = "../spools" }
+ureq = { version = "3.6.1", default-features = false, features = ["rustls", "platform-verifier"] }
+url = "2.5.9"
+xattr = "1.7.0"
+zip = { version = "9.10.1", default-features = false, features = ["deflate", "deflate64"] }
+
+[lints]
+workspace = true

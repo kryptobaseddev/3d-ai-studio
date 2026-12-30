@@ -1,0 +1,38 @@
+/** What an admin can let a person do. An admin may do all of it. The Python side is harness/studio3d/app/people.py. */
+export const RIGHTS = ["prints", "chat", "credits"] as const;
+export type Right = (typeof RIGHTS)[number] | "admin";
+
+/** Who is asking, as the rest of the server sees them. */
+export interface Person { id: string; name: string; email: string; admin: boolean; home: string; may: Right[] }
+
+const NO: Record<Right, string> = {
+  admin: "Only an admin can do that.", prints: "An admin hasn't given you the printers yet.",
+  chat: "An admin hasn't given you the chat yet.", credits: "An admin hasn't let you spend Meshy credits yet.",
+};
+export const refusal = (r: Right) => Response.json({ error: NO[r] }, { status: 403 });
+
+/**
+ * The engine's routes that need more than being signed in. This is the one list, because parts of the engine are Python and
+ * parts are Rust. A path ending in * takes everything below it, and the first match counts. tests/test_people.py fails when a
+ * new changing route is in neither this list nor its own.
+ */
+const RULES: [method: "GET" | "POST" | "*", path: string, right: Right | null][] = [
+  ["POST", "/api/printer/save", "admin"], ["POST", "/api/printer/remove", "admin"], ["POST", "/api/printer/allow", "admin"], ["POST", "/api/printer/discover", "admin"],
+  ["POST", "/api/printer/*", "prints"], ["GET", "/api/printer/camera.mjpg", "prints"],
+  ["POST", "/api/print/refuse", null], ["POST", "/api/print/*", "prints"],
+  ["POST", "/api/spools/list", null], ["POST", "/api/spools/get", null], ["POST", "/api/spools/find", null], ["POST", "/api/spools/address", null], ["POST", "/api/spools*", "prints"],
+  ["POST", "/api/print-settings/save", "prints"], ["POST", "/api/print-settings/undo", "prints"], ["POST", "/api/print-settings/delete", "prints"],
+  ["POST", "/api/maker/keys", "admin"], ["POST", "/api/maker/test", "admin"], ["POST", "/api/maker/blender", "admin"], ["POST", "/api/maker/engine", "admin"],
+  ["POST", "/api/find/connect", "admin"],
+  // these open a window on the computer running the app
+  ["POST", "/api/open", "admin"], ["POST", "/api/open-connect", "admin"],
+  ["*", "/api/storage*", "admin"], ["*", "/api/shelf/folder", "admin"],
+];
+
+export function needed(method: string, path: string): Right | null {
+  const m = method === "HEAD" ? "GET" : method;
+  // the engine reads %2F and friends as what they stand for, so this must as well
+  let p: string;
+  try { p = decodeURIComponent(path); } catch { return "admin"; }
+  return RULES.find(([how, at]) => (how === "*" || how === m || (how === "POST" && m !== "GET")) && (at.endsWith("*") ? p.startsWith(at.slice(0, -1)) : p === at))?.[2] ?? null;
+}

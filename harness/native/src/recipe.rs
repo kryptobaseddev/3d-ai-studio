@@ -23,7 +23,13 @@ fn names(values: &str) -> Result<sums::Names, String> {
         .collect()
 }
 
-type Part<'py> = (String, String, String, Bound<'py, PyArray2<f64>>, Bound<'py, PyArray2<i64>>);
+type Part<'py> = (
+    String,
+    String,
+    String,
+    Bound<'py, PyArray2<f64>>,
+    Bound<'py, PyArray2<i64>>,
+);
 type Answer<'py> = (Vec<Part<'py>>, Vec<String>, Vec<String>);
 
 /// (problem or None, (parts, notes, warnings)). Triangles stay within `fine` mm of the true shape.
@@ -44,17 +50,28 @@ pub fn recipe<'py>(
         let mut left = most;
         let mut parts = vec![];
         for p in d.parts {
-            let t = files::triangles(&limit.ctx, &p.solid, fine).map_err(|e| if limit.ctx.is_canceled() { TOO_MUCH.into() } else { e })?;
-            left = left.checked_sub(t.faces.len()).ok_or("those settings make this template too detailed; use fewer or bigger parts")?;
-            let v = Array2::from_shape_vec((t.points.len(), 3), t.points.into_iter().flatten().collect()).map_err(|e| e.to_string())?;
-            let f = Array2::from_shape_vec((t.faces.len(), 3), t.faces.into_iter().flatten().map(i64::from).collect()).map_err(|e| e.to_string())?;
+            let t = files::triangles(&limit.ctx, &p.solid, fine)
+                .map_err(|e| if limit.ctx.is_canceled() { TOO_MUCH.into() } else { e })?;
+            left = left
+                .checked_sub(t.faces.len())
+                .ok_or("those settings make this template too detailed; use fewer or bigger parts")?;
+            let v = Array2::from_shape_vec((t.points.len(), 3), t.points.into_iter().flatten().collect())
+                .map_err(|e| e.to_string())?;
+            let f = Array2::from_shape_vec(
+                (t.faces.len(), 3),
+                t.faces.into_iter().flatten().map(i64::from).collect(),
+            )
+            .map_err(|e| e.to_string())?;
             parts.push((p.name, p.color, p.piece, v, f));
         }
         Ok((parts, d.notes, d.warnings))
     });
     match done {
         Ok((parts, notes, warnings)) => {
-            let parts = parts.into_iter().map(|(n, c, p, v, f)| (n, c, p, v.into_pyarray(py), f.into_pyarray(py))).collect();
+            let parts = parts
+                .into_iter()
+                .map(|(n, c, p, v, f)| (n, c, p, v.into_pyarray(py), f.into_pyarray(py)))
+                .collect();
             (None, (parts, notes, warnings))
         }
         Err(e) => (Some(e), Default::default()),

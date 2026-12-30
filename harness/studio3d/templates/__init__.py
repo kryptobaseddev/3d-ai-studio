@@ -3,7 +3,8 @@
 Three kinds look the same to everyone who uses them:
 - built in: the Python tools in studio3d/tools
 - shipped: folders in templates/shipped, data only
-- mine: folders in the config folder, made here or brought in from a file, data only
+- people's own: items in the library (studio3d/shelf), made here or brought in from a file, data only. Their id is random; the
+  name they were once saved under still finds them
 
 A data template is template.json, a picture and sometimes files. It is either saved choices for
 another template (``base`` and ``values``) or a ``recipe`` of shapes. None of it is ever run as code.
@@ -26,7 +27,7 @@ import time
 import zipfile
 from urllib.parse import urlparse
 
-from ..profiles import config_dir
+from ..shelf import store
 from ..spec import slugify
 
 FORMAT = 1
@@ -40,47 +41,78 @@ SHAPE = "any_model"
 WORDS = {"name": 60, "blurb": 160, "keywords": 300, "author": 60, "licence": 80}
 
 
-def mine_dir() -> str:
-    return os.path.join(config_dir(), "templates")
-
-
-def _reserved(tid: str) -> bool:
-    from ..tools.core import TOOLS
-    return tid in TOOLS or tid in ("manage", "new")
+def me() -> tuple[str, str]:
+    """The person this is for: their id and name."""
+    from ..app.people import person
+    from ..shelf import carry
+    return person.get() or carry.first()
 
 
 # ---------------------------------------------------------------- finding them
 
+def _shipped(tid: str) -> str:
+    d = os.path.join(SHIPPED, tid)
+    return d if os.path.isfile(os.path.join(d, "template.json")) else ""
+
+
+def _item(tid: str) -> dict | None:
+    """The library's record of a template, by its id or the name it had before there were ids."""
+    who = me()[0]
+    try:
+        d = store.get(who, tid if store.is_id(tid) else store.was(who, tid) or "")
+    except FileNotFoundError:
+        return None
+    return d if d["kind"] == "template" else None
+
+
 def folder(tid: str) -> tuple[str, str] | None:
-    """(folder, "mine" or "shipped"), or None. The id can't lead anywhere else."""
+    """(folder, "mine", "shared" or "shipped"), or None. The id can't lead anywhere else."""
     if not isinstance(tid, str) or not _ID.fullmatch(tid) or len(tid) > 60:
         return None
-    for root, kind in ((mine_dir(), "mine"), (SHIPPED, "shipped")):
-        d = os.path.join(root, tid)
-        if os.path.isfile(os.path.join(d, "template.json")):
-            return d, kind
-    return None
+    if d := _shipped(tid):
+        return d, "shipped"
+    d = _item(tid)
+    at = d and store.folder(me()[0], d["id"])
+    return (at, "mine" if d["mine"] else "shared") if at else None
 
 
 def tools() -> dict:
-    """Every data template as a Tool, by id."""
+    """Every data template this person can use, as a Tool, by id."""
     out = {}
-    for root in (SHIPPED, mine_dir()):
-        for tid in sorted(os.listdir(root)) if os.path.isdir(root) else ():
-            if folder(tid) and (t := tool(tid)):
-                out[tid] = t
+    for tid in sorted(os.listdir(SHIPPED)):
+        if t := tool(tid):
+            out[tid] = t
+    for d in reversed(store.listing(me()[0])):
+        if d["kind"] == "template" and (t := _read(os.path.join(store.root(), d["id"], f"v{d['version']}"))):
+            out[d["id"]] = t
     return out
 
 
 def tool(tid: str):
     at = folder(tid)
-    if not at:
-        return None
-    p = os.path.join(at[0], "template.json")
+    return _read(at[0]) if at else None
+
+
+def _read(where: str):
+    p = os.path.join(where, "template.json")
     try:
         return _tool(p, os.stat(p).st_mtime_ns)
     except (ValueError, OSError, KeyError, TypeError):   # a damaged one never takes the rest down
         return None
+
+
+def fitting(tid: str, params: dict | None = None):
+    """For something made earlier: the template as it is, or the version that has these settings, even if its maker deleted it since."""
+    t = tool(tid)
+    who = me()[0]
+    iid = tid if store.is_id(tid) else store.was(who, tid)
+    if not iid or t and not set(params or {}) - {p.name for p in t.params}:
+        return t
+    for v in store.versions(iid):
+        at = store.folder(who, iid, v)
+        if at and (old := _read(at)) and not set(params or {}) - {p.name for p in old.params}:
+            return old
+    return t
 
 
 @functools.lru_cache(maxsize=2000)
@@ -262,23 +294,15 @@ def check(d: dict, where: str, own: bool = False) -> tuple[dict, object, object]
 
 @contextlib.contextmanager
 def _draft():
-    os.makedirs(mine_dir(), exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".new-", dir=mine_dir()) as d:
+    with tempfile.TemporaryDirectory(prefix="template-") as d:
         yield d
 
 
-def _free_id(want: str) -> str:
-    want = (want if _ID.fullmatch(want or "") else slugify(want or "")[:50].strip("-")) or "template"
-    want = re.sub(r"[^a-z0-9]+", "-", want).strip("-") or "template"
-    tid, n = want, 2
-    while _reserved(tid) or folder(tid) or os.path.exists(os.path.join(mine_dir(), tid)):
-        tid, n = f"{want}-{n}", n + 1
-    return tid
-
-
-def _settle(draft: str, d: dict, tool_, build, tid: str) -> str:
-    """Move a checked draft into place in one step."""
-    d["id"] = tid
+def _settle(draft: str, d: dict, build, change: str | None = None, who: tuple[str, str] | None = None, shared: bool = False) -> str:
+    """Put a checked draft in the library, as a new template or a new version of one."""
+    whose, name = who or me()
+    tid = change or store.new_id("template")
+    was, d["id"] = d["id"], tid
     d.setdefault("made", int(time.time()))
     pic = os.path.join(draft, "picture.webp")
     if not os.path.isfile(pic) and build is not None and hasattr(build, "parts"):
@@ -292,14 +316,19 @@ def _settle(draft: str, d: dict, tool_, build, tid: str) -> str:
             pass
     with open(os.path.join(draft, "template.json"), "w", encoding="utf-8") as f:
         json.dump(d, f, indent=1, ensure_ascii=False)
-    home = os.path.join(mine_dir(), tid)
-    with _write:
-        old = draft + "-old"
-        if os.path.isdir(home):
-            os.rename(home, old)
-        shutil.copytree(draft, home)
-        shutil.rmtree(old, ignore_errors=True)
-    return tid
+    if change:
+        store.renew(whose, tid, draft, name=d["name"], **about(d))
+        return tid
+    facts = about(d)
+    allowed = "script" not in d and (facts.get("licence") or {}).get("share") is not False
+    return store.add(whose, "template", d["name"], draft, iid=tid, creator=name, about=facts, shared=shared and allowed, was=was)
+
+
+def about(d: dict) -> dict:
+    """What the library should know of a template without opening it."""
+    from ..find import licences
+    return {"script": "script" in d, **({"creator": d["author"]} if d.get("author") else {}), **({"page": d["source"]} if d.get("source") else {}),
+            **({"licence": licences.explain(d["licence"])} if d.get("licence") else {})}
 
 
 def small_picture(src, dst: str) -> None:
@@ -336,10 +365,12 @@ def save(name: str, base: str | None = None, values: dict | None = None, ask: li
     ``change`` is one of your own templates to replace.
     """
     from ..tools import core
-    if change and (folder(change) or ("", ""))[1] != "mine":
-        raise ValueError("only your own templates can be changed; save it as a new one")
+    if change:
+        if (folder(change) or ("", ""))[1] != "mine":
+            raise ValueError("only your own templates can be changed; save it as a new one")
+        change = _item(change)["id"]
     with _draft() as draft:
-        d = {"format": FORMAT, "name": name, "blurb": blurb, "keywords": keywords, "source": source}
+        d = {"format": FORMAT, "name": name, "blurb": blurb, "keywords": keywords, "source": source, **_credit(change or base)}
         if recipe is not None:
             d.update(params=params or [], recipe=recipe, group=group)
         elif script is not None:
@@ -375,8 +406,19 @@ def save(name: str, base: str | None = None, values: dict | None = None, ask: li
                         kept[p.name] = v
                 d.update(base=t.id, values=kept, ask=ask, group=group or t.group)
         d, t, b = check(d, draft, own=True)
-        tid = _settle(draft, d, t, b, change or _free_id(d["name"]))
+        tid = _settle(draft, d, b, change)
     return details(tid)
+
+
+def _credit(tid: str | None) -> dict:
+    """What a template made from another keeps of it: who made that one, and its license."""
+    at = folder(tid) if tid else None
+    if not at or at[1] == "shipped":
+        return {}
+    with open(os.path.join(at[0], "template.json"), encoding="utf-8") as f:
+        first = json.load(f)
+    maker = first.get("author") or (_item(tid)["creator"] if at[1] == "shared" else "")
+    return {k: v for k, v in (("author", maker), ("licence", first.get("licence")), ("source", first.get("source"))) if v}
 
 
 def is_shape(tid: str) -> bool:
@@ -391,8 +433,10 @@ def is_shape(tid: str) -> bool:
 
 
 def details(tid: str) -> dict:
-    """What the manage screen and agents see."""
+    """What agents and the command line see."""
     at = folder(tid)
+    if at and at[1] != "shipped":
+        tid = _item(tid)["id"]
     if not at:
         raise ValueError(f"there is no template called {tid!r}")
     with open(os.path.join(at[0], "template.json"), encoding="utf-8") as f:
@@ -408,6 +452,7 @@ def edit(tid: str, ask: list | None = None, **new) -> dict:
     at = folder(tid)
     if not at or at[1] != "mine":
         raise ValueError("only your own templates can be changed")
+    tid = _item(tid)["id"]
     p = os.path.join(at[0], "template.json")
     with _write:
         with open(p, encoding="utf-8") as f:
@@ -426,6 +471,7 @@ def edit(tid: str, ask: list | None = None, **new) -> dict:
         with open(p + ".new", "w", encoding="utf-8") as f:
             json.dump(d, f, indent=1, ensure_ascii=False)
         os.replace(p + ".new", p)
+        store.edit(me()[0], tid, name=d["name"])
     return details(tid)
 
 
@@ -433,34 +479,19 @@ def delete(tid: str) -> None:
     at = folder(tid)
     if not at or at[1] != "mine":
         raise ValueError("only your own templates can be deleted; hide this one instead")
-    with _write:
-        shutil.rmtree(at[0])
-        mark(tid, star=False, hide=False)
+    store.delete(me()[0], _item(tid)["id"])
 
 
-# ---------------------------------------------------------------- stars and hidden ones
+# ---------------------------------------------------------------- stars and hidden ones, each person their own
 
 def marks() -> dict:
-    try:
-        with open(os.path.join(mine_dir(), "marks.json"), encoding="utf-8") as f:
-            d = json.load(f)
-        return {k: [x for x in d.get(k, []) if isinstance(x, str)] for k in ("star", "hide")}
-    except (OSError, ValueError, AttributeError):
-        return {"star": [], "hide": []}
+    return store.marks(me()[0])
 
 
 def mark(tid: str, **want: bool) -> dict:
-    with _write:
-        m = marks()
-        for k, on in want.items():
-            if on is not None and k in m:
-                m[k] = [x for x in m[k] if x != tid] + ([tid] if on else [])
-        os.makedirs(mine_dir(), exist_ok=True)
-        p = os.path.join(mine_dir(), "marks.json")
-        with open(p + ".new", "w", encoding="utf-8") as f:
-            json.dump(m, f)
-        os.replace(p + ".new", p)
-    return m
+    d = _item(tid)
+    store.mark(me()[0], d["id"] if d else tid, **{k: v for k, v in want.items() if k in ("star", "hide")})
+    return marks()
 
 
 # ---------------------------------------------------------------- sharing
@@ -468,7 +499,7 @@ def mark(tid: str, **want: bool) -> dict:
 def share(ids: list[str], all_mine: bool = False) -> tuple[str, bytes]:
     """One file with one or more of the data templates in it. ``all_mine`` leaves out the ones that can't be shared."""
     from ..tools import core
-    buf = io.BytesIO()
+    buf, inners = io.BytesIO(), set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for tid in dict.fromkeys(ids):
             at = folder(tid)
@@ -478,20 +509,23 @@ def share(ids: list[str], all_mine: bool = False) -> tuple[str, bytes]:
                 if all_mine:
                     continue
                 raise ValueError("a template made from a chat model only works in this app. Share its STL, or ask Bambuly to write it as a recipe")
+            stem = tid if at[1] == "shipped" else slugify(details(tid)["name"])[:50] or tid
+            inner = stem if stem not in inners else f"{stem}-{len(inners)}"
+            inners.add(inner)
             for base, dirs, names in os.walk(at[0]):
                 for n in sorted(names):
                     p = os.path.join(base, n)
                     rel = os.path.relpath(p, at[0]).replace(os.sep, "/")
                     if rel in ("template.json", "picture.webp") or _FILE.fullmatch(rel):
-                        z.write(p, f"{tid}/{rel}")
+                        z.write(p, f"{inner}/{rel}")
         if ids and not z.namelist():
             raise ValueError("none of your templates can be shared as a file: they were made from chat models, which only work in this app")
     if not ids:
         raise ValueError("pick a template to share")
-    return (ids[0] if len(ids) == 1 else "templates") + END, buf.getvalue()
+    return (inner if len(ids) == 1 else "templates") + END, buf.getvalue()
 
 
-def bring_in(body: bytes) -> dict:
+def bring_in(body: bytes, who: str | None = None, name: str = "", shared: bool = False) -> dict:
     """Take templates out of a file somebody made. Only known names, kinds and sizes get past."""
     from ..tools.core import FILES
     ends = tuple(e for v in FILES.values() for e in v)
@@ -528,7 +562,7 @@ def bring_in(body: bytes) -> dict:
         left[0] -= len(data)
         return data
 
-    added, failed = [], []
+    added, failed, whose = [], [], (who, name) if who else None
     for key, files in found.items():
         name = key or "template"
         try:
@@ -555,7 +589,7 @@ def bring_in(body: bytes) -> dict:
                 for n in os.listdir(os.path.join(draft, "files")) if os.path.isdir(os.path.join(draft, "files")) else ():
                     if f"files/{n}" not in used:
                         os.remove(os.path.join(draft, "files", n))
-                added.append(details(_settle(draft, d, t, b, _free_id(d["id"]))))
+                added.append(details(_settle(draft, d, b, None, whose, shared)))
         except ValueError as e:
             failed.append({"name": name, "why": str(e)})
     if not added:

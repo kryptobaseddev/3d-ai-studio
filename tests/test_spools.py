@@ -11,9 +11,11 @@ import zipfile
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
+from conftest import HOME
 from studio3d.easy import printer  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
-from studio3d.spools import ams, api, catalog, rust, store, tags, track  # noqa: E402
+from studio3d import rust  # noqa: E402
+from studio3d.spools import ams, api, catalog, store, tags, track  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 U1, U2 = "A" * 32, "B" * 32
@@ -302,7 +304,7 @@ def page(tmp_path):
     threading.Thread(target=s.serve_forever, daemon=True).start()
 
     def req(path, body=None, person="test"):
-        r = urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}", headers={"X-Engine-Secret": s.secret},
+        r = urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}", headers={**HOME, "X-Engine-Secret": s.secret},
                                    data=None if body is None else json.dumps(body).encode())
         if person:
             r.add_header("X-Person", person)

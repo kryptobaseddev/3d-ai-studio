@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { z } from "zod";
 import { api, load } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { Button, ErrorNote, Field, Switch } from "../../ui";
 
 const SERVICES = {
@@ -26,7 +26,7 @@ function useTest(service: Service | "blender", on: boolean) {
 
 /** Which Claude is answering, in the corner of a chat. */
 export function Using() {
-  const { data } = useTest("claude", true);
+  const { data } = useTest("claude", useMay()("admin"));
   return data?.model ? <small className="soft">{data.model}</small> : null;
 }
 

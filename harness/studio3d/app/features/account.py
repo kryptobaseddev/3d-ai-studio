@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 
+from ...shelf import store
 from .. import auth
 from ..server import in_container, lan_ip
 from ..web import Feature, Request
@@ -13,22 +14,51 @@ def _status(req: Request) -> dict:
     open_to_network = os.environ.get("APP_HOST", "127.0.0.1") not in ("127.0.0.1", "localhost", "::1")
     if not url and open_to_network and not inside and (ip := lan_ip()):
         url = f"{'https' if os.environ.get('STUDIO3D_HTTPS') == '1' else 'http'}://{ip}:{os.environ.get('APP_PORT', '8765')}"
-    return {"agents": auth.agents(), "phone_url": url or None, "container": inside}
+    return {"agents": auth.agents(req.app.home), "phone_url": url or None, "container": inside}
 
 
 def _new_agent(req: Request) -> dict:
-    return auth.new_agent(req.json().get("name") or "")
+    return auth.new_agent(req.json().get("name") or "", req.app.home)
 
 
 def _allow_agent(req: Request) -> dict:
     d = req.json()
-    auth.allow(d["id"], d["what"], d.get("on") is True)
-    return {"agents": auth.agents()}
+    auth.allow(d["id"], d["what"], d.get("on") is True, req.app.home)
+    return {"agents": auth.agents(req.app.home)}
 
 
 def _remove_agent(req: Request) -> dict:
-    auth.remove_agent(req.json()["id"])
-    return {"agents": auth.agents()}
+    auth.remove_agent(req.json()["id"], req.app.home)
+    return {"agents": auth.agents(req.app.home)}
+
+
+def _whose(req: Request) -> dict:
+    """Whose agent holds this key, so the web server can look up what that person may do."""
+    a = auth.agent(f"Bearer {req.json()['key']}")
+    return {"home": a["home"] if a else None}
+
+
+def _connected(req: Request) -> dict:
+    """The person pressed Allow for an agent that signs in."""
+    d = req.json()
+    return auth.connected(d["client"], d.get("name") or "", req.app.home)
+
+
+def _of(req: Request) -> dict:
+    a = auth.of(req.app.home, client=req.json()["client"])
+    return {"id": a["id"] if a else None}
+
+
+def _gone(req: Request) -> dict:
+    """An admin removed a person. Their folder and keys go; the web server deletes the account and the chats."""
+    home = req.json()["home"]
+    req.app.need("admin")
+    with req.app.lock:
+        req.app.main.forget(home)
+        if user := req.json().get("user"):
+            store.leave(user, req.app.user)
+    auth.forget(home)
+    return {"gone": True}
 
 
 # all of these need a signed-in person: an agent must never be able to widen what it may do
@@ -37,4 +67,9 @@ FEATURE = Feature("account", {
     "POST /api/account/agent": _new_agent,
     "POST /api/account/agent/allow": _allow_agent,
     "POST /api/account/agent/remove": _remove_agent,
+}, private={
+    "POST /private/agent-owner": _whose,
+    "POST /private/agent-connected": _connected,
+    "POST /private/agent-of": _of,
+    "POST /private/person-gone": _gone,
 })

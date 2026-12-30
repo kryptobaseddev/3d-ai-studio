@@ -6,7 +6,7 @@ import os
 import tempfile
 from urllib.parse import unquote
 
-from ... import templates as X, tools as T
+from ... import shelf, templates as X, tools as T
 from ...tools import core
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, one_of, text, yes
@@ -35,11 +35,11 @@ def bring(app, name: str, body: bytes) -> dict:
     if ext.lower() not in core.FILES["model"]:
         with app.lock:
             return X.bring_in(body)
-    with tempfile.TemporaryDirectory() as d, app.lock:
+    with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "model" + ext.lower())
         with open(path, "wb") as f:
             f.write(body)
-        return {"added": [X.from_model(path, stem.replace("_", " ").replace("-", " ").strip()[:60] or "My model")], "failed": []}
+        return {"added": [shelf.add_model(*X.me(), path, shelf.title(stem))], "failed": []}
 
 
 def _share(req: Request) -> Response:
@@ -162,8 +162,8 @@ FEATURE = Feature("templates", {
           "change": text("id of the person's own template to replace")}, ("name",)),
     Tool("template_edit", "Rename or describe one of the person's own templates, or star or hide any design tool.", _t_edit,
          {"id": text(), "name": text(), "blurb": text(), "group": GROUP, "keywords": text(), "star": yes(), "hide": yes()}, ("id",)),
-    Tool("template_bring", "Bring in a template someone shared, or turn a model in the app into a template by its `file` name. Without `file` it "
-         "returns an address to send a shared template file to.", _t_bring, {"file": text()}),
+    Tool("template_bring", "Bring in a template file someone sent, by its `file` name. A model file goes into the library's models. "
+         "Without `file` it returns an address to send a template file to.", _t_bring, {"file": text()}),
     Tool("template_share", "Pack templates into one file to give to someone.", _t_share, {"ids": WORDS}, ("ids",)),
     Tool("template_delete", "Delete one of the person's own templates for good. Only when they asked.", lambda call, id: X.delete(id) or {"deleted": id},
          {"id": text()}, ("id",), "careful"),

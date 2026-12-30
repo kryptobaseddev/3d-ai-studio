@@ -5,13 +5,14 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { load } from "../../lib/api";
 import { changePassword, endSession, sessions, signOut, startPairing } from "../../lib/auth";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { waiting } from "../../lib/install";
 import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
 import { Memory } from "./Memory";
 import { Agents, Outsider } from "./Agent";
+import { People } from "./People";
 import { Qr } from "./Qr";
 import { Storage } from "./Storage";
 import { TwoStep } from "./TwoStep";
@@ -24,18 +25,20 @@ type Account = z.infer<typeof Account>;
 export function Settings() {
   const { data, error, refetch } = useQuery(load("/api/account", Account));
   const reload = () => void refetch();
+  const may = useMay();
   return (
     <Page title="Settings">
       <ErrorNote>{error?.message}</ErrorNote>
       {!data ? <Skeleton height={160} /> : (
         <div className="split">
           <div className="stack">
-            <Connect />
-            <Memory />
-            <FindSettings />
+            {may("admin") && <People />}
+            {may("admin") && <Connect />}
+            {may("chat") && <Memory />}
+            {may("admin") && <FindSettings />}
             <Agents list={data.agents} reload={reload} />
           </div>
-          <div className="stack"><Phone account={data} /><Install /><Me /><TwoStep /><Devices /><Storage /></div>
+          <div className="stack"><Phone account={data} /><Install /><Me /><TwoStep /><Devices />{may("admin") && <Storage />}</div>
         </div>
       )}
     </Page>

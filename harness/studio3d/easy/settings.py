@@ -10,6 +10,7 @@ import json
 import os
 import zipfile
 
+from ..rust import either
 from . import brands
 
 BUNDLE_VERSION = "02.09.00.89"
@@ -110,6 +111,7 @@ def _match_maker(f: dict, pk: str, mat: str, layer: float, process: dict, filame
     return said + (f", for walls at about {speed:.0f} mm/s." if f["nozzle"][0]["speed"] else ".")
 
 
+@either
 def build(printer_key: str, material: str, goal: str, brand: str | None = None,
           changes: dict | None = None) -> dict:
     """Return {process, filament, layer_mm, notes}: two importable Bambu presets. `changes` are single settings, see options.py."""
@@ -221,6 +223,7 @@ def flatten(base: str, kind: str, name: str, overlay: dict | None = None, _depth
     return out
 
 
+@either
 def write_slicer_profiles(printer_key: str, preset: dict, out_dir: str, base: str | None = None) -> dict:
     """Write full machine/process/filament JSON for `BambuStudio --load-settings`."""
     base = base or profiles_dir()
@@ -243,6 +246,7 @@ def write_slicer_profiles(printer_key: str, preset: dict, out_dir: str, base: st
     return paths
 
 
+@either
 def write_filaments(printer_key: str, presets: list[dict], colors: list[str], out_dir: str) -> list[str]:
     """One full filament file for each color, in the order of the colors."""
     paths = []
@@ -255,6 +259,7 @@ def write_filaments(printer_key: str, presets: list[dict], colors: list[str], ou
     return paths
 
 
+@either
 def model_id(printer_key: str) -> str | None:
     """Bambu's short code for the printer model, such as N10."""
     base = profiles_dir()

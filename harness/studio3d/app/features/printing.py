@@ -18,11 +18,12 @@ JOB_FILES = {"print.stl", "part.stl", "fins.stl", "print.glb", "plate.3mf", "pri
 
 
 def _home(req: Request) -> dict:
+    here = "admin" in req.app.may              # these open a window on the computer running the app
     return {"goals": {k: {"label": g["label"], "about": g["about"]} for k, g in settings.GOALS.items()},
             "brands": ["Bambu Lab", "ELEGOO", "SUNLU"],
             "materials": sorted(settings.MATERIALS), "models": [p["tag"] for p in settings.PRINTERS.values()],
             "printers": printer.list_printers(), "slicer": pipeline.slicer_status(),
-            "can_open_studio": pipeline.can_open(), "can_open_connect": pipeline.can_connect(),
+            "can_open_studio": here and pipeline.can_open(), "can_open_connect": here and pipeline.can_connect(),
             "downloads": [{"name": d["name"]} for d in sources.recent_downloads(req.app.downloads)]}
 
 
@@ -243,7 +244,7 @@ def _t_overview(call: Call) -> dict:
         "shape_model_engines": {"sculta": True, "blender": "ready" if engines.ready("blender") else "the first use asks the person to set it up"
                                 if engines.blender_kind() else False},
         "can_slice": pipeline.slicer_status()["ready"],
-        "can_open": [n for n, on in (("studio", pipeline.can_open()), ("connect", pipeline.can_connect())) if on],
+        "can_open": [n for n, can in (("studio", pipeline.can_open), ("connect", pipeline.can_connect)) if "admin" in call.app.may and can()],
         "choices": {"goal": {k: g["about"] for k, g in settings.GOALS.items()},
                     "brands_with_own_settings": {b: brands.lines(b) for b in ("ELEGOO", "SUNLU")},
                     "plate_mm": {k: p["bed"] for k, p in settings.PRINTERS.items()}}}
@@ -377,7 +378,7 @@ FEATURE = Feature("printing", {
                       "slots": {"type": "object", "description": 'for a print in several colors, the slot of each: {"1": [32, 0], "2": [32, 1]}. Left out, the nearest loaded colors are used'},
                       "plate_is_ready": yes("true only if the person said so, or you saw it with printer_camera just now: the build plate is on the bed, "
                                              "empty and clean. A bare black bed with markings means the plate is missing")},
-         ("job", "printer"), "careful"),
+         ("job", "printer"), "careful", needs="prints"),
     Tool("print_withdraw", "Take back a print request the person has not answered yet.", _t_withdraw, {"job": text()}, ("job",)),
     Tool("print_edit", "Rename a print or change the note kept with it. Its `job` stays the same.", lambda call, **d: edit(call.app, d),
          {"job": text(), "name": text(), "note": text("replaces the note; empty removes it")}, ("job",)),
@@ -387,5 +388,5 @@ FEATURE = Feature("printing", {
          lambda call, **d: delete(call.app, d), {"jobs": NAMES, "designs": NAMES}, kind="careful"),
     Tool("print_open", "Open a job on the computer running the app, in Bambu Studio or Bambu Connect, where the person checks it "
          "and presses Print. Works without Developer Mode.", _t_open,
-         {"job": text(), "app": one_of(("studio", "connect"))}, ("job",)),
+         {"job": text(), "app": one_of(("studio", "connect"))}, ("job",), needs="admin"),
 ])

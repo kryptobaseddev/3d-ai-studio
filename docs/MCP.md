@@ -2,7 +2,15 @@
 
 Settings, Agents (MCP): pick Claude Code, Claude Desktop, Cursor or Other, press Connect, copy what it shows. Each agent gets its own
 key, so one can be removed without touching the others. The app must be reachable from where the agent runs: `localhost` on the same
-computer, the app's network address otherwise. claude.ai on the web can't reach an app at home.
+computer, the app's network address otherwise. claude.ai reaches it only
+at a public https address.
+
+**Claude without a key.** When `STUDIO3D_URL` is an https address the internet can reach, Settings also offers Claude: add the app's `/mcp`
+address in Claude under Customize, Connectors, sign in here, press Allow. This covers claude.ai, Claude Desktop and the phone apps. The agent then
+shows in Settings like any other, switches off, and removing it there ends it at once. Claude Code can sign in this way too, also at
+`http://localhost:8765/mcp` on the app's own computer when `STUDIO3D_URL` is empty.
+
+A key belongs to the person who made it. The agent sees their things only, and can do what an admin lets that person do.
 
 Agents get everything a person can do in the app: printers, print jobs, all print and filament settings, spools, files, finding
 models, the design tools, and building models from scripts. Ask one for `overview` to see it work.
@@ -41,11 +49,19 @@ FEATURE = Feature("things", {…}, tools=[
   yourself. `call.link(path)` gives an address (or, over stdio, the path) to fetch a file from. `call.page("/prints")` is a screen to send the person to.
 - Return JSON data, or a list of content blocks to include `picture(path)`.
 - The last argument is `"read"`, `"change"` or `"careful"` (can't be undone). Agents' apps use it to decide what to confirm.
+- Add `needs="prints"` for a tool that touches printers or filament, and `needs="admin"` for one that changes the app itself.
 - Before starting a print check `call.may("prints")`, and before spending check `call.may("credits")`; otherwise leave a question for the person.
   Say what was done with `call.did("…")`, which shows beside the agent in Settings.
 - Raise `ValueError` with a sentence that tells the agent what to do instead.
 - Work over 45 seconds is handed over by itself: the agent gets `working` and calls `work_wait`.
 - The modeling tools in `maker/tools.py` appear here too, with a `project` added. Don't list them twice.
+
+## Signing in
+
+`web/src/server/connect.server.ts` sets up Better Auth's MCP plugin (OAuth). An agent names itself with a web address that describes it (CIMD); it
+can't register itself here, so agents that need that (dynamic registration) use a key. The Allow page (`/connect`) shows every time. A token is
+good for an hour and renews itself for 30 days; each call also checks that the agent is still in Settings and its person may still use the
+app. Only the four `/oauth2` addresses this needs answer, all others of the plugin are shut. Tests: `tests/test_connect.py`.
 
 ## Protocol
 

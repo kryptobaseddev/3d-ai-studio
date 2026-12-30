@@ -4,7 +4,7 @@ mod lay;
 mod mesh;
 mod raster;
 mod recipe;
-mod spools;
+mod records;
 
 use numpy::{
     IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods,
@@ -174,6 +174,6 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(recipe::recipe, m)?)?;
     m.add_function(wrap_pyfunction!(recipe::recipe_step, m)?)?;
     m.add_function(wrap_pyfunction!(lay_on, m)?)?;
-    m.add_function(wrap_pyfunction!(spools::spools, m)?)?;
+    m.add_function(wrap_pyfunction!(records::run, m)?)?;
     Ok(())
 }

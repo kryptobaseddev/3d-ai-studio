@@ -14,6 +14,7 @@ import pytest
 import trimesh
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
+from conftest import HOME
 from studio3d.easy import fins, pipeline, settings, sources, strength  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
 
@@ -194,7 +195,7 @@ def page(tmp_path):
     base = f"http://127.0.0.1:{s.server_address[1]}"
 
     def req(path, body=None, person=None, headers=None):
-        h = {"X-Engine-Secret": s.secret, **({"X-Person": person} if person else {}), **(headers or {})}
+        h = {**HOME, "X-Engine-Secret": s.secret, **({"X-Person": person} if person else {}), **(headers or {})}
         r = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), headers=h)
         try:
             with urllib.request.urlopen(r, timeout=60) as x:

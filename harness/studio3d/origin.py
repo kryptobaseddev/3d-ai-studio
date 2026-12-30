@@ -82,7 +82,10 @@ def why_not(made: dict | None, how: str = "file") -> str | None:
     """None if the model has settings to change, or a sentence for the person saying why it has none."""
     if made and made.get("design"):
         from .tools import core
-        return None if made["design"]["tool"] in core.every() else GONE
+        try:
+            return None if core.made_with(made["design"]["tool"], made["design"]["params"]) else GONE
+        except (ValueError, KeyError):
+            return GONE
     if made and made.get("script") and os.path.exists(made.get("start") or "."):
         return None if made.get("sliders") else FIXED
     return {"meshy": SCULPTED, "resized": RESIZED}.get(how, PLAIN)

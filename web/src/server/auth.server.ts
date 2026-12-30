@@ -6,11 +6,15 @@ import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { getMigrations } from "better-auth/db/migration";
+import { admin } from "better-auth/plugins/admin";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { z } from "zod";
 import brand from "../../../harness/studio3d/app/brand.json";
-import { authSecret, configDir, secure } from "./env.server";
+import { connecting } from "./connect.server";
+import { authSecret, configDir, origin, secure } from "./env.server";
+import { anyone, asPerson, newcomer, people, personAt, personWith, prepare, settle, signupsOpen } from "./people.server";
+import type { Person } from "./rights";
 
 const LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const tidy = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -35,9 +39,11 @@ const pairing = {
   rateLimit: [{ pathMatcher: (p) => p === "/pair/finish", window: 600, max: 20 }],
 } satisfies BetterAuthPlugin;
 
+const ADMIN = Object.values(admin().endpoints).map((e) => e.path);
+
 function build(db: DatabaseSync) {
   return betterAuth({
-    database: db, secret: authSecret(), basePath: "/api/auth",
+    database: db, secret: authSecret(), baseURL: origin(), basePath: "/api/auth",
     // people reach the app by address, by name and through a proxy, so the origin must match the address in use
     trustedOrigins: (req) => { const h = req?.headers.get("host"); return h ? [`http://${h}`, `https://${h}`] : []; },
     emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
@@ -45,15 +51,17 @@ function build(db: DatabaseSync) {
     rateLimit: { enabled: true, window: 60, max: 200, customRules: { "/sign-in/email": { window: 600, max: 10 }, "/sign-up/email": { window: 600, max: 5 }, "/two-factor/*": { window: 600, max: 20 } } },
     advanced: { useSecureCookies: secure(), cookiePrefix: "studio", ipAddress: { ipAddressHeaders: ["x-client-ip"] } },
     telemetry: { enabled: false },
-    databaseHooks: { user: { create: { before: async () => {
-      if (owned(db)) throw new APIError("FORBIDDEN", { message: "This app already has an owner. Sign in instead." });
-    } } } },
-    plugins: [pairing, twoFactor({ issuer: brand.name }), tanstackStartCookies()],
+    databaseHooks: { user: { create: {
+      before: async (user, c) => ({ data: { ...user, ...newcomer(db, user, c?.path) } }),
+      after: async () => settle(db),
+    } } },
+    // roles and blocking come from the admin plugin. Its own addresses are off: people.server.ts has the few we need, with our rules
+    disabledPaths: [...ADMIN, "/token"],
+    plugins: [pairing, people(db), admin({ bannedUserMessage: "This account is blocked. Ask an admin." }), twoFactor({ issuer: brand.name }), ...connecting(db), tanstackStartCookies()],
   });
 }
 type Auth = ReturnType<typeof build>;
 
-const owned = (db: DatabaseSync) => !!db.prepare('select 1 from "user" limit 1').get();
 let ready: Promise<{ auth: Auth; db: DatabaseSync }> | undefined;
 
 /** Opened on first use, with its tables made or brought up to date. */
@@ -64,9 +72,25 @@ function open() {
     chmodSync(path, 0o600);
     const auth = build(db);
     await (await getMigrations(auth.options)).runMigrations();
+    prepare(db);
+    settle(db);
     return { auth, db };
   })());
 }
 export const getAuth = async () => (await open()).auth;
-export const hasOwner = async () => owned((await open()).db);
-export const whoIs = async (headers: Headers) => (await getAuth()).api.getSession({ headers });
+/** Has anyone set the app up yet, and may strangers make an account? */
+export const door = async () => { const { db } = await open(); return { owned: anyone(db), signups: signupsOpen(db) }; };
+/** The signed-in person, with what they may do right now, or null. */
+export async function whoIs(headers: Headers): Promise<(Person & { session: string; twoStep: boolean }) | null> {
+  const { auth, db } = await open();
+  const s = await auth.api.getSession({ headers });
+  const p = s && (db.prepare('select * from "user" where id=?').get(s.user.id) as unknown as Parameters<typeof asPerson>[0] & { banned: number | null; twoFactorEnabled: number | null } | undefined);
+  return p && !p.banned ? { ...asPerson(p), session: s.session.id, twoStep: !!p.twoFactorEnabled } : null;
+}
+export const whoHas = async (id: string) => personWith((await open()).db, id);
+/** What the Allow page shows about the app that is asking. Its name is only what it calls itself, so its address goes with it. */
+export async function whoAsks(client: string) {
+  const r = (await open()).db.prepare('select name from "oauthClient" where "clientId"=?').get(client) as { name: string | null } | undefined;
+  return r ? { name: r.name ?? "", site: new URL(client).host } : null;
+}
+export const whoOwns = async (home: string) => personAt((await open()).db, home);

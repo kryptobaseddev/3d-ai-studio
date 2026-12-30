@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bambuly · Brand and product design</title>
+<link rel="icon" href="../web/public/favicon.ico">
+<link rel="stylesheet" href="ui/fonts.css">
+<link rel="stylesheet" href="ui/tokens.css">
+<link rel="stylesheet" href="ui/guide.css">
+</head>
+<body>
+<nav aria-label="Brand guide">
+  <a href="#home" class="badge"><img src="../web/public/icon.svg" width="32" height="32" alt="Bambuly"> <span>Brand guide</span></a>
+  <div class="jump"><a href="#mark">Logo</a><a href="#system">Style</a><a href="#studio">App</a></div>
+  <div id="modes" role="group" aria-label="Preview theme">
+    <button aria-pressed="true" data-mode="light dark">System</button><button aria-pressed="false" data-mode="light">Light</button><button aria-pressed="false" data-mode="dark">Dark</button>
+  </div>
+</nav>
+<main>
+<article class="cover" id="home">
+  <header><span>Brand &amp; product design</span><span>Edition 01</span></header>
+  <img class="hero" src="identity/lockup-on-dark.svg" alt="Bambuly">
+  <h1>Say it, see it, print it<span>.</span></h1>
+  <figure>
+    <img src="print/nozzle-b.jpg" alt="An orange B on a charcoal build plate. The upright ends in a nozzle just above the bed.">
+    <figcaption><span>01 / Nozzle B</span><span>50.5 × 54 × 3 mm</span></figcaption>
+  </figure>
+  <footer><span>Identity &nbsp; / &nbsp; Form study</span><span>01 — 04</span></footer>
+</article>
+<article id="mark">
+  <header><span>01 &nbsp; / &nbsp; Identity</span><span>64 unit grid</span></header>
+  <h2>A B that prints itself.</h2>
+  <p class="intro">The stem ends in a nozzle. The lower curve comes back under it to form the print bed. The gap keeps the two shapes legible, even in a browser tab.</p>
+  <div class="drawing">
+    <svg viewBox="0 0 620 251" role="img" aria-label="The mark has a 14-unit stem, a 7-unit nozzle gap and a 12-unit bed.">
+      <defs><pattern id="dots" x="61" y="13" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="currentColor" opacity=".25"/></pattern></defs>
+      <rect width="620" height="251" fill="url(#dots)"/>
+      <g transform="translate(62 14) scale(3.5)"><path fill="#FF642B" d="M7 8Q7 5 10 5H37C47.6 5 54.8 11.5 54.8 21C54.8 25.2 53.1 28.6 50.3 31.1C54.9 33.9 57.5 38.1 57.5 43.5C57.5 52.8 50.3 59 39.3 59H10Q7 59 7 56V50Q7 47 10 47H38C45.4 47 45.4 37 38 37H27V27H35.6C42.6 27 42.6 17 35.6 17H21V34L16 40H12L7 34Z"/></g>
+      <g fill="none" stroke="currentColor" stroke-width="1"><path d="M111 78V59H322M111 166H322M156 199H322"/><path d="M86.5 145H62M86.5 178.5H62M69 154V178.5M65 154H73M65 178.5H73"/></g>
+      <g fill="currentColor"><circle cx="111" cy="78" r="3"/><circle cx="111" cy="166" r="3"/><circle cx="156" cy="199" r="3"/>
+      <text x="338" y="64">01   Stem    /  14 u</text><text x="338" y="171">02   Gap     /   7 u</text><text x="338" y="204">03   Bed     /  12 u</text></g>
+    </svg>
+  </div>
+  <div class="duo pair"><a href="identity/lockup-on-light.svg" download><img src="identity/lockup-on-light.svg" alt="Download lockup for light backgrounds"></a><a href="identity/lockup-on-dark.svg" download><img src="identity/lockup-on-dark.svg" alt="Download lockup for dark backgrounds"></a></div>
+  <div class="duo">
+    <div><h3>Give it room</h3><p>Leave one stem width clear on all sides. Use the full signature at 112 px or wider. For smaller spaces, use the tile. Keep the nozzle gap clear in single-color work.</p></div>
+    <div><h3>Keep the silhouette</h3><p>Use the flat master on screens and packaging. Save the dimensional version for photos and prints. Keep it upright, with no added outline, leaves or separate printer symbol.</p></div>
+  </div>
+  <div class="sizes"><img src="../web/public/favicon-16.png" width="16" alt="16 pixel favicon"><img src="../web/public/favicon-32.png" width="32" alt="32 pixel favicon"><img src="../web/public/icon.svg" width="48" alt="48 pixel icon"><img src="../web/public/icon-192.png" width="72" alt="Home screen icon"><span>16 / 32 / 48 / 72 px</span></div>
+  <footer><span>Identity &nbsp; / &nbsp; Construction</span><span>02 — 04</span></footer>
+</article>
+<article id="system">
+  <header><span>02 &nbsp; / &nbsp; Visual language</span><span>Light + dark</span></header>
+  <h2>One hot color.</h2>
+  <p class="intro">Orange draws the eye to the part or the next action. Warm white and graphite leave material colors alone. The interface follows the device’s appearance.</p>
+  <div class="palette">
+    <div style="background:#ff642b;color:#19191b"><b>Filament</b><code>#FF642B</code></div>
+    <div style="background:#19191b;color:#fff"><b>Graphite</b><code>#19191B</code></div>
+    <div style="background:#f7f6f3;color:#19191b"><b>Porcelain</b><code>#F7F6F3</code></div>
+  </div>
+  <table><thead><tr><th>Role</th><th>Light</th><th>Dark</th></tr></thead><tbody>
+  <tr><td>Canvas</td><td><i style="background:#F7F6F3"></i>#F7F6F3</td><td><i style="background:#121315"></i>#121315</td></tr>
+  <tr><td>Surface</td><td><i style="background:#FFFFFF"></i>#FFFFFF</td><td><i style="background:#1B1C1F"></i>#1B1C1F</td></tr>
+  <tr><td>Text</td><td><i style="background:#19191B"></i>#19191B</td><td><i style="background:#F7F6F2"></i>#F7F6F2</td></tr>
+  <tr><td>Supporting text</td><td><i style="background:#595B5E"></i>#595B5E</td><td><i style="background:#B0B2B8"></i>#B0B2B8</td></tr>
+  <tr><td>Links & focus</td><td><i style="background:#A7350B"></i>#A7350B</td><td><i style="background:#FF986D"></i>#FF986D</td></tr>
+  <tr><td>Error text</td><td><i style="background:#A51D2D"></i>#A51D2D</td><td><i style="background:#FF9AA2"></i>#FF9AA2</td></tr>
+  </tbody></table>
+  <p class="note">Use graphite text on orange. Use the link color for small orange text on neutral surfaces. Give every status a written label.</p>
+  <div class="duo type">
+    <div><div class="specimen">Aa<span>42</span></div><h3>Outfit Variable</h3><p>Headings at 680, labels at 550 and body at 400. Use 17 px body text with 1.5 line height. Set headings tightly and let labels wrap.</p></div>
+    <div><div class="specimen mono">0.20<span> mm</span></div><h3>IBM Plex Mono</h3><p>Use medium weight for dimensions, file IDs and technical captions. Keep explanatory text in Outfit. Show a leading zero and put a space before each unit.</p></div>
+  </div>
+  <footer><span>System &nbsp; / &nbsp; Color and type</span><span>03 — 04</span></footer>
+</article>
+<article id="studio">
+  <header><span>03 &nbsp; / &nbsp; Product</span><span>Model detail</span></header>
+  <h2>See the part first.</h2>
+  <p class="intro">Start with the shape, then show its size and origin. Keep saving a model separate from sending work to a machine.</p>
+  <div class="demo" aria-label="Example model detail">
+    <div class="bar"><img src="../web/public/icon.svg" alt="" width="28"><b>Bambuly</b><span>Model library</span><small>Offline preview</small></div>
+    <div class="model">
+      <img src="print/nozzle-b.jpg" alt="Rendered view of the downloadable Nozzle B badge">
+      <div class="details">
+        <small>Core &nbsp; / &nbsp; Model 01</small>
+        <h3>Nozzle B</h3>
+        <p>One flat badge. Set your slicer to millimeters and place the flat side down.</p>
+        <dl><div><dt>Size</dt><dd>50.5 × 54 × 3 mm</dd></div><div><dt>Geometry</dt><dd>1 solid</dd></div></dl>
+        <a class="primary" href="print/nozzle-b.stl" download>Download STL <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>
+  </div>
+  <div class="duo">
+    <div><h3>Talk like a maker</h3><p>Friendly and direct. Use sentence case and concrete verbs. Say what changed, what stayed safe and what the person can do next. Keep jokes out of alerts.</p></div>
+    <div><h3>Make each action clear</h3><p>Use 44 px touch targets, 10 px control corners and 18 px panels. Show the printer, file, material and approval before a start. On a phone, stack the part above the details.</p></div>
+  </div>
+  <div class="phrases"><div><small>Shared item</small><p>Save a copy to edit this model. The original stays with its creator.</p></div><div><small>Lost contact</small><p>We lost the connection. Check the printer before sending this job again.</p></div></div>
+  <footer><span>Product &nbsp; / &nbsp; Interaction and voice</span><span>04 — 04</span></footer>
+</article>
+<aside aria-label="Downloads">
+  <h2>Use the kit</h2>
+  <div class="links">
+    <a href="identity/mark.svg" download>Mark · SVG</a><a href="identity/lockup-on-light.svg" download>Light lockup</a><a href="identity/lockup-on-dark.svg" download>Dark lockup</a><a href="../web/public/favicon.ico" download>Favicon</a>
+    <a href="ui/tokens.css" download>Color tokens</a><a href="print/nozzle-b.stl" download>Print file</a>
+  </div>
+</aside>
+</main>
+<script>
+const buttons = document.querySelectorAll('[data-mode]');
+for(const button of buttons) button.onclick=()=>{
+  document.documentElement.style.colorScheme=button.dataset.mode;
+  for (const other of buttons) other.setAttribute('aria-pressed',String(other===button));
+};
+</script>
+</body>
+</html>
