@@ -70,6 +70,10 @@ model and shop sums. Use them on the app's **Templates** screen, where you can a
 The Spools screen shows what is in each printer slot, every spool you own and how much is left. It needs no extra hardware.
 
 - **Bambu spools with a tag** add themselves and count down by themselves.
+- **Adding spools:** scan or type the barcode, or pick brand, type and color from the built-in list for SUNLU, ELEGOO and Bambu Lab.
+  A code it doesn't know is remembered after you fill it in once. Scanning with a live camera needs `localhost` or HTTPS; elsewhere
+  Scan takes a photo. Filament data from [Open Filament Database](https://openfilamentdatabase.org) and
+  [SpoolmanDB](https://github.com/Donkie/SpoolmanDB), both MIT; corrections go in `harness/studio3d/spools/catalog/fixes.json`.
 - **Any other brand** (or none known): tell it once which spool is in a slot. If the printer reports a different filament there,
   it asks again. Two identical spools swapped while the app is not looking can't be told apart.
 - **Prints started from this app** are subtracted when they end. Prints started in Bambu Studio with an untagged spool leave a
@@ -78,7 +82,7 @@ The Spools screen shows what is in each printer slot, every spool you own and ho
 - **NFC tags (optional):** NTAG215 stickers holding the same link. iPhone XS and later and most Android phones open them with no
   app. The app can write them itself only in Chrome on Android over HTTPS; elsewhere use a free tag-writing app. Bambu signs its
   own tags, so home-made ones never make the AMS recognise a spool.
-- **Agents** use `spools_list`, `spools_save`, `spools_place`, `spools_log` and `spools_print_done`.
+- **Agents** use `filament_catalog`, `filament_find_code`, `spools_list`, `spools_save`, `spools_place`, `spools_log` and `spools_print_done`.
 - **Not tested yet:** real printers and real NFC tags. Slot reading follows published H3C and A1 sample reports.
 
 Ideas came from [SpoolEase](https://github.com/yanshay/SpoolEase) and [Bambuddy](https://github.com/maziggy/bambuddy). Their licenses

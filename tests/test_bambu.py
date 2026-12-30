@@ -317,6 +317,22 @@ def test_status_filaments_and_updates(fake):
     assert CODE not in json.dumps(s) and printer.link("Small") is l
 
 
+def test_every_printer_at_a_glance_without_waiting(fake):
+    cfg = printer.load_config()
+    cfg["printers"]["Off"] = {**cfg["printers"]["Small"], "ports": {"8883": 1}}
+    printer._write(cfg)
+    printer.read("Small", "status")
+    fake.push({"command": "push_status", "gcode_state": "RUNNING", "mc_percent": 7, "mc_remaining_time": 12})
+    end = time.time() + 5
+    while time.time() < end and not printer.now()[0]["busy"]:
+        time.sleep(.05)
+    t = time.time()
+    small, off = printer.now()
+    assert time.time() - t < 1
+    assert (small["progress_percent"], small["minutes_left"], small["online"]) == (7, 12, True)
+    assert not off["online"] and not off["busy"]
+
+
 def test_a_silent_printer_does_not_hold_up_another(fake):
     with socket.create_server(("127.0.0.1", 0)) as silent:          # accepts, then says nothing
         save(fake, "Off")

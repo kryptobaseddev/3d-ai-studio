@@ -5,7 +5,7 @@ import { load } from "./api";
 
 export const Slot = z.object({
   unit: z.number(), slot: z.number(), kind: z.number().nullish(), label: z.string(), loaded: z.boolean(), active: z.boolean().nullish(),
-  material: z.string().nullish(), name: z.string().nullish(), color: z.string().nullish(), remaining_percent: z.number().nullish(),
+  material: z.string().nullish(), name: z.string().nullish(), color: z.string().nullish(), filament: z.string().nullish(), remaining_percent: z.number().nullish(),
 });
 export type Slot = z.infer<typeof Slot>;
 
@@ -13,7 +13,7 @@ export const Live = z.object({
   online: z.boolean().nullish(), state: z.string(), state_text: z.string(), busy: z.boolean(), job: z.string().nullable(),
   progress_percent: z.number().nullable(), minutes_left: z.number().nullable(), layer: z.number().nullable(), layers: z.number().nullable(),
   temps: z.record(z.string(), z.tuple([z.number(), z.number().nullable()])), speed: z.string().nullable(), light: z.string().nullable(),
-  developer_mode: z.boolean().nullable(), filaments: z.array(Slot),
+  developer_mode: z.boolean().nullable(), plate_check: z.boolean().nullish(), filaments: z.array(Slot),
   problems: z.array(z.object({ code: z.string(), help: z.string() })),
   filament_units: z.array(z.object({ unit: z.number(), kind: z.number().nullish(), zones: z.array(z.object({ slots: z.array(z.number()).nullable(), humidity_percent: z.number().nullable(), drying_minutes_left: z.number().nullable() })) })),
 });
@@ -23,10 +23,16 @@ export const Saved = z.object({ name: z.string(), model: z.string(), allow_start
 export type Saved = z.infer<typeof Saved>;
 export const printers = load("/api/printers", z.object({ printers: z.array(Saved), materials: z.array(z.string()) }));
 
+/** Every printer at a glance, from one light request. */
+export const Glance = z.object({ name: z.string(), online: z.boolean(), busy: z.boolean(), state: z.string(), state_text: z.string(), job: z.string().nullable(), progress_percent: z.number().nullable(), minutes_left: z.number().nullable(), problems: z.number() });
+export type Glance = z.infer<typeof Glance>;
+export const now = { ...load("/api/printers/now", z.object({ printers: z.array(Glance) })),
+  refetchInterval: (q: { state: { data?: { printers: Glance[] } } }) => (q.state.data?.printers.some((p) => p.busy || !p.online) ? 5_000 : 12_000) };
+
 export const Found = z.object({ printers: z.array(z.object({ saved: z.boolean(), name: z.string(), serial: z.string(), host: z.string(), model: z.string().nullable() })) });
 export type Found = z.infer<typeof Found>["printers"][number];
 
-const Ask = z.object({ ticket: z.string(), printer: z.string(), filament: z.object({ label: z.string().nullish(), material: z.string().nullish(), color: z.string().nullish() }).nullish() });
+const Ask = z.object({ ticket: z.string(), printer: z.string(), warning: z.string().nullish(), filament: z.object({ label: z.string().nullish(), material: z.string().nullish(), color: z.string().nullish() }).nullish() });
 export type Ask = z.infer<typeof Ask>;
 /** Settings a person changed, on top of the usual ones. */
 export const Changes = z.object({ process: z.record(z.string(), z.string()).default({}), filament: z.record(z.string(), z.string()).default({}) });

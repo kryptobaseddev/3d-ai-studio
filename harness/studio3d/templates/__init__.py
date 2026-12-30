@@ -7,6 +7,9 @@ Three kinds look the same to everyone who uses them:
 
 A data template is template.json, a picture and sometimes files. It is either saved choices for
 another template (``base`` and ``values``) or a ``recipe`` of shapes. None of it is ever run as code.
+
+The one exception stays on this computer: a model built in the chat here may be kept with its ``script``, which
+runs in the sandbox like it did in the chat. Such a template is never put in a shared file and never accepted from one.
 """
 from __future__ import annotations
 
@@ -93,6 +96,9 @@ def as_tool(d: dict, where: str):
         params = [_param(p) for p in d.get("params", [])]
         fn, makes = lambda p: R.build(d["recipe"], dict(p)), "model"
         free = False
+    elif "script" in d:
+        params = [_param(p) for p in d.get("params", [])]
+        fn, makes, free = lambda p: from_script(d["script"], dict(p)), "model", True
     else:
         base = core.get(d["base"])
         ask, values = d.get("ask"), d.get("values", {})
@@ -113,6 +119,19 @@ def as_tool(d: dict, where: str):
             return base.fn(core.Settings({**p, **{k: v for k, v in saved.items() if not p.get(k)}}))
         makes, free = base.makes, base.free
     return core.Tool(d["id"], d["name"], d["group"], d.get("blurb", ""), params, fn, d.get("keywords", ""), (), makes, free)
+
+
+def from_script(script: str, values: dict):
+    """A chat's script, run in the sandbox, to a Build."""
+    from ..sandbox import run_script_text
+    from ..tools import core, shapes
+    try:
+        mesh = run_script_text(script, timeout=90, cpu_seconds=80, params=values)
+    except RuntimeError as e:
+        raise ValueError("those settings don't work together: " + str(e).strip().splitlines()[-1][:200]) from None
+    pieces = [m for m in mesh.split(only_watertight=False)] or [mesh]
+    return core.Build([core.Part("model", shapes.solid_from(mesh.vertices, mesh.faces))],
+                      [f"Has {len(pieces)} separate pieces, laid out as they were designed."] if len(pieces) > 1 else [])
 
 
 def _param(d: dict):
@@ -152,10 +171,11 @@ def _param(d: dict):
 
 # ---------------------------------------------------------------- checking one
 
-def check(d: dict, where: str) -> tuple[dict, object, object]:
+def check(d: dict, where: str, own: bool = False) -> tuple[dict, object, object]:
     """Tidy a template and prove that it works: every word, sum and shape is read and one design is made.
 
     Returns the clean data, its Tool and the Build. Raises a sentence for the person if anything is off.
+    Only ``own``, for models built here, may hold a script.
     """
     from ..tools import core
     from . import recipe as R
@@ -174,12 +194,15 @@ def check(d: dict, where: str) -> tuple[dict, object, object]:
     link = d.get("source")
     if isinstance(link, str) and len(link) < 500 and urlparse(link).scheme == "https":
         c["source"] = link
-    if ("recipe" in d) == ("base" in d):
+    if "script" in d and not own:
+        raise ValueError("that template runs a script, and this app never takes those from a file")
+    if sum(k in d for k in ("recipe", "base", "script")) != 1:
         raise ValueError("a template needs either a recipe or a base")
-    if "recipe" in d:
+    if "base" not in d:
         if not isinstance(d.get("params", []), list) or len(d.get("params", [])) > 40:
             raise ValueError("a template has at most 40 settings")
-        c.update(params=d.get("params", []), recipe=d["recipe"])
+        key = "recipe" if "recipe" in d else "script"
+        c.update(params=d.get("params", []), **{key: d[key]})
         names = [p.get("name") for p in c["params"] if isinstance(p, dict)]
         if len(set(names)) != len(names):
             raise ValueError("two settings have the same name")
@@ -306,7 +329,7 @@ def picture(tid: str) -> str | None:
 
 def save(name: str, base: str | None = None, values: dict | None = None, ask: list | None = None, recipe: dict | None = None,
          params: list | None = None, group: str | None = None, blurb: str = "", keywords: str = "", change: str | None = None,
-         source: str | None = None) -> dict:
+         source: str | None = None, script: str | None = None) -> dict:
     """Keep a design as a template of your own. ``values`` may hold file paths; the files are copied in.
 
     ``change`` is one of your own templates to replace.
@@ -318,6 +341,8 @@ def save(name: str, base: str | None = None, values: dict | None = None, ask: li
         d = {"format": FORMAT, "name": name, "blurb": blurb, "keywords": keywords, "source": source}
         if recipe is not None:
             d.update(params=params or [], recipe=recipe, group=group)
+        elif script is not None:
+            d.update(params=params or [], script=script, group=group)
         else:
             t = core.get(str(base))
             values = dict(values or {})
@@ -325,17 +350,17 @@ def save(name: str, base: str | None = None, values: dict | None = None, ask: li
                 at = folder(t.id)
                 with open(os.path.join(at[0], "template.json"), encoding="utf-8") as f:
                     first = json.load(f)
-                if "recipe" in first:
+                if "base" not in first:
                     ps = [{**p, **({"default": values[p["name"]]} if values.get(p["name"]) is not None else {}),
                            **({"advanced": p["name"] not in ask} if ask is not None else {})} for p in first["params"]]
-                    d.update(params=ps, recipe=first["recipe"], group=group or t.group)
+                    d.update({k: first[k] for k in ("recipe", "script") if k in first}, params=ps, group=group or t.group)
                 else:
                     for k, v in first["values"].items():
                         p = next(q for q in t.params if q.name == k)
                         if not values.get(k) and p.type in core.FILES:
                             values[k] = os.path.join(at[0], v)
                     t = core.TOOLS[first["base"]]
-            if "recipe" not in d:
+            if "params" not in d:
                 kept = {}
                 for p in t.params:
                     v = values.get(p.name)
@@ -348,7 +373,7 @@ def save(name: str, base: str | None = None, values: dict | None = None, ask: li
                     elif v is not None:
                         kept[p.name] = v
                 d.update(base=t.id, values=kept, ask=ask, group=group or t.group)
-        d, t, b = check(d, draft)
+        d, t, b = check(d, draft, own=True)
         tid = _settle(draft, d, t, b, change or _free_id(d["name"]))
     return details(tid)
 
@@ -360,7 +385,7 @@ def details(tid: str) -> dict:
         raise ValueError(f"there is no template called {tid!r}")
     with open(os.path.join(at[0], "template.json"), encoding="utf-8") as f:
         d = json.load(f)
-    return {"id": tid, "kind": at[1], "recipe": "recipe" in d,
+    return {"id": tid, "kind": at[1], "recipe": "recipe" in d, "shareable": "script" not in d,
             **{k: d.get(k, "") for k in ("name", "blurb", "group", "keywords", "author", "licence", "source")},
             "settings": len(d.get("params", [])) or len(d.get("ask") or [])}
 
@@ -424,8 +449,8 @@ def mark(tid: str, **want: bool) -> dict:
 
 # ---------------------------------------------------------------- sharing
 
-def share(ids: list[str]) -> tuple[str, bytes]:
-    """One file with one or more of the data templates in it."""
+def share(ids: list[str], all_mine: bool = False) -> tuple[str, bytes]:
+    """One file with one or more of the data templates in it. ``all_mine`` leaves out the ones that can't be shared."""
     from ..tools import core
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -433,12 +458,18 @@ def share(ids: list[str]) -> tuple[str, bytes]:
             at = folder(tid)
             if not at:
                 raise ValueError(f"there is no template called {tid!r}" if tid not in core.every() else "built-in templates come with every copy of the app; save one as your own to share it")
+            if not details(tid)["shareable"]:
+                if all_mine:
+                    continue
+                raise ValueError("a template made from a chat model only works in this app. Share its STL, or ask Bambuly to write it as a recipe")
             for base, dirs, names in os.walk(at[0]):
                 for n in sorted(names):
                     p = os.path.join(base, n)
                     rel = os.path.relpath(p, at[0]).replace(os.sep, "/")
                     if rel in ("template.json", "picture.webp") or _FILE.fullmatch(rel):
                         z.write(p, f"{tid}/{rel}")
+        if ids and not z.namelist():
+            raise ValueError("none of your templates can be shared as a file: they were made from chat models, which only work in this app")
     if not ids:
         raise ValueError("pick a template to share")
     return (ids[0] if len(ids) == 1 else "templates") + END, buf.getvalue()

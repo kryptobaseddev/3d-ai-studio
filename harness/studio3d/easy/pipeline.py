@@ -13,10 +13,11 @@ from urllib.parse import quote
 import numpy as np
 import trimesh
 
+from .. import native, origin
 from ..spec import slugify
 from ..validate import heal, validate
 from . import settings, strength
-from .fins import best_fins
+from .fins import best_fins, joined
 
 EXTS = (".stl", ".3mf", ".obj", ".ply", ".glb")
 
@@ -74,6 +75,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     p = settings.printer(printer)
     preset = settings.build(printer, material, goal, brand, changes)
     mesh, notes = load(path)
+    mesh = joined(mesh)
     if is_laid_out(path):
         orient = fins = False
         notes.append("Kept the way it was designed to print.")
@@ -141,10 +143,12 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
     plan = {"job": slug, "dir": os.path.abspath(job), "source": os.path.basename(path), "printer": p["tag"],
-            "material": material.upper(), "goal": goal, "changes": preset.get("changed") or {}, "size_mm": [round(float(x), 1) for x in mesh.extents],
+            "material": material.upper(), "goal": goal, "changes": preset.get("changed") or {}, "tuned_for": preset["known"], "size_mm": [round(float(x), 1) for x in mesh.extents],
             "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
             "settings": {"process": preset["process"]["name"], "filament": preset["filament"]["name"]},
             "notes": notes + preset["notes"], "issues": rep.issues, "warnings": rep.warnings + fin_info.get("warnings", [])}
+    if os.path.dirname(os.path.abspath(path)) != plan["dir"]:       # a remake from the job's own copy keeps what it has
+        origin.keep(job, origin.of(path))
     with open(os.path.join(job, "plan.json"), "w", encoding="utf-8") as f:
         json.dump(plan, f, indent=2)
     return plan
@@ -161,16 +165,24 @@ def draw_preview(mesh: trimesh.Trimesh, path: str, width: int = 720) -> None:
     lo, span = v.min(0), np.ptp(v, axis=0)
     k = 0.88 * width / max(span)
     w, h = (np.ceil(span * k) + 0.06 * width * 2).astype(int)
+    light, color = np.array([0.35, -0.55, 0.76]), [255.0, 107.0, 53.0]
+    front = mesh.face_normals @ toward > 0
+    # a sampled point lands in the pixel it is inside of, so pixel middles are half a pixel in
+    at = np.column_stack([(v - lo) * k + 0.06 * width - 0.5, mesh.vertices @ toward])
+    img = native.call("draw", [(native.points(at), native.faces(mesh.faces[front]),
+                                native.points(0.35 + 0.65 * np.clip(mesh.face_normals[front] @ light, 0, 1)), color)], int(w), int(h), 255)
+    if img is not None:
+        Image.fromarray(img.reshape(h, w, 3)).filter(ImageFilter.MedianFilter(5)).save(path)
+        return
     pts, face = trimesh.sample.sample_surface(mesh, 3_000_000, seed=1)
     n = mesh.face_normals[face]
     front = n @ toward > 0
     pts, n = pts[front], n[front]
     xy = ((pts @ np.column_stack([right, up]) - lo) * k + 0.06 * width).astype(int)
     order = np.argsort(pts @ toward)                       # far to near, so near overwrites
-    light = np.array([0.35, -0.55, 0.76])
     shade = 0.35 + 0.65 * np.clip(n @ light, 0, 1)
     img = np.full((h, w, 3), 255, np.uint8)
-    img[h - 1 - xy[order, 1], xy[order, 0]] = (np.array([255, 107, 53]) * shade[order, None]).astype(np.uint8)
+    img[h - 1 - xy[order, 1], xy[order, 0]] = (np.array(color) * shade[order, None]).astype(np.uint8)
     Image.fromarray(img).filter(ImageFilter.MedianFilter(5)).save(path)   # fills missed pixels
 
 

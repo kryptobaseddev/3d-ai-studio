@@ -65,6 +65,30 @@ Changes look like `{"process": {"wall_loops": 4}, "filament": {"nozzle_temperatu
 (`every`, `search`, `kind`), `/check` says what a change does, `/saved`, `/save`, `/undo` and `/delete` handle named sets, and
 `POST /api/prepare` takes `changes` and `saved`. The chat has the same under `/private/print-settings`, except delete.
 
+## The Rust part
+
+`harness/native` is an optional Rust package for the slow number work. `bin/build-native` builds it for this computer; the Docker
+image has it already. `studio3d doctor` says if it is on, and `STUDIO3D_NATIVE=0` turns it off.
+
+Python stays the reference. Each function here calls Rust through `studio3d/native.py`, and runs its Python version when Rust is
+missing or fails. `tests/test_native.py` puts the same models through both. If you change one side, change the other.
+
+| Rust | Python version | Used for |
+| --- | --- | --- |
+| `draw` | `_draw` in tools/export.py, dots in easy/pipeline.py | preview pictures |
+| `score_turns` | `_measure` in easy/strength.py | choosing which way up to print |
+| `broken_edges` | `_non_manifold_edge_count` in validate.py | mesh check |
+| `mesh_xml` | `_mesh_xml` in tools/export.py | colour 3MF |
+
+Not worth moving: shape building, booleans and ray casting (manifold3d and Embree are compiled already), slicing (Bambu Studio),
+and anything that waits for a printer or a web service. To add one: measure first, keep the Python, add both to the test, then
+break the Rust on purpose once and check that the test fails.
+
+`brand` in all of these is the filament in words, brand first: `SUNLU PETG`, `ELEGOO PLA PRO`, `Bambu PLA Palette`. `easy/brands.py` turns it
+into settings: Bambu's own profile for its filaments, the maker's temperatures (`data/filament_lines.json`) at the speed the print really reaches
+for SUNLU and ELEGOO, and what a person typed off the box over both. Each slot in the live report carries it as `filament` when known.
+`POST /api/printer/plate` sends one camera picture to Claude, only when a person presses the button; it can warn, never approve.
+
 ## Tests
 
 `python -m pytest tests`. `tests/test_app.py` and `tests/test_chat.py` run the real built server, so build `web/` first.

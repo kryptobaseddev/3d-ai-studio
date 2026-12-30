@@ -9,7 +9,7 @@ import shutil
 import time
 from urllib.parse import unquote
 
-from ...easy import pipeline, printer, settings, sources
+from ...easy import brands, pipeline, printer, settings, sources
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, number, one_of, text, whole, yes
 
@@ -18,7 +18,7 @@ JOB_FILES = {"print.stl", "print.gcode.3mf", "bambu-settings.zip", "preview.png"
 
 def _home(req: Request) -> dict:
     return {"goals": {k: {"label": g["label"], "about": g["about"]} for k, g in settings.GOALS.items()},
-            "brands": sorted({b for b, _ in settings.BRANDS}),
+            "brands": ["Bambu Lab", "ELEGOO", "SUNLU"],
             "materials": sorted(settings.MATERIALS), "models": [p["tag"] for p in settings.PRINTERS.values()],
             "printers": printer.list_printers(), "slicer": pipeline.slicer_status(),
             "can_open_studio": pipeline.can_open(), "can_open_connect": pipeline.can_connect(),
@@ -201,7 +201,7 @@ def _t_overview(call: Call) -> dict:
         "can_slice": pipeline.slicer_status()["ready"],
         "can_open": [n for n, on in (("studio", pipeline.can_open()), ("connect", pipeline.can_connect())) if on],
         "choices": {"goal": {k: g["about"] for k, g in settings.GOALS.items()},
-                    "brands_with_own_settings": sorted({f"{b} {m}" for b, m in settings.BRANDS}),
+                    "brands_with_own_settings": {b: brands.lines(b) for b in ("ELEGOO", "SUNLU")},
                     "plate_mm": {k: p["bed"] for k, p in settings.PRINTERS.items()}}}
 
 
@@ -298,7 +298,7 @@ FEATURE = Feature("printing", {
          "`notes`, `issues` and `warnings`.", _t_prepare,
          {"file": text("a model's file name in the app"), "project": text("a model project, instead of file"),
           "printer": one_of(sorted(settings.PRINTERS)), "material": one_of(sorted(settings.MATERIALS)),
-          "goal": one_of(settings.GOALS), "brand": text("filament brand, if known, e.g. SUNLU"),
+          "goal": one_of(settings.GOALS), "brand": text("the filament in words, brand first, e.g. SUNLU PETG, ELEGOO PLA PRO or Bambu PLA Palette. printer_filaments gives it as `filament` when known"),
           "changes": CHANGES, "saved": text("name of saved settings to use; anything in changes goes on top"),
           "pull": {"type": "array", "items": number(), "minItems": 3, "maxItems": 3, "description": "main force direction on the model as given"},
           "fins": yes("false leaves out the snap-off supports"),

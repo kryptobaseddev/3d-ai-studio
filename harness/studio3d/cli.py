@@ -493,6 +493,8 @@ def cmd_doctor(args) -> int:
         checks["design_plan_schema"] = "ok" if schema().get("$id") else "MISSING"
     except Exception as e:
         checks["library_error"] = str(e)
+    from . import native
+    checks["rust_part"] = native.status()["version"] or "not installed, using Python (bin/build-native adds it)"
     checks["python"] = sys.version.split()[0]
     checks["studio3d"] = __version__
     ok = all(not str(v).startswith("MISSING") for v in checks.values()) and boolean_ok
@@ -1044,7 +1046,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("spools", help="filament inventory: what you own, where it is, how much is left")
     sp.add_argument("action", help="list, sync, add, adopt, update, place, take-out, weigh, use, use-file, dried, archive, "
-                                   "restore, get, tag, address, print-used")
+                                   "restore, get, tag, address, print-used, find (code=...)")
     sp.add_argument("values", nargs="*", help="name=value, e.g. material=PETG color=#ffffff brand=SUNLU count=6")
     sp.add_argument("--json", help="the same values as one JSON object")
     sp.set_defaults(func=cmd_spools)
@@ -1071,7 +1073,7 @@ def build_parser() -> argparse.ArgumentParser:
     ez.add_argument("target", nargs="?", help="model file, search words, job folder or printer name")
     ez.add_argument("--printer", default="h3c", help="h3c or a1 (for request-print: the saved printer's name)")
     ez.add_argument("--material", default="PLA")
-    ez.add_argument("--brand", help="filament brand; SUNLU PETG has its own settings")
+    ez.add_argument("--brand", help='the filament in words, brand first: "SUNLU PETG", "ELEGOO PLA PRO", "Bambu PLA Palette"')
     ez.add_argument("--goal", default="everyday", choices=["everyday", "strong", "fast", "pretty"])
     ez.add_argument("--pull", help="direction of the main force on the model as loaded, e.g. 1,0,0")
     ez.add_argument("--set", action="append", metavar="NAME=VALUE", help="change one print or filament setting; repeat for more")

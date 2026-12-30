@@ -1,4 +1,4 @@
-import { Camera, Drop, Lightbulb, Pause, Play, Plus, Printer, Stop } from "@phosphor-icons/react";
+import { Camera, Drop, Plus, Printer } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
@@ -10,6 +10,7 @@ import { CameraView } from "./CameraView";
 import { ConnectPrinter } from "./Connect";
 import { Hands } from "./Hands";
 import { useLive } from "./live";
+import { PrintButtons, Problems, Progress } from "./Running";
 import "./printers.css";
 
 function SetSlot({ printer, slot, materials, onClose }: { printer: string; slot: Slot; materials: string[]; onClose: () => void }) {
@@ -31,7 +32,7 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
   const { live: s, error } = useLive(p.name);
   const [camera, setCamera] = useState(false);
   const [slot, setSlot] = useState<Slot>();
-  const [ask, setAsk] = useState<"cancel" | "remove">();
+  const [ask, setAsk] = useState<"remove">();
   const act = useAction((action: string, value?: string) => api("/api/printer/control", { name: p.name, action, value }));
   const remove = useAction(async () => { await api("/api/printer/remove", { name: p.name }); await Promise.all([printers.queryKey, ["/api/home"], ["nearby"]].map((queryKey) => qc.invalidateQueries({ queryKey }))); });
   const can = s?.developer_mode !== false;
@@ -45,30 +46,19 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
       {error && <ErrorNote>{error}</ErrorNote>}
       {!s && !error && <Skeleton rows={2} height={56} />}
       {s && <>
-        {s.busy && <div className="stack">
-          <b className="job">{s.job}</b>
-          <progress max={100} value={s.progress_percent ?? undefined} aria-label="Print progress" />
-          <p className="soft">{s.progress_percent ?? 0}% done{s.minutes_left ? `, ${duration(s.minutes_left)} left` : ""}{s.layers ? `, layer ${s.layer} of ${s.layers}` : ""}</p>
-        </div>}
-        {s.problems.map((x) => <p key={x.code} className="error"><span>The printer reports a problem ({x.code}). {x.help.startsWith("http") ? <a href={x.help} target="_blank" rel="noreferrer">See what it means</a> : x.help}</span></p>)}
+        {s.busy && <Progress s={s} />}
+        <Problems s={s} />
         <dl className="stats">{Object.entries(s.temps).map(([k, [now, want]]) => <div key={k}><dt>{k[0].toUpperCase() + k.slice(1)}</dt><dd>{Math.round(now)}°{want ? <small> of {Math.round(want)}°</small> : null}</dd></div>)}
           {damp != null && <div><dt>Filament humidity</dt><dd>{damp}%</dd></div>}</dl>
         {s.filaments.length > 0 && <h3>Loaded filament</h3>}
         {s.filaments.length > 0 && <ul className="loaded">{s.filaments.map((f) => {
-          const inside = <><i style={f.loaded && f.color ? { background: f.color } : undefined} /><b>{f.loaded ? f.name || f.material || "Unknown" : "Empty"}</b><small>{f.label}{f.active ? (s.busy ? ", in use" : ", last used") : ""}{f.remaining_percent != null ? `, ${f.remaining_percent}%` : ""}</small></>;
+          const inside = <><i style={f.loaded && f.color ? { background: f.color } : undefined} /><b>{f.loaded ? f.filament || f.name || f.material || "Unknown" : "Empty"}</b><small>{f.label}{f.active ? (s.busy ? ", in use" : ", last used") : ""}{f.remaining_percent != null ? `, ${f.remaining_percent}%` : ""}</small></>;
           return <li key={`${f.unit}-${f.slot}`} className={f.active ? "on" : ""}>{can && !s.busy && f.loaded && f.kind ? <button type="button" onClick={() => setSlot(f)}>{inside}</button> : <div>{inside}</div>}</li>;
         })}</ul>}
         {bay && (bay.drying_minutes_left ?? 0) > 0 && <p className="soft">Drying slots {bay.slots!.join(" and ")}, {duration(bay.drying_minutes_left ?? 0)} left.</p>}
         {can ? <>
-          <div className="row">
-            {s.state === "RUNNING" && <Button icon={<Pause size={20} />} busy={act.busy} onClick={() => act.run("pause")}>Pause</Button>}
-            {s.state === "PAUSE" && <Button kind="main" icon={<Play size={20} />} busy={act.busy} onClick={() => act.run("resume")}>Resume</Button>}
-            {s.busy && <Button kind="danger" icon={<Stop size={20} />} onClick={() => setAsk("cancel")}>Cancel print</Button>}
-            {s.light && <Button icon={<Lightbulb size={20} weight={s.light === "on" ? "fill" : "regular"} />} busy={act.busy} onClick={() => act.run("light", s.light === "on" ? "off" : "on")}>{s.light === "on" ? "Light off" : "Light on"}</Button>}
-            {bay && <Button icon={<Drop size={20} />} busy={act.busy} onClick={() => act.run("dry", bay.drying_minutes_left ? "stop" : "PETG")}>{bay.drying_minutes_left ? "Stop drying" : "Dry PETG, 12 hours"}</Button>}
-          </div>
-          {s.state === "RUNNING" && s.speed && <Choices label="Speed" value={s.speed} onChange={(v) => void act.run("speed", v)}
-            options={[["silent", "Quiet"], ["standard", "Normal"], ["sport", "Fast"], ["ludicrous", "Fastest"]].map(([value, label]) => ({ value, label }))} />}
+          <PrintButtons name={p.name} s={s} />
+          {bay && <div><Button icon={<Drop size={20} />} busy={act.busy} onClick={() => act.run("dry", bay.drying_minutes_left ? "stop" : "PETG")}>{bay.drying_minutes_left ? "Stop drying" : "Dry PETG, 12 hours"}</Button></div>}
           {!s.busy && <Hands p={p} s={s} />}
         </> : null}
         <Start p={p} s={s} />
@@ -76,8 +66,6 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
       <ErrorNote>{act.error}</ErrorNote>
       <div><Button kind="quiet" onClick={() => setAsk("remove")}>Disconnect</Button></div>
       {slot && <SetSlot printer={p.name} slot={slot} materials={materials} onClose={() => setSlot(undefined)} />}
-      {ask === "cancel" && <Sheet title="Cancel this print?" onClose={() => setAsk(undefined)}><p>It can't be continued afterwards.</p>
-        <Button kind="danger" busy={act.busy} onClick={async () => { await act.run("cancel"); setAsk(undefined); }}>Cancel print</Button></Sheet>}
       {ask === "remove" && <Sheet title={`Disconnect ${p.name}?`} onClose={() => setAsk(undefined)}><p>The app forgets this printer and its access code. Nothing on the printer changes, and you can connect it again.</p>
         <ErrorNote>{remove.error}</ErrorNote><Button kind="danger" busy={remove.busy} onClick={() => remove.run()}>Disconnect</Button></Sheet>}
     </section>

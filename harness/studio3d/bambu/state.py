@@ -178,6 +178,7 @@ def summary(p: dict) -> dict:
          "temps": _temps(p), "speed": SPEEDS.get(_num(p.get("spd_lvl"), int)), "light": light,
          "nozzle_mm": _num(p.get("nozzle_diameter")), "wifi": p.get("wifi_signal"),
          "developer_mode": developer_mode(p), "hotends": hotends(p),
+         "plate_check": (p.get("xcam") or {}).get("buildplate_marker_detector"),
          "rtsp": cam if cam and cam != "disable" else None,
          "filaments": slots, "filament_units": units, "problems": probs}
     s["text"] = describe(s)

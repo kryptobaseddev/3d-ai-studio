@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -13,7 +13,7 @@ function manifest(): Plugin {
     id: "/", name: brand.name, short_name: brand.name, description: brand.tagline, start_url: "/", scope: "/", display: "standalone",
     background_color: "#121417", theme_color: "#121417",
     icons: [icon("/icon-192.png", "192x192"), icon("/icon-512.png", "512x512"), icon("/icon-maskable.png", "512x512", "maskable"), icon("/icon.svg", "any")],
-    shortcuts: [{ name: "Find a model", url: "/find" }, { name: "Printers", url: "/printers" }],
+    shortcuts: [{ name: "Printing", url: "/printing" }, { name: "Find a model", url: "/find" }, { name: "Printers", url: "/printers" }],
   });
   return {
     name: "manifest",
@@ -23,8 +23,23 @@ function manifest(): Plugin {
   };
 }
 
+/** Pages left open during an update still ask for the files they were built with, so those stay for two weeks. */
+function keepOldFiles(): Plugin {
+  const at = (p: string) => new URL(p, import.meta.url).pathname, live = at("./dist/client/assets/"), kept = at("./node_modules/.old-assets/");
+  return {
+    name: "keep-old-files", apply: "build",
+    applyToEnvironment: (e) => e.name === "client",
+    buildStart() { rmSync(kept, { recursive: true, force: true }); if (existsSync(live)) cpSync(live, kept, { recursive: true, preserveTimestamps: true }); },
+    closeBundle() {
+      if (!existsSync(kept) || !existsSync(live)) return;
+      for (const f of readdirSync(kept)) if (!existsSync(live + f) && Date.now() - statSync(kept + f).mtimeMs < 14 * 864e5) cpSync(kept + f, live + f, { preserveTimestamps: true });
+      rmSync(kept, { recursive: true, force: true });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [tanstackStart(), react(), manifest()],
+  plugins: [tanstackStart(), react(), manifest(), keepOldFiles()],
   define: { __BRAND__: JSON.stringify(brand) },
   // everything the server needs goes into dist, so the finished app runs without node_modules
   environments: { ssr: { resolve: { noExternal: true } } },

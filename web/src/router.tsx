@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { ApiError } from "./lib/api";
 import { routeTree } from "./routeTree.gen";
-import { ErrorNote, Page } from "./ui";
+import { Broken } from "./ui/Broken";
+import { Page } from "./ui";
 
 export function getRouter() {
   const queryClient = new QueryClient({
@@ -11,7 +12,7 @@ export function getRouter() {
   return createRouter({
     routeTree, context: { queryClient }, scrollRestoration: true, defaultPreload: "intent", defaultPreloadStaleTime: 0,
     Wrap: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
-    defaultErrorComponent: ({ error }) => <Page title="That didn't work"><ErrorNote>{(error as Error).message}</ErrorNote></Page>,
+    defaultErrorComponent: Broken,
     defaultNotFoundComponent: () => <Page title="Nothing here"><p>That page doesn't exist. <a href="/">Go to the start</a></p></Page>,
   });
 }

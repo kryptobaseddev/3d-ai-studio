@@ -10,6 +10,8 @@ import json
 import os
 import zipfile
 
+from . import brands
+
 BUNDLE_VERSION = "02.09.00.89"
 
 PRINTERS = {
@@ -75,11 +77,37 @@ def printer(key: str) -> dict:
 PLATE = "Textured PEI Plate"   # the stock plate, and default_bed_type, on both the H3C and the A1
 
 
-# Values from Bambu's own "SUNLU PETG" preset, which it offers for the A1 but not for the H3C.
-_SUNLU = {"filament_vendor": ["SUNLU"], "textured_plate_temp": ["60"], "textured_plate_temp_initial_layer": ["60"],
-          "nozzle_temperature_range_low": ["230"], "nozzle_temperature_range_high": ["280"]}
-BRANDS = {("SUNLU", "PETG"): {"h3c": {**_SUNLU, "filament_flow_ratio": "0.95", "filament_max_volumetric_speed": "12"},
-                              "a1": {**_SUNLU, "filament_flow_ratio": "0.94", "filament_max_volumetric_speed": "9"}}}
+# How fast SUNLU PETG flows, and its 60 C plate, from Bambu's own preset for it, which it offers for the A1 but not for the H3C.
+_FLOW = {("SUNLU", "PETG"): {"h3c": {"filament_flow_ratio": "0.95", "filament_max_volumetric_speed": "12"},
+                             "a1": {"filament_flow_ratio": "0.94", "filament_max_volumetric_speed": "9"}}}
+_STOCK_FLOW = {"PLA": 12, "PETG": {"h3c": 12, "a1": 8}}       # mm3/s of Bambu's generic profiles
+
+
+def _match_maker(f: dict, pk: str, mat: str, layer: float, process: dict, filament: dict, n_fil: int, changes: dict | None) -> str:
+    """Put a maker's numbers into the filament, at the speed this print really reaches. Returns what to tell the person."""
+    flow = _FLOW.get((f["brand"], f["line"]), {}).get(pk, {})
+    for k, v in flow.items():
+        filament[k] = [v] * n_fil
+    most = _STOCK_FLOW.get(mat, 12)
+    most = float(flow.get("filament_max_volumetric_speed") or (most[pk] if isinstance(most, dict) else most))
+    if other := brands.kin(mat, f["line"]):
+        most = 7.5 if "Silk" in other else 18
+    ask = (changes or {}).get("process", {}).get("inner_wall_speed") or process.get("inner_wall_speed") or 300
+    ask = float(ask[0] if isinstance(ask, list) else ask)
+    speed = min(ask, most / (0.45 * layer))                  # a wide, thick line can't go faster than the filament melts
+    usual = {"PLA": 220, "PETG": 245, "ABS": 270, "ASA": 260, "PLA-CF": 220, "PETG-CF": 255}[mat]
+    c = brands.nozzle_c(f, speed, usual)
+    lo, hi = min(s["c"][0] for s in f["nozzle"]), max(s["c"][1] for s in f["nozzle"])
+    filament.update(filament_vendor=[f["brand"]], nozzle_temperature=[str(c)] * n_fil,
+                    nozzle_temperature_initial_layer=[str(min(c + 5, hi))] * n_fil,
+                    nozzle_temperature_range_low=[str(lo)], nozzle_temperature_range_high=[str(hi)])
+    said = f"Set for {f['brand']} {f['line']}: nozzle {c}°C"
+    if f["bed_c"]:
+        usual_bed = 60 if (f["brand"], f["line"]) in _FLOW else {"PLA": 55, "PLA-CF": 55, "PETG": 70, "PETG-CF": 70}.get(mat, 95)
+        bed = str(min(max(usual_bed, f["bed_c"][0]), f["bed_c"][1]))
+        filament.update(textured_plate_temp=[bed], textured_plate_temp_initial_layer=[bed])
+        said += f", plate {bed}°C"
+    return said + (f", for walls at about {speed:.0f} mm/s." if f["nozzle"][0]["speed"] else ".")
 
 
 def build(printer_key: str, material: str, goal: str, brand: str | None = None,
@@ -110,26 +138,38 @@ def build(printer_key: str, material: str, goal: str, brand: str | None = None,
     for k, v in speeds.items():
         process[k] = [str(v)] * n_proc
 
-    tuned = BRANDS.get(((brand or "").strip().upper(), mat), {})
-    fname = f"Easy {'SUNLU ' if tuned else ''}{mat} {p['tag']}"
+    maker = brands.find(brand, mat)
+    exact = None if maker else brands.bambu_profile(p["tag"], brand, mat)     # Bambu's own: its profile, untouched
+    parent = m["parent"] if isinstance(m["parent"], str) else m["parent"][pk]
+    parent = f"{(maker and brands.kin(mat, maker['line'])) or parent} @BBL {p['tag']}"
+    known = f"{maker['brand']} {maker['line']}" if maker else exact.split(" @")[0] if exact else ""
+    fname = f"Easy {known or mat} {p['tag']}"
     filament = {
         "from": "User", "name": fname, "version": BUNDLE_VERSION, "filament_settings_id": [fname],
-        "inherits": f"{m['parent'] if isinstance(m['parent'], str) else m['parent'][pk]} @BBL {p['tag']}", "filament_extruder_variant": list(p["filament_variants"]),
+        "inherits": exact or parent, "filament_extruder_variant": list(p["filament_variants"]),
     }
-    for k, v in {**m[pk], **tuned.get(pk, {})}.items():
+    for k, v in ({} if exact else m[pk]).items():
         filament[k] = v if isinstance(v, list) else [v] * n_fil
 
     notes = [g["why"]]
-    if brand and not tuned:
+    if maker:
+        notes.append(_match_maker(maker, pk, mat, g["layer"], process, filament, n_fil, changes))
+        if brands.gritty(maker["line"]):
+            notes.append("The particles in this filament can wear out or clog a small nozzle. Use a hardened one, 0.4 mm or wider.")
+    elif exact:
+        notes.append(f"Uses Bambu's own settings for {known}.")
+    elif brand:
         notes.append(f"No special settings for {brand} {mat}, so this uses the general {mat} ones.")
     if m.get("note"):
         notes.append(m["note"])
-    if m["dry"]:
-        d = m["dry"]
+    d = m["dry"]
+    if d and maker and maker["dry"] and maker["dry"]["hours"]:
+        d = maker["dry"]
+    if d:
         where = f" Slots {' and '.join(map(str, p['dry_slots']))} can dry it in the printer." if p["dry_slots"] else ""
         notes.append(f"Dry {mat} at {d['temp_c']}°C for {d['hours']} hours first. "
                      f"Damp filament strings whatever the settings.{where}")
-    preset = {"material": mat, "process": process, "filament": filament, "layer_mm": g["layer"], "notes": notes}
+    preset = {"material": mat, "process": process, "filament": filament, "layer_mm": g["layer"], "notes": notes, "known": known or None}
     if changes and any(changes.values()):
         from . import options
         got = options.apply(options.Setup(printer_key, mat, goal, brand), preset, changes)

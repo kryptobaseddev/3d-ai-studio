@@ -2,6 +2,8 @@ import { GearSix } from "@phosphor-icons/react";
 import { createFileRoute, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { brand } from "../lib/api";
+import { Dock } from "../features/chat/Dock";
+import { LivePill } from "../features/printers/LivePill";
 import { nav } from "../nav";
 import { getMe } from "../server/me";
 
@@ -26,7 +28,7 @@ function Shell() {
   }, [router]);
   const on = (t: (typeof nav)[number]) => [t.to!, ...(t.also ?? [])].some((b) => path === b || (b !== "/" && path.startsWith(`${b}/`)));
   const here = nav.find(on);
-  useEffect(() => { document.title = here && here.to !== "/" ? `${here.title} - ${brand.name}` : brand.name; }, [here]);
+  useEffect(() => { const t = path === "/printing" ? "Printing" : here && here.to !== "/" ? here.title : ""; document.title = t ? `${t} - ${brand.name}` : brand.name; }, [here, path]);
 
   return (
     <>
@@ -40,9 +42,11 @@ function Shell() {
             </Link>
           ))}
         </nav>
-        <Link to="/settings" className="gear" aria-current={path === "/settings" ? "page" : undefined}><GearSix size={24} aria-hidden /><span className="sr">Settings</span></Link>
+        <div className="top-end"><LivePill here={path === "/printing"} />
+        <Link to="/settings" className="gear" aria-current={path === "/settings" ? "page" : undefined}><GearSix size={24} aria-hidden /><span className="sr">Settings</span></Link></div>
       </header>
       <main id="main" key={here?.to ?? path}><Outlet /></main>
+      <Dock />
     </>
   );
 }

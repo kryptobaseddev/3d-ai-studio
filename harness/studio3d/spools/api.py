@@ -6,7 +6,7 @@ import os
 import zipfile
 from xml.etree import ElementTree
 
-from . import store, tags, track
+from . import catalog, store, tags, track
 
 
 def sync(printer: str) -> dict:
@@ -65,6 +65,7 @@ ACTIONS = {
                        "questions": track.questions()},
     "get": lambda d: store.get(d["spool"]),
     "sync": lambda d: sync(d["printer"]) if d.get("printer") else sync_all(),
+    "find": lambda d: store.find(d["code"]),
     "add": store.add,
     "adopt": lambda d: store.adopt(d["printer"], d["slot"], {k: v for k, v in d.items() if k not in ("printer", "slot")}),
     "update": lambda d: store.update(d["spool"], {k: v for k, v in d.items() if k != "spool"}),
@@ -97,6 +98,8 @@ WEB_ACTIONS = set(ACTIONS) - {"use-file"}      # takes a file path, so it stays 
 
 
 def web_get(path: str) -> dict:
+    if path == "/api/spools/catalog":
+        return catalog.public()
     if path != "/api/spools":
         raise FileNotFoundError("not found")
     return {**store.overview(), "questions": track.questions(), "address": tags.link_base()}

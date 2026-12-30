@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 import trimesh
 
+from . import native
 from .spec import PRINTER_PROFILES, DEFAULT_PROFILE
 
 # material density g/cm^3 for mass estimate (solid / 100% infill upper bound)
@@ -92,6 +93,9 @@ def repair(mesh: trimesh.Trimesh) -> dict:
 def _non_manifold_edge_count(mesh: trimesh.Trimesh) -> int:
     """Edges shared by != 2 faces indicate non-manifold/boundary geometry."""
     try:
+        fast = native.call("broken_edges", native.faces(mesh.faces))
+        if fast is not None:
+            return fast
         # edges_unique with counts: a closed manifold has every edge used twice
         unique, counts = np.unique(
             np.sort(mesh.edges, axis=1), axis=0, return_counts=True

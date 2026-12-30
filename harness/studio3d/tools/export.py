@@ -8,6 +8,7 @@ import zipfile
 import numpy as np
 import trimesh
 
+from .. import native
 from ..exporters import _hex_to_rgba, _xml_escape
 
 
@@ -45,6 +46,11 @@ def _linear(color: str) -> list[float]:
     return [*np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4), 1.0]
 
 
+def _mesh_xml(m) -> tuple[str, str]:
+    return ("".join(f'<vertex x="{a:.4f}" y="{b:.4f}" z="{c:.4f}"/>' for a, b, c in m.vertices),
+            "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in m.faces))
+
+
 def color_3mf(meshes: list, path: str, title: str) -> None:
     """Bambu Studio / OrcaSlicer 3MF. Each piece is one object; its colours are parts inside it,
     so a raised letter stays on top of its plate instead of dropping to the bed."""
@@ -63,8 +69,7 @@ def color_3mf(meshes: list, path: str, title: str) -> None:
         for m, x in g:
             oid += 1
             ids.append(oid)
-            v = "".join(f'<vertex x="{a:.4f}" y="{b:.4f}" z="{c:.4f}"/>' for a, b, c in m.vertices)
-            t = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in m.faces)
+            v, t = native.call("mesh_xml", native.points(m.vertices), native.faces(m.faces)) or _mesh_xml(m)
             blocks.append(f'<object id="{oid}" type="model"><mesh><vertices>{v}</vertices>'
                           f'<triangles>{t}</triangles></mesh></object>')
             cfg_parts.append(f'<part id="{oid}" subtype="normal_part"><metadata key="name" value="{_xml_escape(x.name)}"/>'
@@ -108,14 +113,26 @@ def picture(meshes: list, path: str, width: int = 900, view=(-62, 38)) -> None:
     k = 0.9 * big / max(span[:2])
     w, h = (np.ceil(span[:2] * k) + 0.1 * big).astype(int)
     light = np.array([0.30, -0.45, 0.84])
-    depth, img = np.full(w * h, -np.inf), np.full((w * h, 3), 246, np.uint8)
+    layers = []
     for m, x in meshes:
         n = m.face_normals
         keep = n @ toward > 1e-6
-        tri = ((m.vertices @ axes - lo) * k)[m.faces[keep]]
-        tri[..., :2] += 0.05 * big
-        shade = 0.42 + 0.58 * np.clip(n[keep] @ light, 0, 1)
-        rgb = np.array(_hex_to_rgba(x.color)[:3])
+        at = (m.vertices @ axes - lo) * k
+        at[:, :2] += 0.05 * big
+        layers.append((native.points(at), native.faces(m.faces[keep]), native.points(0.42 + 0.58 * np.clip(n[keep] @ light, 0, 1)),
+                       [float(c) for c in _hex_to_rgba(x.color)[:3]]))
+    img = native.call("draw", layers, int(w), int(h), 246)
+    if img is None:
+        img = _draw(layers, w, h, 246)
+    im = Image.fromarray(img.reshape(h, w, 3))
+    im.resize((round(w / 1.6), round(h / 1.6)), Image.LANCZOS).save(path)
+
+
+def _draw(layers: list, w: int, h: int, background: int) -> np.ndarray:
+    """The picture's pixels. Each layer is (corners on screen, faces, shade per face, colour)."""
+    depth, img = np.full(w * h, -np.inf), np.full((w * h, 3), background, np.uint8)
+    for points, faces, shade, color in layers:
+        tri, rgb = points[faces], np.array(color)
         for _ in range(12):                              # long triangles waste time, so halve them first
             side = np.ptp(tri[..., :2], axis=1).max(1)
             long = side > 48
@@ -157,5 +174,4 @@ def picture(meshes: list, path: str, width: int = 900, view=(-62, 38)) -> None:
             depth[hit[near]] = z[j[near]]
             img[hit[near]] = (rgb * sh[j[near], None]).astype(np.uint8)
             start = stop
-    im = Image.fromarray(img.reshape(h, w, 3))
-    im.resize((round(w / 1.6), round(h / 1.6)), Image.LANCZOS).save(path)
+    return img

@@ -1,4 +1,4 @@
-import { CircleNotch, Question, WarningCircle } from "@phosphor-icons/react";
+import { CircleNotch, Question, WarningCircle, X } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "main" | "plain" | "quiet" | "danger"; busy?: boolean; icon?: ReactNode };
@@ -42,7 +42,8 @@ export function useHelp(about: string, help: ReactNode, id: string) {
   };
 }
 
-/** Label above, control below. The control gets the id, and the help's id so a screen reader can read it. */
+/** The label sits on the border of a box you type in or pick from, and above anything else. For a button that opens a
+ * picker, give the button the class `pick`. The control gets the id, and the help's id so a screen reader can read it. */
 export function Field({ label, help, children }: { label: string; help?: ReactNode; children: (id: string, helpId?: string) => ReactNode }) {
   const id = useId();
   const { button, note } = useHelp(label, help, id + "h");
@@ -84,15 +85,17 @@ export function Options<T extends string>({ label, value, options, onChange, tig
   );
 }
 
-/** Slides up from the bottom on phones, sits in the middle on larger screens. */
-export function Sheet({ title, onClose, children, wide }: { wide?: boolean; title: string; onClose: () => void; children: ReactNode }) {
+/** Slides up from the bottom on phones, sits in the middle on larger screens. The title and the close button stay put while the
+ * rest scrolls. A main button that comes last stays in reach by itself; `foot` is for anything else that must not scroll away. */
+export function Sheet({ title, onClose, children, wide, foot }: { wide?: boolean; title: string; onClose: () => void; children: ReactNode; foot?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close(); }, []);
   return (
     <dialog ref={ref} className={wide ? "sheet wide" : "sheet"} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => e.target === ref.current && onClose()}>
-      <div className="sheet-in"><header><h2 id={id}>{title}</h2><Button kind="quiet" onClick={onClose}>Close</Button></header>{children}</div>
+      <div className="sheet-in"><header><h2 id={id}>{title}</h2><button type="button" className="shut" aria-label="Close" onClick={onClose}><X size={22} aria-hidden /></button></header>
+        <div className="sheet-body">{children}</div>{foot && <footer>{foot}</footer>}</div>
     </dialog>
   );
 }

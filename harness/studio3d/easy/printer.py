@@ -17,6 +17,7 @@ import time
 
 from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError
 from ..bambu.state import SPEEDS, describe_filaments, print_slot
+from . import brands
 from ..profiles import config_dir
 
 STARTS = {"a1": "file:///sdcard/", "h3c": "ftp:///"}      # where each model looks for a file we sent
@@ -85,6 +86,7 @@ def _get(name: str) -> dict:
 
 _links: dict[str, tuple] = {}
 _lock = threading.Lock()                       # for the tables; never held while waiting on a printer
+_tried: dict[str, float] = {}                   # when now() last tried a printer that is out of reach
 _opening: dict[str, threading.Lock] = {}       # so one switched-off printer never holds up another
 
 
@@ -109,6 +111,30 @@ def link(name: str) -> Link:
         return new
 
 
+def now() -> list[dict]:
+    """Every saved printer at a glance. Never waits: one that isn't connected is tried in the background."""
+    out = []
+    for name in load_config()["printers"]:
+        with _lock:
+            held = _links.get(name)
+            up = held is not None and held[1].online
+            if not up and time.time() - _tried.get(name, 0) > 15:
+                _tried[name] = time.time()
+                threading.Thread(target=_try_link, args=(name,), daemon=True).start()
+        s = held[1].summary() if up else {}
+        out.append({"name": name, "online": up, "busy": bool(s.get("busy")), "state": s.get("state", ""), "state_text": s.get("state_text", ""),
+                    "job": s.get("job"), "progress_percent": s.get("progress_percent"), "minutes_left": s.get("minutes_left"),
+                    "problems": len(s.get("problems", ()))})
+    return out
+
+
+def _try_link(name: str) -> None:
+    try:
+        link(name)
+    except Exception:            # noqa: BLE001  (off or out of reach; the printer's own page says why)
+        pass
+
+
 def close_all() -> None:
     with _lock:
         for _, l in _links.values():
@@ -124,12 +150,22 @@ def _save_pins(name: str, serial: str, pins: dict) -> None:
             _write(cfg)
 
 
+def summary(name: str) -> dict:
+    """The tidy report, with the brand and line of each filament we know (`filament`)."""
+    s = link(name).summary()
+    try:
+        s["filaments"] = brands.on_printer(name, _get(name)["model"], s["filaments"])
+    except Exception as e:                                    # a broken spool list must not hide the printer
+        print(f"spools: {type(e).__name__}: {e}", file=sys.stderr)
+    return s
+
+
 def read(name: str, what: str, save_path: str | None = None) -> dict:
     """`text` is for people, the rest for screens and agents."""
     if what == "status":
-        return {"name": name, "model": _get(name)["model"], **link(name).summary()}
+        return {"name": name, "model": _get(name)["model"], **summary(name)}
     if what == "filaments":
-        s = link(name).summary()
+        s = summary(name)
         return {"filaments": s["filaments"], "units": s["filament_units"], "text": describe_filaments(s)}
     if what == "camera":
         img = link(name).snapshot(_get(name)["model"])
@@ -409,11 +445,14 @@ def request_start(name: str, job_dir: str, slot: list | None = None) -> dict:
     if plan["printer"].lower() != p["model"]:
         raise PermissionError(f"this job was made for the {plan['printer']}, not {name} ({p['model'].upper()})")
     f = _choose(_ready(link(name)), plan["material"], slot)
-    t = {"id": secrets.token_hex(8), "printer": name, "sha256": _sha(sliced), "made": time.time(), "approved": False,
+    now = next((x.get("filament") for x in summary(name)["filaments"] if (x["unit"], x["slot"]) == (f["unit"], f["slot"])), None)
+    made = plan.get("tuned_for")
+    warning = f"This was made for {made}, but {f['label'].lower()} holds {now}. Get it ready again to match." if now and made and not brands.same(now, made) else None
+    t = {"warning": warning, "id": secrets.token_hex(8), "printer": name, "sha256": _sha(sliced), "made": time.time(), "approved": False,
          "material": plan["material"], "slot": [f["unit"], f["slot"]],
          "filament": {k: f.get(k) for k in ("label", "material", "color")}}
     _save_ticket(job_dir, t)
-    return {"ticket": t["id"], "printer": name, "filament": t["filament"],
+    return {"ticket": t["id"], "printer": name, "filament": t["filament"], **({"warning": warning} if warning else {}),
             "status": "waiting for a person to approve it on the local page"}
 
 
@@ -425,7 +464,7 @@ def waiting(job_dir: str) -> dict | None:
         return None
     if t["approved"] or time.time() - t["made"] > TICKET_TTL:
         return None
-    return {"ticket": t["id"], "printer": t["printer"], "filament": t.get("filament")}
+    return {"ticket": t["id"], "printer": t["printer"], "filament": t.get("filament"), **({"warning": t["warning"]} if t.get("warning") else {})}
 
 
 def refuse(job_dir: str) -> None:

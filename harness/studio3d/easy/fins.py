@@ -106,7 +106,7 @@ def best_fins(mesh: trimesh.Trimesh, layer: float = 0.2, material: str = "PLA") 
     best = None
     with tempfile.TemporaryDirectory() as tmp:
         src = os.path.join(tmp, "part.stl")
-        mesh.export(src)
+        _lighter(mesh).export(src)
         for mode in ("auto", "full"):
             out = os.path.join(tmp, mode + ".stl")
             try:
@@ -135,6 +135,31 @@ def best_fins(mesh: trimesh.Trimesh, layer: float = 0.2, material: str = "PLA") 
             "fins": 0 if fins is None else int(st.get("braces", 0) + st.get("props", 0)) or 1, "teeth": int(st.get("tines", 0)),
             "covered": round(cov, 3), "uncovered_mm2": round(need - held, 1), "engine": "printfins",
             "fin_volume_mm3": 0.0 if fins is None else round(abs(float(fins.volume)), 1), "foot": bool(st.get("padTriangles")), "warnings": warnings}
+
+
+def joined(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+    """Bodies that touch or overlap made into one, so that a letter standing on a plate isn't taken for an overhang."""
+    if mesh.body_count < 2:
+        return mesh
+    try:
+        parts = _to_manifold(mesh).decompose()
+        if any(p.volume() <= 0 for p in parts):                  # a hollow inside, not a part of its own
+            return mesh
+        one = _to_mesh(m3.Manifold.batch_boolean(parts, m3.OpType.Add))
+    except ValueError:                                           # not a closed solid
+        return mesh
+    return one if len(one.faces) and one.is_watertight and np.allclose(one.bounds, mesh.bounds, atol=0.01) else mesh
+
+
+def _lighter(mesh: trimesh.Trimesh, many: int = 100_000) -> trimesh.Trimesh:
+    """A copy with fewer triangles for the engine to look at, at most a quarter of the fin gap away from the real shape."""
+    if len(mesh.faces) <= many:
+        return mesh
+    try:
+        small = _to_mesh(_to_manifold(mesh).simplify(0.02 if len(mesh.faces) < 6 * many else 0.05))
+    except (ValueError, AttributeError):                         # not a closed solid, or an older manifold3d
+        return mesh
+    return small if len(small.faces) else mesh
 
 
 def _held(mesh, s: FinSpec, fins) -> tuple[float, float]:
