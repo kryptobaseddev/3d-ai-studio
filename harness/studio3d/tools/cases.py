@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from . import pictures as P
 from . import shapes as S
-from .core import Build, Part, color, num, pick, tool, upload, words, yes
+from .core import Build, Part, color, num, pick, tool, upload, words
 from .names import FONT
 from .shapes import C, M, ext, grow, join, rect
 
@@ -19,6 +19,7 @@ PIN, HOLE = 5.0, 5.5                                # an M5 screw or a printed p
 HEAD, NUT, SPAN = 5.2, 5.0, 45.5                    # deep enough for an M5 x 40 socket head screw and its lock nut
 GAP = .35                                           # between knuckles
 LATCH = 25.1                                        # width of the latch
+SEAT, LIP = 1.4, .96                                # how deep a foot sits in the bottom, and what is left over it and over its dimple
 DROP = 12.0                                         # from the rim down to the bar that the latch grabs
 
 
@@ -91,12 +92,21 @@ def sizes(p) -> SimpleNamespace:
     s.top = s.tray + TRAY + s.room + TOP
     s.catch = (s.rim + OFF, s.rim - DROP)                                      # the latch's pin, and the bar it grabs
     s.hinge = s.L / 2 - 36
-    s.stud = (s.L / 2 - 14, s.W / 2 - 14)
+    s.feet = [(x * (s.L / 2 - 14), y * (s.W / 2 - 14)) for x in (-1, 1) for y in (-1, 1)] if p.feet != "none" else []
+    s.dimple = min(1.64, p.foot_height - SEAT - .4)                            # a bit less than a foot stands out, so the case rests on its feet
+    s.boss = p.foot_width + 8.2                                                # the thicker round behind each of them
     return s
 
 
-def four(at) -> list:
-    return [(x * at[0], y * at[1]) for x in (-1, 1) for y in (-1, 1)]
+def each(s, m: M) -> M:
+    return join(*[m.translate((*at, 0)) for at in s.feet])
+
+
+def foot(p) -> M:
+    """A printed foot, the size of a bought bumper, with three thin ribs that hold it in the pocket. It prints with the free end down."""
+    d, h = p.foot_width, p.foot_height
+    ribs = [S.box(.5, .8, SEAT - .3, z=h - SEAT).translate((d / 2 + .1, 0, 0)).rotate((0, 0, a)) for a in (0, 120, 240)]
+    return join(S.cyl(d - 1.6, .8, d), S.cyl(d, h - 1.1, z=.8), S.cyl(d, .3, d - .6, z=h - .3), *ribs)
 
 
 def shell(s, height: float) -> M:
@@ -141,9 +151,8 @@ def base(s, p) -> M:
     for at in (17.0, 55.0):
         inside.append(ext(comb, WALL).rotate((90, 0, 90)).translate((-s.lin / 2 + at, mid, FLOOR - .01)))
     b = join(b, *inside)
-    if p.stackable:
-        b = join(b, *[S.cyl(21, 2.0, z=.5).translate((*at, 0)) for at in four(s.stud)]) ^ join(shell(s, s.rim), S.box(.1, .1, .1))
-        b -= join(*[S.cyl(16.7, 1.45, z=-.01).translate((*at, 0)) for at in four(s.stud)])
+    if s.feet:
+        b = join(b, each(s, S.cyl(s.boss, SEAT + LIP - .5, z=.5))) - each(s, S.cyl(p.foot_width + .5, SEAT + .01, z=-.01))
     h, inner = SPAN / 2, 7.78
     for x in (-s.hinge, s.hinge):
         k = join(knuckle(-h, -h + 10.38, s.rim, s.rim - 20, s.rim), knuckle(-inner / 2, inner / 2, s.rim, s.rim - 20, s.rim), knuckle(h - 10.38, h, s.rim, s.rim - 20, s.rim))
@@ -156,9 +165,10 @@ def base(s, p) -> M:
 def lid(s, p) -> M:
     """As it sits on the closed case. It prints the other way up."""
     b = (shell(s, s.top - s.rim) - S.box(s.lin, s.win, 200, 4, TOP)).mirror((0, 0, 1)).translate((0, 0, s.top))
-    if p.stackable:
-        b = join(b, *[S.cyl(21, 1.9, z=s.top - 2.5).translate((*at, 0)) for at in four(s.stud)])
-        b -= join(*[S.cyl(16.3, 1.5, z=s.top - 1.4).translate((*at, 0)) for at in four(s.stud)])
+    if s.feet:                                                               # wider at the mouth, so the next case finds its place
+        deep, d = s.dimple, p.foot_width + 1.2
+        b = join(b, each(s, S.cyl(s.boss, deep + LIP - .5, z=s.top - deep - LIP)))
+        b -= each(s, join(S.cyl(d, deep + .01, z=s.top - deep), S.cyl(d, .61, d + 1.22, z=s.top - .6)))
     a, w = 7.78 / 2 + GAP, 7.78
     for x in (-s.hinge, s.hinge):
         k = join(*[knuckle(min(q, q + d), max(q, q + d), s.rim, s.top, s.rim) for q, d in ((a, w), (-a, -w))])
@@ -237,8 +247,8 @@ def closed(p) -> tuple[SimpleNamespace, dict]:
     s = sizes(p)
     top = lid(s, p)
     art = drawing(p, s.L - 12, s.W - 12)
-    if p.stackable:
-        sockets = join(*[S.circle(18).translate(at) for at in four(s.stud)])
+    if s.feet:
+        sockets = join(*[S.circle(p.foot_width + 4).translate(at) for at in s.feet])
         art = [(n, c - sockets, hue) for n, c, hue in art]
     inks = [(n, ext(c, INK).translate((0, 0, s.top - INK)), hue) for n, c, hue in art]
     for _, c, _ in art:                                                     # a hair wider, so the colors touch but share no faces
@@ -250,7 +260,8 @@ def apart(s, made: dict, p) -> list:
     """The case with its lid and tray lifted off, to look at: on the plate the lid lies on its face."""
     up = lambda m, z: m.translate((0, 0, z))
     blade = latch(s.catch[0] - s.catch[1]).transform([[0, 0, 1, -LATCH / 2], [1, 0, 0, OFF], [0, 1, 0, s.catch[0] - .7]])
-    return [Part("base", made["base"], p.base_color), Part("tray", up(made["tray"], 34), p.tray_color), Part("lid", up(made["lid"], 78), p.base_color),
+    feet = [Part("feet", each(s, S.cyl(p.foot_width, p.foot_height, z=SEAT - p.foot_height)), p.base_color if p.feet == "printed" else "#3a3d42")] if s.feet else []
+    return [Part("base", made["base"], p.base_color), *feet, Part("tray", up(made["tray"], 34), p.tray_color), Part("lid", up(made["lid"], 78), p.base_color),
             Part("latch", up(outside(s, 0, False, blade), 78), p.latch_color), *[Part(n, up(m, 78), hue) for n, m, hue in made["inks"]]]
 
 
@@ -265,7 +276,14 @@ def trial(s, made: dict, p) -> Build:
              Part("latch", latch(s.catch[0] - s.catch[1]), p.latch_color, "latch")]
     if p.pins == "printed":
         parts += [Part(f"pin {i + 1}", pin(), hue, f"pin {i + 1}") for i in range(3)]
-    return Build(parts, ["Put it together like the real case: the lid should swing freely, and the latch should click with a firm thumb press."])
+    notes = ["Put it together like the real case: the lid should swing freely, and the latch should click with a firm thumb press."]
+    if s.feet:                                                               # one pocket, one dimple and a foot, to try bought bumpers in
+        x, y = s.feet[-1]
+        parts += [Part("pocket under the case", made["base"] ^ S.cyl(23, SEAT + LIP).translate((x, y, 0)), hue, "pocket"),
+                  Part("dimple in the lid", over(made["lid"] ^ S.cyl(23, s.dimple + LIP, z=s.top - s.dimple - LIP).translate((x, y, 0))), hue, "dimple"),
+                  Part("foot", foot(p), hue, "foot")]
+        notes.append("The two round pieces show how a foot or a bought bumper sits under the case and in the lid.")
+    return Build(parts, notes)
 
 
 @tool("pen_case", "Insulin and peptide pen case", "home",
@@ -281,8 +299,10 @@ def trial(s, made: dict, p) -> Build:
        color("tray_color", "Tray color", "#f4f4f2", help="A second color here makes the print much slower. The lid's words and logo hardly do."),
        color("latch_color", "Latch color", "#f4f4f2", advanced=True),
        pick("pins", "Hinge pins", "printed", [("printed", "Printed, nothing to buy"), ("screws", "M5 x 40 screws and lock nuts, 4 of each")]),
-       pick("make", "Make", "case", [("case", "The whole case"), ("test", "A small test of the hinge and latch")]),
-       yes("stackable", "Lock cases together when stacked", False, help="Adds four round sockets to the lid and studs that fit in them. Without them, cases still stack, but can slide."), num("pen_length", "Longest pen", 177, 100, 185, step=1), num("pen_width", "Thickest pen", 22, 14, 23, advanced=True)],
+       pick("make", "Make", "case", [("case", "The whole case"), ("test", "A small test of the hinge, latch and feet")]),
+       pick("feet", "Feet for stacking", "printed", [("printed", "Printed feet"), ("bumpers", "Stick-on bumpers"), ("none", "No feet, flat lid and bottom")], help="Feet sit in four pockets under the case and drop into four dimples in the lid of the case below."),
+       num("foot_width", "Foot or bumper width", 12.75, 8, 16, step=.05, advanced=True), num("foot_height", "Foot or bumper height", 3.5, 2.6, 6, step=.1, advanced=True),
+       num("pen_length", "Longest pen", 177, 100, 185, step=1), num("pen_width", "Thickest pen", 22, 14, 23, advanced=True)],
       "insulin peptide injector diabetes needle cartridge vial alcohol wipe medical medicine travel organizer glp", print_with={"wall_loops": "4", "enable_support": "0"})
 def pen_case(p):
     s, made = closed(p)
@@ -304,13 +324,14 @@ def pen_case(p):
     blade = latch(s.catch[0] - s.catch[1]).rotate((0, 0, 90))
     b = blade.bounding_box()
     parts.append(Part("latch", blade.translate((side + 48 - b[0], y - b[1], 0)), p.latch_color, "latch"))
-    if p.stackable:
-        stud = join(S.cyl(15.0, .6, 16.2), S.cyl(16.2, 1.6, z=.6), S.cyl(16.2, .6, 15.0, z=2.2))
-        parts += [Part(f"stacking stud {i + 1}", stud.translate((side + 94 + i % 2 * 20, y + 8.1 + i // 2 * 20, 0)), white, f"stacking stud {i + 1}") for i in range(4)]
+    if p.feet == "printed":
+        parts += [Part(f"foot {i + 1}", foot(p).translate((side + 94 + i % 2 * 20, y + 8.6 + i // 2 * 20, 0)), white, f"foot {i + 1}") for i in range(4)]
     how = ("Push a printed pin into each hinge and two into the latch, from the round side, until the split end clicks." if p.pins == "printed" else
            "Use four M5 x 40 socket head screws with lock nuts: two hinges, the latch, and the bar it grabs. Stop tightening while the lid still swings freely.")
     notes = [f"Holds pens up to {p.pen_length:g} mm long and {p.pen_width:g} mm thick: 4 in the tray and 3 under it.", how, "No supports needed. 4 walls and 0.24 mm layers are fast and strong here."]
-    if p.stackable:
-        notes.append("To stack cases, press the four studs into the lid, with a drop of glue. They stay in when you take the cases apart.")
+    if p.feet == "printed":
+        notes.append("Press the four feet into the pockets under the case, ribs first, with a drop of glue. Bumpers of the same size fit there too.")
+    elif p.feet == "bumpers":
+        notes.append(f"Stick four bumpers, {p.foot_width:g} mm wide and {p.foot_height:g} mm high, into the pockets under the case.")
     warnings = [] if s.L + s.win + 3 <= 326.5 and s.W <= 138 else ["At this length not everything fits on one H3C plate. Print the tray by itself."]
     return Build(parts, notes, warnings, laid=True, show=apart(s, made, p))

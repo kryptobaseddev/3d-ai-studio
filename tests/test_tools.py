@@ -206,6 +206,36 @@ def test_pen_case_opens_holds_full_size_pens_and_lets_the_tray_out():
     assert hit(at(5), bar) > 1 and hit(at(30), bar) + hit(at(30), base) + hit(at(30), lid) < .01
 
 
+@pytest.mark.parametrize("width,height,pens", [(12.75, 3.5, 22), (12.75, 3.5, 23), (10, 2.6, 22), (16, 5, 22)])
+def test_pen_cases_stack_on_their_feet(width, height, pens):
+    from studio3d.tools import cases
+    ask = {"text": "Insulin Pens", "foot_width": width, "foot_height": height, "pen_width": pens}
+    p = core.Settings(core.read_params(T.get("pen_case"), ask))
+    s, made = cases.closed(p)
+    base, lid, tray = made["base"], made["lid"], made["tray"]
+    foot = cases.each(s, S.cyl(width, height, z=cases.SEAT - height))              # four bumpers stuck in the pockets
+    assert hit(foot, base) < .01
+    gap = height - cases.SEAT - s.dimple                                         # the case above rests on its feet, just off the lid
+    assert .3 < gap and s.dimple >= .8
+    up = lambda m, x=0, y=0, z=0: m.translate((x, y, s.top + gap + z))
+    assert hit(up(foot), lid) + hit(up(base), lid) < .01 and hit(up(foot, z=-.1), lid) > 1
+    for x, y in ((1.2, 0), (-1.2, 0), (0, 1.2), (0, -1.2)):
+        assert hit(up(foot, x, y), lid) > .1                                     # it can't slide off
+    assert hit(base, lid) + hit(base, tray) + hit(lid, tray) < .01
+    for a in (-3, -45, -135):
+        assert hit(about(lid, s.W / 2 + cases.OFF, s.rim, a), base) < .01
+    pen = S.cyl(pens, 177).translate((0, 0, -88.5)).rotate((0, 90, 0))
+    slot = (s.win - 1 - s.bay - 6 * cases.THIN) / 4
+    for k in range(3):
+        assert hit(pen.translate((0, -s.win / 2 + (k + .5) * s.slot + k * cases.THIN, cases.FLOOR + cases.LIP + pens / 2)), base) < .01
+    for y in (s.bay / 2 + cases.THIN + slot / 2, s.bay / 2 + 2 * cases.THIN + 1.5 * slot):
+        high = pen.translate((0, y, s.tray + cases.TRAY + pens / 2 + .02))
+        assert hit(high, lid) + hit(high.mirror((0, 1, 0)), lid) + hit(high, tray) < .01
+    own = cases.foot(p)                                                          # the printed one: snug in the pocket, loose in the dimple
+    seat = own.translate((*s.feet[0], cases.SEAT - height))
+    assert len(own.decompose()) == 1 and 0 < hit(seat, base) < 3 and hit(up(seat), lid) < .01
+
+
 def test_pen_case_words_and_logo_go_where_they_are_put():
     from studio3d.tools import cases
     def at(**more):

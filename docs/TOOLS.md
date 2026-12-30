@@ -162,7 +162,7 @@ The last column names the STL Buddy tools whose job each one does. The code and 
 | `tray` | A tray or drawer organizer with as many compartments as you need. | Storage Tray Generator, Storage Drawer Organizer, Drawer Organizer, Purse Organizer, Snack Tray Maker, Bathroom Organizer |
 | `stacking_bin` | An open-front bin that stacks on others like it. | Stacking Bin Builder |
 | `grid_bin` | Bins and base plates that fit the popular 42 mm Gridfinity system. | Modular Storage Builder |
-| `pen_case` | A stackable case for insulin and peptide pens, with a lift-out tray, pinned hinges and a logo on the lid. | |
+| `pen_case` | A case for insulin and peptide pens that stacks on printed feet or bumpers, with a lift-out tray, pinned hinges and a logo on the lid. | |
 | `hinged_box` | A box with a lid that prints already joined, with a click-shut catch. | Hinged Box Maker |
 | `lidded_box` | A box in any shape with a lid that presses on. | Stocking Box Maker, Stackable Canister Maker |
 | `screw_jar` | Round jars with threads that stack into each other, and a matching lid. | Stackable Canister Maker |
