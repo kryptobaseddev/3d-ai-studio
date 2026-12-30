@@ -1,6 +1,9 @@
 import { Cube, NotePencil, Printer } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { jobs } from "../../lib/schemas";
+import { ApprovePrint } from "../prints/Approve";
 import { useAction } from "../../lib/hooks";
 import { Button, ErrorNote, Page, Sheet } from "../../ui";
 import { Asks } from "./Asides";
@@ -41,7 +44,7 @@ type Chat = ReturnType<typeof useChat>;
 function Line({ item, latest, chat, open }: { item: Item; latest: boolean; chat: Chat; open: () => void }): ReactNode {
   const answer = useAction((yes: boolean) => chat.answer((item as Item & { type: "ask" }).ask, yes));
   switch (item.type) {
-    case "user": return <div className="mine">{item.attachments.map((a) => a.url && <img key={a.name} src={a.url} alt={a.name} />)}{item.text && <p>{item.text}</p>}</div>;
+    case "user": return <div className="mine">{item.attachments.map((a, i) => (a.url ? <img key={i} src={a.url} alt={a.name} /> : <p key={i}>{a.name}</p>))}{item.text && <p>{item.text}</p>}</div>;
     case "text": return <div className="theirs">{item.text.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div>;
     case "model": return (
       <button type="button" className="model-line" onClick={open} disabled={!latest}>
@@ -52,9 +55,19 @@ function Line({ item, latest, chat, open }: { item: Item; latest: boolean; chat:
       <section className="card ask"><p>{item.text}</p>{item.cost && <p className="soft">Cost: {item.cost}</p>}
         {item.answer === undefined ? <div className="row"><Button kind="main" busy={answer.busy} onClick={() => void answer.run(true)}>Yes, go ahead</Button><Button disabled={answer.busy} onClick={() => void answer.run(false)}>No</Button></div>
           : <p className="soft">You said {item.answer ? "yes" : "no"}.</p>}<ErrorNote>{answer.error}</ErrorNote></section>);
-    case "job": return <div><Link className="btn main" to="/print" search={{ upload: item.upload, printer: item.printer?.toUpperCase(), material: item.material?.toUpperCase(), goal: item.goal }}><Printer size={20} />Get it ready to print</Link></div>;
+    case "job": return <div><Link className="btn" to="/prints/$job" params={{ job: item.job }}><Printer size={20} />See how it will print</Link></div>;
+    case "print": return <Go job={item.job} ticket={item.ticket} />;
     case "error": return <ErrorNote>{item.text}</ErrorNote>;
   }
+}
+
+/** Claude can only ask. The print starts from this card, and only for a signed-in person. */
+function Go({ job, ticket }: { job: string; ticket: string }) {
+  const { data, refetch } = useQuery(jobs);
+  const j = data?.jobs.find((x) => x.job === job);
+  if (!data) return null;
+  if (j?.waiting?.ticket === ticket) return <ApprovePrint job={j} ask={j.waiting} done={() => void refetch()} />;
+  return <p className="soft">That print request is answered or too old. <Link to="/prints/$job" params={{ job }}>Open the job</Link></p>;
 }
 
 function Stage({ m, chat }: { m: Model; chat: Chat }) {
@@ -66,6 +79,7 @@ function Stage({ m, chat }: { m: Model; chat: Chat }) {
     <div className="row">
       {m.upload && <Link className="btn main" to="/print" search={{ upload: m.upload }}><Printer size={20} />Print this</Link>}
       {m.stl && <a className="btn" href={m.stl} download>Save the file</a>}
+      {m.color_3mf && <a className="btn" href={m.color_3mf} download>Save it in colour</a>}
     </div>
   </>;
 }

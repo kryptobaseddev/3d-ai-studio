@@ -3,20 +3,21 @@ import { useState } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { ErrorNote } from "../../ui";
+import type { Attachment } from "./chat";
 import "./chat.css";
 
-interface Props { text: string; setText: (s: string) => void; placeholder: string; label: string; send: (text: string, attachments: string[]) => Promise<unknown>; busy?: boolean; stop?: () => void }
+interface Props { text: string; setText: (s: string) => void; placeholder: string; label: string; send: (text: string, attachments: Attachment[]) => Promise<unknown>; busy?: boolean; stop?: () => void }
 export function Composer({ text, setText, placeholder, label, send: post, busy, stop }: Props) {
-  const [files, setFiles] = useState<{ id: string; name: string; url?: string }[]>([]);
+  const [files, setFiles] = useState<(Attachment & { url?: string })[]>([]);
   const attach = useAction(async (list: FileList | File[]) => {
     for (const f of list) {
-      const { attachment } = await api<{ attachment: string }>("/api/maker/attach", f);
-      setFiles((o) => [...o, { id: attachment, name: f.name, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined }]);
+      const { attachment, kind } = await api<{ attachment: string; kind: string }>("/api/maker/attach", f);
+      setFiles((o) => [...o, { id: attachment, photo: kind === "photo", name: f.name, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined }]);
     }
   });
   const send = useAction(async () => {
     if (!text.trim() && !files.length) return;
-    await post(text.trim(), files.map((f) => f.id));
+    await post(text.trim(), files);
     setText(""); setFiles([]);
   });
   return (

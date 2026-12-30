@@ -102,6 +102,12 @@ class Chat:
     def stop(self) -> None:
         """Stops what is running or queued, and withdraws its question."""
         self._stops += 1
+        for a in asks.pending(self.work.root):
+            if a["chat"] == self.id:
+                try:
+                    asks.answer(self.work.root, a["id"], False)
+                except ValueError:
+                    pass                                # the tool withdrew it first
 
 
 class Room:

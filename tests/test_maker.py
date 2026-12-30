@@ -16,7 +16,6 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "harness"))
-from studio3d.app import auth  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
 from studio3d.app.features import maker  # noqa: E402
 from studio3d.maker import asks, extras, keys, shape, shop, tools  # noqa: E402
@@ -99,17 +98,17 @@ def world(tmp_path, monkeypatch):
     studio = App(0, str(tmp_path / "out"))
     for s in (fake, studio):
         threading.Thread(target=s.serve_forever, daemon=True).start()
-    yield type("World", (), {"fake": fake, "studio": studio, "tmp": tmp_path, "cookie": auth.sign_in(auth.new_code(), "test")})
+    yield type("World", (), {"fake": fake, "studio": studio, "tmp": tmp_path})
     fake.shutdown()
     studio.shutdown()
 
 
-def call(w, path, data=None, token=True, raw=None, headers=None):
-    port = w.studio.server_address[1]
+def call(w, path, data=None, raw=None, headers=None, private=False):
+    """As a signed-in person, or with private=True as the conversation in the web server."""
     body = raw if raw is not None else None if data is None else json.dumps(data).encode()
-    h = {**({"X-App": "1", "Cookie": f"{auth.COOKIE}={w.cookie}"} if token else {"X-App": "1"}), **(headers or {})}
+    h = {"X-Engine-Secret": w.studio.secret, **({"X-Private": "1"} if private else {"X-Person": "p1"}), **(headers or {})}
     try:
-        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}{path}", body, h), timeout=60) as r:
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{w.studio.server_address[1]}{path}", body, h), timeout=60) as r:
             b = r.read()
             return r.status, json.loads(b) if "json" in r.headers["Content-Type"] else b
     except urllib.error.HTTPError as e:
@@ -124,7 +123,7 @@ def use(w, chat, name, /, _yes=None, **inputs):
     """Run a tool the way the web server does. Returns what happened, ending with the result."""
     port, got = w.studio.server_address[1], []
     req = urllib.request.Request(f"http://127.0.0.1:{port}/api/maker/tool", json.dumps(
-        {"chat": chat, "call": "t1", "tool": name, "inputs": inputs}).encode(), {"X-App": "1", "Cookie": f"{auth.COOKIE}={w.cookie}"})
+        {"chat": chat, "call": "t1", "tool": name, "inputs": inputs}).encode(), {"X-Engine-Secret": w.studio.secret, "X-Private": "1"})
     with urllib.request.urlopen(req, timeout=90) as r:
         for line in r:
             e = json.loads(line)
@@ -179,7 +178,7 @@ def test_sliders_need_no_claude_and_claude_hears_about_them(world):
     code, r = call(world, "/api/maker/adjust", {"chat": chat, "params": {"width": 32}})
     assert code == 200 and r["version"] == 2 and r["size_mm"][0] == 32
     assert call(world, "/api/maker/adjust", {"chat": chat, "params": {"width": 99}})[0] == 400
-    assert "width=32" in call(world, "/api/maker/facts", {"chat": chat})[1]["text"]
+    assert "width=32" in call(world, "/api/maker/facts", {"chat": chat}, private=True)[1]["text"]
 
 
 def test_mistakes_go_back_to_claude(world):
@@ -192,7 +191,7 @@ def test_mistakes_go_back_to_claude(world):
 
 
 def test_the_tool_list_is_complete_and_holds_no_way_to_say_yes(world):
-    r = call(world, "/api/maker/tools")[1]
+    r = call(world, "/api/maker/tools", private=True)[1]
     names = {t["name"] for t in r["tools"]}
     assert "build_model" in r["system"] and {"build_model", "sculpt", "use_design", "my_printers", "ask_to_print"} <= names
     w = tools.Work(maker.room(world.studio).root, "x", world.studio.out)
@@ -206,7 +205,7 @@ def test_photo_is_small_upright_and_without_location(world):
     _, a = call(world, "/api/maker/attach", raw=photo(), headers={"X-File-Name": "IMG%201.JPG"})
     im = Image.open(io.BytesIO(call(world, f"/api/maker/file?attachment={a['attachment']}")[1]))
     assert im.size[1] > im.size[0] and max(im.size) <= 1568 and not im.getexif()
-    assert a["attachment"] in call(world, "/api/maker/facts", {"chat": new(world), "attachments": [a["attachment"]]})[1]["text"]
+    assert a["attachment"] in call(world, "/api/maker/facts", {"chat": new(world), "attachments": [a["attachment"]]}, private=True)[1]["text"]
     assert call(world, "/api/maker/attach", raw=b"nope", headers={"X-File-Name": "a.jpg"})[0] == 400
     assert call(world, "/api/maker/attach", raw=b"nope", headers={"X-File-Name": "a.sh"})[0] == 400
 
@@ -220,7 +219,7 @@ def test_meshy_spends_only_after_a_yes(world, yes):
         assert "20 Meshy credits of the 100" in e["cost"] and "photo is sent to Meshy" in e["text"]
         time.sleep(0.5)
         assert world.fake.meshy == []
-        assert call(world, "/api/maker/answer", {"ask": e["ask"], "yes": True}, token=False)[0] == 401
+        assert call(world, "/api/maker/answer", {"ask": e["ask"], "yes": True}, private=True)[0] == 404
         assert call(world, "/api/maker/answer", {"ask": e["ask"], "yes": yes})[0] == 200
     ev = use(world, new(world), "sculpt", _yes=press, attachment=aid, longest_mm=80)
     if not yes:
@@ -314,7 +313,7 @@ def test_printers_can_be_seen_and_paused_but_stopping_one_needs_a_yes(world, h3c
     chat = new(world)
     r = use(world, chat, "my_printers")
     assert "PETG" in said(r) and "12345678" not in json.dumps(r)
-    assert "Big one (H3C)" in call(world, "/api/maker/facts", {"chat": chat})[1]["text"]
+    assert "Big one (H3C)" in call(world, "/api/maker/facts", {"chat": chat}, private=True)[1]["text"]
     assert not use(world, chat, "printer", name="Big one", action="pause")[-1]["error"] and h3c.sent == ["pause"]
     say = lambda yes: lambda e: call(world, "/api/maker/answer", {"ask": e["ask"], "yes": yes})
     assert use(world, chat, "printer", _yes=say(False), name="Big one", action="cancel")[-1]["error"] and h3c.sent == ["pause"]
@@ -440,6 +439,14 @@ def test_rebuild_keeps_the_shape_when_the_skin_is_full_of_holes():
 
 
 # ---- keys and the web edge
+
+def test_only_the_web_server_can_read_the_claude_key(world):
+    keys.save("claude", CLAUDE_KEY)
+    assert call(world, "/api/maker/claude-key", private=True)[1]["key"] == CLAUDE_KEY
+    for path in ("claude-key", "tools"):
+        assert "error" in call(world, "/api/maker/" + path)[1]
+    assert call(world, "/api/maker/keys", {"service": "claude", "key": ""}, private=True)[0] == 404
+
 
 def test_keys_are_private_and_never_shown(world):
     assert call(world, "/api/maker/keys", {"service": "meshy", "key": "hello"})[0] == 400

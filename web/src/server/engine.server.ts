@@ -14,11 +14,19 @@ const headers = (c: Call) => ({ "X-Engine-Secret": engineSecret(), ...(c.person 
  * a print or spend money, so never pass `person` from code that a model steers.
  */
 export async function engine<T>(path: string, c: Call = {}): Promise<T> {
-  const r = await fetch(engineUrl() + path, { method: c.method ?? (c.body === undefined ? "GET" : "POST"), signal: c.signal, headers: headers(c), body: c.body === undefined ? undefined : JSON.stringify(c.body) });
+  const r = await ask(path, c);
   const d = (await r.json().catch(() => ({}))) as T & { error?: string };
   if (!r.ok) throw new Error(d.error ?? "The engine did not answer.");
   return d;
 }
+
+/** The same, with the answer as it comes: a picture, or a tool's news line by line. */
+export async function engineRaw(path: string, c: Call = {}): Promise<Response> {
+  const r = await ask(path, c);
+  if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "The engine did not answer.");
+  return r;
+}
+const ask = (path: string, c: Call) => fetch(engineUrl() + path, { method: c.method ?? (c.body === undefined ? "GET" : "POST"), signal: c.signal, headers: headers(c), body: c.body === undefined ? undefined : JSON.stringify(c.body) });
 
 const PASS = ["content-type", "content-length", "content-disposition", "cache-control"];
 /** Hand a browser's request to the engine and stream the answer back. */

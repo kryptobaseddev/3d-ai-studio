@@ -1,7 +1,6 @@
 """Web interface, independent of the server that hosts it.
 
-The host must check that a signed-in person sent the request before calling `post`.
-`answer` in particular spends money, so it must never be reachable by an agent.
+`get` and `post` are for a signed-in person's browser. `answer` spends money, so nothing a model steers may reach it.
 
 For the page:
 GET  /api/maker/status | asks | previews | made?chat= | file?chat=&name= | file?attachment=
@@ -9,8 +8,8 @@ POST /api/maker/new {} -> {chat}          /api/maker/attach (raw file, X-File-Na
      /api/maker/answer {ask, yes}         /api/maker/adjust {chat, params}
      /api/maker/stop {chat}               /api/maker/keys {service, key}      /api/maker/blender {on}
 
-For the conversation in the web server:
-GET  /api/maker/tools -> {system, tools}
+Private, for the conversation in the web server:
+GET  /api/maker/tools -> {system, tools}     /api/maker/claude-key -> {key}
 POST /api/maker/facts {chat, attachments} -> {text}
      /api/maker/tool {chat, call, tool, inputs} -> one JSON object per line, see room.Chat.run
 """
@@ -33,8 +32,6 @@ def get(room: Room, path: str, q: dict):
     what = path.removeprefix("/api/maker/")
     if what == "status":
         return keys.status()
-    if what == "tools":
-        return {"system": prompt.system_text(), "tools": tools.TOOLS}
     if what == "previews":
         return {"previews": room.previews()}
     if what == "asks":
@@ -72,8 +69,6 @@ def post(room: Room, path: str, d: dict) -> dict:
     what = path.removeprefix("/api/maker/")
     if what == "new":
         return {"chat": room.new().id}
-    if what == "facts":
-        return {"text": prompt.facts(room.get(d["chat"]).work, d.get("attachments") or [])}
     if what == "answer":
         a = asks.answer(room.root, d["ask"], d.get("yes") is True)
         return {"ask": a["id"], "yes": a["state"] == "yes"}
@@ -87,6 +82,14 @@ def post(room: Room, path: str, d: dict) -> dict:
     if what == "blender":
         return keys.set_blender(d.get("on") is True)
     raise FileNotFoundError("not found")
+
+
+def toolbox() -> dict:
+    return {"system": prompt.system_text(), "tools": tools.TOOLS}
+
+
+def facts(room: Room, d: dict) -> dict:
+    return {"text": prompt.facts(room.get(d["chat"]).work, d.get("attachments") or [])}
 
 
 def run_tool(room: Room, d: dict):

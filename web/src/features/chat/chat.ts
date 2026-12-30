@@ -1,91 +1,119 @@
-import { useEffect, useRef, useState } from "react";
-import { z } from "zod";
-import { api, ApiError, call } from "../../lib/api";
+import type { ContentPart } from "@tanstack/ai";
+import { fetchServerSentEvents, useChat as useTanStackChat, type UIMessage } from "@tanstack/ai-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, ApiError } from "../../lib/api";
 
 export interface Param { name: string; label: string; value: number; min: number; max: number; step?: number; unit?: string }
-export interface Model { version: number; preview?: string; stl?: string; glb?: string; size_mm?: number[]; params?: Param[]; checks?: string[]; upload?: string | null }
+export interface Model { version: number; name?: string; preview?: string; stl?: string; glb?: string; color_3mf?: string | null; size_mm?: number[]; params?: Param[]; checks?: string[]; upload?: string | null }
+export interface Attachment { id: string; photo: boolean; name: string }
 type Body =
   | { type: "user"; text: string; attachments: { name: string; url?: string | null }[] }
-  | { type: "text"; id: string; text: string }
+  | { type: "text"; text: string }
   | { type: "model"; model: Model }
   | { type: "ask"; ask: string; text: string; cost?: string | null; answer?: boolean }
-  | { type: "job"; upload: string; printer?: string; material?: string; goal?: string }
+  | { type: "job"; job: string }
+  | { type: "print"; job: string; ticket: string }
   | { type: "error"; text: string };
 export type Item = Body & { key: string };
-type Event = { n: number; type: string } & Record<string, any>;
+/** What a tool did, from the engine: see harness/studio3d/maker/room.py. `call` is the tool call it belongs to. */
+type News = { type: string; at: number; call: string | null } & Record<string, any>;
 
-/** Fold one server event into what the screen shows. */
-export function fold(items: Item[], e: Event): Item[] {
-  const key = String(e.n);
-  switch (e.type) {
-    case "user": return [...items, { key, type: "user", text: e.text ?? "", attachments: e.attachments ?? [] }];
-    case "text": {
-      const at = items.findIndex((i) => i.type === "text" && i.id === String(e.id));
-      if (at < 0) return [...items, { key, type: "text", id: String(e.id), text: e.text }];
-      return items.map((i, x) => (x === at && i.type === "text" ? { ...i, text: i.text + e.text } : i));
+const link = (a: string) => `/api/maker/file?attachment=${a}`;
+const connection = fetchServerSentEvents("/api/chat", { headers: { "X-App": "1" } });
+
+/** One tool's news as cards. An answered question stays one card. */
+function cards(news: News[]): Item[] {
+  return news.flatMap((e, i): Item[] => {
+    const key = `${e.call}-${e.at}-${i}`;
+    switch (e.type) {
+      case "model": return [{ key, type: "model", model: e as unknown as Model }];
+      case "ask": return [{ key, type: "ask", ask: e.ask, text: e.text, cost: e.cost, answer: news.find((x) => x.type === "answered" && x.ask === e.ask)?.yes }];
+      case "job": return [{ key, type: "job", job: e.job }];
+      case "print": return [{ key, type: "print", job: e.job, ticket: e.ticket }];
+      default: return [];
     }
-    case "model": return [...items, { key, type: "model", model: e as unknown as Model }];
-    case "ask": return [...items, { key, type: "ask", ask: e.ask, text: e.text, cost: e.cost }];
-    case "answered": return items.map((i) => (i.type === "ask" && i.ask === e.ask ? { ...i, answer: !!e.yes } : i));
-    case "job": return [...items, { key, type: "job", upload: e.upload, printer: e.printer, material: e.material, goal: e.goal }];
-    case "error": return [...items, { key, type: "error", text: e.text }];
-    default: return items;
-  }
+  });
 }
 
-/** One conversation, followed live. */
-export function useChat(id: string) {
-  const [items, setItems] = useState<Item[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [gone, setGone] = useState(false);
-  const [working, setWorking] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const after = useRef(0);
+/** The words and the cards, in the order they happened. */
+export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
+  const calls = new Set(messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-call" ? [p.id] : []))));
+  const after = new Map<string | null, News[]>();       // slider changes and stopped work follow whatever came before them
+  let at: string | null = null;
+  for (const e of news) {
+    if (e.call && calls.has(e.call)) at = e.call;
+    after.set(at, [...(after.get(at) ?? []), e]);
+  }
+  const out = messages.flatMap((m): Item[] => {
+    if (m.role === "user") {
+      const text = m.parts.flatMap((p) => (p.type === "text" && !p.content.startsWith("[App: ") ? [p.content] : [])).join("\n");
+      const attachments = m.parts.flatMap((p) => (p.type === "image" ? [{ name: "photo", url: "value" in p.source ? p.source.value : null }] : p.type === "document" ? [{ name: "3D file" }] : []));
+      return text || attachments.length ? [{ key: m.id, type: "user", text, attachments }] : [];
+    }
+    return m.parts.flatMap((p, i): Item[] => {
+      if (p.type === "text" && p.content.trim()) return [{ key: `${m.id}-${i}`, type: "text", text: p.content }];
+      return p.type === "tool-call" ? cards(after.get(p.id) ?? []) : [];
+    });
+  });
+  return [...out, ...cards(after.get(null) ?? [])];
+}
 
-  useEffect(() => {
-    const stop = new AbortController();
-    after.current = 0; setItems([]); setReady(false); setGone(false);
-    (async () => {
-      let pause = 1000;
-      while (!stop.signal.aborted) {
-        try {
-          const r = await api<{ events: Event[]; busy: boolean }>(`/api/maker/chat?chat=${encodeURIComponent(id)}&after=${after.current}&wait=${after.current ? 20 : 0}`, undefined, { signal: stop.signal });
-          const fresh = r.events.filter((e) => e.n > after.current);
-          if (fresh.length) {
-            after.current = fresh.at(-1)!.n;
-            setItems((o) => fresh.reduce(fold, o));
-            const w = fresh.filter((e) => e.type === "working").at(-1);
-            if (w) setWorking(w.text);
-          }
-          setBusy(r.busy); setError(null); setReady(true);
-          if (!r.busy) setWorking(null);
-          pause = 1000;
-          if (!fresh.length) await new Promise((f) => setTimeout(f, 250));    // a server that ignores `wait` is not hammered
-        } catch (e) {
-          if (stop.signal.aborted) return;
-          if (e instanceof ApiError && [400, 401, 404].includes(e.status)) {
-            if (e.status !== 401) setGone(true);
-            return;
-          }
-          setError((e as Error).message);
-          await new Promise((f) => setTimeout(f, pause));
-          pause = Math.min(pause * 2, 15000);
-        }
+/** One conversation. The server keeps it, so it can be opened on any device, even while Claude is still working. */
+export function useChat(id: string) {
+  const [news, setNews] = useState<News[]>([]);
+  const [working, setWorking] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const queries = useQueryClient();
+
+  const reload = useCallback(() => api<{ events: News[] }>(`/api/maker/made?chat=${encodeURIComponent(id)}`)
+    .then((r) => setNews(r.events), (e) => { if (e instanceof ApiError && [400, 404].includes(e.status)) setGone(true); else setError((e as Error).message); }), [id]);
+
+  const chat = useTanStackChat({
+    connection, threadId: id, persistence: true, queue: "drop",
+    onCustomEvent: (type, data) => {
+      const e = data as News;
+      if (type === "working") setWorking(e.text);
+      else if (type === "note") setNote(e.text);
+      else if (["model", "ask", "answered", "job", "print"].includes(type)) {
+        setNews((o) => (o.some((x) => x.at === e.at && x.type === e.type && x.call === e.call) ? o : [...o, e]));      // a rejoined answer starts over
+        if (type === "print") void queries.invalidateQueries({ queryKey: ["/api/jobs"] });
       }
-    })();
-    return () => stop.abort();
-  }, [id]);
+    },
+  });
+  const busy = chat.isLoading || chat.sessionGenerating;
+  useEffect(() => { if (!busy) { setWorking(null); void reload(); } }, [busy, reload]);
+
+  const items = useMemo(() => [...lines(chat.messages, news), ...(note ? [{ key: "note", type: "error" as const, text: note }] : [])], [chat.messages, news, note]);
+  const send = async (text: string, files: Attachment[]) => {
+    setNote(null); setError(null);
+    const content: ContentPart[] = [...files.map((f) => ({ type: f.photo ? "image" : "document", source: { type: "url", value: link(f.id) } }) as ContentPart), ...(text ? [{ type: "text", content: text } as ContentPart] : [])];
+    void chat.sendMessage({ content });
+  };
+
+  const opened = useRef(false);
+  useEffect(() => {
+    const first = waiting.get(id);
+    if (!first || opened.current || chat.isHydrating) return;
+    opened.current = true;
+    waiting.delete(id);
+    void send(first.text, first.files);
+  });
 
   return {
-    id, items, busy, ready, gone, working, error,
-    send: async (text: string, attachments: string[]) => { await say(text, attachments, id); setBusy(true); },
-    stop: () => api("/api/maker/stop", { chat: id }).catch((e) => setError(e.message)),
-    answer: (ask: string, yes: boolean) => api("/api/maker/answer", { ask, yes, chat: id }),
-    adjust: (params: Record<string, number>) => api("/api/maker/adjust", { chat: id, params }),
+    id, items, busy, ready: !chat.isHydrating, gone, working, error: error ?? chat.error?.message ?? null, send,
+    stop: () => api("/api/chat/stop", { chat: id }).catch((e) => setError(e.message)),
+    answer: async (ask: string, yes: boolean) => { await api("/api/maker/answer", { ask, yes }); },
+    adjust: async (params: Record<string, number>) => { await api("/api/maker/adjust", { chat: id, params }); await reload(); },
   };
 }
 
-/** Send words and pictures. Without a chat it starts one; the answer is the chat's id. */
-export const say = async (text: string, attachments: string[], chat?: string) =>
-  (await call(z.object({ chat: z.string() }), "/api/maker/chat", { ...(chat && { chat }), text, attachments })).chat;
+/** Start a chat. Its page sends the first message as soon as it opens. */
+const waiting = new Map<string, { text: string; files: Attachment[] }>();
+export async function begin(text: string, files: Attachment[]) {
+  const { chat } = await api<{ chat: string }>("/api/maker/new", {});
+  waiting.set(chat, { text, files });
+  return chat;
+}

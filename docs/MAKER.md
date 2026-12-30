@@ -1,6 +1,14 @@
 # Chat and photos to a printable model
 
-Code: `harness/studio3d/maker/`. Web routes: `harness/studio3d/app/features/maker.py`. Tests: `tests/test_maker.py`.
+The conversation runs on TanStack AI in the web server: `web/src/server/ai/`. Its tools run in the Python engine:
+`harness/studio3d/maker/`, reached through `harness/studio3d/app/features/maker.py`. Tests: `tests/test_chat.py` (the whole
+path, with a stand-in for Claude; build the screens first) and `tests/test_maker.py` (the tools).
+
+| File in `web/src/server/ai/` | What it does |
+|---|---|
+| `chat.server.ts` | one message to Claude and back: model, effort, cost, errors in plain words, stop, picking up an answer again |
+| `tools.server.ts` | asks the engine which tools exist and runs them there, passing on progress and questions |
+| `store.server.ts` | the conversations, per person, in `chats.db` in the settings folder |
 
 A person types what they want or adds a photo. Claude writes a small shape script, the app builds it, checks it and shows
 Claude four views of the result, and Claude fixes what looks wrong before it answers. Sizes a person might change become
@@ -25,7 +33,19 @@ from its hosted MCP server, `https://mcp.meshy.ai/mcp`; its npm server stops on 
 **Blender in Docker:** set `BLENDER_HOST=host.docker.internal`, and set `STUDIO3D_BLENDER_SHARED` to the path, on the computer
 running Blender, of the folder that holds the chats (`<output>/_maker`).
 
+## What it can do
+
+Besides making and changing models, the chat can see the printers and filament, set what is loaded, pause, resume and cancel,
+start from one of the ready-made designs, get a model ready to print, and change print settings to fix a problem (`TWEAKS` in
+`easy/settings.py` keeps each one in a safe range). It can ask to print, but the print starts only when the person presses the
+button. Those tools are in `maker/shop.py` and are not offered to outside agents.
+
+Adding other MCP servers in Settings is not built.
+
 ## Rules
+
+- A tool that needs a yes waits inside the engine until a signed-in person answers. Nothing Claude or the web server sends
+  can answer it.
 
 - Paid steps wait for a yes from the person. A yes covers one attempt at exactly what was shown and lasts 30 minutes. No MCP
   tool can answer.

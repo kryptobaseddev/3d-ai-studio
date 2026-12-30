@@ -1,0 +1,36 @@
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { ModelMessage } from "@tanstack/ai";
+import { configDir } from "../env.server";
+
+/**
+ * What was said in each chat. Only whole rounds are saved (Claude's turn with every tool answer), and nothing already
+ * saved is edited: Claude refuses its own earlier thinking if the words before it changed. Models, pictures and cards
+ * live in the Python engine.
+ */
+let db: DatabaseSync | undefined;
+function open() {
+  if (db) return db;
+  const path = join(configDir(), "chats.db");
+  db = new DatabaseSync(path);
+  chmodSync(path, 0o600);
+  db.exec(`create table if not exists chats(id text primary key, person text not null, title text not null, at integer not null,
+    usd real not null default 0, messages text not null default '[]')`);
+  return db;
+}
+
+export interface ChatRow { chat: string; title: string; at: number; usd: number }
+
+export const loadChat = (id: string, person: string) => {
+  const r = open().prepare("select messages, person, usd from chats where id=?").get(id) as { messages: string; person: string; usd: number } | undefined;
+  if (r && r.person !== person) throw new Error("unknown chat");
+  return { known: !!r, usd: r?.usd ?? 0, messages: r ? (JSON.parse(r.messages) as ModelMessage[]) : [] };
+};
+export const startChat = (id: string, person: string, title: string) =>
+  void open().prepare("insert into chats(id, person, title, at) values(?,?,?,?) on conflict(id) do nothing").run(id, person, title.slice(0, 60) || "New design", Date.now());
+export const saveChat = (id: string, messages: readonly ModelMessage[]) =>
+  void open().prepare("update chats set messages=?, at=? where id=?").run(JSON.stringify(messages), Date.now(), id);
+export const addCost = (id: string, usd: number) => void open().prepare("update chats set usd=usd+? where id=?").run(usd, id);
+export const listChats = (person: string) =>
+  open().prepare("select id as chat, title, at, usd from chats where person=? order by at desc limit 60").all(person) as unknown as ChatRow[];
