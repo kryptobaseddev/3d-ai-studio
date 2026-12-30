@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 
 import numpy as np
 
@@ -32,6 +33,20 @@ def read_mesh(path: str) -> tuple[np.ndarray, np.ndarray]:
         b = f.read()
     nv, nf = np.frombuffer(b, "<u4", 2)
     return np.frombuffer(b, "<f4", nv * 3, 8).reshape(-1, 3).astype(float), np.frombuffer(b, "<u4", nf * 3, 8 + nv * 12).reshape(-1, 3).astype(np.int64)
+
+
+def turned_over(v: np.ndarray, f: np.ndarray, paint: str) -> tuple[np.ndarray, str]:
+    """A mirrored shape is inside out. Its triangles the right way round, with their paint."""
+    over = np.asarray(f)[:, ::-1]
+    if not paint:
+        return over, ""
+    if not any(len(r.partition("*")[0]) > 2 for r in paint.split(",")):
+        return over, paint                      # whole triangles don't care which way round they are
+    with tempfile.TemporaryDirectory(prefix="plate-") as d:
+        a, b = os.path.join(d, "was"), os.path.join(d, "now")
+        write_mesh(a, np.asarray(v) * [-1, 1, 1], f)            # mirrored back, and drawn mirrored: outside is outside
+        write_mesh(b, v, over)
+        return over, ask("take", mesh=b, scale=[1, 1, 1], paint="", **{"from": [{"mesh": a, "scale": [-1, 1, 1], "paint": paint}]})["paint"]
 
 
 def codes(paint: str, count: int) -> list[str]:

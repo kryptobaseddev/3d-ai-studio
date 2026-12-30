@@ -9,6 +9,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 COPY harness/studio3d/app/brand.json /app/harness/studio3d/app/brand.json
+COPY harness/studio3d/plate/ /app/harness/studio3d/plate/
 RUN npm run build
 # the built server carries its own packages, except the small one that listens
 RUN mkdir -p /out/node_modules && cp -rL node_modules/srvx /out/node_modules/ && cp -r dist serve.mjs package.json /out/

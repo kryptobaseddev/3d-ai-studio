@@ -321,6 +321,14 @@ impl Painter {
         self.f[i].map(|k| self.v[k as usize])
     }
 
+    fn color_at(&self, i: usize, p: V) -> u8 {
+        if self.whole[i] == SPLIT {
+            self.split[&(i as u32)].at(&self.tri(i), p)
+        } else {
+            self.whole[i]
+        }
+    }
+
     fn node(&self, i: usize) -> Node {
         if self.whole[i] == SPLIT {
             self.split[&(i as u32)].clone()
@@ -611,7 +619,7 @@ impl Cells {
         let at = [m, t[0], t[1], t[2], mix(t[0], t[1]), mix(t[1], t[2]), mix(t[2], t[0])];
         let look = at.map(|p| {
             let p = add(scale3(p, 0.96), scale3(m, 0.04));
-            self.under(old, p, n).map(|i| (i, old.node(i).at(&old.tri(i), p)))
+            self.under(old, p, n).map(|i| (i, old.color_at(i, p)))
         });
         let color = |x: &Option<(usize, u8)>| x.map_or(0, |y| y.1);
         let first = color(&look[0]);

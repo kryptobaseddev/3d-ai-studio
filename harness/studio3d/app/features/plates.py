@@ -68,7 +68,7 @@ A color is a loaded slot [unit, slot], "#rrggbb", or its number on the plate."""
 
 FEATURE = Feature("plates", {
     "GET /api/plates": lambda r: {"plates": plate.every(r.app.out)},
-    "GET /api/plates/one": lambda r: plate._raw(r.app.out, r.query.get("id", "")),
+    "GET /api/plates/one": lambda r: plate.shown(r.app.out, r.query.get("id", "")),
     "GET /api/plates/file": _file,
     "POST /api/plates/start": _start,
     "POST /api/plates/paint": lambda r: {"key": plate.keep_paint(r.app.out, r.body.decode("ascii", "replace"))},

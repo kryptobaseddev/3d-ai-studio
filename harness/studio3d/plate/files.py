@@ -56,15 +56,17 @@ def _then(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.column_stack([a[:, :3] @ b[:, :3], a[:, :3] @ b[:, 3] + a[:, 3]])
 
 
-def read_3mf(path: str) -> list[dict]:
+def read_3mf(path: str, palette: list | None = None) -> list[dict]:
     from lxml import etree
     xml = lambda b: etree.fromstring(b, etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True))
     try:
         with zipfile.ZipFile(path) as z:
             if sum(i.file_size for i in z.infolist()) > _BIG:
                 raise ValueError("that 3MF is too large")
-            names, palette, extruder, called, modifiers = z.namelist(), [], {}, {}, set()
-            if "Metadata/project_settings.config" in names:
+            names, extruder, called, modifiers = z.namelist(), {}, {}, set()
+            named = palette is not None
+            palette = palette or []
+            if "Metadata/project_settings.config" in names and not named:
                 try:
                     palette = [c[:7] for c in json.loads(z.read("Metadata/project_settings.config")).get("filament_colour") or []]
                 except (ValueError, AttributeError, TypeError):
@@ -116,11 +118,10 @@ def read_3mf(path: str) -> list[dict]:
                         if f.min() < 0 or f.max() >= len(v) or not np.isfinite(v).all():
                             raise ValueError("bad mesh")
                         v = v @ move[:, :3].T + move[:, 3]
+                        paint = core.short(codes)
                         if np.linalg.det(move[:, :3]) < 0:
-                            if any(codes):          # turning a painted triangle over would move its paint
-                                codes = [c if len(c) < 3 else "" for c in codes]
-                            f = f[:, ::-1]
-                        yield {"name": called.get((top, part)) or "", "v": v, "f": f, "color": base, "paint": core.short(codes), "shown": shown}
+                            f, paint = core.turned_over(v, f, paint)
+                        yield {"name": called.get((top, part)) or "", "v": v, "f": f, "color": base, "paint": paint, "shown": shown}
                     return
                 comps = ob.find("{*}components")
                 for c in comps if comps is not None else ():

@@ -20,6 +20,7 @@ export let core: Core;
 const ready = once(async () => { core = await start(await (await fetch(wasm)).arrayBuffer()); });
 
 export const shapes = new Map<string, Shape>();
+// indirect: triangles keep their order, because paint is kept by their number
 export const shape = once(async (key: string) => {
   const [b] = await Promise.all([file(key, "mesh"), ready("")]);
   const [nv, nf] = new Uint32Array(b, 0, 2), corners = new Float32Array(b, 8, nv * 3), triangles = new Uint32Array(b, 8 + nv * 12, nf * 3);
@@ -27,7 +28,7 @@ export const shape = once(async (key: string) => {
   for (let i = 0; i < triangles.length; i++) at.set(corners.subarray(triangles[i] * 3, triangles[i] * 3 + 3), i * 3);
   const g = new BufferGeometry().setAttribute("position", new BufferAttribute(at, 3));
   g.computeVertexNormals();
-  const s = { corners, triangles, at: g.getAttribute("position") as BufferAttribute, normal: g.getAttribute("normal") as BufferAttribute, tree: new MeshBVH(g, { indirect: true }) };
+  const s = { corners, triangles, at: g.getAttribute("position") as BufferAttribute, normal: g.getAttribute("normal") as BufferAttribute, tree: new MeshBVH(g, { indirect: true } as object) };
   shapes.set(key, s);
   return s;
 });
@@ -90,6 +91,25 @@ export function clashes(p: Plate): Set<string> {
   return bad;
 }
 
+/** Where the tower for color changes will stand: undefined when none is needed, null when there is no room. The engine
+ * (easy/colors.py, room) picks the spot the same way when it slices. */
+export function tower(p: Plate): { x: number; y: number; size: number } | null | undefined {
+  const parts = p.objects.flatMap((o) => o.parts);
+  const colors = new Set(parts.map((q) => q.color)).size + (parts.some((q) => q.paint) ? 1 : 0);
+  if (colors < 2) return undefined;
+  const at = p.objects.map((o) => { const { lo, hi } = box(o); return [o.at[0] + lo[0] - 6, o.at[1] + lo[1] - 6, o.at[0] + hi[0] + 6, o.at[1] + hi[1] + 6]; });
+  const [mx, my] = [0, 1].map((k) => at.reduce((n, b) => n + b[k] + b[k + 2], 0) / 2 / at.length);
+  for (const w of [46, 36]) {
+    let best: { x: number; y: number; far: number } | null = null;
+    for (let x = 8; x <= p.printer.bed[0] - 8 - w + 0.01; x += 4) for (let y = 8; y <= p.printer.bed[1] - 8 - w + 0.01; y += 4) {
+      const far = Math.hypot(x + w / 2 - mx, y + w / 2 - my);
+      if ((!best || far < best.far) && !at.some((b) => x < b[2] && x + w > b[0] && y < b[3] && y + w > b[1])) best = { x: x + w / 2, y: y + w / 2, far };
+    }
+    if (best) return { x: best.x, y: best.y, size: Math.min(w, 22 + 5 * colors) };
+  }
+  return null;
+}
+
 /** Which of its own axes runs along each axis of the plate. */
 export function along(o: Thing): [number, number, number] {
   const e = new Matrix4().makeRotationFromQuaternion(new Quaternion(...o.turn)).elements, left = [0, 1, 2];
@@ -103,7 +123,7 @@ export class Skin {
   readonly over = new BufferGeometry();
   painter: Painter | null = null;
   key: string | null = null;
-  private shown = new Uint8Array(0);
+  private shown: Uint8Array = new Uint8Array(0);
   private colors: BufferAttribute;
   private palette: Uint16Array[] = [];
   constructor(readonly s: Shape) {

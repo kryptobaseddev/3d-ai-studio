@@ -269,14 +269,14 @@ def _color(p: dict, want, have: list[dict], near: bool = False) -> int:
 # ---------------------------------------------------------------- starting and adding
 
 def start(out: str, source: str | None = None, printer: str = "h3c", name: str | None = None) -> dict:
-    """A new plate, with a model on it. A print made from a plate opens that plate again."""
+    """A new plate, with a model on it. A print that was made from a plate, or opened on one before, opens that plate again."""
     if source and source.startswith("print:"):
-        was = _of_job(out, source[6:])
+        was = _of_job(out, source[6:]) or _before(out, source)
         if was:
             return was
     saved = next((s for s in printers.list_printers() if printer in (s["name"], s["model"], s["model"].lower())), None)
     kind = settings.printer((saved or {}).get("model") or printer)
-    p = {"id": "", "name": name or "", "printer": {"model": kind["tag"], "name": (saved or {}).get("name"), "bed": list(kind["bed"])}, "colors": [], "objects": [], "job": None}
+    p = {"id": "", "name": name or "", "printer": {"model": kind["tag"], "name": (saved or {}).get("name"), "bed": list(kind["bed"])}, "colors": [], "objects": [], "job": None, "from": source}
     with _lock:
         if source:
             _add(out, p, source, loaded(p["printer"]["name"]))
@@ -293,6 +293,26 @@ def _of_job(out: str, job: str) -> dict | None:
         return None
 
 
+def _before(out: str, source: str) -> dict | None:
+    """The newest plate started from this print, unless the print was made again since."""
+    try:
+        made = os.path.getmtime(os.path.join(out, os.path.basename(source[6:]), "print.stl"))
+    except OSError:
+        return None
+    for p in every(out):
+        if p["changed"] > made and _raw(out, p["id"]).get("from") == source:
+            return _raw(out, p["id"])
+    return None
+
+
+def shown(out: str, id: str) -> dict:
+    """The plate for the page. A print that was deleted is no longer its print."""
+    p = _raw(out, id)
+    if p.get("job") and not os.path.isdir(os.path.join(out, p["job"])):
+        p["job"] = None
+    return p
+
+
 def _objects(out: str, source: str) -> tuple[list[dict], str]:
     """What a source holds, in the colors it was made in when those are known."""
     made, path, name = origin.locate(out, source)
@@ -302,8 +322,17 @@ def _objects(out: str, source: str) -> tuple[list[dict], str]:
         beside.append(os.path.join(job, "plate.3mf"))
         name = _job_name(job) or name
     colored = next((b for b in beside if os.path.isfile(b)), None)
-    got = files.read(colored) if colored else files.of_design(made) or files.read(path)
+    got = (files.read_3mf(colored, _job_colors(job)) if job and colored.endswith("plate.3mf") else files.read(colored)) if colored else files.of_design(made) or files.read(path)
     return got, name
+
+
+def _job_colors(job: str) -> list[str] | None:
+    """A print keeps its colors beside the file, not in it."""
+    try:
+        with open(os.path.join(job, "plan.json"), encoding="utf-8") as f:
+            return [x["color"] for x in json.load(f)["asked"]["filaments"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def _job_name(job: str) -> str | None:
@@ -404,6 +433,9 @@ def change(out: str, id: str, ops: list[dict], rev: int | None = None) -> dict:
                 raise ValueError(f"that change doesn't take {', '.join(op)}")
         if len(p["objects"]) > MOST:
             raise ValueError(f"a plate can hold {MOST} objects")
+        for name in os.listdir(_tmp.name):
+            if name.endswith(".mesh"):
+                os.remove(os.path.join(_tmp.name, name))
         return _save(out, p)
 
 
@@ -660,18 +692,21 @@ def _do_paint(out, p, op, have):
 
 
 def _world(out: str, o: dict) -> list[dict]:
-    """Its parts as they stand on the plate, for work on the shape itself."""
+    """Its parts as they stand on the plate, for work on the shape itself. Mirrored ones are proper shapes again."""
     m, made = matrix(out, o), []
     for q in o["parts"]:
-        v, f = _mesh(out, q)
-        made.append({**q, "v": v @ m[:, :3].T + m[:, 3], "f": f, "paint": _paint(out, q)})
+        (v, f), paint = _mesh(out, q), _paint(out, q)
+        v = v @ m[:, :3].T + m[:, 3]
+        if np.prod(o["size"]) < 0:
+            f, paint = core.turned_over(v, f, paint)
+        made.append({**q, "v": v, "f": f, "paint": paint})
     return made
 
 
-def _solid(q: dict, mirrored: bool):
+def _solid(q: dict):
     from ..tools import shapes
     import trimesh
-    m = trimesh.Trimesh(q["v"], q["f"][:, ::-1] if mirrored else q["f"], process=True)
+    m = trimesh.Trimesh(q["v"], q["f"], process=True)
     s = shapes.solid_from(m.vertices, m.faces)
     if s.is_empty():
         raise ValueError("this model is not a closed shape, so it can't be cut. Repair it first")
@@ -704,11 +739,8 @@ def _do_cut(out, p, op, have):
         raise ValueError("keep is both, low or high")
     if min(at - lo[k], hi[k] - at) < .2:
         raise ValueError("cut at least 0.2 mm from the edge")
-    old, mirrored = _world(out, o), float(np.prod(o["size"])) < 0
-    if mirrored:
-        for w in old:
-            w["f"], w["paint"] = w["f"][:, ::-1], ""
-    solids = [_solid(w, False) for w in old]
+    old = _world(out, o)
+    solids = [_solid(w) for w in old]
     spots, d = [], 5.0
     if pegs:
         face = S.join([tools._slice_at(s, k, at) for s in solids]) if len(solids) > 1 else tools._slice_at(solids[0], k, at)
@@ -751,8 +783,6 @@ def _do_split(out, p, op, have):
     o = _pick(p, op)
     pieces = []
     for q in _world(out, o):
-        if float(np.prod(o["size"])) < 0:
-            q["f"], q["paint"] = q["f"][:, ::-1], ""
         codes = np.array(core.codes(q["paint"], len(q["f"])), dtype=object)
         _, same = np.unique(np.round(q["v"], 4), axis=0, return_inverse=True)
         edges = trimesh.geometry.faces_to_edges(same.reshape(-1)[q["f"]])
@@ -781,8 +811,6 @@ def _do_join(out, p, op, have):
     parts = []
     for o in chosen:
         for q in _world(out, o):
-            if float(np.prod(o["size"])) < 0:
-                q["f"], q["paint"] = q["f"][:, ::-1], ""
             parts.append({**q, "name": q["name"] or o["name"]})
     new = _object(out, chosen[0]["name"], parts)
     p["objects"] = [new if o is chosen[0] else o for o in p["objects"] if o is chosen[0] or o not in chosen]
@@ -916,7 +944,9 @@ def ready(app, id: str, goal: str = "everyday", changes: dict | None = None) -> 
         into = None
     with app.lock:
         plan = pipeline.prepare_plate(path, filaments, p["printer"]["model"].lower(), goal, out=app.out, name=p["name"], into=into, changes=changes)
-    with open(os.path.join(app.out, plan["job"], "from-plate.json"), "w", encoding="utf-8") as f:
+    job = os.path.join(app.out, plan["job"])
+    _show_paint(app.out, p, job)
+    with open(os.path.join(job, "from-plate.json"), "w", encoding="utf-8") as f:
         json.dump({"plate": id, "rev": p["rev"]}, f)
     with _lock:
         now = _raw(app.out, id)
@@ -925,17 +955,44 @@ def ready(app, id: str, goal: str = "everyday", changes: dict | None = None) -> 
     return plan
 
 
+def _show_paint(out: str, p: dict, job: str) -> None:
+    """The print's picture and colored model, with paint that crosses triangles drawn exactly."""
+    import trimesh
+
+    from ..easy import colors
+    from ..tools import export
+    if not any(q.get("paint") for o in p["objects"] for q in o["parts"]):
+        return
+    by: dict = {}
+    for m, part in _colored(out, p):
+        by.setdefault(part.color, []).append(m)
+    shown = [(trimesh.util.concatenate(ms), _Part(c, f"Color {i + 1}")) for i, (c, ms) in enumerate(by.items())]
+    colors.write_glb(shown, os.path.join(job, "print.glb"))
+    export.picture(shown, os.path.join(job, "preview.png"), 720)
+
+
+def _Part(color: str, name: str = ""):
+    from types import SimpleNamespace
+    return SimpleNamespace(color=color, name=name, piece="")
+
+
 def picture(out: str, id: str, view=(-62, 38)) -> str:
     """The plate as an agent sees it."""
     import trimesh
 
     from ..tools import export
-    from ..tools.core import Part
-    p, layers = _raw(out, id), []
+    p = _raw(out, id)
     w, d = p["printer"]["bed"][:2]
     ground = trimesh.creation.box((w, d, 1))
     ground.apply_translation((w / 2, d / 2, -.55))
-    layers.append((ground, Part("plate", None, "#c9cdd4")))
+    path = os.path.join(_root(out), id, "view.png")
+    export.picture([(ground, _Part("#c9cdd4")), *_colored(out, p)], path, width=1000, view=view)
+    return path
+
+
+def _colored(out: str, p: dict) -> list:
+    import trimesh
+    layers = []
     for o in p["objects"]:
         m, flip = matrix(out, o), np.prod(o["size"]) < 0
         for q in o["parts"]:
@@ -949,10 +1006,8 @@ def picture(out: str, id: str, view=(-62, 38)) -> str:
             f = np.arange(n * 3).reshape(-1, 3)
             for number in np.unique(c):
                 g = f[c == number]
-                layers.append((trimesh.Trimesh(v, g[:, ::-1] if flip else g, process=False), Part("", None, p["colors"][(number or q["color"]) - 1]["color"])))
-    path = os.path.join(_root(out), id, "view.png")
-    export.picture(layers, path, width=1000, view=view)
-    return path
+                layers.append((trimesh.Trimesh(v, g[:, ::-1] if flip else g, process=False), _Part(p["colors"][(number or q["color"]) - 1]["color"])))
+    return layers
 
 
 def delete(out: str, id: str) -> None:

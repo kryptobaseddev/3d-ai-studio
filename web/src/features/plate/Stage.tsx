@@ -4,12 +4,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, Plane, Quaternion, Raycaster, Shape as Outline, Vector2, Vector3, type Intersection, type PerspectiveCamera } from "three";
 import { acceleratedRaycast } from "three-mesh-bvh";
 import type { OrbitControls as Controls } from "three-stdlib";
-import { box, dims, newPaint, paintText, partColors, place, shape, shapes, Skin } from "./shapes";
+import { box, dims, newPaint, paintText, partColors, place, shape, shapes, Skin, tower } from "./shapes";
 import type { Cut, PaintSet, Plate, Thing, Tool } from "./types";
 
 export interface StageProps {
   plate: Plate; tool: Tool; picked: string | null; paint: PaintSet; cut: Cut | null; bad: Set<string>;
   pick: (id: string | null) => void;
+  /** The color change tower was tapped. */
+  ask: () => void;
   /** Change objects and remember it as one step. */
   edit: (f: (o: Thing) => Thing) => void;
   look: { to: "all" | "plate" | "top"; n: number };
@@ -20,16 +22,17 @@ const UP = new Vector3(0, 0, 1);
 const LAYER = 0.2;
 
 export default function Stage(p: StageProps) {
-  const wrap = useRef<HTMLDivElement>(null);
+  const wrap = useRef<HTMLDivElement>(null), now = useRef(p);
+  now.current = p;
   const [w, d] = p.plate.printer.bed;
   return (
-    <div className="stage" ref={wrap} role="application" aria-label={`The ${p.plate.printer.model}'s build plate with ${p.plate.objects.length} objects`} data-tool={p.tool}>
-      <Canvas dpr={[1, 2]} frameloop="demand" camera={{ position: [w / 2, -d, d], up: [0, 0, 1], fov: 34, near: 2, far: 6000 }}>
-        <hemisphereLight intensity={1.35} color="#ffffff" groundColor="#7b8089" />
-        <directionalLight position={[w, -d, 500]} intensity={1.9} />
-        <directionalLight position={[-w, d, 200]} intensity={0.7} />
+    <div className="plate-stage" ref={wrap} role="application" aria-label={`The ${p.plate.printer.model}'s build plate with ${p.plate.objects.length} objects`} data-tool={p.tool}>
+      <Canvas flat dpr={[1, 2]} frameloop="demand" camera={{ position: [w / 2, -d, d], up: [0, 0, 1], fov: 34, near: 2, far: 6000 }}>
+        <hemisphereLight intensity={2.1} color="#ffffff" groundColor="#a4a8ae" />
+        <directionalLight position={[w * 1.5, -d, 420]} intensity={1.25} />
+        <directionalLight position={[-w, d, 200]} intensity={0.4} />
         <Bed w={w} d={d} />
-        <Things {...p} wrap={wrap} />
+        <Things {...p} wrap={wrap} now={now} />
         <OrbitControls makeDefault enableDamping dampingFactor={0.15} minDistance={8} maxDistance={2500} />
       </Canvas>
     </div>
@@ -48,7 +51,8 @@ function Bed({ w, d }: { w: number; d: number }) {
   </group>;
 }
 
-function Things(p: StageProps & { wrap: RefObject<HTMLDivElement | null> }) {
+type Hands = StageProps & { wrap: RefObject<HTMLDivElement | null>; now: RefObject<StageProps> };
+function Things(p: Hands) {
   const { plate, tool, picked, cut, bad } = p;
   const seeing = useRef<Seeing>(new Map());
   const [loaded, setLoaded] = useState(0);
@@ -59,10 +63,12 @@ function Things(p: StageProps & { wrap: RefObject<HTMLDivElement | null> }) {
   useEffect(() => invalidate());
   const one = here.find((o) => o.id === picked);
   const ring = useHands(p, seeing);
+  const spot = useMemo(() => (here.length === plate.objects.length ? tower(plate) : undefined), [plate, loaded]), tall = here.reduce((n, o) => Math.max(n, dims(o)[2]), 1);         // eslint-disable-line react-hooks/exhaustive-deps
   useCamera(p, here, loaded);
   return <>
     {here.map((o) => <One key={o.id} o={o} plate={plate} seeing={seeing.current} />)}
     {here.filter((o) => o.id === picked || bad.has(o.id)).map((o) => <Edges key={o.id} o={o} color={bad.has(o.id) ? "#ff4d5e" : "#ff6b35"} />)}
+    {spot && <mesh name="tower" position={[spot.x, spot.y, tall / 2]}><boxGeometry args={[spot.size, spot.size, tall]} /><meshBasicMaterial color="#aeb6c2" transparent opacity={0.32} depthWrite={false} /></mesh>}
     {one && tool === "turn" && <Around o={one} />}
     {one && tool === "cut" && cut && <Knife o={one} cut={cut} />}
     <group ref={ring} visible={false} raycast={() => null}><mesh><ringGeometry args={[0.94, 1, 48]} /><meshBasicMaterial color="#ffffff" side={DoubleSide} depthTest={false} transparent opacity={0.9} /></mesh>
@@ -158,9 +164,9 @@ function useCamera({ look, plate }: StageProps, here: Thing[], loaded: number) {
 }
 
 /** Fingers and mouse. What starts on a model works on the model; what starts beside it, or has two fingers, moves the view. */
-function useHands(props: StageProps & { wrap: RefObject<HTMLDivElement | null> }, seeing: RefObject<Seeing>) {
+function useHands(props: Hands, seeing: RefObject<Seeing>) {
   const { camera, controls, gl, invalidate, scene } = useThree();
-  const now = useRef(props); now.current = props;
+  const { now } = props;         // always the newest choice, even before this has drawn again
   const ring = useRef<Group>(null);
   useEffect(() => {
     const el = props.wrap.current!, orbit = controls as unknown as Controls | null;
@@ -309,7 +315,11 @@ function useHands(props: StageProps & { wrap: RefObject<HTMLDivElement | null> }
       if (e.pointerType !== "mouse") show(null);
       if (e.type !== "pointerup") return;
       if (hit && (tap || tool !== "cut")) now.current.pick(hit.on.o.id);
-      if (!hit && tap && tool !== "paint" && tool !== "cut") now.current.pick(null);
+      if (!hit && tap && tool !== "paint" && tool !== "cut") {
+        const t = scene.getObjectByName("tower");
+        if (t && ray.intersectObject(t, false).length) now.current.ask();
+        now.current.pick(null);
+      }
       if (hit && tap && tool === "lay") laying(hit);
     };
     const leave = () => show(null);
