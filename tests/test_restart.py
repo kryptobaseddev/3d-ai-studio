@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import urllib.error
+from pathlib import Path
 import urllib.request
 
 import pytest
@@ -183,17 +184,61 @@ def test_a_tool_that_may_have_run_is_not_run_again(home, how):
 
 def test_what_a_tool_finished_is_handed_over_after_the_restart(home):
     """The tool was done, and the app stopped before Claude heard about it."""
-    me, chat = home.me, home.me.new()
-    home.fake.script = [[tool("t1", "build_model", name="Desk hook", script=HOOK, sliders=[SLIDER]), tool("t2", "build_model", name="Slow", script=SLOW)],
-                        [text("Your hook is ready.")]]
-    begin(me, chat, "two things", lambda e: e["type"] == "CUSTOM" and e["name"] == "model" and e["value"]["call"] == "t1")
-    until(lambda: "result" in json.loads((home.tmp / "out" / "_maker" / chat / "calls" / "t1.json").read_text()))
+    me = home.me
+    for _ in range(12):                                              # both are asked for at once, and either may get its turn first
+        chat, first = me.new(), []
+        home.fake.script = [[tool("t1", "build_model", name="Desk hook", script=HOOK, sliders=[SLIDER]), tool("t2", "build_model", name="Slow", script=SLOW.replace("while True", "for i in range(150_000_000)"))],
+                            [text("Your hook is ready.")]]
+        begin(me, chat, "two things", lambda e: e["type"] == "CUSTOM" and e["name"] == "working" and not first.append(e["value"]["call"]))
+        if first == ["t1"]:
+            break
+        me.ask("/api/chat/stop", {"chat": chat})
+    calls = home.tmp / "out" / "_maker" / chat / "calls"
+    until(lambda: (calls / "t2.json").exists())                      # t1 is done, t2 has its turn
     home.again()
     ev = carry_on(me, chat)
     assert words(ev) == "Your hook is ready."
-    one, two = [b for b in home.fake.seen[1][0]["messages"][-1]["content"] if b["type"] == "tool_result"]
+    one, two = [b for b in home.fake.seen[-1][0]["messages"][-1]["content"] if b["type"] == "tool_result"]
     assert one["tool_use_id"] == "t1" and [b["type"] for b in one["content"]] == ["text", "image"] and "Desk hook" in one["content"][0]["text"]
     assert two["tool_use_id"] == "t2" and "The app restarted" in json.dumps(two)
+    assert len([e for e in me.ask(f"/api/maker/made?chat={chat}")[1]["events"] if e["type"] == "model"]) == 1
+
+
+def test_a_tool_is_not_called_failed_when_the_engine_goes_first(home):
+    """The engine is gone while the web server still runs: Claude must not hear anything yet."""
+    me, chat = home.me, home.me.new()
+    home.fake.script = [[tool("t1", "build_model", name="Slow", script=SLOW)], [text("I looked.")]]
+    begin(me, chat, "a box", lambda e: e["type"] == "CUSTOM" and e["name"] == "working")
+    web, = [int(p) for p in subprocess.run(["pgrep", "-P", str(home.p.pid), "node"], capture_output=True, text=True).stdout.split()]
+    os.kill(web, signal.SIGSTOP)                                     # it can't stop along with the engine
+    home.p.send_signal(signal.SIGKILL)
+    home.p.wait()
+    # it notices both at once now: that the engine is gone and that it should stop itself
+    os.kill(web, signal.SIGCONT)
+    until(lambda: not port_open(home.port), 10)
+    assert len(home.fake.seen) == 1
+    home.start()
+    ev = carry_on(me, chat)
+    assert words(ev) == "I looked." and "it is unclear if it finished" in json.dumps(home.fake.seen[1][0]["messages"][-1])
+
+
+def test_a_lost_line_to_the_engine_is_picked_up_again(home, tmp_path):
+    """Only the way to the engine breaks (the Rust front started again). The tool goes on, runs once, and its result still arrives."""
+    fronts = [int(p) for p in subprocess.run(["pgrep", "-P", str(home.p.pid)], capture_output=True, text=True).stdout.split()
+              if "node" not in Path(f"/proc/{p}/comm").read_text()]
+    if not fronts:
+        pytest.skip("the Rust front is not built")
+    me, chat = home.me, home.me.new()
+    slow = HOOK.replace("def build():", "def build():\n    for i in range(60_000_000):\n        pass", 1)
+    home.fake.script = [[tool("t1", "build_model", name="Desk hook", script=slow, sliders=[SLIDER])], [text("Ready.")]]
+    done = []
+
+    def on(e):
+        if e["type"] == "CUSTOM" and e["name"] == "working" and not done:
+            done.append(1)
+            os.kill(fronts[0], signal.SIGKILL)
+    ev = me.say(chat, "a hook", on=on)
+    assert done and words(ev) == "Ready." and "Desk hook" in json.dumps(home.fake.seen[1][0]["messages"][-1])
     assert len([e for e in me.ask(f"/api/maker/made?chat={chat}")[1]["events"] if e["type"] == "model"]) == 1
 
 

@@ -4,7 +4,7 @@ import {
 } from "@tanstack/ai";
 import { createAnthropicChat } from "@tanstack/ai-anthropic";
 import { whoIs } from "../auth.server";
-import { engine, engineRaw } from "../engine.server";
+import { engine, EngineAway, engineBack, engineRaw } from "../engine.server";
 import { refusal, type Person } from "../rights";
 import { addCost, doing, listChats, loadChat, saveChat, setDoing, startChat } from "./store.server";
 import { forget, forgetAll, memories, memoryTools, recall } from "./memory.server";
@@ -60,7 +60,8 @@ function picture(url: string, who: Person) {
   const at = `${who.id} ${url}`;
   let p = seen.get(at);
   if (!p) {
-    p = engineRaw(url, { for: who }).then(async (r): Promise<ContentPart> => ({ type: "image", source: { type: "data", mimeType: r.headers.get("content-type") as "image/png", value: Buffer.from(await r.arrayBuffer()).toString("base64") } }));
+    const get = (): Promise<Response> => engineRaw(url, { for: who }).catch(async (e) => { if (e instanceof EngineAway && await engineBack()) return engineRaw(url, { for: who }); throw e; });
+    p = get().then(async (r): Promise<ContentPart> => ({ type: "image", source: { type: "data", mimeType: r.headers.get("content-type") as "image/png", value: Buffer.from(await r.arrayBuffer()).toString("base64") } }));
     p.catch(() => seen.delete(at));
     seen.set(at, p);
     if (seen.size > 60) seen.delete(seen.keys().next().value!);
