@@ -212,6 +212,9 @@ class Link:
         except ssl.SSLError as e:
             raise PrinterError(e.args[0] if e.args else str(e)) from None
         except (*ftplib.all_errors, OSError) as e:
+            if str(e).startswith(("553", "452", "552")):
+                raise PrinterError("the printer could not save the file. Check that its USB drive or memory card is in, "
+                                   "is not full, and is formatted as FAT32 or exFAT") from None
             raise PrinterError(f"sending the file failed: {str(e).replace(self._code, '[access code]')}") from None
         finally:
             f.close()

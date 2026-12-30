@@ -135,6 +135,16 @@ def developer_mode(p: dict) -> bool | None:
     return None if fun is None else not fun & 0x20000000
 
 
+def storage(p: dict) -> str | None:
+    """The USB drive or memory card that takes the files we send: ok, missing or unusable. None means it has not said."""
+    if p.get("sdcard") is False:
+        return "missing"
+    flag = _num(p.get("home_flag"), int)
+    if flag is not None and flag >> 8 & 3 > 1:               # there, but broken or read-only
+        return "unusable"
+    return "ok" if p.get("sdcard") else None
+
+
 def hotends(p: dict) -> dict[int, float]:
     """Rack position (0-8) -> nozzle size, on printers with a rack."""
     out = {}
@@ -179,6 +189,7 @@ def summary(p: dict) -> dict:
          "nozzle_mm": _num(p.get("nozzle_diameter")), "wifi": p.get("wifi_signal"),
          "developer_mode": developer_mode(p), "hotends": hotends(p),
          "plate_check": (p.get("xcam") or {}).get("buildplate_marker_detector"),
+         "storage": storage(p),
          "rtsp": cam if cam and cam != "disable" else None,
          "filaments": slots, "filament_units": units, "problems": probs}
     s["text"] = describe(s)

@@ -82,6 +82,7 @@ function PrintOn({ job: j, p, want, done }: { job: Job; p: Saved; want?: string;
   if (!live) return error ? <p className="soft">{p.name} can't be reached right now.</p> : null;
   if (live.developer_mode !== true) return null;
   if (live.busy) return <p className="soft">{p.name} is printing something else. You can start this when it is done.</p>;
+  if (live.storage_help) return <ErrorNote>{live.storage_help}</ErrorNote>;
   const fits = live.filaments.filter((s) => s.loaded && s.material?.toUpperCase() === j.material);
   const one = fits.find((s) => `${s.unit}-${s.slot}` === want) ?? (fits.length === 1 ? fits[0] : undefined);
   return <>

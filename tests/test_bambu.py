@@ -42,7 +42,7 @@ class FakePrinter:
 
     def __init__(self, tmp, serial=SERIAL, code=CODE):
         self.code, self.report, self.got, self.files, self.signed_only = code, a1_report(), [], {}, False
-        self.logins, self.slow = [], 0
+        self.logins, self.slow, self.full = [], 0, False
         cert, key = str(tmp / f"{serial}.pem"), str(tmp / f"{serial}.key")
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert,
                         "-days", "2", "-subj", f"/CN={serial}"], check=True, capture_output=True)
@@ -144,6 +144,9 @@ class FakePrinter:
                 data = socket.create_server(("127.0.0.1", 0))
                 p = data.getsockname()[1]
                 say(f"227 ok (127,0,0,1,{p >> 8},{p & 255})")
+            elif cmd == "STOR" and self.full:
+                data.accept()[0].close()
+                say("553 Could not create file.")
             elif cmd == "STOR":
                 raw, _ = data.accept()
                 say("150 go")
@@ -514,6 +517,32 @@ def test_h3c_print_uses_its_own_slot_numbers_and_checks_the_hotend(fake, tmp_pat
     g, = fake.got
     assert g["ams_mapping"] == [33] and g["ams_mapping2"] == [{"ams_id": 32, "slot_id": 5}]
     assert g["url"].startswith("ftp:///thing-")
+
+
+def test_no_usb_drive_is_said_before_printing(fake, tmp_path):
+    """The first real print failed with "553 Could not create file": the H3C had no USB drive."""
+    save(fake, "Big", model="h3c")
+    fake.report = {**h3c_report(gcode_state="IDLE"), "sdcard": False, "home_flag": -1066965872}
+    assert "USB drive" in printer.summary("Big")["storage_help"]
+    j = str(job(tmp_path, "H3C", "PETG"))
+    with pytest.raises(PrinterError, match="USB drive"):
+        printer.request_start("Big", j, [32, 5])
+    assert state.storage({"sdcard": True, "home_flag": 0x300}) == "unusable" and state.storage({}) is None
+
+
+def test_a_failed_send_can_be_approved_again(fake, tmp_path):
+    j = str(job(tmp_path))
+    t = printer.request_start("Small", j)["ticket"]
+    fake.full = True
+    printer.approve(j, t)
+    with pytest.raises(PrinterError, match="could not save the file"):
+        printer.start(j)
+    fake.full = False
+    with pytest.raises(PermissionError, match="not approved"):
+        printer.start(j)
+    printer.approve(j, t)
+    printer.start(j)
+    assert len(fake.got) == 1
 
 
 def test_without_developer_mode_nothing_is_sent(fake, tmp_path):
