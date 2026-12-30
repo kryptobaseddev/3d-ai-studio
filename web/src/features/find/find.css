@@ -1,0 +1,35 @@
+.find-bar { display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: var(--R); box-shadow: var(--shadow); padding: 8px 8px 8px 20px; }
+.find-bar:focus-within { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
+.find-bar > svg { flex: none; color: var(--soft); }
+.find-bar input[type=search] { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; outline: none; padding: 0; font-size: 1.1875rem; box-shadow: none; }
+.find-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+/* something just downloaded moves above the results, where it will be seen */
+.page:has(> .has-new) > :is(.page-head, .find-bar) { order: -2; }
+.has-new { order: -1; }
+.find-tile { text-align: left; }
+.lic { font-size: .9375rem; color: var(--soft); }
+.lic-full { display: flex; gap: 12px; background: var(--sunk); border-radius: var(--r); padding: 14px 16px; }
+.lic-full svg { flex: none; margin-top: 2px; }
+.lic-full small, .find-files small, .find-sites small, .find-offer small { display: block; color: var(--soft); font-size: .9375rem; }
+.find-hero { width: 100%; max-height: 300px; object-fit: contain; border-radius: var(--r); background: var(--sunk); }
+.find-files, .find-sites { list-style: none; display: grid; gap: 10px; }
+.find-files > li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--R); padding: 12px; }
+.find-files > li.fresh { border-color: var(--accent); background: var(--accent-wash); }
+.find-files img, .find-files .blank { width: 64px; height: 64px; border-radius: var(--r); object-fit: cover; background: var(--sunk); display: grid; place-items: center; color: var(--soft); }
+.find-files b, .find-files .lic { display: block; overflow-wrap: anywhere; }
+.find-sites > li { background: var(--surface); border-radius: var(--R); box-shadow: var(--shadow); overflow: hidden; }
+.find-sites a { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; color: var(--ink); text-decoration: none; }
+.find-sites a:hover { background: var(--sunk); }
+.find-sites a:focus-visible { outline-offset: -3px; }
+.find-sites svg { flex: none; }
+.find-tip { display: flex; gap: 10px; padding: 12px 20px 16px; background: var(--accent-wash); }
+.find-offer summary { cursor: pointer; }
+.find-offer summary b { font-weight: 600; }
+.steps { margin: 0; padding-left: 1.4em; display: grid; gap: 12px; }
+.steps .btn { margin: 6px 0 0; display: flex; width: fit-content; }
+@media (max-width: 560px) {
+  .find-bar { padding-left: 14px; }
+  .find-files > li { grid-template-columns: 56px minmax(0, 1fr); }
+  .find-files > li > .btn { grid-column: 1 / -1; }
+  .find-files img, .find-files .blank { width: 56px; height: 56px; }
+}

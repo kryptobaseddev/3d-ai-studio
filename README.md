@@ -41,12 +41,12 @@ cd web && npm ci && npm run build && cd ..
 Finding printers by themselves needs the second way, or typing the printer's IP address in the first. Don't put the app
 on the open internet; for use away from home, reach it through a private network such as Tailscale and list the name in
 `STUDIO3D_HOSTS`. **Agents:** Settings has a button that makes a key and the command to connect over MCP. How the app
-is put together: [docs/APP.md](docs/APP.md).
+is put together: [docs/APP.md](docs/APP.md). How finding models works: [docs/FIND.md](docs/FIND.md).
 
 Pick a model, pick what matters (everyday, strong, fast, pretty), press one button. It turns the part to its
 strongest low-support direction, adds thin snap-off fins under overhangs, writes tuned Bambu Studio presets,
 slices if Bambu Studio is installed, and opens the result there. Agents get the same through the MCP tools
-`easy_prepare`, `easy_find_models`, `easy_open`, `easy_printer`, `easy_set_filament` and `easy_request_print`.
+`easy_prepare`, `find_models`, `find_import`, `easy_open`, `easy_printer`, `easy_set_filament` and `easy_request_print`.
 
 - **Printer link.** The app talks to your printers directly over your own network: live status, filament slots,
   camera, light, speed, pause, resume, cancel, PETG drying in the H3C, and telling the printer what is loaded.

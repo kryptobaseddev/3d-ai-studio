@@ -8,8 +8,8 @@ import shutil
 
 from ..profiles import config_dir
 
-SERVICES = {"claude": "ANTHROPIC_API_KEY", "meshy": "MESHY_API_KEY"}
-PREFIX = {"claude": "sk-ant-", "meshy": "msy_"}
+SERVICES = {"claude": "ANTHROPIC_API_KEY", "meshy": "MESHY_API_KEY", "thingiverse": "THINGIVERSE_TOKEN"}
+PREFIX = {"claude": "sk-ant-", "meshy": "msy_", "thingiverse": ""}
 
 
 def _path() -> str:

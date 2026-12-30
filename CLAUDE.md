@@ -41,6 +41,7 @@ benchmark. A static React + three.js app previews results.
     `print` report, `.summary()` the tidy one, `.wait_change(version)` blocks until news. Never open a second
     connection. Bambuddy, bambu-printer-mcp and Bambu Studio are GPL/AGPL: use facts, never code.
     Tests: `tests/test_bambu.py` (simulated printer).
+  - `find/`: search model sites and bring a model in with its creator and licence (docs/FIND.md)
 - **Loading model (hybrid, optimized for ~0 always-on cost):**
   - `skills/` — ONLY the native user-invocable entry points: `model3d`, `grill-me`.
     (Skills live at repo root, NOT in `.claude-plugin/` — only plugin.json/marketplace.json go there.)

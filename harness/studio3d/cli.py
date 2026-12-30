@@ -710,6 +710,15 @@ def cmd_spools(args) -> int:
         return _emit({"error": str(e) or type(e).__name__}, ok=False)
 
 
+def cmd_find(args) -> int:
+    """Find models on other sites and bring them in, for agents (the MCP server uses this)."""
+    from .find import api
+    try:
+        return _emit(api.run(args.action, json.loads(args.json), args.out))
+    except Exception as e:
+        return _emit({"error": str(e) or type(e).__name__}, ok=False)
+
+
 def cmd_maker(args) -> int:
     """The chat's own tools, for agents outside the app (the MCP server uses this)."""
     from .maker import asks, keys, tools
@@ -923,6 +932,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("values", nargs="*", help="name=value, e.g. material=PETG color=#ffffff brand=SUNLU count=6")
     sp.add_argument("--json", help="the same values as one JSON object")
     sp.set_defaults(func=cmd_spools)
+    fd = sub.add_parser("find", help="search model sites and bring a model in")
+    fd.add_argument("action", choices=["search", "show", "downloads", "import"])
+    fd.add_argument("--json", default="{}", help='e.g. {"query": "phone stand"}, {"model": "123", "file": "456"} or {"download": "a.3mf"}')
+    fd.add_argument("--out", default="output/easy")
+    fd.set_defaults(func=cmd_find)
     ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
     ap.add_argument("action", choices=["serve", "pair"])
     ap.add_argument("--port", type=int, default=8765)
