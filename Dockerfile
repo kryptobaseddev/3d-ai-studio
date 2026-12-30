@@ -22,13 +22,12 @@ COPY --from=rust /usr/local/rustup /usr/local/rustup
 COPY --from=rust /usr/local/cargo /usr/local/cargo
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
 RUN pip install --no-cache-dir "maturin>=1.9,<2"
-WORKDIR /native
-COPY harness/engine/ /engine/
-COPY harness/native/ ./
-RUN maturin build --release --locked --out /wheels
-WORKDIR /rust
-COPY rust/ ./
-RUN cargo build --release --locked
+WORKDIR /src
+COPY rust/ rust/
+COPY harness/engine/ harness/engine/
+COPY harness/native/ harness/native/
+RUN maturin build --release --locked --manifest-path harness/native/Cargo.toml --out /wheels
+RUN cargo build --release --locked --manifest-path rust/Cargo.toml
 
 # Bambu Studio 02.09.02.62 (AGPL-3.0, github.com/bambulab/BambuStudio), unpacked by the LinuxServer.io project.
 FROM --platform=linux/amd64 linuxserver/bambustudio@sha256:249ce317403dae972aa567d92472ab04dae87e057cfbe62c6d8b262e08ba72c1 AS studio-amd64
@@ -57,14 +56,16 @@ RUN python3 -m venv /opt/blender-link && /opt/blender-link/bin/pip install --no-
 COPY . .
 RUN [ "$TARGETARCH" != amd64 ] || ln -s /app/docker/bambu-studio /usr/local/bin/bambu-studio
 COPY --from=web /out web/
-COPY --from=native /rust/target/release/studio3d-engine rust/target/release/
-RUN mkdir -p /data/config /data/work && chown -R ubuntu:ubuntu /data
+COPY --from=native /src/rust/target/release/studio3d-engine rust/target/release/
+RUN mkdir -p /data/config /data/work /library/models /library/templates && chown -R ubuntu:ubuntu /data
 USER ubuntu
 ENV HOME=/home/ubuntu \
     XDG_CONFIG_HOME=/data/config \
     PATH=/app/bin:/usr/local/bin:/usr/bin:/bin \
     PYTHONUNBUFFERED=1 \
     STUDIO3D_APP_OUT=/data/work \
+    STUDIO3D_MODELS=/library/models \
+    STUDIO3D_TEMPLATES=/library/templates \
     BLENDER_HOST=host.docker.internal \
     STUDIO3D_BAMBU=/usr/local/bin/bambu-studio \
     STUDIO3D_BBL_PROFILES=/opt/bambustudio/resources/profiles/BBL

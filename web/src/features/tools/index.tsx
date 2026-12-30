@@ -1,6 +1,6 @@
 import { BookmarkSimple, ChatCircle, CircleNotch, DownloadSimple, Eye, EyeSlash, MagnifyingGlass, PencilSimple, Plus, Printer, SlidersHorizontal, Star, Trash, Wrench } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
@@ -20,6 +20,7 @@ interface Made { name?: string; files?: { stl?: string; "3mf"?: string; step?: s
 
 export function Tools({ id }: { id?: string }) {
   const { data, error } = useQuery(catalogQuery);
+  if (id === "add_to_model") return <Navigate to="/add" replace />;           // it has a screen of its own
   if (error) return <Page title="Templates"><ErrorNote>{error.message}</ErrorNote></Page>;
   if (!data) return <Page title="Templates"><Skeleton rows={4} height={96} /></Page>;
   const tool = data.tools.find((t) => t.id === id);

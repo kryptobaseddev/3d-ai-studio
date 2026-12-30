@@ -12,7 +12,48 @@ used on a Linux PC. The ARM image has not been built.
 
 The DXP4800 Pro and DXP8800 Ultra are Intel, so they run everything, slicing included.
 
-## Set it up
+## Behind Nginx Proxy Manager, with the ready-made image
+
+`compose.nas.yaml` runs `ghcr.io/kryptobaseddev/bambuly` and opens nothing on the NAS: only the proxy reaches it. Beside it, put a
+`.env` with:
+
+| Setting | What it is |
+|---|---|
+| `STUDIO3D_URL` | The address people use, such as `https://bambuly.example.com` |
+| `STUDIO3D_LAN_IP` | This NAS's own address at home, used to look for printers |
+| `STUDIO3D_PROXIES` | The network the proxy is in, from `docker network inspect npm_default`. Only from there is the visitor's address believed |
+| `PROXY_NETWORK` | The proxy's Docker network, if it isn't `npm_default` |
+| `DATA_DIR` | A folder for accounts, keys, printers and prints. Empty: the Docker volume `bambuly_data` |
+| `MODELS_DIR` | A folder of models to print. Empty: none |
+| `TEMPLATES_DIR` | A folder to put `.template` files in. Empty: none |
+| `BAMBULY_MEMORY` | The most memory it may use, `3g` if empty |
+| `BAMBULY_VERSION` | `edge` for the newest, or a version such as `1.0.0` |
+
+Start and update it with `docker compose -f compose.nas.yaml pull` and `docker compose -f compose.nas.yaml up -d`.
+
+In Nginx Proxy Manager, add a proxy host to `http`, `bambuly`, port `8765`, with your certificate, Force SSL and Websockets on, and
+under Advanced:
+```
+client_max_body_size 210m;
+proxy_buffering off;
+proxy_read_timeout 3600s;
+proxy_send_timeout 3600s;
+```
+
+## Your own folders on the NAS
+
+These work the same in `compose.yaml`. Settings, Storage shows which are connected and how much space is left.
+
+- **Models** (`MODELS_DIR`): put STL, 3MF, OBJ, PLY or GLB files in, folders too. They show up when you choose a file to print. Bambuly
+  can only read this folder. Using a model makes a copy, so a print still works after you move the file.
+- **Templates** (`TEMPLATES_DIR`): a `.template` file put here is taken in by itself within half a minute, once. Deleting the template in
+  Bambuly doesn't touch the file, and it doesn't come back unless the file changes. One that can't be used is named in Settings.
+- **Data** (`DATA_DIR`): must belong to user 1000: `sudo chown 1000:1000 <folder>`. It holds keys and accounts, so don't share it.
+
+Bambuly runs as user 1000, so the models and templates folders must be readable by everyone or by that user (`chmod -R a+rX <folder>`).
+If Settings says one can't be opened, that is why. Make the folders before starting, or Docker makes them itself, owned by root.
+
+## Building it yourself
 
 Run it on one NAS only, next to your other containers (here the DXP4800 Pro). Two copies would each have their own account and
 prints. Port 8765 must be free; change `APP_PORT` if not. Idle it uses about 120 MB of memory, and slicing a big model can take

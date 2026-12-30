@@ -31,10 +31,6 @@ def status() -> dict:
     return {"on": on(), "version": getattr(_module, "VERSION", None)}
 
 
-def has(name: str) -> bool:
-    return on() and hasattr(_module, name)
-
-
 def call(name: str, *args):
     """The Rust answer, or None when the caller should use its Python version."""
     if not on():
@@ -54,3 +50,12 @@ def points(a) -> np.ndarray:
 
 def faces(a) -> np.ndarray:
     return np.ascontiguousarray(a, np.int64)
+
+
+def has(name: str) -> bool:
+    """Whether the installed Rust part is new enough to hold this function."""
+    return hasattr(_module, name)
+
+
+def module():
+    return _module

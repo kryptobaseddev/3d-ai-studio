@@ -313,7 +313,7 @@ def build(recipe: dict, values: dict):
     recipe where the Rust part is not installed, is made by the older triangle engine below."""
     from ..tools.core import Build, Part
     new = _uses(recipe, EXACT_ONLY)
-    if native.has("recipe"):
+    if native.on() and native.has("recipe"):
         words = json.dumps(recipe), json.dumps(values)
         fonts = os.path.dirname(S.font_file("bold"))
         problem, got = native.call("recipe", *words, fonts, FINE, float(MAX_SECONDS), MAX_TRIANGLES) or ("the exact engine stopped", None)

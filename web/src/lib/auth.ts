@@ -10,7 +10,13 @@ async function ask<T>(r: Promise<Result<T>>): Promise<T> {
 }
 
 export const signUp = (v: { name: string; email: string; password: string }) => ask(client.signUp.email(v));
-export const signIn = (v: { email: string; password: string }) => ask(client.signIn.email({ ...v, rememberMe: true }));
+/** True when the password was right and a code from their phone is needed too. */
+export const signIn = async (v: { email: string; password: string }) => "twoFactorRedirect" in ((await ask(client.signIn.email({ ...v, rememberMe: true }))) ?? {});
+const twoStep = <T,>(what: string, body: object) => ask(client.$fetch<T>(`/two-factor/${what}`, { method: "POST", body }));
+/** A code from the authenticator app has 6 digits; anything else is one of the backup codes. */
+export const giveCode = (code: string) => { const c = code.replace(/\s/g, ""); return twoStep(/^\d{6}$/.test(c) ? "verify-totp" : "verify-backup-code", { code: c }); };
+export const startTwoStep = (password: string) => twoStep<{ totpURI: string; backupCodes: string[] }>("enable", { password });
+export const stopTwoStep = (password: string) => twoStep("disable", { password });
 export const signOut = () => ask(client.signOut());
 export const changePassword = (currentPassword: string, newPassword: string) => ask(client.changePassword({ currentPassword, newPassword, revokeOtherSessions: false }));
 export const sessions = () => ask(client.listSessions());
