@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [tool.setuptools.package-data]
-studio3d = ["data/**/*", "tools/data/**/*", "app/*.json", "templates/**/*"]
+studio3d = ["data/**/*", "tools/data/**/*", "app/*.json", "templates/**/*", "plate/*"]
 
 [project.scripts]
 studio3d = "studio3d.cli:main"

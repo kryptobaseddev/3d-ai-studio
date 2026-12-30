@@ -6,7 +6,7 @@ export const nav: { to: LinkProps["to"]; title: string; icon: Icon; wide?: boole
   { to: "/", title: "Home", icon: House, also: ["/chat"] },
   { to: "/find", title: "Find", icon: MagnifyingGlass },
   { to: "/tools", title: "Templates", icon: Shapes },
-  { to: "/prints", title: "My prints", icon: Cube, also: ["/print"] },
+  { to: "/prints", title: "My prints", icon: Cube, also: ["/print", "/plate"] },
   { to: "/printers", title: "Printers", icon: Printer },
   { to: "/spools", title: "Filament", icon: Disc, also: ["/s"] },
 ];

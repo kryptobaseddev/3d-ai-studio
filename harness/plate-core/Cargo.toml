@@ -1,0 +1,19 @@
+[package]
+name = "plate-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Painting and arranging models on a build plate. The browser and the engine run the same build of it."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+panic = "abort"
+strip = true
+
+[workspace]

@@ -4,6 +4,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 harness/native/target/
+harness/engine/target/
 rust/target/
 # node / web
 web/node_modules/
@@ -23,3 +24,4 @@ output/*/
 output/manifest.json
 # build caches
 *.tsbuildinfo
+harness/plate-core/target/

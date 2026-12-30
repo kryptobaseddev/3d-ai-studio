@@ -6,6 +6,8 @@
 **/dist-old
 **/__pycache__
 harness/native/target
+harness/plate-core/target
+harness/engine/target
 rust/target
 output
 .cleo

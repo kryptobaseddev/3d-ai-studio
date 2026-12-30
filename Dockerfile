@@ -9,6 +9,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 COPY harness/studio3d/app/brand.json /app/harness/studio3d/app/brand.json
+COPY harness/studio3d/plate/ /app/harness/studio3d/plate/
 RUN npm run build
 # the built server carries its own packages, except the small one that listens
 RUN mkdir -p /out/node_modules && cp -rL node_modules/srvx /out/node_modules/ && cp -r dist serve.mjs package.json /out/
@@ -24,6 +25,7 @@ ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/ca
 RUN pip install --no-cache-dir "maturin>=1.9,<2"
 WORKDIR /src
 COPY rust/ rust/
+COPY harness/engine/ harness/engine/
 COPY harness/native/ harness/native/
 RUN maturin build --release --locked --manifest-path harness/native/Cargo.toml --out /wheels
 RUN cargo build --release --locked --manifest-path rust/Cargo.toml
