@@ -11,6 +11,23 @@ GHCR what the tag in `STUDIO3D_IMAGE` points at. It sends nothing about you and 
 `latest`, which `compose.yaml` follows, moves only when something is merged into main: that is a release.
 Without that file, as when the app runs from a folder, there is nothing to compare and the card isn't shown.
 
+## What's new
+
+`CHANGELOG.md` has every version and what it brought, newest first. It is in the image, and the What's new page (`/whats-new`, from the Updates card) shows it.
+When there is an update, the page reads the same file from GitHub at exactly the commit on offer, and shows the versions this copy doesn't know yet.
+It is read when someone opens the page, and shown as plain text. When it can't be read, the page says so, and updating works the same.
+
+**Every pull request that changes something people notice adds to it**, in the same pull request, in words for the person using the app. Lines that look different are left out:
+
+```
+## 2026-12-30 21:53 A few words about this version
+- New: **Its name.** What you can do now.
+- Better: What works better than before.
+- Fixed: What went wrong, and no longer does.
+```
+
+The time is UTC and tells the versions apart, so never change it after the merge.
+
 ## The Update button
 
 A running container can't replace itself, so `compose.yaml` starts two from the same image: Bambuly, and a tiny one beside it, `bambuly-updater`, that only
@@ -25,8 +42,8 @@ shows the two commands instead of the button. The same happens where there is no
 | | |
 |---|---|
 | What reaches it | Bambuly only, through a socket file in a shared volume. It has no network and no port |
-| What it can be told | `status`, `fetch` and `install`. Which container, image and folders is set in the compose file, never by who asks |
-| What that leaves | Someone who took over Bambuly could install the newest Bambuly. Someone who took over the updater itself would have the machine |
+| What it can be told | `status`, `fetch` and `install`, and for backups `copy` and `restore` with one of its own backups. Which container, image and folders is set in the compose file, never by who asks |
+| What that leaves | Someone who took over Bambuly could install the newest Bambuly, or go back to an older backup. Someone who took over the updater itself would have the machine |
 
 What an update does:
 
@@ -50,13 +67,28 @@ If the power goes off in the middle, also while the updater replaces itself, it 
 **Don't pin the image to a digest** (`…@sha256:…`) in the compose file. The next `up -d` would start that old version on data a newer one has changed.
 Pinning to a tag such as `sha-859e52a` is fine, and means you stay there. `pull_policy: never` is fine too: the local tag moves only when an update worked.
 
+## Backups
+
+Every night at 3 the updater also copies all of `/data` while Bambuly goes on, and keeps the last 7. Settings, Backups (admins only) changes the time and the
+number, makes one now, and restores one. A night when the machine was off is made up for. Without the updater there are no backups.
+
+- They are in `bambuly_backups`, or in `BACKUP_DIR`: put that on another disk if you can. A copy on the same disk doesn't help when the disk fails.
+- They hold everything, also keys, accounts and the Blender that Bambuly set up. Each needs about as much room as `/data`, a little less for being packed. When there is no
+  room, none is made and Settings says so. Nothing older is deleted for it.
+- Restoring waits for the same things as an update, reads the whole backup first, keeps what is there now as `undo-<time>`, and then starts Bambuly with the
+  backup. If it doesn't start, everything is as it was. You may have to sign in again, and whoever was removed or signed out since is back.
+- A power cut in the middle is finished or undone when the machine is back.
+
+A database can't be copied as a file while it is written to. So the app first puts a whole copy of each `.db` in `/data/.copy`, and the updater takes
+those. A new database needs that ending, and nothing else.
+
 ## Going back by hand
 
 The version before stays on the machine as `ghcr.io/kryptobaseddev/bambuly:previous`. Newer versions may have changed the data, so go back with the copy from before:
 
 ```bash
 docker compose stop
-docker run --rm -v bambuly_backups:/b alpine ls -l /b                     # before-<time>.tar.gz, newest last
+docker run --rm -v bambuly_backups:/b alpine ls -l /b                     # before- an update, copy- each night, undo- a restore
 docker run --rm -v bambuly_data:/data -v bambuly_backups:/b alpine sh -c 'cd /data && find . -mindepth 1 -delete && tar xzpf /b/before-<time>.tar.gz'
 BAMBULY_VERSION=previous docker compose up -d
 ```
@@ -71,5 +103,5 @@ Settings, and never require a new volume, right or port. And `/app/rust/target/r
 The helper is `rust/updater`, in the same image. The app's side is `harness/studio3d/app/features/updates.py`. Something new that must not be cut off by an
 update belongs in `waiting_for` there. There is no private route and no tool for installing, only for asking which version runs.
 
-`tests/test_updates.py` has the app's side. `tests/test_updater.py` runs the helper against real containers and needs Docker. `UPDATE_CONTAINER`, `UPDATE_KEEP`,
+`tests/test_updates.py` and `tests/test_backups.py` have the app's side. `tests/test_updater.py` runs the helper against real containers and needs Docker. `UPDATE_CONTAINER`, `UPDATE_KEEP`,
 `UPDATE_WAIT` (seconds) and `DOCKER_SOCKET` change what their names say.

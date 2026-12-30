@@ -31,7 +31,7 @@ Put them in a file called `.env` beside `compose.yaml`, one `NAME=value` on a li
 | `MODELS_DIR` | A folder of models to print. Empty: none |
 | `TEMPLATES_DIR` | A folder to put `.template` files in. Empty: none |
 | `KEEP_DAYS` | Days to keep added zips and downloads nobody used, 30 if empty. `0`: until you press Clear in Settings |
-| `BACKUP_DIR` | A folder for the copies made before each update. Empty: the Docker volume `bambuly_backups` |
+| `BACKUP_DIR` | A folder for the backups made each night and before each update, best on another disk. Empty: the Docker volume `bambuly_backups` |
 | `BAMBULY_MEMORY` | The most memory it may use, `3g` if empty. Slicing an 80 mm solid ball (a 3 to 4 hour print) took 1.2 to 1.6 GB, a 150 mm one (14 hours) 5.4 GB. Give `8g` for prints that size |
 | `BAMBULY_VERSION` | `latest` if empty: each release. `sha-…` or a version such as `1.0.0` to stay on one |
 | `DOCKER_SOCKET` | Where Docker listens, when it isn't `/var/run/docker.sock`, as with rootless Docker |
@@ -116,8 +116,11 @@ breaks is the address: your phone asks the internet where `bambuly.example.com` 
 
 1. In the router, or in a DNS server on the NAS such as AdGuard Home or Pi-hole, add a local DNS record: your Bambuly address, pointing to the
    NAS's own address.
-2. Let the router hand out only that DNS server. With a second one such as `1.1.1.1`, devices ask that one now and then and leave the house again.
-3. Test it: unplug the internet, then open Bambuly on Wi-Fi. The address, sign-in and certificate are the same, so the installed app just works.
+2. Set up a second local DNS server on another device, with the same record. If there is only one and it stops, nothing in the house can look up
+   new addresses.
+3. Let the router hand out those two and no public one. With a public one such as `1.1.1.1` in the list, devices ask that one now and then and
+   leave the house again. Keep the public one until both local servers work.
+4. Test it: unplug the internet, then open Bambuly on Wi-Fi. The address, sign-in and certificate are the same, so the installed app just works.
 
 A phone with "Private DNS" or iCloud Private Relay switched on goes around this. Turn that off for your home Wi-Fi. The certificate still needs the
 internet to renew, a few times a year.

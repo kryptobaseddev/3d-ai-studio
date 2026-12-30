@@ -3,3 +3,4 @@
 .updates p > .health { display: inline-flex; margin-right: 10px; }
 .updates [role=status] { display: flex; align-items: center; gap: 10px; }
 .updates [role=status] svg { flex: none; }
+.backup-when { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

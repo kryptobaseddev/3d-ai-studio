@@ -2,6 +2,7 @@ import { ArrowClockwise } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { ApiError, brand } from "../lib/api";
 import { look, useBack, useReach } from "../lib/reach";
+import { forgetPlace } from "../lib/place";
 import { isStale, reloadOnce } from "../lib/updated";
 import { Button, ErrorNote, Page, Skeleton } from ".";
 
@@ -14,6 +15,7 @@ export function Broken({ error }: { error: unknown }) {
   useEffect(() => { console.error(error); if (stale && !reloadOnce()) setStuck(true); }, [error, stale]);
   const { away } = useReach();
   useEffect(() => { void look(true); }, []);
+  useEffect(() => { if (!away && stuck) forgetPlace(); }, [away, stuck]);         // the next start should not lead here again
   useBack(() => location.reload());
   if (away) return <Page title={`Can't reach ${brand.name}`}><p>{WORDS[away]} This page opens by itself when it is back.</p></Page>;
   if (!stuck) return <Page title="Getting the new version"><Skeleton /></Page>;

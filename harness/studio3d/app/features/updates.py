@@ -1,7 +1,8 @@
 """Is there a newer version, and the Update button. docs/UPDATES.md has the whole picture.
 
 Looking is a few small questions to the image's registry, with no account. Updating is done by a helper beside the app
-(rust/updater), because whoever controls Docker controls the machine. All this module can do is tell it "fetch" and "install"."""
+(rust/updater), because whoever controls Docker controls the machine. All this module can do is tell it "fetch" and "install".
+Going back to a backup (backups.py) waits and stops the app in the same way, so it goes through here too."""
 from __future__ import annotations
 
 import json
@@ -89,6 +90,41 @@ def is_newer(new: dict, old: dict) -> bool:
     return not (a and b) or a > b
 
 
+# ---- what changed
+
+RAW = "https://raw.githubusercontent.com"
+MOST_NOTES = 256 << 10
+
+
+def releases(text: str) -> list[dict]:
+    """CHANGELOG.md as data. Lines written any other way are left out: a newer version's file comes from the internet."""
+    found: list[dict] = []
+    for line in text.splitlines():
+        if m := re.fullmatch(r"## (\d{4}-\d\d-\d\d) (\d\d:\d\d) (.+)", line):
+            found.append({"at": f"{m[1]}T{m[2]}:00Z", "title": m[3].strip(), "items": []})
+        elif found and (m := re.fullmatch(r"- (New|Better|Fixed): (?:\*\*(.+?)\*\* ?)?(.*)", line)):
+            found[-1]["items"].append({"kind": m[1].lower(), "name": m[2], "text": m[3].strip()})
+    return [r for r in found if _time(r["at"]) and r["items"]]
+
+
+def _ours() -> list[dict]:
+    try:
+        with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+            return releases(f.read())
+    except (OSError, ValueError):
+        return []
+
+
+def _theirs(new: dict) -> list[dict]:
+    """The list as it is in exactly the version that is on offer."""
+    repo = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?", new.get("source") or "")
+    if not repo or not re.fullmatch(r"[0-9a-f]{40}", new["revision"]):
+        raise ValueError("no address for its changes")
+    r = urllib.request.Request(f"{RAW}/{repo[1]}/{new['revision']}/CHANGELOG.md", headers={"User-Agent": "update-check"})
+    with urllib.request.urlopen(r, timeout=8) as x:
+        return releases(x.read(MOST_NOTES).decode("utf-8", "replace"))
+
+
 # ---- the helper
 
 def helper(word: str = "status") -> dict | None:
@@ -130,6 +166,8 @@ class Updates:
         self.checked: float | None = None
         self.problem: str | None = None
         self.state, self.why, self.stop = "idle", None, threading.Event()
+        self.back: str | None = None          # the backup it goes back to; None for an update
+        self.notes: tuple[str, list[dict]] = ("", [])           # the newer version's changes, by its commit
 
     def look(self) -> None:
         with self.looking:
@@ -139,6 +177,19 @@ class Updates:
                 print(f"looking for a newer version failed: {e}", file=sys.stderr)
                 self.problem = "Couldn't ask for the newest version. Try again later."
             self.checked = time.time()
+
+    def changes(self) -> dict:
+        """Every version and what it brought. Asked for only when someone wants to read it, so it never holds up looking or updating."""
+        new, ours = self.new if is_newer(self.new, here()) else None, _ours()
+        if new and self.notes[0] != new["revision"]:
+            try:
+                self.notes = new["revision"], _theirs(new)
+            except (OSError, ValueError) as e:
+                print(f"reading what the newer version changes failed: {e}", file=sys.stderr)
+        read = bool(new) and self.notes[0] == new["revision"]
+        known = {r["at"] for r in ours}
+        return {"update": ("read" if read else "unread") if new else None,
+                "coming": [r for r in self.notes[1] if r["at"] not in known] if read else [], "releases": ours}
 
     def every(self) -> None:
         time.sleep(20)                       # the app's own start comes first
@@ -155,16 +206,17 @@ class Updates:
         src = (new or {}).get("source") or ""
         return {"here": mine if mine.get("revision") else None, "new": {"revision": new["revision"], "at": new.get("at")} if new else None,
                 "changes": f"{src}/compare/{mine['revision'][:12]}...{new['revision'][:12]}" if new and src.startswith("https://github.com/") else None,
-                "checked": self.checked, "problem": self.problem, "button": h is not None, "state": self.state, "percent": (h or {}).get("percent") or 0,
-                "why": self.why, "failed": last["to"] if last else None}
+                "checked": self.checked, "problem": self.problem, "button": h is not None, "state": "idle" if self.back else self.state, "percent": (h or {}).get("percent") or 0,
+                "why": None if self.back else self.why, "failed": last["to"] if last else None}
 
-    def begin(self, main) -> None:
+    def begin(self, main, back: str | None = None) -> None:
         with self.lock:
             if self.state != "idle":
                 return
+            self.back = back
             if not helper():
                 raise RuntimeError("the update helper isn't running; see docs/UPDATES.md")
-            self.state, self.why = "downloading", None
+            self.state, self.why = "waiting" if back else "downloading", None
             self.stop.clear()
         threading.Thread(target=self._go, args=(main,), daemon=True).start()
 
@@ -183,12 +235,14 @@ class Updates:
 
     def _run(self, main) -> str | None:
         """Returns why it didn't happen. When it does happen, this program is gone before the end."""
-        s = helper("fetch")
-        while s and s["state"] == "fetching":
+        if self.back and self.stop.wait(2):              # the page gets its answer before we are stopped
+            return None
+        s = helper("status" if self.back else "fetch")
+        while s and s["state"] in ("fetching", "copying"):               # a backup being made comes first
             if self.stop.wait(1):
                 return None
-            s = helper()
-        if not s or s["state"] != "ready":
+            s = helper("fetch" if s["state"] == "copying" and not self.back else "status")
+        if not s or not self.back and s["state"] != "ready":
             return _sentence((s or {}).get("why") or "the update helper stopped")
         self.state, end = "waiting", time.monotonic() + MOST_WAIT
         while True:
@@ -214,9 +268,9 @@ class Updates:
             if self.stop.is_set():
                 return None
             self.state, self.why = "installing", None
-        s = helper("install")
-        end = time.monotonic() + 120
-        while s and s["state"] == "installing" and time.monotonic() < end:       # it stops us long before
+        s = helper(f"restore {self.back}" if self.back else "install")
+        end = time.monotonic() + (1800 if self.back else 120)                    # it reads the whole backup before it stops us
+        while s and s["state"] in ("installing", "restoring") and time.monotonic() < end:       # it stops us long before
             time.sleep(0.5)
             s = helper()
         return _sentence((s or {}).get("why") or "the update helper did not finish")
@@ -231,6 +285,10 @@ _it = Updates()
 
 def _show(req: Request) -> dict:
     return _it.show()
+
+
+def _changes(req: Request) -> dict:
+    return _it.changes()
 
 
 def _check(req: Request) -> dict:
@@ -256,15 +314,16 @@ def _start(app) -> None:
 
 def _t_status(call) -> dict:
     s = _it.show()
-    return {k: s[k] for k in ("here", "new", "changes", "checked", "problem", "state")} | {"to_update": f"An admin presses Update at {call.page('/settings')}. There is no tool for it."}
+    return {k: s[k] for k in ("here", "new", "changes", "checked", "problem", "state")} | {"brings": _it.changes()["coming"], "to_update": f"An admin presses Update at {call.page('/settings')}. There is no tool for it."}
 
 
 # Installing has no private route and no tool: only an admin at the page may replace the app.
 FEATURE = Feature("updates", {
     "GET /api/updates": _show,
+    "GET /api/updates/changes": _changes,
     "POST /api/updates/check": _check,
     "POST /api/updates/install": _install,
     "POST /api/updates/cancel": _cancel,
 }, start=_start, tools=[
-    Tool("app_version", "Which version of this app runs, and if there is a newer one. Installing it is a button only an admin can press.", _t_status, kind="read", needs="admin"),
+    Tool("app_version", "Which version of this app runs, if there is a newer one, and what that brings. Installing it is a button only an admin can press.", _t_status, kind="read", needs="admin"),
 ])

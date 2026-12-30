@@ -5,6 +5,7 @@ import { jobs, now, type Glance } from "../../lib/schemas";
 import { duration, nice } from "../../lib/text";
 import { Empty, ErrorNote, Page, Skeleton } from "../../ui";
 import { ApprovePrint } from "../prints/Approve";
+import { TellMe } from "../settings/Notifications";
 import { CutOff } from "./CutOff";
 import { Running } from "./Running";
 import "../home/home.css";
@@ -27,6 +28,7 @@ export function Printing() {
       <CutOff />
       {waiting.map((j) => <ApprovePrint key={j.waiting!.ticket} job={j} ask={j.waiting!} done={() => void refetch()} />)}
       {busy.map((p) => <Running key={p.name} name={p.name} watch />)}
+      {busy.length > 0 && <TellMe />}
       {data && !busy.length && !waiting.length && <Empty icon={<Cube />} title={data.printers.length ? "Nothing is printing" : "No printer connected"}
         action={data.printers.length ? <Link to="/prints" className="btn main">Choose a print</Link> : <Link to="/printers" className="btn main">Connect a printer</Link>} />}
       {rest.length > 0 && <div className="mine-list">{rest.map((p) => <PrinterRow key={p.name} p={p} />)}</div>}

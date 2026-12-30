@@ -23,10 +23,12 @@ import { Route as AppPrintRouteImport } from './routes/_app/print'
 import { Route as AppPrintersRouteImport } from './routes/_app/printers'
 import { Route as AppPrintingRouteImport } from './routes/_app/printing'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppWhatsNewRouteImport } from './routes/_app/whats-new'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiChatsRouteImport } from './routes/api/chats'
 import { Route as ApiMemoryRouteImport } from './routes/api/memory'
+import { Route as ApiNotifyRouteImport } from './routes/api/notify'
 import { Route as ConnectStartRouteImport } from './routes/connect_.start'
 import { Route as FilesSplatRouteImport } from './routes/files.$'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat.$chatId'
@@ -117,6 +119,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppWhatsNewRoute = AppWhatsNewRouteImport.update({
+  id: '/whats-new',
+  path: '/whats-new',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
@@ -135,6 +142,11 @@ const ApiChatsRoute = ApiChatsRouteImport.update({
 const ApiMemoryRoute = ApiMemoryRouteImport.update({
   id: '/api/memory',
   path: '/api/memory',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNotifyRoute = ApiNotifyRouteImport.update({
+  id: '/api/notify',
+  path: '/api/notify',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectStartRoute = ConnectStartRouteImport.update({
@@ -252,10 +264,12 @@ export interface FileRoutesByFullPath {
   '/printers': typeof AppPrintersRoute
   '/printing': typeof AppPrintingRoute
   '/settings': typeof AppSettingsRoute
+  '/whats-new': typeof AppWhatsNewRoute
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/memory': typeof ApiMemoryRoute
+  '/api/notify': typeof ApiNotifyRoute
   '/connect/start': typeof ConnectStartRoute
   '/files/$': typeof FilesSplatRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
@@ -290,10 +304,12 @@ export interface FileRoutesByTo {
   '/printers': typeof AppPrintersRoute
   '/printing': typeof AppPrintingRoute
   '/settings': typeof AppSettingsRoute
+  '/whats-new': typeof AppWhatsNewRoute
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/memory': typeof ApiMemoryRoute
+  '/api/notify': typeof ApiNotifyRoute
   '/connect/start': typeof ConnectStartRoute
   '/files/$': typeof FilesSplatRoute
   '/': typeof AppIndexRoute
@@ -331,10 +347,12 @@ export interface FileRoutesById {
   '/_app/printers': typeof AppPrintersRoute
   '/_app/printing': typeof AppPrintingRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/whats-new': typeof AppWhatsNewRoute
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/memory': typeof ApiMemoryRoute
+  '/api/notify': typeof ApiNotifyRoute
   '/connect_/start': typeof ConnectStartRoute
   '/files/$': typeof FilesSplatRoute
   '/_app/': typeof AppIndexRoute
@@ -373,10 +391,12 @@ export interface FileRouteTypes {
     | '/printers'
     | '/printing'
     | '/settings'
+    | '/whats-new'
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
     | '/api/memory'
+    | '/api/notify'
     | '/connect/start'
     | '/files/$'
     | '/chat/$chatId'
@@ -411,10 +431,12 @@ export interface FileRouteTypes {
     | '/printers'
     | '/printing'
     | '/settings'
+    | '/whats-new'
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
     | '/api/memory'
+    | '/api/notify'
     | '/connect/start'
     | '/files/$'
     | '/'
@@ -451,10 +473,12 @@ export interface FileRouteTypes {
     | '/_app/printers'
     | '/_app/printing'
     | '/_app/settings'
+    | '/_app/whats-new'
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
     | '/api/memory'
+    | '/api/notify'
     | '/connect_/start'
     | '/files/$'
     | '/_app/'
@@ -490,6 +514,7 @@ export interface RootRouteChildren {
   ApiChatRoute: typeof ApiChatRoute
   ApiChatsRoute: typeof ApiChatsRoute
   ApiMemoryRoute: typeof ApiMemoryRoute
+  ApiNotifyRoute: typeof ApiNotifyRoute
   ConnectStartRoute: typeof ConnectStartRoute
   FilesSplatRoute: typeof FilesSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -599,6 +624,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/whats-new': {
+      id: '/_app/whats-new'
+      path: '/whats-new'
+      fullPath: '/whats-new'
+      preLoaderRoute: typeof AppWhatsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/$': {
       id: '/api/$'
       path: '/api/$'
@@ -625,6 +657,13 @@ declare module '@tanstack/react-router' {
       path: '/api/memory'
       fullPath: '/api/memory'
       preLoaderRoute: typeof ApiMemoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/notify': {
+      id: '/api/notify'
+      path: '/api/notify'
+      fullPath: '/api/notify'
+      preLoaderRoute: typeof ApiNotifyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connect_/start': {
@@ -777,6 +816,7 @@ interface AppRouteChildren {
   AppPrintersRoute: typeof AppPrintersRoute
   AppPrintingRoute: typeof AppPrintingRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppWhatsNewRoute: typeof AppWhatsNewRoute
   AppIndexRoute: typeof AppIndexRoute
   AppChatChatIdRoute: typeof AppChatChatIdRoute
   AppLibraryIdRoute: typeof AppLibraryIdRoute
@@ -800,6 +840,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPrintersRoute: AppPrintersRoute,
   AppPrintingRoute: AppPrintingRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppWhatsNewRoute: AppWhatsNewRoute,
   AppIndexRoute: AppIndexRoute,
   AppChatChatIdRoute: AppChatChatIdRoute,
   AppLibraryIdRoute: AppLibraryIdRoute,
@@ -830,6 +871,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatRoute: ApiChatRoute,
   ApiChatsRoute: ApiChatsRoute,
   ApiMemoryRoute: ApiMemoryRoute,
+  ApiNotifyRoute: ApiNotifyRoute,
   ConnectStartRoute: ConnectStartRoute,
   FilesSplatRoute: FilesSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

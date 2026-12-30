@@ -1,8 +1,8 @@
 //! Replaces the app's container with a newer one, and goes back when that doesn't work. docs/UPDATES.md has the whole picture.
 //!
 //! Whoever controls Docker controls the machine, so this is a program of its own that the app can't reach into. It has no
-//! network. Over a socket file it understands three words: `status`, `fetch` and `install`. Which container, which image and
-//! which folders are set where it is started, never by who asks.
+//! network. Over a socket file it understands a few words: `status`, `fetch` and `install`, `copy` and `restore`. Which container,
+//! which image and which folders are set where it is started, never by who asks.
 
 mod copy;
 mod docker;
@@ -113,6 +113,7 @@ fn main() -> Result<(), String> {
             .unwrap_or_else(|| json!({}));
     }
     u.pick_up();
+    u.pick_up_restoring();
 
     let _ = fs::remove_file(&door);
     let listener = UnixListener::bind(&door).map_err(|e| format!("{}: {e}", door.display()))?;
@@ -133,7 +134,8 @@ impl Updater {
         let mut word = String::new();
         BufReader::new((&c).take(64)).read_line(&mut word)?;
         let mut n = self.now.lock().unwrap();
-        match word.trim() {
+        let (word, about) = word.trim().split_once(' ').unwrap_or((word.trim(), ""));
+        match word {
             "fetch" if n.state != "fetching" && n.state != "installing" => {
                 (n.state, n.percent, n.why, n.ready) = ("fetching", 0, None, None);
                 self.work(Self::fetch);
@@ -142,16 +144,32 @@ impl Updater {
                 n.state = "installing";
                 self.work(Self::install);
             }
+            // a finished download is forgotten; `fetch` finds it again at once
+            "copy" if n.state == "idle" || n.state == "ready" => {
+                let keep = about.parse().unwrap_or(7).clamp(1, 60);
+                (n.state, n.why, n.ready) = ("copying", None, None);
+                self.work(move |u| u.copy(keep));
+            }
+            "restore" if n.state == "idle" || n.state == "ready" => {
+                let name = about.to_owned();
+                (n.state, n.why, n.ready) = ("restoring", None, None);
+                self.work(move |u| u.restore(&name));
+            }
             _ => {}
         }
+        let copies: Vec<Value> = copy::kept(&self.backups)
+            .into_iter()
+            .map(|k| json!({"name": k.name, "at": k.at, "size": k.size}))
+            .collect();
         writeln!(
             &c,
             "{}",
-            json!({"state": n.state, "percent": n.percent, "why": n.why, "last": n.kept["last"], "image": format!("{}:{}", self.repo, self.tag)})
+            json!({"state": n.state, "percent": n.percent, "why": n.why, "last": n.kept["last"], "image": format!("{}:{}", self.repo, self.tag),
+                   "copies": copies, "copied": n.kept["copied"], "restored": n.kept["restored"]})
         )
     }
 
-    fn work(self: &Arc<Self>, what: fn(&Self) -> Res<&'static str>) {
+    fn work(self: &Arc<Self>, what: impl FnOnce(&Self) -> Res<&'static str> + Send + 'static) {
         let u = self.clone();
         thread::spawn(move || {
             let r = what(&u);
@@ -262,9 +280,8 @@ impl Updater {
         let ready = self
             .docker
             .post(&format!("/containers/{}/stop?t=30", self.app))
-            .and_then(|_| copy::save(&self.data, &copy));
+            .and_then(|_| copy::save(&self.data, &copy, false));
         if let Err(why) = ready {
-            let _ = fs::remove_file(copy.with_extension("part"));
             return self.undo(&why).map(|()| "idle");
         }
         self.keep(|k| k["going"]["step"] = json!("swap"))?;
@@ -334,7 +351,7 @@ impl Updater {
         if let Some(older) = older {
             let _ = self.docker.ask("DELETE", &format!("/images/{older}"), None);
         }
-        copy::tidy(&self.backups, self.keep);
+        copy::tidy(&self.backups, "before", self.keep);
         println!("updated");
         Ok(())
     }
@@ -410,7 +427,8 @@ impl Updater {
             let _ = fs::write(self.backups.join("failed.log"), d.logs(&self.app));
             d.ask("DELETE", &format!("/containers/{}?force=1", self.app), None)?;
         }
-        if g["step"] == "start" {
+        if g["step"] == "start" || g["step"] == "back" {
+            self.keep(|k| k["going"]["step"] = json!("back"))?;
             copy::put_back(&copy, &self.data)?;
             // from here the data is the old version's again, and must not be put back a second time over newer work
             self.keep(|k| k["going"]["step"] = json!("swap"))?;
@@ -425,11 +443,119 @@ impl Updater {
             self.tag
         ))?;
         d.post(&format!("/containers/{old}/start"))?;
-        copy::tidy(&self.backups, self.keep);
+        copy::tidy(&self.backups, "before", self.keep);
         self.keep(|k| {
             k["going"] = Value::Null;
             k["last"] = json!({"ok": false, "at": at(), "from": g["from"], "to": g["to"], "why": why});
         })
+    }
+
+    // ---- copies while the app runs, and going back to one
+
+    fn copy(&self, keep: usize) -> Res<&'static str> {
+        let to = self.backups.join(format!("copy-{}.tar.gz", at()));
+        let r = self
+            .container(&self.app)
+            .and_then(|c| self.same_data(&c))
+            .and_then(|()| copy::room(&self.data, &self.backups))
+            .and_then(|()| copy::save(&self.data, &to, true));
+        if r.is_ok() {
+            copy::tidy(&self.backups, "copy", keep);
+        }
+        self.keep(|k| k["copied"] = json!({"ok": r.is_ok(), "at": at(), "why": r.as_ref().err()}))?;
+        r.map(|()| "idle")
+    }
+
+    /// The app gets the data of a copy. What it had is copied first, so this can be undone in the same way.
+    fn restore(&self, name: &str) -> Res<&'static str> {
+        // only ever one of the names in the list
+        let from = copy::kept(&self.backups)
+            .into_iter()
+            .find(|k| k.name == name)
+            .ok_or("that backup is gone")?;
+        let c = self.container(&self.app)?;
+        self.same_data(&c)?;
+        copy::check(&self.backups.join(&from.name), &self.data)?;
+        copy::room(&self.data, &self.backups)?;
+        let undo = format!("undo-{}.tar.gz", at());
+        self.keep(|k| k["restoring"] = json!({"step": "copy", "from": from.name, "of": from.at, "undo": undo}))?;
+        let r = self
+            .docker
+            .post(&format!("/containers/{}/stop?t=30", self.app))
+            .and_then(|_| copy::save(&self.data, &self.backups.join(&undo), false))
+            .and_then(|()| self.keep(|k| k["restoring"]["step"] = json!("back")));
+        match r {
+            Ok(()) => self.bring_back(),
+            Err(why) => self.leave_it(&why),
+        }
+        .map(|()| "idle")
+    }
+
+    fn bring_back(&self) -> Res<()> {
+        let from = text(&self.now.lock().unwrap().kept["restoring"]["from"]);
+        let r = copy::put_back(&self.backups.join(from), &self.data)
+            .and_then(|()| self.keep(|k| k["restoring"]["step"] = json!("start")))
+            .and_then(|()| self.start_again());
+        match r {
+            Ok(()) => self.restored(None),
+            Err(why) => self.leave_it(&why),
+        }
+    }
+
+    fn start_again(&self) -> Res<()> {
+        self.docker.post(&format!("/containers/{}/start", self.app))?;
+        self.healthy()
+    }
+
+    /// It didn't work: the app gets back what it had.
+    fn leave_it(&self, why: &str) -> Res<()> {
+        eprintln!("not restored: {why}");
+        let g = self.now.lock().unwrap().kept["restoring"].clone();
+        let touched = g["step"] != "copy";
+        if touched {
+            if g["step"] == "start" {
+                let _ = fs::write(self.backups.join("failed.log"), self.docker.logs(&self.app));
+                self.docker.post(&format!("/containers/{}/stop?t=30", self.app))?;
+                self.keep(|k| k["restoring"]["step"] = json!("undo"))?;
+            } else if g["step"] == "back" {
+                // it stopped before the copy was in, so what was there is still beside it
+                self.keep(|k| k["restoring"]["step"] = json!("take"))?;
+            }
+            let take = self.now.lock().unwrap().kept["restoring"]["step"] == "take";
+            if !take || !copy::take_back(&self.data)? {
+                copy::put_back(&self.backups.join(text(&g["undo"])), &self.data)?;
+            }
+            // from here it is the app's own again, and newer work must not be replaced a second time
+            self.keep(|k| k["restoring"]["step"] = json!("copy"))?;
+        }
+        self.docker.post(&format!("/containers/{}/start", self.app))?;
+        self.restored(Some(why))
+    }
+
+    fn restored(&self, why: Option<&str>) -> Res<()> {
+        copy::tidy(&self.backups, "undo", self.keep);
+        self.keep(|k| {
+            let g = k["restoring"].take();
+            k["restored"] = json!({"ok": why.is_none(), "at": at(), "of": g["of"], "why": why});
+        })
+    }
+
+    /// The machine went off while a copy was being restored.
+    fn pick_up_restoring(&self) {
+        let step = text(&self.now.lock().unwrap().kept["restoring"]["step"]);
+        let r = match step.as_str() {
+            "" => return,
+            "back" => self.bring_back(),
+            "start" => match self.start_again() {
+                Ok(()) => self.restored(None),
+                Err(why) => self.leave_it(&why),
+            },
+            _ => self.leave_it("it was interrupted"),
+        };
+        if let Err(why) = r {
+            eprintln!("{why}");
+            self.now.lock().unwrap().why = Some(why);
+        }
     }
 
     /// The machine went off in the middle of an update: finish it, or go back.

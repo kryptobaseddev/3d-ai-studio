@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { load } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
+import { work } from "../../lib/work";
 import { Button, ErrorNote, Field, Sheet, Skeleton } from "../../ui";
 import { Reel } from "./parts";
 import { Scan } from "./Scan";
@@ -27,6 +28,9 @@ const unbox = (b: ReturnType<typeof boxes>) => ({
   bed_c: pair(b.bed[0], b.bed[1]), dry: b.dry[0] ? { temp_c: b.dry[0], hours: b.dry[1] || null } : null,
 });
 
+const NEW = "new-spools";
+interface Begun { brand: string; line: string; material: string; name: string; hex: string[]; finish: Finish; size: string; left: string; code: string; label: ReturnType<typeof boxes> | null; typing: { brand: boolean; line: boolean; size: boolean; place: boolean }; custom: boolean; extra: Record<string, string> }
+
 export function SpoolForm(p: Props) {
   const { data, error } = useQuery({ ...load("/api/spools/catalog", Catalog), staleTime: Infinity });
   if (data) return <Form {...p} catalog={data} />;
@@ -38,20 +42,22 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
   const s = start as Partial<Spool>;
   // a printer puts Bambu's own type in `name`; on a spool of ours that is `line`
   const first = "slot" in start ? { ...s, line: start.name, brand: start.name ? "Bambu Lab" : null, name: null } : mode === "many" ? { brand: [...own].sort((a, b) => b.id - a.id)[0]?.brand } : s;
-  const [brand, setBrand] = useState(first.brand ?? "");
-  const [line, setLine] = useState(first.line ?? "");
-  const [material, setMaterial] = useState(s.material ?? "");
-  const [name, setName] = useState(first.name ?? "");
-  const [hex, setHex] = useState<string[]>([s.color ?? "#808080", ...(s.more_colors ?? [])]);
-  const [finish, setFinish] = useState<Finish>(s.finish ?? (s.more_colors?.length ? "split" : "standard"));
-  const [size, setSize] = useState(String(s.net_g ?? 1000));
-  const [left, setLeft] = useState(size);
+  // a form for new spools that was still open when the app was closed
+  const was = useState(() => (mode === "many" ? work.read<Begun>(NEW) : null))[0];
+  const [brand, setBrand] = useState(was?.brand ?? first.brand ?? "");
+  const [line, setLine] = useState(was?.line ?? first.line ?? "");
+  const [material, setMaterial] = useState(was?.material ?? s.material ?? "");
+  const [name, setName] = useState(was?.name ?? first.name ?? "");
+  const [hex, setHex] = useState<string[]>(was?.hex ?? [s.color ?? "#808080", ...(s.more_colors ?? [])]);
+  const [finish, setFinish] = useState<Finish>(was?.finish ?? s.finish ?? (s.more_colors?.length ? "split" : "standard"));
+  const [size, setSize] = useState(was?.size ?? String(s.net_g ?? 1000));
+  const [left, setLeft] = useState(was?.left ?? size);
   const [empty, setEmpty] = useState(mode === "edit" && s.empty_g && !s.empty_guessed ? String(s.empty_g) : "");
-  const [code, setCode] = useState("");
-  const [label, setLabel] = useState<ReturnType<typeof boxes> | null>(null);
-  const [typing, type] = useState({ brand: false, line: false, size: false, place: false });
+  const [code, setCode] = useState(was?.code ?? "");
+  const [label, setLabel] = useState<ReturnType<typeof boxes> | null>(was?.label ?? null);
+  const [typing, type] = useState(was?.typing ?? { brand: false, line: false, size: false, place: false });
   const [picking, pick] = useState(false);
-  const save = useAction(onSubmit);
+  const save = useAction(async (d: Record<string, unknown>) => { await onSubmit(d); if (mode === "many") work.drop(NEW); });
   const formId = useId();
 
   const B = catalog.brands.find((b) => same(b.brand, brand));
@@ -59,7 +65,10 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
   const mine = own.filter((o) => o.name && same(o.brand, brand) && same(o.line, line)).map((o) => ({ name: o.name!, hex: [o.color, ...o.more_colors], finish: o.finish, old: false }));
   const colors = L ? [...L.colors, ...mine.filter((m, i) => !L.colors.some((c) => same(c.name, m.name)) && mine.findIndex((x) => same(x.name, m.name)) === i)] : [];
   const chosen = colors.find((c) => same(c.name, name));
-  const [custom, setCustom] = useState(!!first.name && !chosen);
+  const [custom, setCustom] = useState(was?.custom ?? (!!first.name && !chosen));
+  const [extra, setExtra] = useState<Record<string, string>>(was?.extra ?? {});
+  const now: Begun = { brand, line, material, name, hex, finish, size, left, code, label, typing, custom, extra }, told = JSON.stringify(now), before = useRef(told);
+  useEffect(() => { if (mode === "many" && before.current !== told) { before.current = told; work.save(NEW, now); } }, [mode, told]);       // eslint-disable-line react-hooks/exhaustive-deps
   const free = custom || !L;                                        // no list to pick from, or they want their own
   const multi = finish === "split" || finish === "gradient";
   const usual = L?.print;
@@ -101,7 +110,7 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
 
   const go = <Button kind="main" type="submit" form={formId} busy={save.busy}>{submit}</Button>;
   const form = (
-    <form id={formId} className="stack spool-form" onSubmit={send}>
+    <form id={formId} className="stack spool-form" onSubmit={send} onInput={(e) => setExtra(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>)}>
       {mode !== "edit" && <Scan onFound={fill} onOwn={onOwn} />}
       <div className="pair">
         {typing.brand ? text("Brand", { value: brand, onChange: (e) => setBrand(e.target.value), autoFocus: true }) :
@@ -137,10 +146,10 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
             {[...new Set([...SIZES, Number(size)])].sort((a, b) => a - b).map((g) => <option key={g} value={g}>{sizeName(g)}</option>)}<option value={OTHER}>Other</option></select>}</Field>}
         {mode === "edit" ? text("Empty spool, grams", { ...number, min: 0, max: 20000, value: empty, placeholder: String(L?.empty_g ?? s.empty_g ?? 250), onChange: (e) => setEmpty(e.target.value) })
           : text("Grams left", { ...number, min: 0, max: 20000, value: left, required: true, onChange: (e) => setLeft(e.target.value) })}
-        {mode === "many" && text("How many", { name: "count", type: "number", inputMode: "numeric", min: 1, max: 50, defaultValue: 1 })}
+        {mode === "many" && text("How many", { name: "count", type: "number", inputMode: "numeric", min: 1, max: 50, defaultValue: extra.count ?? 1 })}
       </div>
-      {mode !== "one" && !s.in_printer?.sure && (typing.place || (!places.length && !s.location) ? text("Kept in", { name: "location", maxLength: 40, autoFocus: typing.place, placeholder: "Shelf, dry box" }) :
-        <Field label="Kept in">{(id) => <select id={id} name="location" defaultValue={s.location ?? ""} onChange={(e) => { if (e.target.value === OTHER) type({ ...typing, place: true }); }}>
+      {mode !== "one" && !s.in_printer?.sure && (typing.place || (!places.length && !s.location) ? text("Kept in", { name: "location", maxLength: 40, autoFocus: typing.place, defaultValue: extra.location, placeholder: "Shelf, dry box" }) :
+        <Field label="Kept in">{(id) => <select id={id} name="location" defaultValue={extra.location ?? s.location ?? ""} onChange={(e) => { if (e.target.value === OTHER) type({ ...typing, place: true }); }}>
           <option value="">Not said</option>{places.map((x) => <option key={x}>{x}</option>)}<option value={OTHER}>A new place</option></select>}</Field>)}
 
       <details><summary>Print settings<small className="soft">{printText(label ? unbox(label) : { ...usual, ...s.label })}</small></summary>
@@ -156,7 +165,7 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
       {!sheet && go}
     </form>
   );
-  return sheet ? <Sheet {...sheet} foot={<>{save.error && <ErrorNote>{save.error}</ErrorNote>}{go}</>}>{form}</Sheet> : form;
+  return sheet ? <Sheet {...sheet} onClose={() => { work.drop(NEW); sheet.onClose(); }} foot={<>{save.error && <ErrorNote>{save.error}</ErrorNote>}{go}</>}>{form}</Sheet> : form;
 }
 
 function Swatches({ line, colors, value, onPick, onOther }: { line: string; colors: { name: string; hex: string[]; finish: Finish; old: boolean }[]; value?: string; onPick: (c: { name: string; hex: string[]; finish: Finish }) => void; onOther: () => void }) {

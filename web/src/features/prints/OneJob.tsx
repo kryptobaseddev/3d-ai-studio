@@ -1,7 +1,7 @@
 import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, NotePencil, PaintBrush, PaperPlaneTilt, PencilSimple, Printer, TextT, Trash, Wall } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { api, call } from "../../lib/api";
 import { useAction, useMay } from "../../lib/hooks";
@@ -44,8 +44,15 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
   });
   const tidy = useTidy({ keys: [id], hidden: j.hidden, done: (how) => { if (how === "delete" || !j.hidden) void navigate({ to: "/prints" }); } });
   const may = useMay();
-  const mine = h?.printers.filter((p) => may("prints") && p.allow_start && p.model.toUpperCase() === j.printer) ?? [];
+  const same = h?.printers.filter((p) => may("prints") && p.model.toUpperCase() === j.printer) ?? [];
+  const mine = same.filter((p) => p.allow_start);
   const direct = j.slice.sliced && !j.waiting && mine.length > 0;
+  const off = j.slice.sliced && !j.waiting && !mine.length ? same[0] : undefined;
+  const asked = useRef<HTMLDivElement>(null), before = useRef(j.waiting?.ticket);
+  useEffect(() => {                                    // the question opens above the button that was pressed, so bring it into view
+    if (j.waiting && j.waiting.ticket !== before.current) asked.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    before.current = j.waiting?.ticket;
+  }, [j.waiting?.ticket]);
   const changed = j.changes ? count(j.changes) : 0;
   const look = [...new Set([...j.issues, ...j.warnings])];
   const chosen: [string, ReactNode][] = [
@@ -64,7 +71,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
       view={<Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/files/${id}/print.${j.colors ? "glb" : "stl"}?view=${j.made}`} kind={j.colors ? "glb" : "stl"} bed={j.printer === "A1" ? 256 : 320} /></Suspense>}>
           {tidy.sheet}
           {sheet === "fins" && <Suspense fallback={null}><PlaceFins job={j} onClose={() => setSheet(undefined)} done={refetch} /></Suspense>}
-          {j.waiting && <ApprovePrint job={j} ask={j.waiting} done={refetch} />}
+          {j.waiting && <div ref={asked} className="asked"><ApprovePrint job={j} ask={j.waiting} done={refetch} /></div>}
           <section className="card">
             <h2>{j.slice.sliced ? "Ready to print" : "One step left"}</h2>
             <dl className="stats">
@@ -76,13 +83,14 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
             {!j.slice.sliced && <p>{j.slice.reason}</p>}
             <ErrorNote>{open.error}</ErrorNote>
             {said && <p role="status">{said}</p>}
-            {direct && mine.map((p) => <PrintOn key={p.name} job={j} p={p} want={slot} done={refetch} />)}
+            {off && <p>Printing from here is off for {off.name}. <Link to="/printers">Turn it on under Printers</Link>, or download the file.</p>}
             <div className="row">
               {h?.can_open_studio && <Button kind={direct ? "plain" : "main"} icon={<FolderOpen size={20} />} busy={open.busy} onClick={() => void open.run("studio")}>Open in Bambu Studio</Button>}
               {h?.can_open_connect && j.slice.sliced && <Button icon={<PaperPlaneTilt size={20} />} busy={open.busy} onClick={() => void open.run("connect")}>Send with Bambu Connect</Button>}
               {h && !h.can_open_studio && !direct && !j.waiting && <Button kind="main" icon={<DownloadSimple size={20} />} onClick={() => setSheet("export")}>Download to print</Button>}
             </div>
           </section>
+          {direct && <div className="print-now">{mine.map((p) => <PrintOn key={p.name} job={j} p={p} want={slot} done={refetch} />)}</div>}
           <section className="card">
             <dl className="chosen">{chosen.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
             <div className="row"><Button icon={<PaintBrush size={20} aria-hidden />} onClick={() => void navigate({ to: "/plate", search: { from: `print:${id}`, printer: j.printer.toLowerCase() } })}>Paint and arrange</Button><ChangeModel from={`print:${id}`} /><SaveToLibrary from={`print:${id}`} /><Button icon={<TextT size={20} />} onClick={() => void navigate({ to: "/add", search: { from: `print:${id}` } })}>Add text or an image</Button><Button icon={<NotePencil size={20} />} onClick={() => setSheet("edit")}>Name and note</Button></div>
@@ -125,7 +133,7 @@ function ExportSheet({ j, onClose }: { j: Job; onClose: () => void }) {
   );
 }
 
-/** Only for printers that accept prints from here. This asks; the next card is where a person says yes. */
+/** Only for printers that accept prints from here. This asks; the next card is where a person says yes. When it can't ask, it says why. */
 function PrintOn({ job: j, p, want, done }: { job: Job; p: Saved; want?: string; done: () => void }) {
   const { live, error } = useLive(p.name);
   const [choosing, setChoosing] = useState(false);
@@ -133,15 +141,17 @@ function PrintOn({ job: j, p, want, done }: { job: Job; p: Saved; want?: string;
     await api("/api/print/request", { name: p.name, job: j.job, slot: s && [s.unit, s.slot] });
     setChoosing(false); done();
   });
-  if (!live) return error ? <p className="soft">{p.name} can't be reached right now.</p> : null;
-  if (live.developer_mode !== true) return null;
-  if (live.busy) return <p className="soft">{p.name} is printing something else. You can start this when it is done.</p>;
+  if (!live) return error ? <div className="cant" role="status"><b>{p.name} can't be reached right now</b><p>{error}</p></div>
+    : <Button kind="main" className="wide" busy>Connecting to {p.name}</Button>;
+  if (live.developer_mode === false) return <div className="cant" role="status"><b>{p.name} doesn't take prints from here yet</b><p>On the printer's own screen, turn on LAN Only, then Developer Mode. The print button then appears here.</p></div>;
+  if (live.busy) return <div className="cant" role="status"><b>{p.name} is busy: {live.state_text.toLowerCase()}</b><p>You can start this when it is done.</p></div>;
+  if (live.problems.length) return <div className="cant" role="status"><b>{p.name} reports a problem</b><p>{/^https:/.test(live.problems[0]!.help) ? <a href={live.problems[0]!.help} target="_blank" rel="noreferrer">What it means</a> : live.problems[0]!.help}</p><p>Clear it on the printer's screen, then print from here.</p></div>;
   if (live.storage_help) return <ErrorNote>{live.storage_help}</ErrorNote>;
   const fits = live.filaments.filter((s) => s.loaded && s.material?.toUpperCase() === j.material);
   const one = fits.find((s) => `${s.unit}-${s.slot}` === want) ?? (fits.length === 1 ? fits[0] : undefined);
   return <>
-    <Button kind="main" className="wide" icon={<Printer size={20} />} busy={ask.busy} onClick={() => (one || j.colors ? void ask.run(j.colors ? undefined : one) : setChoosing(true))}>Print on {p.name}</Button>
     {!choosing && <ErrorNote>{ask.error}</ErrorNote>}
+    <Button kind="main" className="wide" icon={<Printer size={20} />} busy={ask.busy} onClick={() => (one || j.colors ? void ask.run(j.colors ? undefined : one) : setChoosing(true))}>Print on {p.name}</Button>
     {choosing && <Sheet title={`Which ${j.material}?`} onClose={() => setChoosing(false)}>
       {fits.length === 0 && <p>No {j.material} is loaded in {p.name}. Load some, then try again.</p>}
       <div className="stack">{fits.map((s) => <Button key={`${s.unit}-${s.slot}`} className="wide" busy={ask.busy} icon={<i className="swatch" style={{ background: s.color ?? undefined }} />} onClick={() => void ask.run(s)}>{s.label}</Button>)}</div>

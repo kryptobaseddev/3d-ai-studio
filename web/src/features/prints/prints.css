@@ -27,3 +27,10 @@
 .place-view { height: min(44vh, 520px); border-radius: var(--R); overflow: hidden; background: light-dark(#dfe2e7, #1f2327); touch-action: none; }
 .hues { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; }
 .slot-each > div:has(> .swatch) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; } .slot-each .swatch { width: 28px; height: 28px; }
+.asked { scroll-margin-top: calc(var(--top) + 12px); }
+.print-now { display: grid; gap: 8px; } .card > .row:empty { display: none; } .cant p:first-of-type::first-letter { text-transform: uppercase; } .cant b { font-weight: 600; } .cant p { margin: 0; }
+@media (max-width: 899px) {                          /* printing is always a thumb away */
+  .print-now { position: sticky; bottom: var(--tabs); z-index: 3; margin: 0 -16px; padding: 8px 16px; background: var(--bg); border-top: 1px solid var(--line); }
+  :root:has(.print-now) .dock-open { bottom: calc(var(--tabs) + 80px); } .cant { padding-right: 64px; }
+  .split:has(.asked) > .model-view { position: static; } :root:has(.asked) .dock-open { display: none; }      /* the question gets the whole screen */
+}
