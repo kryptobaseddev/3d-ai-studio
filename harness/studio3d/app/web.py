@@ -45,6 +45,7 @@ class Feature:
     """
     id: str
     routes: dict[str, Handler]
+    start: Callable[[Any], Any] | None = None      # called once with the App when it begins serving
 
     def find(self, method: str, path: str) -> Handler | None:
         exact = self.routes.get(f"{method} {path}")

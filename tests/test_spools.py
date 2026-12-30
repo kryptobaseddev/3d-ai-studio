@@ -1,0 +1,346 @@
+"""Filament inventory: reading slots, tracking spools, labels and tags, the page and MCP tools."""
+import json
+import os
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.request
+import zipfile
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
+from studio3d.easy import printer  # noqa: E402
+from studio3d.app import auth  # noqa: E402
+from studio3d.app.server import App  # noqa: E402
+from studio3d.spools import ams, api, store, tags, track  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+U1, U2 = "A" * 32, "B" * 32
+
+
+@pytest.fixture(autouse=True)
+def own_db(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("STUDIO3D_SPOOLS_DB", str(tmp_path / "spools.db"))
+
+
+def tray(i, material="", color="", uuid="0" * 32, **k):
+    return {"id": str(i), "tray_type": material, "tray_color": color, "tray_uuid": uuid, "tray_info_idx": "GFX", **k}
+
+
+def h3c(filled, vir=()):
+    trays = [filled.get(i, {"id": str(i), "state": 160}) for i in range(9)]
+    for i in filled:
+        trays[i].setdefault("state", 283)
+    zones = [{"zone_id": 0, "zone_slots": [5, 7], "humidity_raw": "39"},
+             {"zone_id": 1, "zone_slots": [0, 1, 2, 3, 4, 6, 8], "humidity_raw": "42"}]
+    return {"ams": {"ams": [{"id": "32", "tray": trays, "zone_info": zones}], "tray_exist_bits": "30000000"},
+            "vir_slot": list(vir)}
+
+
+def a1(filled, bits):
+    return {"ams": {"ams": [{"id": "0", "humidity": "5", "tray": [filled.get(i, {"id": str(i)}) for i in range(4)]}],
+                    "tray_exist_bits": bits}, "vt_tray": tray(254, "PLA", "FFFFFFFF")}
+
+
+def bambu(i, left, uuid=U1):
+    return tray(i, "PLA", "000000FF", uuid, remain=left // 10, remain_g=left, tray_weight="1000", tray_sub_brands="PLA Basic")
+
+
+# ---- reading slots
+
+def test_h3c_has_nine_slots_and_knows_which_can_dry():
+    s = ams.slots(h3c({0: tray(0, "PETG", "FFFFFFFF", remain=100), 5: bambu(5, 340)}))
+    assert [x["label"] for x in s] == [f"Slot {i}" for i in range(1, 10)]
+    assert [x["label"] for x in s if x["can_dry"]] == ["Slot 6", "Slot 8"]
+    assert s[0]["left_g"] is None                       # no Bambu tag: "100%" is made up
+    assert s[5]["left_g"] == 340 and s[5]["humidity"] == 39
+    assert [x["present"] for x in s].count(True) == 2
+
+
+def test_h3c_spool_that_bypasses_the_ams_shows_in_its_slot():
+    s = ams.slots(h3c({}, [tray(248, "TPU", "FF0000FF"), tray(255, "", "00000000")]))
+    assert (s[7]["material"], s[7]["present"]) == ("TPU", True)
+    assert len(s) == 9
+
+
+def test_a1_uses_presence_bits_and_shows_the_external_holder():
+    s = ams.slots(a1({0: tray(0, "PLA", "76D9F4FF"), 1: tray(1, "PLA", "FFF144FF")}, "1"))
+    assert [x["present"] for x in s] == [True, False, False, False, True]
+    assert s[1]["material"] is None and s[4]["label"] == "Spool holder"
+
+
+def test_percent_is_used_when_grams_are_missing_and_unset_colour_is_none():
+    t = {**bambu(0, 500), "remain": 40, "tray_color": "00000000"}
+    del t["remain_g"]
+    s = ams.slots(h3c({0: t}))[0]
+    assert s["left_g"] == 400 and s["color"] is None
+
+
+def test_silent_or_broken_reports_are_errors_and_change_nothing():
+    store.sync("p", h3c({0: bambu(0, 340)}))
+    with pytest.raises(RuntimeError):
+        store.sync("p", {"gcode_state": "IDLE"})
+    assert store.overview()["printers"][0]["slots"][0]["spool"]
+
+
+# ---- Bambu-tagged spools
+
+def test_tagged_spool_adds_itself_counts_down_and_moves_between_printers():
+    new = store.sync("H3C", h3c({0: bambu(0, 340)}))["new_spools"]
+    assert store.sync("H3C", h3c({0: bambu(0, 345)}))["new_spools"] == []      # wobble up is ignored
+    store.sync("H3C", h3c({0: bambu(0, 300)}))
+    s = store.get(new[0])
+    assert (s["left_g"], s["brand"], s["name"], s["bambu_tag"]) == (300, "Bambu Lab", "PLA Basic", True)
+    store.sync("A1", a1({2: bambu(2, 300)}, "4"))
+    assert store.get(new[0])["in_printer"]["printer"] == "A1"
+    assert store.overview()["printers"][1]["slots"][0]["spool"] is None
+
+
+def test_slicer_and_printer_do_not_both_charge_the_same_print():
+    store.sync("H3C", h3c({0: bambu(0, 500)}))
+    r = store.use_slots("H3C", "job1", [{"slot": "32:0", "grams": 48}])
+    assert r["counted"] == [{"spool": 1, "grams": 48.0}]
+    store.sync("H3C", h3c({0: bambu(0, 450)}))
+    assert store.get(1)["left_g"] == 450
+    store.weigh(1, left_g=440)
+    store.sync("H3C", h3c({0: bambu(0, 430)}))
+    assert store.get(1)["left_g"] == 420
+
+
+def test_unmeasured_zero_does_not_empty_a_spool():
+    store.sync("A1", a1({0: bambu(0, 0)}, "1"))
+    assert store.get(1)["left_g"] == 1000
+    store.sync("A1", a1({0: bambu(0, 800)}, "1"))
+    store.sync("A1", a1({0: bambu(0, 0)}, "1"))
+    assert store.get(1)["left_g"] == 1000               # 800 set the starting point, the 0 was ignored
+
+
+# ---- spools with no tag
+
+def test_adding_many_unknown_and_mixed_spools():
+    r = store.add({"material": "petg", "color": "#ffffff", "brand": "SUNLU", "count": 6})
+    assert r["added"] == [1, 2, 3, 4, 5, 6] and r["material"] == "PETG" and r["empty_guessed"]
+    m = store.add({"material": "PLA", "color": "ff0000", "more_colors": ["#00ff00", "#0000ff"], "clear": True})
+    assert m["brand"] is None and m["more_colors"] == ["#00FF00", "#0000FF"] and m["clear"]
+    store.update(1, {"empty_g": 180})
+    assert store.add({"material": "PLA", "color": "#111111", "brand": "sunlu"})["empty_g"] == 180
+
+
+@pytest.mark.parametrize("bad", [{"color": "#fff000"}, {"material": "PLA", "color": "red"}, {"material": "PLA", "color": "#fff000", "count": 51},
+                                 {"material": "PLA", "color": "#fff000", "net_g": "nan"}, {"material": "PLA", "color": "#fff000", "left_g": -1}])
+def test_bad_details_are_refused(bad):
+    with pytest.raises(ValueError):
+        store.add(bad)
+    assert store.overview()["spools"] == []
+
+
+def test_swap_is_noticed_and_never_charged_to_the_old_spool():
+    store.add({"material": "PETG", "color": "#FFFFFF"})
+    store.add({"material": "PETG", "color": "#000080"})
+    r = store.sync("H3C", h3c({0: tray(0, "PETG", "FFFFFFFF")}))
+    assert r["which_spool_is_in"] == ["Slot 1"]
+    assert store.overview()["printers"][0]["slots"][0]["maybe"] == [1, 2]       # nearest colour first
+    assert "warning" not in store.place(1, "H3C", "Slot 1")
+    assert store.sync("H3C", h3c({0: tray(0, "PETG", "FFFFFFFF")}))["which_spool_is_in"] == []
+    assert store.sync("H3C", h3c({0: tray(0, "PETG", "000080FF")}))["which_spool_is_in"] == ["Slot 1"]
+    r = store.use_slots("H3C", "j", [{"slot": "32:0", "grams": 5}])
+    assert r == {"counted": [], "no_spool_known": [{"slot": "32:0", "grams": 5.0}]}
+    store.sync("H3C", h3c({}))
+    assert store.get(1)["in_printer"] is None
+
+
+def test_wrong_material_warns_and_tagged_slots_cannot_be_overruled():
+    store.add({"material": "PETG", "color": "#FFFFFF"})
+    store.sync("H3C", h3c({0: tray(0, "PLA", "FFFFFFFF"), 1: bambu(1, 500)}))
+    assert "PETG" in store.place(1, "H3C", "32:0")["warning"]
+    with pytest.raises(ValueError, match="Bambu tag"):
+        store.place(1, "H3C", "32:1")
+    with pytest.raises(ValueError, match="does not see that tag"):
+        store.place(2, "H3C", "32:0")
+
+
+def test_adopt_starts_from_what_the_printer_knows():
+    store.sync("A1", a1({0: tray(0, "PLA", "76D9F4FF")}, "1"))
+    s = store.adopt("A1", "0:0", {"brand": "ELEGOO", "left_g": ""})
+    assert (s["material"], s["color"], s["brand"], s["left_g"]) == ("PLA", "#76D9F4", "ELEGOO", 1000)
+    with pytest.raises(ValueError, match="already"):
+        store.adopt("A1", "0:0", {})
+    with pytest.raises(ValueError, match="empty"):
+        store.adopt("A1", "0:2", {})
+
+
+def test_weighing_using_and_enough_for_a_print():
+    store.add({"material": "PLA", "color": "#111111", "empty_g": 200})
+    assert store.weigh(1, scale_g=500)["left_g"] == 300
+    assert store.use(1, 160, job="x")["counted"] and not store.use(1, 160, job="x")["counted"]
+    assert store.get(1)["left_g"] == 140 and store.overview()["low"] == [1]
+    assert store.overview("pla", 140)["spools"] and not store.overview("pla", 141)["spools"]
+    with pytest.raises(ValueError, match="empty spool"):
+        store.weigh(1, scale_g=100)
+
+
+def test_finished_file_is_charged_by_filament_and_share_done(tmp_path):
+    f = tmp_path / "print.gcode.3mf"
+    with zipfile.ZipFile(f, "w") as z:
+        z.writestr("Metadata/slice_info.config", '<config><plate><metadata key="index" value="1"/>'
+                   '<filament id="1" type="PLA" color="#000000" used_m="3" used_g="10.0"/>'
+                   '<filament id="2" type="PETG" color="#FFFFFF" used_m="6" used_g="20.0"/></plate></config>')
+    store.sync("H3C", h3c({0: tray(0, "PLA", "000000FF"), 1: tray(1, "PETG", "FFFFFFFF")}))
+    store.adopt("H3C", "32:0"), store.adopt("H3C", "32:1")
+    d = {"file": str(f), "printer": "H3C", "slots": {"1": "32:0", "2": "32:1"}, "done": 0.5}
+    api.run("use-file", d), api.run("use-file", d)
+    assert [store.get(i)["left_g"] for i in (1, 2)] == [995, 990]
+    with pytest.raises(ValueError, match="filament 2"):
+        api.run("use-file", {**d, "slots": {"1": "32:0"}})
+
+
+# ---- labels and tags
+
+def test_tag_starts_with_the_link_and_says_what_it_fits():
+    s = store.add({"material": "PLA", "color": "#FFAABB"})
+    with pytest.raises(ValueError, match="address"):
+        tags.tag(1)
+    for bad in ("http://localhost:8765", "javascript:alert(1)", "http://a.local/x", "ftp://a"):
+        with pytest.raises(ValueError):
+            tags.link_base(bad)
+    tags.link_base("http://my-mac.local:8765/")
+    t = tags.tag(1)
+    raw, url = bytes.fromhex(t["ndef_hex"]), f"my-mac.local:8765/s/{s['key']}"
+    assert raw[:5] == bytes([0x91, 1, len(url) + 1]) + b"U\x03" and raw[5:5 + len(url)].decode() == url
+    rest = raw[5 + len(url):]
+    assert rest[0] == 0x52 and json.loads(rest[3 + rest[1]:])["color_hex"] == "FFAABB"
+    assert "NTAG215" in t["fits"] and "NTAG213" not in t["fits"] and "NTAG213" in t["link_only_fits"]
+
+
+# ---- following prints
+
+def run(state, title="hook", pct=0, active=("32:0",), printer="H3C"):
+    track.observe(printer, {"gcode_state": state, "subtask_name": title, "mc_percent": pct}, list(active))
+
+
+def white_petg(left=1000):
+    store.sync("H3C", h3c({0: tray(0, "PETG", "FFFFFFFF")}))
+    return store.adopt("H3C", "32:0", {"left_g": left})["id"]
+
+
+def test_our_own_print_is_counted_once_when_it_ends():
+    s = white_petg()
+    run("FINISH")                                       # what the printer still says from last time
+    track.expect("H3C", "hook", "32:0", 40)
+    run("FINISH"), run("PREPARE"), run("RUNNING", pct=50)
+    assert store.get(s)["left_g"] == 1000
+    run("FINISH", pct=100), run("FINISH", pct=100)
+    assert store.get(s)["left_g"] == 960 and track.questions() == []
+
+
+def test_a_stopped_print_counts_only_what_was_printed():
+    s = white_petg()
+    track.expect("H3C", "hook", "32:0", 40)
+    run("RUNNING", pct=25), run("FAILED", pct=25)
+    assert store.get(s)["left_g"] == 990
+
+
+def test_print_from_elsewhere_asks_instead_of_guessing():
+    s = white_petg()
+    track.expect("H3C", "never-started", "32:0", 500)
+    run("RUNNING", "benchy", 10), run("FINISH", "benchy", 100)
+    q = track.questions()
+    assert (q[0]["title"], q[0]["spools"], q[0]["done"]) == ("benchy", [s], 1) and store.get(s)["left_g"] == 1000
+    api.run("print-used", {"print": q[0]["print"], "grams": {str(s): 12}})
+    assert store.get(s)["left_g"] == 988 and track.questions() == []
+    with pytest.raises(ValueError):
+        api.run("print-used", {"print": q[0]["print"], "grams": {str(s): 12}})
+
+
+def test_no_question_for_a_bambu_tagged_spool():
+    store.sync("H3C", h3c({0: bambu(0, 500)}))
+    run("RUNNING"), run("FINISH")
+    assert track.questions() == []
+
+
+class FakeLink:
+    online = True
+
+    def __init__(self, raw):
+        self.raw, self.version = raw, 1
+
+    def summary(self):
+        return {"filaments": [{"unit": 32, "slot": 0, "active": True}]}
+
+    def wait_change(self, seen, timeout=25):
+        if self.version == seen:
+            threading.Event().wait(0.01)
+        return self.version
+
+
+def test_watching_uses_the_shared_link_and_stops(monkeypatch):
+    link = FakeLink({**h3c({0: bambu(0, 340)}), "gcode_state": "IDLE"})
+    monkeypatch.setattr(printer, "list_printers", lambda: [{"name": "H3C"}])
+    monkeypatch.setattr(printer, "link", lambda name: link)
+    stop = track.watch()
+    for _ in range(300):
+        if store.overview()["spools"]:
+            break
+        stop.wait(0.01)
+    stop.set()
+    assert store.overview()["spools"][0]["left_g"] == 340
+    assert link.raw["ams"]["ams"][0]["tray"][0]["remain_g"] == 340
+
+
+# ---- app and tools
+
+@pytest.fixture
+def page(tmp_path):
+    auth._fails.clear()
+    s = App(0, str(tmp_path / "out"), str(tmp_path))
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    me = auth.sign_in(auth.new_code(), "test")
+
+    def req(path, body=None, cookie=me):
+        r = urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}", headers={"X-App": "1"},
+                                   data=None if body is None else json.dumps(body).encode())
+        if cookie:
+            r.add_header("Cookie", f"{auth.COOKIE}={cookie}")
+        try:
+            with urllib.request.urlopen(r, timeout=30) as x:
+                return x.status, json.loads(x.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    yield req
+    s.shutdown()
+    s.server_close()
+
+
+def test_app_reads_printers_through_the_shared_link(page, monkeypatch):
+    monkeypatch.setattr(printer, "list_printers", lambda: [{"name": "H3C"}, {"name": "A1"}])
+
+    def link(name):
+        if name == "A1":
+            raise RuntimeError("could not reach the printer")
+        return FakeLink(h3c({0: bambu(0, 340)}))
+    monkeypatch.setattr(printer, "link", link)
+    code, r = page("/api/spools/sync", {})
+    assert code == 200 and r["refreshed"][0]["printer"] == "H3C" and r["problems"][0]["printer"] == "A1"
+    code, r = page("/api/spools")
+    assert code == 200 and r["spools"][0]["bambu_tag"] and r["questions"] == []
+
+
+def test_app_refuses_strangers_and_file_paths(page):
+    assert page("/api/spools/add", {"material": "PLA", "color": "#111111"}, cookie=None)[0] == 401
+    assert page("/api/spools", cookie=None)[0] == 401
+    assert page("/api/spools/use-file", {"file": "/etc/passwd"})[0] == 400
+    assert store.overview()["spools"] == []
+
+
+def test_mcp_tools_add_place_and_list():
+    calls = [("spools_save", {"material": "PETG", "color": "#ffffff", "brand": "SUNLU", "count": 2}),
+             ("spools_log", {"spool": "2", "event": "weighed", "left_g": 90}), ("spools_list", {"need_g": 100})]
+    msgs = [{"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": n, "arguments": a}} for i, (n, a) in enumerate(calls)]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py")], input="\n".join(map(json.dumps, msgs)),
+                       capture_output=True, text=True, timeout=120)
+    out = [json.loads(json.loads(x)["result"]["content"][0]["text"]) for x in r.stdout.splitlines()]
+    assert out[0]["added"] == [1, 2] and out[1]["low"] and [s["id"] for s in out[2]["spools"]] == [1]

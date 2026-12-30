@@ -292,6 +292,9 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
         code = auth.new_code(None)                       # good until someone uses it
         info.update(code=code, sign_in=f"{base}/#code={code}")
     print(json.dumps(info), flush=True)
+    for f in app.features:
+        if f.start:
+            f.start(app)
     try:
         app.serve_forever()
     except KeyboardInterrupt:

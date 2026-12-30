@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 
@@ -362,4 +363,9 @@ def start(job_dir: str) -> dict:
         "bed_type": "auto", "bed_leveling": True, "auto_bed_leveling": 1, "flow_cali": False, "extrude_cali_flag": 2,
         "vibration_cali": True, "layer_inspect": False, "timelapse": False,
         "use_ams": f["unit"] != 254, "ams_mapping": flat, "ams_mapping2": pairs}, timeout=30)
+    try:
+        from ..spools import api, track
+        track.expect(t["printer"], title, track.slot_key(f), sum(u["grams"] for u in api.usage_in_file(sliced)))
+    except Exception as e:                  # the print is running; counting filament must not say otherwise
+        print(f"filament use will not be counted: {e}", file=sys.stderr)
     return {"started": title, "text": f"{t['printer']} accepted the print, using {f['label']}. Watch the first layer."}

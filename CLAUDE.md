@@ -98,6 +98,8 @@ cd web && npm install && npm run dev                          # live viewer (por
   model_settings.config + N-filament project_settings.config from `data/bbs/project_template_a1.json`).
   Per-object routing verified to survive a Bambu round-trip. `step.py` = dependency-free faceted
   AP214 STEP (no OCP on 3.14; structurally verified, CAD import not round-trip-confirmed).
+- `spools/` — filament inventory (SQLite in the config dir, or `STUDIO3D_SPOOLS_DB`). Printer data comes only from
+  `easy.printer.link()`; `track.py` follows prints while the app runs. Never guess an unnamed spool; ask.
 - `print_ready` now fails when `n_components > expected_components` (detached/levitating parts).
 
 ## The fidelity loop (how 99% intent-match is reached)
