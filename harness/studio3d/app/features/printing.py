@@ -192,8 +192,8 @@ def _refuse(req: Request) -> dict:
 
 # ---- for agents
 
-CHANGES = {"type": "object", "additionalProperties": False, "properties": {"process": {"type": "object"}, "filament": {"type": "object"}},
-           "description": 'settings to change, by the keys settings_list gives: {"process": {"wall_loops": 4}, "filament": {"nozzle_temperature": 245}}'}
+CHANGES = {"type": "object", "additionalProperties": False, "properties": {"process": {"type": "object"}, "filament": {"type": "object"}, "fins": {"type": "object"}},
+           "description": 'settings to change, by the keys settings_list gives: {"process": {"wall_loops": 4}, "filament": {"nozzle_temperature": 245}, "fins": {"fin_grip": 40}}. fins are the snap-off fins\' own settings: settings_list with kind fins'}
 NAMES = {"type": "array", "items": text(), "maxItems": 50}
 BRIEF = ("job", "name", "note", "printer", "material", "goal", "changes", "size_mm", "slice", "issues", "warnings", "waiting", "made", "hidden")
 

@@ -11,7 +11,7 @@ import { ScrollRow } from "../../ui/ScrollRow";
 
 const Value = z.string().nullable();
 const Row = z.object({
-  kind: z.enum(["process", "filament"]), key: z.string(), name: z.string(), group: z.string(), type: z.string(), usual: Value, easy: z.boolean(),
+  kind: z.enum(["process", "filament", "fins"]), key: z.string(), name: z.string(), group: z.string(), type: z.string(), usual: Value, easy: z.boolean(),
   help: z.string().optional(), unit: z.string().optional(), choices: z.array(z.string()).optional(), min: z.number().optional(), max: z.number().optional(), whole: z.boolean().optional(),
 });
 type Row = z.infer<typeof Row>;
@@ -21,8 +21,8 @@ type Kept = z.infer<typeof Kept>;
 const saved = load("/api/print-settings/saved", z.object({ saved: z.array(Kept) }));
 
 export interface Setup { printer: string; material: string; goal: string; brand: string | null }
-export const none: Changes = { process: {}, filament: {} };
-export const count = (c: Changes) => Object.keys(c.process).length + Object.keys(c.filament).length;
+export const none: Changes = { process: {}, filament: {}, fins: {} };
+export const count = (c: Changes) => Object.keys(c.process).length + Object.keys(c.filament).length + Object.keys(c.fins).length;
 
 const words = (v: string) => { const s = v.replace(/[_-]/g, " ").replace(/\((\w+)\)/, ", $1").trim(); return s[0].toUpperCase() + s.slice(1); };
 const bare = (r: Row, v: string | null) => (r.type === "percent" ? v?.replace(/%$/, "") : v) ?? "";
@@ -65,8 +65,8 @@ function Inside({ setup, changes, onChange }: { setup: Setup; changes: Changes; 
     {n > 0 && <ErrorNote>{now.error?.message}</ErrorNote>}
     {n > 0 && now.data?.warnings.map((w) => <p key={w} className="warn" role="status"><WarningCircle size={20} aria-hidden /><span>{w}</span></p>)}
     {!rows.length && <p className="soft">{find.length ? "No setting matches." : "Nothing changed."}</p>}
-    {(["process", "filament"] as const).map((k) => { const some = rows.filter((r) => r.kind === k); return some.length > 0 && <section key={k} className="tune">
-      <h3>{k === "process" ? "Print" : setup.material}</h3>
+    {(["process", "filament", "fins"] as const).map((k) => { const some = rows.filter((r) => r.kind === k); return some.length > 0 && <section key={k} className="tune">
+      <h3>{k === "process" ? "Print" : k === "fins" ? "Snap-off fins" : setup.material}</h3>
       {some.map((r) => <One key={r.key + (changes[k][r.key] ?? "")} r={r} value={changes[k][r.key]} put={(v) => put(r, v)} />)}
     </section>; })}
     {n > 0 && <div><Button icon={<ArrowCounterClockwise size={20} aria-hidden />} onClick={() => { onChange(none); setGroup("main"); }}>Put everything back</Button></div>}

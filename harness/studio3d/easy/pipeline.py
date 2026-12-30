@@ -168,15 +168,19 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     model = mesh
     if fins:
         try:
-            fin_info = best_fins(mesh, preset["layer_mm"], preset["material"])
+            fin_info = best_fins(mesh, preset["layer_mm"], preset["material"], preset.get("fins"))
             model = fin_info.pop("mesh")
             if fin_info["covered"] < 0.5 and "enable_support" not in preset["process"]:
                 model, fin_info = mesh, {**fin_info, "fins": 0, "teeth": 0}
                 preset["process"]["enable_support"] = "1"
                 fin_info["warnings"] = ["Fins can't hold most of this overhang, so Bambu's own supports are on. Pull them off after printing."]
             if fin_info["fins"]:
-                notes.append(f"Added {fin_info['fins']} snap-off fins covering {fin_info['covered']:.0%} of the overhang. "
+                notes.append(f"Added {fin_info['fins']} snap-off fin{'s' * (fin_info['fins'] > 1)} covering {fin_info['covered']:.0%} of the overhang. "
                              "Leave slicer supports off unless a warning says otherwise.")
+            if fin_info.get("braces"):
+                notes.append(f"Added {fin_info['braces']} snap-off brace{'s' * (fin_info['braces'] > 1)} to keep it from wobbling.")
+            if fin_info.get("screw_holes"):
+                notes.append("Added two thin steps inside each sunk screw hole, so it prints cleanly without a fin.")
             notes += fin_info["warnings"]
         except ValueError as e:
             fin_info = {"fins": 0, "warnings": [str(e)]}

@@ -1,8 +1,9 @@
 """Every print and filament setting Bambu Studio has: read them, check a change, save a set by name.
 
-A change is {"process": {key: value}, "filament": {key: value}} on top of a goal (settings.build). Nothing here edits a
+A change is {"process": {key: value}, "filament": {key: value}, "fins": {key: value}} on top of a goal (settings.build). Nothing here edits a
 Bambu profile, so "back to normal" is always just leaving the change out. The list itself is data/bambu_settings.json,
 made by scripts/bambu_settings.py. Settings that run code or describe hardware are not in it and are refused.
+"fins" are the snap-off fins' own settings (data/fin_settings.json). They shape the model and never reach the slicer.
 """
 from __future__ import annotations
 
@@ -14,8 +15,10 @@ from functools import lru_cache
 
 from . import settings
 
-KINDS = ("process", "filament")
+SLICER = ("process", "filament")
+KINDS = (*SLICER, "fins")
 DATA = os.path.join(os.path.dirname(__file__), "..", "data", "bambu_settings.json")
+FINS = os.path.join(os.path.dirname(DATA), "fin_settings.json")
 
 # The short list, in plain words: (name, what it does). Everything else is still there under "all settings".
 EASY = {
@@ -71,6 +74,7 @@ EASY = {
         "filament_wipe_distance": ("Wipe", "Wipes the nozzle on the part before moving. Fewer strings."),
         "filament_bridge_speed": ("Bridge speed", "Speed when printing across a gap."),
     },
+    "fins": {},                                              # they carry their own help, and have a tab of their own
 }
 
 _FLOWS = (0.8, 1.2)
@@ -90,8 +94,9 @@ _CHAMBER = {"PLA": 35, "PLA-CF": 35, "PETG": 45, "PETG-CF": 45}
 
 @lru_cache(1)
 def catalog() -> dict:
-    with open(DATA, encoding="utf-8") as f:
-        return json.load(f)
+    with open(DATA, encoding="utf-8") as f, open(FINS, encoding="utf-8") as g:
+        fins = {k: {"group": "Fins", "level": 1, **e} for k, e in json.load(g).items()}
+        return {**json.load(f), "fins": fins}
 
 
 @lru_cache(64)
@@ -109,10 +114,13 @@ class Setup:
         self.printer, self.material = settings.printer(printer), material.upper()
         self.usual = settings.build(printer, material, goal, brand)
         self.machine = json.loads(_flat(base, "machine", self.printer["machine"]))
-        self.stock = {k: json.loads(_flat(base, k, self.usual[k]["inherits"])) for k in KINDS}
+        self.stock = {k: json.loads(_flat(base, k, self.usual[k]["inherits"])) for k in SLICER}
 
     def value(self, kind: str, key: str, layer: str = "usual"):
         """What a setting is now ('usual': with our tuning) or as Bambu ships it ('stock')."""
+        if kind == "fins":
+            from .fins import gap_for
+            return gap_for(self.usual["layer_mm"], self.material) if key == "fin_gap" and layer == "usual" else catalog()[kind][key]["stock"]
         v = self.usual[kind].get(key) if layer == "usual" else None
         if v is None:
             v = self.stock[kind].get(key)
@@ -126,6 +134,8 @@ class Setup:
 
     def limits(self, kind: str, key: str) -> tuple[float, float]:
         e, tag, stock = catalog()[kind][key], self.printer["tag"], _num(self.value(kind, key, "stock"))
+        if kind == "fins":
+            return e["min"], e["max"]
 
         def most(name):
             return float(self.machine[name][0])
@@ -168,8 +178,8 @@ def _find(kind: str, key: str) -> dict:
         raise ValueError(f"settings are {' or '.join(KINDS)}, not {kind!r}")
     e = catalog()[kind].get(key)
     if not e:
-        other = KINDS[1 - KINDS.index(kind)]
-        raise ValueError(f"{key!r} is a {other} setting" if key in catalog()[other] else f"there is no changeable setting called {key!r}")
+        other = next((k for k in KINDS if key in catalog()[k]), None)
+        raise ValueError(f"{key!r} is a {other} setting" if other else f"there is no changeable setting called {key!r}")
     return e
 
 
@@ -221,7 +231,7 @@ def check(s: Setup, changes: dict | None) -> dict:
     clean, said = {k: {} for k in KINDS}, []
     for kind, part in (changes or {}).items():
         if kind not in KINDS or not isinstance(part, dict):
-            raise ValueError(f"changes look like {{'process': {{…}}, 'filament': {{…}}}}, not {kind!r}")
+            raise ValueError(f"changes look like {{'process': {{…}}, 'filament': {{…}}, 'fins': {{…}}}}, not {kind!r}")
         for key, v in part.items():
             new = _clean(s, kind, key, v)
             old = s.value(kind, key)
@@ -268,6 +278,13 @@ def _warnings(s: Setup, c: dict) -> list[str]:
         out.append("Pulling back more than 1.2 mm can clog this kind of nozzle.")
     if "support_top_z_distance" in p and n("process", "support_top_z_distance") < height * 0.75:
         out.append("Supports this close may weld to the part.")
+    fin = c["fins"]
+    if "fin_gap" in fin and s.material.startswith("PETG") and n("fins", "fin_gap") < 0.3:
+        out.append("PETG fins this close may weld to the part.")
+    if now("fins", "fin_braces") != "1" and any(k.startswith("fin_brace_") for k in fin):
+        out.append("Turn on Braces for tall parts, or the other brace settings do nothing.")
+    if now("fins", "fin_teeth") != "1" and "fin_grip" in fin:
+        out.append("Grip needs Teeth.")
     if "slow_down_layer_time" in f and n("filament", "slow_down_layer_time") < 4:
         out.append("Tiny layers may not have time to set.")
     return out
@@ -279,7 +296,7 @@ def listing(s: Setup, changes: dict | None = None, every: bool = False, search: 
     words = search.lower().split()
     rows = []
     for k in KINDS if kind is None else (kind,):
-        keys = catalog()[k] if every or words else EASY[k]
+        keys = catalog()[k] if every or words or k == kind == "fins" else EASY[k]
         for key in keys:
             e, easy = _find(k, key), EASY[k].get(key)
             name = name_of(k, key)
@@ -288,8 +305,8 @@ def listing(s: Setup, changes: dict | None = None, every: bool = False, search: 
             usual = s.value(k, key)
             r = {"kind": k, "key": key, "name": name, "group": e["group"], "type": e["type"], "value": c[k].get(key, usual), "usual": usual,
                  "bambu": s.value(k, key, "stock"), "changed": key in c[k], "easy": bool(easy), "expert": e["level"] == 3}
-            if easy:
-                r["help"] = easy[1]
+            if easy or e.get("help"):
+                r["help"] = easy[1] if easy else e["help"]
             if name != e["label"]:
                 r["bambu_name"] = e["label"]
             if e.get("unit"):
@@ -308,7 +325,8 @@ def listing(s: Setup, changes: dict | None = None, every: bool = False, search: 
 def apply(s: Setup, preset: dict, changes: dict) -> dict:
     """Put checked changes into a preset from settings.build. Returns check()'s answer."""
     got = check(s, changes)
-    for kind in KINDS:
+    preset["fins"] = got["changes"]["fins"]
+    for kind in SLICER:
         n = len(s.printer[f"{kind}_variants"])
         for key, v in got["changes"][kind].items():
             stock = s.stock[kind].get(key, catalog()[kind][key].get("stock", {}).get(s.printer["tag"].lower()))

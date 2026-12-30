@@ -35,7 +35,7 @@ export type Found = z.infer<typeof Found>["printers"][number];
 const Ask = z.object({ ticket: z.string(), printer: z.string(), warning: z.string().nullish(), filament: z.object({ label: z.string().nullish(), material: z.string().nullish(), color: z.string().nullish() }).nullish() });
 export type Ask = z.infer<typeof Ask>;
 /** Settings a person changed, on top of the usual ones. */
-export const Changes = z.object({ process: z.record(z.string(), z.string()).default({}), filament: z.record(z.string(), z.string()).default({}) });
+export const Changes = z.object({ process: z.record(z.string(), z.string()).default({}), filament: z.record(z.string(), z.string()).default({}), fins: z.record(z.string(), z.string()).default({}) });
 export type Changes = z.infer<typeof Changes>;
 export const Job = z.object({
   job: z.string(), name: z.string(), note: z.string(), source: z.string(), printer: z.string(), material: z.string(), goal: z.string(), made: z.number(), size_mm: z.array(z.number()),

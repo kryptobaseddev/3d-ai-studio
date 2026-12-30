@@ -23,8 +23,8 @@ def _t(name, description, props, required=()):
         "type": "object", "properties": props, "required": list(required), "additionalProperties": False}}
 
 
-CHANGES = {"type": "object", "additionalProperties": False, "properties": {"process": {"type": "object"}, "filament": {"type": "object"}},
-           "description": "single settings, like {\"process\": {\"wall_loops\": 4}, \"filament\": {\"nozzle_temperature\": 235}}. "
+CHANGES = {"type": "object", "additionalProperties": False, "properties": {"process": {"type": "object"}, "filament": {"type": "object"}, "fins": {"type": "object"}},
+           "description": "single settings, like {\"process\": {\"wall_loops\": 4}, \"filament\": {\"nozzle_temperature\": 235}, \"fins\": {\"fin_grip\": 40}}. "
                           "Keys and ranges come from print_settings"}
 SETUP = {"printer": {"type": "string", "enum": sorted(settings.PRINTERS)}, "material": {"type": "string", "enum": sorted(settings.MATERIALS)},
          "goal": {"type": "string", "enum": list(settings.GOALS)}, "brand": STR}
