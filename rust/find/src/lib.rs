@@ -149,9 +149,19 @@ fn fetch(ctx: &Ctx, place: &Place, model: &Value, file: &Value) -> Res {
     Ok(json!({"upload": upload, "source": source}))
 }
 
-fn take(place: &Place, from: &str, file: &str, inside: Option<&str>) -> Res {
+/// `page` is the model's page the person downloaded it from. It fills in what the file itself doesn't say.
+fn take(place: &Place, from: &str, file: &str, inside: Option<&str>, page: &str) -> Res {
     let path = inbox::locate(place, from, file)?;
-    let source = inbox::describe(&path, from).map_err(broken)?.unwrap_or(Value::Null);
+    let mut source = inbox::describe(&path, from)
+        .map_err(broken)?
+        .unwrap_or_else(|| json!({}));
+    if !page.is_empty() && source["page"].is_null() {
+        let link = sites::read_link(page)?;
+        if !link["id"].is_null() {
+            source["site"] = link["site"].clone();
+            source["page"] = link["page"].clone();
+        }
+    }
     let upload = inbox::bring_in(&path, inside, &place.uploads)?;
     let source = place.remember(&upload, &source)?;
     Ok(json!({"upload": upload, "source": source}))
@@ -208,6 +218,7 @@ pub fn web(
             &or_text(at(d, "where")),
             &or_text(at(d, "file")),
             at(d, "inside").as_str().filter(|s| !s.is_empty()),
+            &or_text(at(d, "page")),
         ),
         ("POST", "/fetch") => must(d, "model").and_then(|m| fetch(ctx, place, m, must(d, "file")?)),
         ("POST", "/connect") => connect(ctx, at(d, "token")),
@@ -252,7 +263,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Map<String, Value>) -> Option<Res> {
         "api.search" => search(ctx, &word("query"), v("page").as_i64().unwrap_or(1), &word("sort")),
         "api.show" => show(ctx, &word("link")),
         "api.fetch" => place().and_then(|p| fetch(ctx, &p, v("model"), v("file"))),
-        "api.use" => place().and_then(|p| take(&p, &word("where"), &word("file"), inside)),
+        "api.use" => place().and_then(|p| take(&p, &word("where"), &word("file"), inside, &word("page"))),
         "thingiverse.licences_for" => keys::get(ctx).and_then(|k| {
             let ids: Vec<_> = v("ids").as_array().into_iter().flatten().map(text).collect();
             thingiverse::licenses_for(k.as_deref(), &ids)

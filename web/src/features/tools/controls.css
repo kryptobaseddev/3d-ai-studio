@@ -3,6 +3,7 @@
 .tabs { display: flex; gap: 4px; padding: 4px; border-radius: var(--r); background: var(--sunk); }
 .tabs button { flex: 1 1 auto; min-height: 44px; padding: 0 8px; border: 0; border-radius: calc(var(--r) - 3px); background: none; color: var(--soft); font: inherit; font-weight: 500; cursor: pointer; }
 .tabs button[aria-selected=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+@media (max-width: 480px) { .tabs:has(button:nth-child(6)) { gap: 0; } .tabs:has(button:nth-child(6)) button { padding: 0 5px; font-size: .875rem; } }
 .size { display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr) 92px; gap: 4px 12px; align-items: center; min-height: 44px; } .size > .help { grid-column: 1 / -1; }
 .size label { font-weight: 500; line-height: 1.25; } .size input[type=number] { width: 100%; padding-right: 32px; }
 .amount { position: relative; } .amount small { position: absolute; right: 10px; top: 50%; translate: 0 -50%; color: var(--soft); pointer-events: none; }

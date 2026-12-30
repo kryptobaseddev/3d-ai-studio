@@ -1,5 +1,6 @@
 """Chat and photo modeling, against stand-ins for Meshy and Blender that speak the real protocols."""
 import io
+import zipfile
 import json
 import os
 import sys
@@ -539,6 +540,84 @@ def test_attached_model_keeps_its_way_up_and_size(world):
     r = json.loads(w.run("build_model", {"name": "holed", "script":
                          f"result = load_mesh({r['file']!r}) - cylinder(h=99, d=4)"})[0]["text"])
     assert r["check"]["ready"]
+
+
+def _mw(objects=1, paint=""):
+    """A 3MF the way Bambu's site writes them: the shapes in files of their own, credit in the first lines."""
+    b = trimesh.creation.box((10, 20, 30))
+    v = "".join(f'<vertex x="{x}" y="{y}" z="{z}"/>' for x, y, z in b.vertices)
+    t = "".join(f'<triangle v1="{a}" v2="{c}" v3="{d}"{paint}/>' for a, c, d in b.faces)
+    ns = ('xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
+          'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06"')
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
+        z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="r" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+        z.writestr("3D/Objects/a.model", f'<model unit="millimeter" {ns}><resources><object id="1" type="model"><mesh><vertices>{v}</vertices><triangles>{t}</triangles></mesh></object></resources><build/></model>')
+        items = "".join(f'<item objectid="3" transform="1 0 0 0 1 0 0 0 1 {40 * i} 0 0"/>' for i in range(objects))
+        z.writestr("3D/3dmodel.model", f'<model unit="millimeter" {ns}><metadata name="Title">Phone dock</metadata><metadata name="Designer">Ana</metadata><metadata name="License">BY-NC</metadata><resources><object id="3" type="model"><components><component p:path="/3D/Objects/a.model" objectid="1"/></components></object></resources><build>{items}</build></model>')
+    return out.getvalue()
+
+
+def test_a_downloaded_3mf_is_added_with_its_credit_and_can_go_on_a_plate(world):
+    """One place for every model: the attachment only points to it."""
+    chat = new(world)
+    a = call(world, "/api/maker/attach", raw=_mw(2, ' paint_color="8"'), headers={"X-File-Name": "Phone%20dock.3mf"})[1]
+    assert a["kind"] == "model" and a["name"] == "Phone dock.3mf"
+    told = call(world, "/api/maker/facts", {"chat": chat, "attachments": [a["attachment"]]}, private=True)[1]["text"]
+    assert '"Phone dock.3mf"' in told and "Ana" in told and "file:Phone dock.3mf" in told
+    r = json.loads(use(world, chat, "use_file", file=a["attachment"])[-1]["content"][0]["text"])
+    assert r["check"]["size_mm"] == [50, 20, 30] and r["credit"]["creator"] == "Ana" and r["source"] == "file:Phone dock.3mf"
+    assert "several colors and 2 separate objects" in r["original"]
+    p = json.loads(use(world, chat, "plate", source=r["source"])[-1]["content"][0]["text"])
+    assert len(p["objects"]) == 2
+    assert not os.listdir(os.path.join(world.studio.out, "_find", "added"))
+    again = call(world, "/api/maker/attach-kept", {"upload": "Phone dock.3mf"})[1]
+    os.remove(os.path.join(world.studio.out, "_uploads", "Phone dock.3mf"))
+    assert "add it again" in use(world, chat, "use_file", file=again["attachment"])[-1]["content"][0]["text"]
+    assert call(world, "/api/maker/attach-kept", {"upload": "../../plan.json"})[0] == 400
+
+
+def test_a_zip_of_models_asks_which(world):
+    chat, z = new(world), io.BytesIO()
+    with zipfile.ZipFile(z, "w") as f:
+        for n, size in (("parts/lid.stl", (30, 30, 3)), ("parts/box.stl", (30, 30, 20)), ("read me.txt", None)):
+            f.writestr(n, trimesh.creation.box(size).export(file_type="stl") if size else "hi")
+    a = call(world, "/api/maker/attach", raw=z.getvalue(), headers={"X-File-Name": "box.zip"})[1]
+    assert a["kind"] == "zip"
+    assert "parts/lid.stl" in call(world, "/api/maker/facts", {"chat": chat, "attachments": [a["attachment"]]}, private=True)[1]["text"]
+    assert "several models" in use(world, chat, "use_file", file=a["attachment"])[-1]["content"][0]["text"]
+    r = json.loads(use(world, chat, "use_file", file=a["attachment"], inside="parts/lid.stl")[-1]["content"][0]["text"])
+    assert r["check"]["size_mm"] == [30, 30, 3]
+    empty = io.BytesIO()
+    zipfile.ZipFile(empty, "w").close()
+    assert call(world, "/api/maker/attach", raw=empty.getvalue(), headers={"X-File-Name": "none.zip"})[0] == 400
+
+
+def test_the_chat_finds_models_and_never_reads_a_site_that_forbids_it(world):
+    chat = new(world)
+    ev = use(world, chat, "find_models", words="phone stand")
+    said = json.loads(ev[-1]["content"][0]["text"])
+    assert {"MakerWorld", "Printables", "Thingiverse"} <= set(said["search_pages"]) and "Thingiverse" in said["note"]
+    assert not [e for e in ev if e["type"] == "found"]                  # nothing to show yet
+    ev = use(world, chat, "find_models", words="https://makerworld.com/en/models/123-dock")
+    said = json.loads(ev[-1]["content"][0]["text"])
+    assert said["can_import"] is False and next(e for e in ev if e["type"] == "found")["sites"][0]["url"].endswith("/models/123-dock")
+    assert "only lets people" in use(world, chat, "get_model", link="https://makerworld.com/en/models/123-dock")[-1]["content"][0]["text"]
+
+
+def test_a_linked_zip_asks_which_model(world, monkeypatch):
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as f:
+        for n in ("a.stl", "b.stl"):
+            f.writestr(n, trimesh.creation.box((10, 10, 10)).export(file_type="stl"))
+    from studio3d.find import inbox, link
+    monkeypatch.setattr(link, "fetch", lambda address, folder: inbox.put("set.zip", z.getvalue(), folder))
+    chat = new(world)
+    said = json.loads(use(world, chat, "get_model", link="https://example.com/set.zip")[-1]["content"][0]["text"])
+    assert said["choose"] == ["a.stl", "b.stl"]
+    r = json.loads(use(world, chat, "use_file", file=said["file"], inside="b.stl")[-1]["content"][0]["text"])
+    assert r["check"]["size_mm"] == [10, 10, 10]
 
 
 def test_rebuild_keeps_the_shape_when_the_skin_is_full_of_holes():

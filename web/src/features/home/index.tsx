@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMay } from "../../lib/hooks";
 import { jobs, now, type Found } from "../../lib/schemas";
+import { ModelInput } from "../../lib/upload";
 import { Button, ErrorNote, Sheet } from "../../ui";
 import { Asks, Recent } from "../chat/Asides";
 import { begin as startChat, type Attachment } from "../chat/chat";
@@ -13,7 +14,7 @@ import { ConnectPrinter, FoundRow, nearby } from "../printers/Connect";
 import { PrinterRow } from "../printers/Printing";
 import { Running } from "../printers/Running";
 import { ApprovePrint } from "../prints/Approve";
-import { FILES, useUpload } from "../prints/upload";
+import { useUpload } from "../prints/upload";
 import "./home.css";
 
 const IDEAS = ["A hook that clips on my desk for headphones", "A box for 40 AA batteries", "A name plate that says Juniper"];
@@ -48,7 +49,7 @@ export function Home({ start }: { start?: string }) {
         <Link to="/find" className="way"><MagnifyingGlass size={28} aria-hidden /><span><b>Find a model</b></span><CaretRight size={20} aria-hidden /></Link>
         <Link to="/library" search={{ tab: "templates" }} className="way"><Shapes size={28} aria-hidden /><span><b>Use a template</b></span><CaretRight size={20} aria-hidden /></Link>
         <label className="way"><UploadSimple size={28} aria-hidden /><span><b>{up.busy ? "Opening it" : "Open a file"}</b></span><CaretRight size={20} aria-hidden />
-          <input type="file" accept={FILES} disabled={up.busy} onChange={(e) => void up.run(e.target.files?.[0])} /></label>
+          <ModelInput run={up.run} disabled={up.busy} /></label>
       </section>
       <ErrorNote>{up.error}</ErrorNote>
       <Mine />

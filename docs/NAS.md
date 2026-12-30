@@ -27,6 +27,7 @@ The DXP4800 Pro and DXP8800 Ultra are Intel, so they run everything, slicing inc
 | `DATA_DIR` | A folder for accounts, keys, printers and prints. Empty: the Docker volume `bambuly_data` |
 | `MODELS_DIR` | A folder of models to print. Empty: none |
 | `TEMPLATES_DIR` | A folder to put `.template` files in. Empty: none |
+| `KEEP_DAYS` | Days to keep added zips and downloads nobody used, 30 if empty. `0`: until you press Clear in Settings |
 | `BAMBULY_MEMORY` | The most memory it may use, `3g` if empty. Slicing an 80 mm solid ball (a 3 to 4 hour print) took 1.2 to 1.6 GB, a 150 mm one (14 hours) 5.4 GB. Give `8g` for prints that size |
 | `BAMBULY_VERSION` | `latest` if empty: each release. `edge` for every change, `sha-…` or a version such as `1.0.0` to stay on one |
 | `COMPOSE_PROFILES` | `updates` for an Update button in Settings. Read [UPDATES.md](UPDATES.md) first |

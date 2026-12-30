@@ -66,7 +66,7 @@ def painted(path):
 
 def example(t, fx):
     """The least a person must fill in."""
-    file = {"image": "cat.png", "svg": "logo.svg", "audio": "a.wav",
+    file = {"image": "cat.png", "svg": "logo.svg", "logo": "logo.svg", "audio": "a.wav",
             "model": {"make_flexi": "worm.stl", "split_colors": "painted.3mf"}.get(t.id, "egg.stl")}
     p = {q.name: str(fx / file[q.type]) if q.type in core.FILES else q.default for q in t.params if q.required or q.type == "image"}
     return {**p, **{"make_flexi": {"joints": 3}, "make_holder": {"tall": 140}}.get(t.id, {})}
@@ -171,6 +171,98 @@ def test_hinge_opens_and_shuts_without_fusing():
 
 def about(s, y, z, a):
     return s.translate((0, -y, -z)).rotate((a, 0, 0)).translate((0, y, z))
+
+
+def test_pen_case_opens_holds_full_size_pens_and_lets_the_tray_out():
+    from studio3d.tools import cases
+    p = core.Settings(core.read_params(T.get("pen_case"), {"text": "Insulin Pens"}))
+    s, made = cases.closed(p)
+    base, lid, tray = made["base"], made["lid"], made["tray"]
+    assert hit(base, lid) + hit(base, tray) + hit(lid, tray) < .01
+    for a in (-1, -3, -10, -45, -90, -135, -180):
+        opened = about(lid, s.W / 2 + cases.OFF, s.rim, a)
+        assert hit(opened, base) + hit(opened, tray) < .01, a
+    assert all(hit(base, tray.translate((0, 0, z))) < .01 for z in (1, 6, 12, 20))
+    pen = S.cyl(22, 177).translate((0, 0, -88.5)).rotate((0, 90, 0))
+    for k in range(3):
+        low = pen.translate((0, -s.win / 2 + (k + .5) * s.slot + k * cases.THIN, 2.52 + 11))
+        assert hit(low, base) + hit(low, tray) < .01
+    slot = (s.win - 1 - s.bay - 6 * cases.THIN) / 4
+    assert slot >= 22.5
+    for y in (s.bay / 2 + cases.THIN + slot / 2, s.bay / 2 + 2 * cases.THIN + 1.5 * slot):
+        high = pen.translate((0, y, s.tray + cases.TRAY + 11.05))
+        assert hit(high.mirror((0, 1, 0)), tray) < .01
+        assert hit(high, base) + hit(high, tray) + hit(high, lid) < .01
+    # nothing of the tray is outside the case, and 14 mm is free on both sides of its handle
+    b, t = [(-s.L / 2, -s.W / 2), (s.L / 2, s.W / 2)], tray.bounding_box()
+    assert b[0][0] < t[0] and b[0][1] < t[1] and t[3] < b[1][0] and t[4] < b[1][1] and t[5] < s.top - cases.TOP
+    for k in (-1, 1):
+        assert hit(S.box(60, 14, 13, z=s.tray + cases.TRAY + .75).translate((0, k * 8.7, 0)), tray) < .01
+    # the latch: free of the case, held behind its bar, and out of the way when it swings up
+    bar = cases.outside(s, 0, False, S.cyl(5, 40).translate((0, 0, -20)).rotate((0, 90, 0)).translate((0, cases.OFF, s.catch[1])))
+    blade = cases.latch(s.catch[0] - s.catch[1])
+    at = lambda a: cases.outside(s, 0, False, blade.rotate((0, 0, a)).transform([[0, 0, 1, -cases.LATCH / 2], [1, 0, 0, cases.OFF], [0, 1, 0, s.catch[0] - .7]]))
+    assert hit(at(0), bar) + hit(at(0), base) + hit(at(0), lid) < .01
+    assert hit(at(5), bar) > 1 and hit(at(30), bar) + hit(at(30), base) + hit(at(30), lid) < .01
+
+
+@pytest.mark.parametrize("width,height,pens", [(12.75, 3.5, 22), (12.75, 3.5, 23), (10, 2.6, 22), (16, 5, 22)])
+def test_pen_cases_stack_on_their_feet(width, height, pens):
+    from studio3d.tools import cases
+    ask = {"text": "Insulin Pens", "foot_width": width, "foot_height": height, "pen_width": pens}
+    p = core.Settings(core.read_params(T.get("pen_case"), ask))
+    s, made = cases.closed(p)
+    base, lid, tray = made["base"], made["lid"], made["tray"]
+    foot = cases.each(s, S.cyl(width, height, z=cases.SEAT - height))              # four bumpers stuck in the pockets
+    assert hit(foot, base) < .01
+    gap = height - cases.SEAT - s.dimple                                         # the case above rests on its feet, just off the lid
+    assert .3 < gap and s.dimple >= .8
+    up = lambda m, x=0, y=0, z=0: m.translate((x, y, s.top + gap + z))
+    assert hit(up(foot), lid) + hit(up(base), lid) < .01 and hit(up(foot, z=-.1), lid) > 1
+    for x, y in ((1.2, 0), (-1.2, 0), (0, 1.2), (0, -1.2)):
+        assert hit(up(foot, x, y), lid) > .1                                     # it can't slide off
+    assert hit(base, lid) + hit(base, tray) + hit(lid, tray) < .01
+    for a in (-3, -45, -135):
+        assert hit(about(lid, s.W / 2 + cases.OFF, s.rim, a), base) < .01
+    pen = S.cyl(pens, 177).translate((0, 0, -88.5)).rotate((0, 90, 0))
+    slot = (s.win - 1 - s.bay - 6 * cases.THIN) / 4
+    for k in range(3):
+        assert hit(pen.translate((0, -s.win / 2 + (k + .5) * s.slot + k * cases.THIN, cases.FLOOR + cases.LIP + pens / 2)), base) < .01
+    for y in (s.bay / 2 + cases.THIN + slot / 2, s.bay / 2 + 2 * cases.THIN + 1.5 * slot):
+        high = pen.translate((0, y, s.tray + cases.TRAY + pens / 2 + .02))
+        assert hit(high, lid) + hit(high.mirror((0, 1, 0)), lid) + hit(high, tray) < .01
+    own = cases.foot(p)                                                          # the printed one: snug in the pocket, loose in the dimple
+    seat = own.translate((*s.feet[0], cases.SEAT - height))
+    assert len(own.decompose()) == 1 and 0 < hit(seat, base) < 3 and hit(up(seat), lid) < .01
+
+
+def test_pen_case_words_and_logo_go_where_they_are_put():
+    from studio3d.tools import cases
+    def at(**more):
+        p = core.Settings(core.read_params(T.get("pen_case"), {"text": "Ada", **more}))
+        return {n: c.bounds() for n, c, _ in cases.drawing(p, 176, 120)}
+    was, now = at(), at(text_x=30, text_y=-12, logo_x=-40)
+    assert np.allclose(np.subtract(now["words"], was["words"]), [30, -12, 30, -12], atol=.01)
+    assert np.allclose(np.subtract(now["logo"], was["logo"]), [-40, 0, -40, 0], atol=.01)
+    far = at(text_x=90, text_y=90, logo_x=-90, logo_y=-90)
+    assert far["words"][2] <= 88.01 and far["words"][3] <= 60.01 and far["logo"][0] >= -88.01 and far["logo"][1] >= -60.01
+
+
+@pytest.mark.parametrize("pins", ["printed", "screws"])
+def test_pen_case_prints_on_one_plate_in_its_colors(pins, tmp_path, monkeypatch):
+    from studio3d.easy import colors, pipeline
+    r = T.make("pen_case", {"text": "Insulin Pens", "pins": pins}, out=str(tmp_path / "d"))
+    assert not r["warnings"] and r["size_mm"][0] <= 327 and r["size_mm"][1] <= 314
+    (tmp_path / "up").mkdir()
+    name = core.hand_over(r["dir"], str(tmp_path / "up"))
+    path = str(tmp_path / "up" / name)
+    assert name.endswith(".3mf") and colors.several(path) == ["#f4f4f2", "#1d3557"]
+    plan = pipeline.prepare(path, "h3c", "PETG", "fast", out=str(tmp_path / "e"), do_slice=False)
+    assert len(plan["colors"]) == 2 and not plan["issues"]
+    made = pipeline.origin.of(path)
+    monkeypatch.setattr(pipeline.settings, "profiles_dir", lambda: "somewhere")
+    assert pipeline.designed_for(made, None) == {"process": {"wall_loops": "4", "enable_support": "0"}}
+    assert pipeline.designed_for(made, {"process": {"wall_loops": "3"}})["process"]["wall_loops"] == "3"      # the person's own wins
 
 
 def test_drawers_slide_in():

@@ -15,7 +15,7 @@ from ..app import people
 from ..easy import about, colors, pipeline, settings
 from ..sandbox import run_script_text
 from ..spec import slugify
-from . import asks, engines, extras, keys, measure, meshy, shape, shop
+from . import asks, engines, extras, incoming, keys, measure, meshy, shape, shop
 
 CURRENT = "current-model.stl"      # what Blender finds in the exchange folder
 PHOTOS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif")
@@ -99,9 +99,10 @@ TOOLS = [
     _tool("compare_model", "How closely the current model matches an earlier version, usually the plain file you are rebuilding. Gives the share "
           "that overlaps and where it differs. Aim for 98 or more, and tell the person the result.",
           {"version": {"type": "integer"}}, ["version"]),
-    _tool("use_file", "Make an attached 3D file the current model, or a file Blender exported into this chat's folder. "
+    _tool("use_file", "Make an attached 3D file (or one model out of an attached zip) the current model, or a file Blender exported into this chat's folder. "
           "Repairs it if needed. Returns four views and a print check.",
           {"file": {**STR, "description": "attachment id, or the exported file's name"},
+           "inside": {**STR, "description": "for an attached zip: which model in it"},
            "longest_mm": {**NUM, "description": "scale so the longest side is this; leave out to keep its size"}}, ["file"]),
     _tool("sculpt", "Make an organic shape (person, animal, character, plant) with Meshy, from an attached photo or from words. "
           "Spends the person's Meshy credits, so they are asked first. Only when a script can't do it well.",
@@ -204,14 +205,14 @@ def attach(root: str, name: str, data: bytes) -> dict:
         flat.paste(im, mask=im.getchannel("A"))
         flat.save(os.path.join(d, aid + ".jpg"), quality=90)
         return {"attachment": aid, "kind": "photo", "name": label}
-    if ext not in shape.EXTS:
-        raise ValueError("attach a photo, or an STL, 3MF, OBJ, PLY or GLB file")
-    with open(os.path.join(d, aid + ext), "wb") as f:
-        f.write(data)
-    return {"attachment": aid, "kind": "model", "name": label}
+    if ext not in (*shape.EXTS, ".zip"):
+        raise ValueError("Add a photo, or a model as STL, 3MF, OBJ, PLY, GLB or a zip of them.")
+    return incoming.take(root, label, data)
 
 
-def attachment(root: str, aid: str) -> str:
+def attachment(root: str, aid: str, inside: str | None = None) -> str:
+    if model := incoming.read(root, aid):
+        return incoming.path(root, model, inside)
     d = os.path.join(root, "_attached")
     if re.fullmatch(r"[0-9a-f]{12}", aid or "") and os.path.isdir(d):
         for n in os.listdir(d):
@@ -533,15 +534,25 @@ class Work:
             raise ValueError("that is the current model; give an earlier version")
         return measure.compare(shape.load(self.path(self.info(version))), shape.load(self.path(now)))
 
-    def _use_file(self, file, longest_mm=None):
+    def _use_file(self, file, longest_mm=None, inside=None):
         self.emit(type="working", text="Opening the 3D file")
         if re.fullmatch(r"[0-9a-f]{12}", file):
-            path = attachment(self.root, file)
+            path = attachment(self.root, file, inside)
+            if os.path.dirname(path) == os.path.join(os.path.abspath(self.out), "_uploads"):
+                return self.use_upload(os.path.basename(path), longest_mm)
         else:
             path = os.path.join(self.dir, "blender", os.path.basename(file))
             if not os.path.isfile(path):
                 raise ValueError(f"no file called {os.path.basename(file)} was exported into {self._blender_folder()}")
         return self._import(path, os.path.splitext(os.path.basename(file))[0], "file", longest_mm)
+
+    def use_upload(self, name: str, longest_mm=None) -> list[dict]:
+        """A model that was added or found, as the current one, with whose it is."""
+        path = os.path.join(self.out, "_uploads", name)
+        r = self._import(path, os.path.splitext(name)[0], "file", longest_mm)
+        more = {"source": f"file:{name}", "credit": incoming.credit(self.out, name), "original": incoming.about_3mf(path)}
+        r[0]["text"] = json.dumps({**json.loads(r[0]["text"]), **{k: v for k, v in more.items() if v}})
+        return r
 
     def _sculpt(self, longest_mm, attachment=None, words=None, task=None):
         if not 1 <= longest_mm <= 2000:

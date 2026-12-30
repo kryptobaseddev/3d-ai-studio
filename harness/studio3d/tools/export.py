@@ -13,11 +13,11 @@ from .. import native
 from ..exporters import _hex_to_rgba, _xml_escape
 
 
-def write(meshes: list, folder: str, slug: str, look: bool = False) -> dict:
+def write(meshes: list, folder: str, slug: str, look: bool = False, show: list | None = None) -> dict:
     """``meshes`` is [(trimesh, Part)], already placed on the plate. ``look`` writes only what a screen needs, which is many
-    times quicker."""
+    times quicker. ``show`` is drawn instead of the plate, on the screen and in the picture."""
     path = lambda n: os.path.join(folder, n)
-    glb(meshes, path("model.glb"))
+    glb(show or meshes, path("model.glb"))
     files = {"glb": "model.glb"}
     pieces: dict[str, list] = {}
     for m, x in meshes:
@@ -28,7 +28,7 @@ def write(meshes: list, folder: str, slug: str, look: bool = False) -> dict:
         return files
     trimesh.util.concatenate([m for m, _ in meshes]).export(path("model.stl"))
     color_3mf(meshes, path("model.3mf"), slug)
-    picture(meshes, path("preview.png"))
+    picture(show or meshes, path("preview.png"))
     if len(pieces) > 1:
         os.makedirs(path("parts"), exist_ok=True)
         for n, ms in zip(files["pieces"], pieces.values()):
