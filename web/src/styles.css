@@ -62,6 +62,7 @@ main { flex: 1; width: 100%; min-width: 0; padding-bottom: var(--tabs); }
 .page-head > div:not(.row) { display: grid; gap: 8px; }
 .alone { min-height: 100dvh; width: 100%; max-width: 400px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; align-content: center; }
 .alone form { display: grid; gap: 16px; }
+.backup { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
 .code { font-size: 1.5rem; letter-spacing: .12em; text-transform: uppercase; text-align: center; }
 
 /* pieces */

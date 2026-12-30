@@ -2,7 +2,6 @@ import { DeviceMobile, DownloadSimple, Trash } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { encode } from "uqr";
 import { z } from "zod";
 import { load } from "../../lib/api";
 import { changePassword, endSession, sessions, signOut, startPairing } from "../../lib/auth";
@@ -13,7 +12,9 @@ import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
 import { Memory } from "./Memory";
 import { Agents, Outsider } from "./Agent";
+import { Qr } from "./Qr";
 import { Storage } from "./Storage";
+import { TwoStep } from "./TwoStep";
 
 const Account = z.object({
   agents: z.array(Outsider), phone_url: z.string().nullable(), container: z.boolean(),
@@ -34,17 +35,11 @@ export function Settings() {
             <FindSettings />
             <Agents list={data.agents} reload={reload} />
           </div>
-          <div className="stack"><Phone account={data} /><Install /><Me /><Devices /><Storage /></div>
+          <div className="stack"><Phone account={data} /><Install /><Me /><TwoStep /><Devices /><Storage /></div>
         </div>
       )}
     </Page>
   );
-}
-
-function Qr({ text }: { text: string }) {
-  const { data, size } = encode(text, { border: 2 });
-  const d = data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ""))).join("");
-  return <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="QR code that signs a phone in" shapeRendering="crispEdges"><rect width={size} height={size} fill="#fff" /><path d={d} fill="#121417" /></svg>;
 }
 
 function Phone({ account }: { account: Account }) {
@@ -59,7 +54,7 @@ function Phone({ account }: { account: Account }) {
         <ErrorNote>{add.error}</ErrorNote>
         <div><Button kind="main" icon={<DeviceMobile size={20} />} busy={add.busy} onClick={() => void add.run()}>Show the code</Button></div>
       </> : <>
-        {base ? <><Qr text={`${base}/welcome#code=${code}`} /><p className="soft">Scan with the phone's camera. Works once, for ten minutes.</p></>
+        {base ? <><Qr text={`${base}/welcome#code=${code}`} label="QR code that signs a phone in" /><p className="soft">Scan with the phone's camera. Works once, for ten minutes.</p></>
           : <p className="soft">{account.container
             ? "Phones can't reach the app yet. Set APP_BIND=0.0.0.0 and STUDIO3D_URL to this computer's address in the .env file, then restart it."
             : "Phones can't reach the app yet. Start it with --host 0.0.0.0 to open it to your home network."}</p>}
