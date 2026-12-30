@@ -28,17 +28,24 @@ def _serial(der: bytes) -> str | None:
     for m in re.finditer(rb"\x06\x03\x55\x04\x03[\x0c\x13]", der):
         n = der[m.end()]
         names.append(der[m.end() + 1:m.end() + 1 + n].decode("ascii", "replace"))
-    fits = [n for n in names if re.fullmatch(r"[0-9A-Z]{15}", n)]
+    # 15 characters on the A1, 18 on the H3C
+    fits = [n for n in names if re.fullmatch(r"[0-9A-Z]{15,18}", n)]
     return fits[-1] if fits else None
 
 
-def identify(host: str, port: int = MQTT, timeout: float = 4) -> dict | None:
-    """Ask one address what it is. Sends no password. None when it is not a Bambu printer."""
+def identify(host: str, port: int = MQTT, timeout: float = 6, reach: float = 3) -> dict | None:
+    """Ask one address what it is. Sends no password. None when it is not a Bambu printer.
+
+    `reach` is how long to wait for anything to answer; `timeout` how long the printer then has to introduce itself.
+    An A1 needs a second or two for that, more when busy.
+    """
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE       # reading the certificate is the point
     try:
-        with socket.create_connection((host, port), timeout=timeout) as raw, ctx.wrap_socket(raw) as s:
-            serial = _serial(s.getpeercert(True) or b"")
+        with socket.create_connection((host, port), timeout=reach) as raw:
+            raw.settimeout(timeout)
+            with ctx.wrap_socket(raw) as s:
+                serial = _serial(s.getpeercert(True) or b"")
     except OSError:
         return None
     if not serial:
@@ -85,7 +92,7 @@ def _home_networks(hints: tuple) -> set:
 def sweep(hints: tuple = (), port: int = MQTT) -> list[dict]:
     hosts = [str(h) for n in _home_networks(hints) for h in n.hosts()]
     with ThreadPoolExecutor(64) as pool:
-        return [p for p in pool.map(lambda h: identify(h, port, 1.0), hosts) if p]
+        return [p for p in pool.map(lambda h: identify(h, port, reach=1.0), hosts) if p]
 
 
 def parse(data: bytes, sender: str) -> dict | None:
