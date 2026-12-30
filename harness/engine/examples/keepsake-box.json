@@ -1,0 +1,27 @@
+{
+  "format": 1, "id": "keepsake-box", "name": "Keepsake box",
+  "blurb": "A soft-edged open box with a name cut into the front. Shows what the exact engine adds: round on every edge, hollow, bevel.",
+  "params": [
+    {"name": "width", "type": "number", "label": "Width", "default": 90, "min": 50, "max": 200, "unit": "mm"},
+    {"name": "depth", "type": "number", "label": "Depth", "default": 60, "min": 40, "max": 200, "unit": "mm"},
+    {"name": "height", "type": "number", "label": "Height", "default": 45, "min": 25, "max": 150, "unit": "mm"},
+    {"name": "wall", "type": "number", "label": "Wall", "default": 2.4, "min": 1.2, "max": 5, "unit": "mm"},
+    {"name": "soft", "type": "number", "label": "Softness of the edges", "default": 5, "min": 1, "max": 12, "unit": "mm"},
+    {"name": "text", "type": "text", "label": "Name", "default": "Ada & Max", "max": 20},
+    {"name": "color", "type": "color", "label": "Color", "default": "#3a86ff"}
+  ],
+  "recipe": {
+    "parts": [
+      {"name": "box", "color": "{color}", "shape": {"op": "cut",
+        "from": {"op": "hollow", "wall": "wall", "open": "top", "from":
+          {"op": "round", "by": "soft", "edges": "bottom", "from": {"op": "box", "size": ["width", "depth", "height"], "corner": "soft * 1.6"}}},
+        "take": [{"op": "text", "text": "{text}", "size": "height * 0.3", "height": 5, "max_width": "width * 0.7",
+          "turn": [90, 0, 0], "at": [0, "-depth / 2 + wall / 2", "height * 0.52"]}]}},
+      {"name": "lid", "piece": "lid", "color": "{color}", "shape": {"op": "join", "of": [
+        {"op": "round", "by": 1.5, "edges": "top", "from": {"op": "box", "size": ["width", "depth", 3], "corner": "soft * 1.6"}},
+        {"op": "bevel", "by": 0.6, "edges": "bottom", "at": [0, 0, -3.99], "from":
+          {"op": "box", "size": ["width - 2 * wall - 0.4", "depth - 2 * wall - 0.4", 4], "corner": "max(0.8, soft * 1.6 - wall - 0.2)"}}
+      ], "at": ["width + 12", 0, 0]}}
+    ]
+  }
+}
