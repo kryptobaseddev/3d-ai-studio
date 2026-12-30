@@ -30,6 +30,8 @@ benchmark. A static React + three.js app previews results.
   - `exporters.py` — STL/3MF/GLB/thumbnail/manifest. 3MF is a hand-authored OPC zip (mm units + color) so it carries AMS color; trimesh's 3MF can't.
   - `generative.py` — Meshy async backend + deterministic mock fallback (no key needed)
   - `spec.py` — `ModelSpec` + `PRINTER_PROFILES`
+  - `maker/` — the chat: words, photos and sliders to a printable model, with optional Meshy and Blender. Read
+    `docs/MAKER.md` first. Paid steps need the person's yes; never give an agent a way to answer. Tests: `tests/test_maker.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job), `sources`, `printer` (saved printers, controls,
     print tickets), `server` + `page.html` (loopback page). `printer.approve` may only be called

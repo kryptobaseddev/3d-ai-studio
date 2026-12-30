@@ -695,6 +695,26 @@ def cmd_easy(args) -> int:
     return _emit({"error": f"unknown action {a!r}"}, ok=False)
 
 
+def cmd_maker(args) -> int:
+    """The chat's own tools, for agents outside the app (the MCP server uses this)."""
+    from .maker import asks, keys, tools
+    root = os.path.join(args.out, "_maker")
+    try:
+        if args.action == "status":
+            return _emit({"extras": keys.status()})
+        if args.action == "tools":
+            return _emit({"tools": tools.TOOLS})
+        if args.action == "attach":
+            return _emit(tools.add_from_disk(root, args.target))
+        w = tools.Work(root, args.project, args.out, wait_for_yes=False)
+        return _emit({"content": w.run(args.target, json.loads(sys.stdin.read() or "{}"))})
+    except asks.NeedsYes as e:
+        return _emit({"error": f"The person has to say yes first, on the app's own page: {e} "
+                               f"({e.ask['cost'] or 'free'}). Once they have, call this again with the same inputs."}, ok=False)
+    except Exception as e:
+        return _emit({"error": (str(e) or type(e).__name__)[-3000:]}, ok=False)
+
+
 def _read_script(args) -> str:
     if getattr(args, "script", None) and args.script != "-":
         with open(args.script) as f:
@@ -910,6 +930,13 @@ def build_parser() -> argparse.ArgumentParser:
     ez.add_argument("--host", default="127.0.0.1")
     ez.add_argument("--out", default="output/easy")
     ez.set_defaults(func=cmd_easy)
+
+    mk = sub.add_parser("maker", help="chat and photo modelling tools (inputs as JSON on stdin)")
+    mk.add_argument("action", choices=["status", "tools", "attach", "use"])
+    mk.add_argument("target", nargs="?", help="tool name, or the file to attach")
+    mk.add_argument("--project", default="shared", help="keeps versions of one model together")
+    mk.add_argument("--out", default="output/easy")
+    mk.set_defaults(func=cmd_maker)
 
     return p
 

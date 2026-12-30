@@ -30,6 +30,7 @@ REG_SKILLS = os.path.join(ROOT, "registry", "skills")
 REG_AGENTS = os.path.join(ROOT, "registry", "agents")
 STUDIO3D = os.path.join(ROOT, "bin", "studio3d")
 PROTOCOL = "2024-11-05"
+APP_OUT = os.environ.get("STUDIO3D_APP_OUT") or os.path.join(ROOT, "output", "easy")   # must match the running app
 PROTOCOLS = {"2024-11-05", "2025-03-26", "2025-06-18"}
 
 
@@ -86,10 +87,10 @@ def load_agent(aid: str) -> str:
     return open(p, encoding="utf-8").read()
 
 
-def _studio3d(*args: str, timeout: float = 120) -> str:
+def _studio3d(*args: str, timeout: float = 120, stdin: str = "") -> str:
     try:
         # invoke via `bash` so it works even if the exec bit is lost on checkout
-        proc = subprocess.run(["bash", STUDIO3D, *args], capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(["bash", STUDIO3D, *args], capture_output=True, text=True, timeout=timeout, input=stdin)
         return proc.stdout or proc.stderr
     except Exception as e:
         return json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"})
@@ -115,10 +116,14 @@ TOOLS = [
     {"name": "easy_printer", "description": "Live status, filaments, camera and everyday controls for a saved Bambu printer. Omit `name` to list saved printers; `discover` finds printers on the network. Pause freely if a print is clearly failing. Resume, cancel, speed, light and dry only when the person asked. `value`: speed silent/standard/sport/ludicrous, light on/off, dry PETG (H3C drying bay, 65 C for 12 h) or stop. A control is done only if the result says the printer confirmed it. People add printers and type access codes themselves on the local page.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "action": {"type": "string", "enum": ["status", "filaments", "camera", "discover", "pause", "resume", "cancel", "speed", "light", "dry"]}, "value": {"type": "string"}, "save": {"type": "string", "description": "path for the camera picture"}}}},
     {"name": "easy_set_filament", "description": "Tell a printer which generic filament and color is loaded in a slot. Only when the person said what is in it. unit and slot come from easy_printer filaments.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "unit": {"type": "integer"}, "slot": {"type": "integer"}, "material": {"type": "string", "enum": ["PLA", "PETG"]}, "color": {"type": "string", "description": "#rrggbb"}}, "required": ["name", "unit", "slot", "material", "color"]}},
     {"name": "easy_request_print", "description": "Ask to start a prepared, sliced job on a saved printer. It needs Developer Mode. This only makes a request: a person must approve it on the local page. Without Developer Mode use easy_open.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "dir": {"type": "string"}, "unit": {"type": "integer"}, "slot": {"type": "integer"}}, "required": ["name", "dir"]}},
+    {"name": "maker_tools", "description": "List the modelling tools the app's own chat uses (build from a script and see four views, sliders, photo or words to a sculpted shape with Meshy, Blender, print check, get ready to print), with their inputs, and which extras are connected. Run them with maker_use.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "maker_attach", "description": "Attach a photo or 3D file on this computer, such as an STL or 3MF exported from Claude 3D Builds. Returns an attachment id for maker_use.", "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}}, "required": ["file"]}},
+    {"name": "maker_use", "description": "Run one modelling tool from maker_tools. Results include pictures of the model: look at them before replying. Paid steps wait for the person to say yes in the app.", "inputSchema": {"type": "object", "properties": {"tool": {"type": "string"}, "inputs": {"type": "object"}, "project": {"type": "string", "description": "short lowercase name that keeps versions of one model together"}}, "required": ["tool", "inputs", "project"]}},
 ]
 
 
-def call_tool(name: str, args: dict) -> str:
+def call_tool(name: str, args: dict):
+    """Returns text, or a list of MCP content blocks."""
     if name == "list_skills":
         return json.dumps(list_skills(), indent=2)
     if name == "load_skill":
@@ -189,6 +194,17 @@ def call_tool(name: str, args: dict) -> str:
         if args.get("slot") is not None:
             a += ["--slot", f"{int(args.get('unit') or 0)},{int(args['slot'])}"]
         return _studio3d(*a)
+    if name == "maker_tools":
+        return json.dumps([json.loads(_studio3d("maker", "tools")), json.loads(_studio3d("maker", "status"))])
+    if name == "maker_attach":
+        return _studio3d("maker", "attach", os.path.abspath(os.path.expanduser(args["file"])), "--out", APP_OUT)
+    if name == "maker_use":
+        r = json.loads(_studio3d("maker", "use", args["tool"], "--project", args["project"], "--out", APP_OUT,
+                                 stdin=json.dumps(args["inputs"]), timeout=1000))
+        if not r.get("ok"):
+            raise RuntimeError(r.get("error", "failed"))
+        return [{"type": "image", "data": b["source"]["data"], "mimeType": b["source"]["media_type"]}
+                if b["type"] == "image" else b for b in r["content"]]
     raise ValueError(f"unknown tool {name!r}")
 
 
@@ -237,7 +253,7 @@ def handle(req: dict) -> dict | None:
                     "author in DFAM/CSG rules; studio3d_build runs the full local CSG pipeline (build→validate→"
                     "real-slice→export+certificate); studio3d_validate checks any mesh; studio3d_muse benchmarks. "
                     "For Bambu printing use easy_prepare (any model + a plain goal), then easy_open; "
-                    "easy_printer reads a saved printer."
+                    "easy_printer reads a saved printer. maker_tools and maker_use are the app chat's modelling tools."
                 ),
             })
         elif method in ("notifications/initialized", "initialized"):
@@ -246,8 +262,8 @@ def handle(req: dict) -> dict | None:
             return _reply(rid, {"tools": TOOLS})
         elif method == "tools/call":
             params = req.get("params", {})
-            text = call_tool(params.get("name"), params.get("arguments", {}) or {})
-            return _reply(rid, {"content": [{"type": "text", "text": text}]})
+            got = call_tool(params.get("name"), params.get("arguments", {}) or {})
+            return _reply(rid, {"content": got if isinstance(got, list) else [{"type": "text", "text": got}]})
         elif method == "resources/list":
             return _reply(rid, {"resources": list_resources()})
         elif method == "resources/read":
