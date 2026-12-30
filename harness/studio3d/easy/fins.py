@@ -25,6 +25,8 @@ import manifold3d as m3
 import numpy as np
 import trimesh
 
+from .. import helper
+
 
 @dataclass
 class FinSpec:
@@ -103,7 +105,7 @@ def _flags(choices: dict) -> list[str]:
 
 def _engine(path: str, out: str, layer: float, material: str, mode: str, choices: dict, alone: bool = True) -> dict:
     """Run the fin engine once. `alone` writes only the fins; otherwise the part comes with them, its screw holes stepped."""
-    r = subprocess.run([shutil.which("node"), ENGINE, path, "-o", out, *(["--fins-only"] if alone else []), "--json", "--mode", mode,
+    r = helper.run([shutil.which("node"), ENGINE, path, "-o", out, *(["--fins-only"] if alone else []), "--json", "--mode", mode,
                         "--layer-height", f"{layer:g}", *_flags({"fin_gap": gap_for(layer, material), **choices})], capture_output=True, text=True, timeout=120)
     try:
         got = json.loads(r.stdout.strip().splitlines()[-1])
@@ -142,7 +144,7 @@ def draw(part: str, lines: list, layer: float, material: str, choices: dict | No
     for key, name in (("fin_side_gap", "sideClearance"), ("fin_foot_gap", "bottomGap")):
         if key in c:
             o[name] = float(c[key])
-    r = subprocess.run([shutil.which("node"), ENGINE, "draw"], input=json.dumps({"part": os.path.abspath(part), "lines": lines, "options": o}),
+    r = helper.run([shutil.which("node"), ENGINE, "draw"], input=json.dumps({"part": os.path.abspath(part), "lines": lines, "options": o}),
                        capture_output=True, text=True, timeout=120)
     try:
         drawn = json.loads(r.stdout)

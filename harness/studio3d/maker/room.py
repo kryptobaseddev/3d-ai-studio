@@ -35,6 +35,7 @@ class Chat:
     def __init__(self, room: "Room", cid: str):
         self.id = cid
         self.turn = threading.Lock()                # one thing at a time changes the model
+        self._going: set[str] = set()               # calls at work, or waiting for their turn
         self._stops = self._mine = 0                # stops so far, and how many there were when this run was asked for
         self._call: str | None = None
         self._out: queue.SimpleQueue | None = None
@@ -97,7 +98,10 @@ class Chat:
     def again(self, call: str):
         """Like run, for a call that was already made: its result, once it has one."""
         self._kept(call)
-        while not self.turn.acquire(timeout=QUIET):          # only the web server restarted, and the tool is still at work
+        while call in self._going:                             # the web server lost the line, but the tool is at work or waits its turn
+            time.sleep(0.2)
+            yield {"type": "waiting"}
+        while not self.turn.acquire(timeout=QUIET):
             yield {"type": "waiting"}
         try:
             r = self._ended(call)
@@ -112,6 +116,12 @@ class Chat:
         stops = self._stops
 
         def go():
+            try:
+                work()
+            finally:
+                self._going.discard(call)
+
+        def work():
             with self.turn:
                 self._call, self._out, self._mine = call, out, stops
                 try:
@@ -129,6 +139,7 @@ class Chat:
                 except OSError as e:
                     print(f"a tool's result was not kept: {e}", file=sys.stderr)
             out.put({"type": "result", **r})
+        self._going.add(call)
         threading.Thread(target=contextvars.copy_context().run, args=(go,), daemon=True).start()
         while True:
             try:
@@ -199,10 +210,6 @@ class Room:
             if cid not in self._chats:
                 self._chats[cid] = Chat(self, cid)
             return self._chats[cid]
-
-    def unfinished(self) -> bool:
-        with self._guard:
-            return any(c.turn.locked() for c in self._chats.values())
 
     def previews(self) -> dict[str, str]:
         out = {}

@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
+
+from . import helper
 
 DEFAULT_VIEWS = ("front", "right", "top", "iso")
 
@@ -41,7 +42,7 @@ def _render_blender(blender, mesh_path, out_dir, color, size, views, timeout) ->
         blender, "--background", "--factory-startup", "--python", script, "--",
         work_mesh, out_dir, color, str(size), ",".join(views),
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    proc = helper.run(cmd, capture_output=True, text=True, timeout=timeout)
     rendered = {}
     for v in views:
         p = os.path.join(out_dir, f"view_{v}.png")

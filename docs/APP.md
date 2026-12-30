@@ -213,7 +213,7 @@ joined until Done, which makes the file again and remakes the print with its own
 
 The app may stop at any moment: an update, a crash, a power cut. The rule: **what can be finished is finished, and what may already have
 happened is never done again by itself.** Files are written with `keep.write` / `keep.write_json` (a new file, flushed, then put in place), so
-none is ever half written. In Rust that is `studio3d_spools::keep::write`. Tests: `tests/test_restart.py` kills the real app; `tests/test_bambu.py` for printers.
+none is ever half written. In Rust that is `studio3d_spools::keep::write`. An update waits for the few things that would be lost (`waiting_for` in `app/features/updates.py`). Tests: `tests/test_restart.py` kills the real app; `tests/test_bambu.py` for printers.
 
 | What was going on | After a restart |
 |---|---|
@@ -223,7 +223,7 @@ none is ever half written. In Rust that is `studio3d_spools::keep::write`. Tests
 | A model being made ready | Done again, once. The page finds it by the id it made up |
 | A chat answer | Written again from the last whole step, twice at most and within an hour. Later, a person presses "Finish it" |
 | A chat tool | Never run again by itself. Claude gets its result, or is told that it is unclear and to look first |
-| A Meshy job | Picked up by its number, so it is paid once |
+| A Meshy job | Picked up by its number, so it is paid once. An update waits until the number is written down (`meshy.paying`) |
 
 **For the printer code, in Python and Rust alike.** Two files in the settings folder, both 0600. Only the running app acts on them, once at its
 start (`printer.recover`), never the command line or an agent's own process:
@@ -246,6 +246,9 @@ same id twice is done once.
 
 **The server watches itself.** `app serve` starts the web server again when it stops or no longer answers; `docker/health.py` stops an app that has
 not answered for three minutes, so that Docker starts it afresh.
+
+**Programs we start** (the slicer, Blender, Sculta, a design's script) go through `helper.run` or `helper.start`, never `subprocess` directly. A small
+watcher ends them, and what they started, when the app is gone.
 
 **The page** (`web/src/lib/reach.ts`) asks `/health` every 30 seconds and whenever a request fails. While the server is away a bar says why (this
 device is offline, updating, starting, or unknown), what was loaded stays with its time, and nothing that changes something is sent, not even

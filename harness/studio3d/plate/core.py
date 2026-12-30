@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 
 import numpy as np
+
+from .. import helper
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -17,7 +18,7 @@ def ask(do: str, **what):
     node = shutil.which("node")
     if not node:
         raise RuntimeError("Node is missing on this computer, and the plate needs it")
-    r = subprocess.run([node, os.path.join(HERE, "run.mjs")], input=json.dumps({"do": do, **what}), capture_output=True, text=True, timeout=120)
+    r = helper.run([node, os.path.join(HERE, "run.mjs")], input=json.dumps({"do": do, **what}), capture_output=True, text=True, timeout=120)
     if r.returncode:
         raise ValueError("that couldn't be done to this shape") from RuntimeError(r.stderr[-800:])
     return json.loads(r.stdout)

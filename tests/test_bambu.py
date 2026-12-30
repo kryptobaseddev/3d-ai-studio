@@ -542,7 +542,7 @@ def test_heating_and_moving_stay_inside_limits(fake):
     printer.hands_on("Small", "bed", 0)
     printer.hands_on("Small", "move", {"axis": "Z", "mm": 10})
     assert [g["param"].strip() for g in fake.got[:2]] == ["M104 S200", "M140 S0"] and "G1 Z-10.0 F900" in fake.got[2]["param"]
-    assert printer.unfinished() == "the heating to go off"
+    assert printer.unfinished() is None                     # an update may go ahead: heat still goes off afterwards
     printer.hands_on("Small", "nozzle", 0)
     assert printer.unfinished() is None                        # nothing left to switch off
     printer.hands_on("Small", "load", [0, 1])
@@ -622,7 +622,7 @@ def test_heat_goes_off_even_when_the_app_restarts_in_between(fake):
     wait_for(lambda: fake.got)
     assert fake.got[0]["param"].strip() == "M104 S0"
     wait_for(lambda: "nozzle" not in notes("cooling.json").get("Small", {}))
-    assert printer.unfinished() == "the heating to go off" and len(fake.got) == 1            # the bed's turn comes later
+    assert "bed" in notes("cooling.json")["Small"] and len(fake.got) == 1                     # the bed's turn comes later
     printer.hands_on("Small", "bed", 0)
     assert "Small" not in notes("cooling.json") and printer.unfinished() is None
 
@@ -636,7 +636,7 @@ def test_heat_is_tried_again_when_the_printer_is_out_of_reach(fake):
     printer._write(cfg)
     printer.recover()
     wait_for(lambda: notes("cooling.json")["Small"]["nozzle"] > time.time() + 50)
-    assert printer.unfinished() == "the heating to go off"
+    assert printer.unfinished() is None                     # an update may go ahead: heat still goes off afterwards
     printer.remove_printer("Small")
     printer.recover()                                       # nobody can switch it off any more
     leave("cooling.json", "Small", {"nozzle": 5})

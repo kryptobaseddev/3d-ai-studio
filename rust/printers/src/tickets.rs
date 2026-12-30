@@ -115,16 +115,13 @@ impl Drop for Sending<'_> {
     }
 }
 
-/// What would go wrong if the app stopped now, in words that follow "Waiting for". A print that runs isn't: the printer
-/// does that by itself, and the filament records pick it up again.
+/// What would go wrong if the app stopped now, in words that follow "Waiting for". Not a print that runs: the printer
+/// does that by itself, and the filament records pick it up again. Nor heat: `recover` still switches it off in time.
 pub fn unfinished(me: &Printers) -> Value {
     let t = hold(&me.table);
     // the printer takes a moment to say that it prints
     if t.sending > 0 || t.sent.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
         return "a print that is being sent".into();
-    }
-    if !t.cooling.is_empty() {
-        return "the heating to go off".into(); // we are the ones who switch it off
     }
     Value::Null
 }

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -245,7 +246,6 @@ class Work:
     def __init__(self, root: str, chat: str, out: str, emit=lambda **e: None, stopped=lambda: False,
                  lock=None, wait_for_yes: bool = True, may_spend=lambda: False,
                  may=lambda: frozenset(people.RIGHTS)):
-        import contextlib
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", chat or ""):
             raise ValueError("unknown chat")
         self.root, self.chat, self.out = os.path.abspath(root), chat, out
@@ -576,8 +576,9 @@ class Work:
                       "Make this shape with Meshy?" + (" Your photo is sent to Meshy." if photo else ""), what,
                       cost=self._credits(meshy.CREDITS), **({"picture": f"/api/maker/file?attachment={attachment}"} if photo else {}))
             self.emit(type="working", text="Meshy is sculpting. This takes a few minutes")
-            task = meshy.start(photo, words)
-            self.emit(type="task", task=task)                # kept, so a restart can't lose what was paid for
+            with meshy.paying():
+                task = meshy.start(photo, words)
+                self.emit(type="task", task=task)            # kept, so a restart can't lose what was paid for
             with open(os.path.join(self.dir, "meshy-tasks.txt"), "a", encoding="utf-8") as f:
                 f.write(task + "\n")
         last = [-25]
@@ -620,8 +621,9 @@ class Work:
             self._yes(f"{'Change this picture' if first else 'Make a picture'} with Meshy? {words[:200]}" + (" Your photo is sent to Meshy." if theirs else ""),
                       asks.digest("picture", words, start), cost=self._credits(meshy.PICTURE), **({"picture": f"/api/maker/file?attachment={start}"} if first else {}))
             self.emit(type="working", text="Making the picture")
-            task = meshy.start_picture(words, first)
-            self.emit(type="task", task=task)
+            with meshy.paying():
+                task = meshy.start_picture(words, first)
+                self.emit(type="task", task=task)
         try:
             data = meshy.wait_picture(task, self.stopped)
         except RuntimeError as e:
@@ -680,7 +682,8 @@ class Work:
         if service == "blender":
             self._share()
         self.emit(type="working", text=f"Working in {service.title()}")
-        return extras.call(service, tool, inputs)
+        with meshy.paying() if service == "meshy" and tool not in extras.FREE["meshy"] else contextlib.nullcontext():
+            return extras.call(service, tool, inputs)
 
     def _get_ready_to_print(self, printer, material, goal, pull=None, brand=None, fins=True, changes=None, saved=None, one_color=False):
         now = self.info()
