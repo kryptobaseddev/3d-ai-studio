@@ -1,0 +1,63 @@
+# What's new
+
+Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
+
+## 2026-12-30 23:40 See what changed, in plain words
+- New: **What's new.** Every version of Bambuly and what it brought, newest first. When an update is waiting, you can read what it brings before you install it.
+
+## 2026-12-30 21:53 Notifications, nightly backups, and back to where you were
+- New: **Notifications.** A phone or computer can tell you when a print finishes, stops early, or has been paused by a problem for two minutes. Turn it on for each device in Settings.
+- New: **Nightly backups.** Everything is backed up each night while Bambuly keeps running. An admin can go back to any backup with a button in Settings, and undo that too.
+- Better: **Back where you were.** The installed app opens on the page you left, and unfinished work stays on the device for 30 days.
+- Better: **Start over.** Templates have a button that puts your changes back to how it began.
+- Fixed: **The Print button.** It stays in sight on a phone, and when a print can't start the page says why.
+- Fixed: Going from Home or a chat to another page no longer rebuilds the whole screen.
+
+## 2026-12-30 20:37 Updates that wait for less
+- Better: **Updates.** Models being made ready, chat answers and heating no longer hold an update up. They carry on afterwards.
+- Better: **Library search.** It also says how many matches the other list has, and the start of a word counts first.
+- Fixed: A printer command is never sent twice after a dropped connection.
+- Fixed: The chat no longer says a step failed when only the connection broke.
+
+## 2026-12-30 18:21 Carries on after a restart
+- New: **Works through restarts.** Bambuly can stop or crash at any moment and come back where it was. Chat answers and models being made ready carry on, and heat still goes off in time.
+- New: **Opens without the server.** The installed app opens when Bambuly can't be reached, and says why.
+- New: **Printer reports.** An admin can save what a printer says as a file, to find out what is wrong with a connection.
+- Better: **Setting up.** One compose file is all you need. The Update button is on from the start, and the updater renews itself.
+- Better: Running prints no longer hold an update up.
+- Better: A new install on the internet can't be claimed by a stranger.
+- Better: The connection to printers is rebuilt in Rust.
+
+## 2026-12-30 17:25 Files from your iPhone, and models from other sites
+- New: **Search the model sites.** Find lists models from MakerWorld, Printables, Thingiverse, Cults and MyMiniFactory. It uses your Claude key.
+- New: **Files from a link.** Paste a link to a model file, and Bambuly brings it in.
+- New: **Pen case.** A case for insulin and peptide pens, with your words and logo on the lid and feet for stacking.
+- Better: Added files that nobody used are cleared after 30 days, or with a button in Settings.
+- Fixed: **STL and 3MF files on an iPhone.** You can pick them everywhere in the app, and add them to a chat.
+
+## 2026-12-30 11:13 Updates from inside the app
+- New: **The Update button.** Settings shows when there is a newer version and installs it. It backs up first, and goes back by itself if the new version doesn't start.
+- New: Links to Bambuly show a picture in messages and posts.
+- Better: My Prints is rebuilt in Rust.
+- Fixed: The page that connects an agent says to start again when it was opened by itself, instead of showing an error.
+
+## 2026-12-30 09:19 Accounts, the Library and a new look
+- New: **Accounts.** More than one person can use Bambuly, each with their own chats, prints and designs. An admin decides who may use the printers, the chat and Meshy credits.
+- New: **The Library.** Your models and templates in one place, private until you share them. Bring in files, folders or a zip at once.
+- New: **Claude signs in.** Claude can connect to Bambuly without copying a key.
+- New: A new logo, new colors, and light and dark themes.
+- Better: Filament records, print settings and finding models are rebuilt in Rust.
+- Fixed: The chat's 3D view no longer shrinks into a gray frame.
+- Fixed: Color dots no longer cover the name of a model with several colors on the build plate.
+
+## 2026-12-30 08:11 The first Bambuly
+- New: **Chat.** Describe a part or add a photo, and get a checked model you can print. It remembers you, and opens beside any page.
+- New: **Printers.** Live status, camera and controls for Bambu Lab printers on your network.
+- New: **Prints.** Tuned settings, every setting in Bambu Studio, and supports that snap off. A print only starts when you say so.
+- New: **Templates.** More than 100 designs to change to your own words, sizes and colors, with 25 fonts. Save and share your own.
+- New: **Build plate.** Arrange, cut and paint models by hand.
+- New: **Text and images.** Put words and pictures on a finished model.
+- New: **Filament.** What is on each spool and in each slot, counted down after every print, with labels and NFC tags.
+- New: **Find.** Look for models on other sites and bring them in with their creator and license.
+- New: **STEP files.** Download a template for CAD programs.
+- New: **Agents.** Other AI agents can use Bambuly over MCP, each with its own key.

@@ -1,6 +1,7 @@
 """Noticing a newer version, and when the app may be replaced. The helper that replaces it: tests/test_updater.py."""
 import contextlib
 import http.server
+import io
 import json
 import os
 import socket
@@ -212,6 +213,38 @@ def test_an_update_waits_and_lets_go_when_it_fails(quiet, tmp_path, monkeypatch)
         assert not printer._held and not main.lock.locked()
 
 
+def test_what_changed(monkeypatch, tmp_path):
+    ours = updates._ours()
+    assert ours == sorted(ours, key=lambda r: r["at"], reverse=True) and len({r["at"] for r in ours}) == len(ours)
+    with open(os.path.join(updates.ROOT, "CHANGELOG.md"), encoding="utf-8") as f:       # a line written another way would silently be left out
+        lines = f.read().splitlines()
+    assert sum(x.startswith("## ") for x in lines) == len(ours) and sum(x.startswith("- ") for x in lines) == sum(len(r["items"]) for r in ours)
+
+    top = "## 2030-01-02 03:04 Next\n- New: **Tea.** Makes <b>tea</b>.\n- Fixed: A leak.\n- Odd: no\nmore\n## 2030-99-99 03:04 Not a day\n- New: x\n"
+    asked = []
+
+    def answer(r, timeout):
+        asked.append(r.full_url)
+        if len(asked) == 1:
+            raise OSError("no internet")
+        return io.BytesIO((top + "\n".join(lines)).encode())
+
+    monkeypatch.setattr(updates.urllib.request, "urlopen", answer)
+    (tmp_path / "v.json").write_text(json.dumps(MINE))
+    monkeypatch.setenv("STUDIO3D_VERSION_FILE", str(tmp_path / "v.json"))
+    u = updates.Updates()
+    assert u.changes() == {"update": None, "coming": [], "releases": ours} and not asked
+    u.new = {"revision": NEW, "at": "2026-12-30T10:00:00Z", "source": "https://github.com/me/app"}
+    assert u.changes() == {"update": "unread", "coming": [], "releases": ours}
+    s = u.changes()
+    assert s["update"] == "read" and s["releases"] == ours and u.changes() == s
+    assert s["coming"] == [{"at": "2030-01-02T03:04:00Z", "title": "Next", "items": [
+        {"kind": "new", "name": "Tea.", "text": "Makes <b>tea</b>."}, {"kind": "fixed", "name": None, "text": "A leak."}]}]
+    assert asked == [f"https://raw.githubusercontent.com/me/app/{NEW}/CHANGELOG.md"] * 2
+    u.new, u.notes = {**u.new, "source": "https://example.com/me/app"}, ("", [])
+    assert u.changes()["update"] == "unread" and len(asked) == 2
+
+
 @needs_web
 def test_only_admins_at_the_page(tmp_path, monkeypatch):
     (tmp_path / "v.json").write_text(json.dumps(MINE))
@@ -221,7 +254,7 @@ def test_only_admins_at_the_page(tmp_path, monkeypatch):
         with serving(tmp_path) as go:
             me = first(go)
             _, ben = add(go, me, prints=True, chat=True)
-            for path, body in (("", None), ("/check", {}), ("/install", {}), ("/cancel", {})):
+            for path, body in (("", None), ("/changes", None), ("/check", {}), ("/install", {}), ("/cancel", {})):
                 assert go("/api/updates" + path, body, ben)[0] == 403 and go("/api/updates" + path, body)[0] == 401
             assert not h.heard
             s = ok(go("/api/updates/check", {}, me))

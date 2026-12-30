@@ -11,6 +11,23 @@ GHCR what the tag in `STUDIO3D_IMAGE` points at. It sends nothing about you and 
 `latest`, which `compose.yaml` follows, moves only when something is merged into main: that is a release.
 Without that file, as when the app runs from a folder, there is nothing to compare and the card isn't shown.
 
+## What's new
+
+`CHANGELOG.md` has every version and what it brought, newest first. It is in the image, and the What's new page (`/whats-new`, from the Updates card) shows it.
+When there is an update, the page reads the same file from GitHub at exactly the commit on offer, and shows the versions this copy doesn't know yet.
+It is read when someone opens the page, and shown as plain text. When it can't be read, the page says so, and updating works the same.
+
+**Every pull request that changes something people notice adds to it**, in the same pull request, in words for the person using the app. Lines that look different are left out:
+
+```
+## 2026-12-30 21:53 A few words about this version
+- New: **Its name.** What you can do now.
+- Better: What works better than before.
+- Fixed: What went wrong, and no longer does.
+```
+
+The time is UTC and tells the versions apart, so never change it after the merge.
+
 ## The Update button
 
 A running container can't replace itself, so `compose.yaml` starts two from the same image: Bambuly, and a tiny one beside it, `bambuly-updater`, that only
