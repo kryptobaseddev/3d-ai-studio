@@ -1,4 +1,4 @@
-import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, PaperPlaneTilt, PencilSimple, Printer, SlidersHorizontal, Trash } from "@phosphor-icons/react";
+import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, PaperPlaneTilt, PencilSimple, Printer, SlidersHorizontal, Trash, Wall } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type ReactNode } from "react";
@@ -16,6 +16,7 @@ import { count } from "./Tune";
 import "./prints.css";
 
 const Viewer = lazy(() => import("../../ui/Viewer"));
+const PlaceFins = lazy(() => import("./PlaceFins"));
 const Opened = z.object({ opened: z.boolean(), reason: z.string().nullish() });
 
 export function OneJob({ id, slot }: { id: string; slot?: string }) {
@@ -32,7 +33,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
   const refetch = () => void qc.invalidateQueries({ queryKey: jobs.queryKey });
   const { data: h } = useQuery(home);
   const [said, say] = useState<string>();
-  const [sheet, setSheet] = useState<"edit" | "export">();
+  const [sheet, setSheet] = useState<"edit" | "export" | "fins">();
   const navigate = useNavigate();
   const open = useAction(async (to: "studio" | "connect") => {
     const r = await call(Opened, to === "studio" ? "/api/open" : "/api/open-connect", { job: id });
@@ -52,10 +53,12 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
     <Page title={j.name} intro={j.note || undefined} action={<div className="row job-top">
       <Button icon={<Export size={20} />} onClick={() => setSheet("export")}>Export</Button>
       <Menu label="More for this print" items={[
+        ...(j.fins?.file !== undefined ? [{ label: "Place fins", icon: <Wall size={20} aria-hidden />, run: () => setSheet("fins") }] : []),
         { label: "Rename or add a note", icon: <PencilSimple size={20} aria-hidden />, run: () => setSheet("edit") },
         { label: j.hidden ? "Show in My prints again" : "Hide from My prints", icon: j.hidden ? <Eye size={20} aria-hidden /> : <EyeSlash size={20} aria-hidden />, run: () => void tidy.hide.run() },
         { label: "Delete", icon: <Trash size={20} aria-hidden />, danger: true, run: tidy.ask }]} /></div>}>
       {tidy.sheet}
+      {sheet === "fins" && <Suspense fallback={null}><PlaceFins job={j} onClose={() => setSheet(undefined)} done={refetch} /></Suspense>}
       <div className="split job">
         <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/files/${id}/print.stl?view=${j.made}`} bed={j.printer === "A1" ? 256 : 320} /></Suspense></div>
         <div className="stack">

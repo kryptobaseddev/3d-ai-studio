@@ -9,7 +9,7 @@ import pytest
 import trimesh
 
 from studio3d import slicer
-from studio3d.easy import brands, fins, options, pipeline, settings
+from studio3d.easy import about, brands, fins, options, pipeline, settings
 
 node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
 studio = pytest.mark.skipif(not settings.profiles_dir(), reason="needs Bambu Studio's own profiles")
@@ -31,7 +31,7 @@ def test_catalog_has_every_setting_and_nothing_dangerous():
 def test_changes_are_cleaned_explained_and_bounded():
     s = options.Setup("h3c", "PLA")
     got = options.check(s, {"process": {"wall_loops": "4"}, "filament": {"nozzle_temperature": 225}})
-    assert got["said"] and set(got["changes"]) == {"process", "filament"}
+    assert got["said"] and set(got["changes"]) == set(options.KINDS)
     for kind, key, value in (("filament", "nozzle_temperature", 400), ("process", "outer_wall_speed", 5000), ("process", "nope", 1)):
         with pytest.raises(ValueError):
             options.check(s, {kind: {key: value}})
@@ -180,3 +180,80 @@ def test_only_a_clear_answer_about_the_plate_counts():
     for vague in ("", "looks fine to me", "{}", "[]", '{"plate": "probably on", "empty": "yes"}', "{bad"):
         r = look.read(vague)
         assert not r["ok"] and not r["stop"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_fin_settings_reach_the_engine():
+    few = fins.best_fins(_table(), 0.2, "PLA", {"fin_mode": "fewer", "fin_coverage": "0%"})
+    many = fins.best_fins(_table(), 0.2, "PLA", {"fin_mode": "every overhang", "fin_coverage": "100%"})
+    assert 0 < few["fins"] < many["fins"]
+    tall = trimesh.creation.box((12, 12, 160))
+    tall.apply_translation([0, 0, 80])
+    r = fins.best_fins(tall, 0.2, "PLA", {"fin_braces": "1"})
+    assert r["braces"] and r["teeth"] and not r["fins"]
+    assert fins.gap_for(0.2, "PETG") == "0.4" and fins.gap_for(0.12, "PLA") == "0.2"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_a_sunk_screw_hole_gets_steps_instead_of_a_fin():
+    head, hole = trimesh.creation.cylinder(8, 8, sections=48), trimesh.creation.cylinder(3, 60, sections=32)
+    head.apply_translation([0, 0, 2])
+    part = trimesh.creation.box((40, 40, 12))
+    part.apply_translation([0, 0, 6])
+    part = part.difference(head).difference(hole)
+    r = fins.best_fins(part, 0.2, "PLA")
+    assert r["screw_holes"] == 1 and not r["fins"] and r["covered"] == 1 and not r["warnings"]
+    assert r["mesh"].is_watertight and r["mesh"].volume < part.volume
+    r = fins.best_fins(part, 0.2, "PLA", {"fin_screw_holes": "0"})
+    assert r["fins"] and not r["screw_holes"] and r["mesh"].volume > part.volume
+
+
+def test_fin_settings_are_settings_like_any_other():
+    s = options.Setup("h3c", "PETG", "everyday")
+    rows = {r["key"]: r for r in options.listing(s, kind="fins")}
+    assert len(rows) == 19 and rows["fin_gap"]["usual"] == "0.4" and all(r["help"] for r in rows.values())
+    assert not any(r["kind"] == "fins" for r in options.listing(s))                       # not in the short list
+    got = options.check(s, {"fins": {"fin_grip": 40, "fin_gap": 0.2, "fin_teeth": "yes"}})
+    assert got["changes"]["fins"] == {"fin_grip": "40%", "fin_gap": "0.2"} and "weld" in got["warnings"][0]
+    with pytest.raises(ValueError, match="from 0 to 100"):
+        options.check(s, {"fins": {"fin_grip": 400}})
+    with pytest.raises(ValueError, match="fins setting"):
+        options.check(s, {"process": {"fin_grip": 4}})
+    p = settings.build("h3c", "PETG", "everyday", None, {"fins": {"fin_grip": 40}})
+    assert p["fins"] == {"fin_grip": "40%"} and not any(k.startswith("fin_") for k in p["process"])
+
+
+@node
+def test_fins_a_person_placed_stay_with_the_print(tmp_path):
+    src = str(tmp_path / "table.stl")
+    _table().export(src)
+    out = str(tmp_path / "jobs")
+    kw = dict(out=out, do_slice=False, orient=False)
+    first = pipeline.prepare(src, "h3c", "PLA", fins=False, **kw)
+    part = trimesh.load(tmp_path / "jobs" / "table" / "part.stl", force="mesh")
+    under = [f for f in part.triangles[part.face_normals[:, 2] < -0.99] if f[0][2] > 5]
+    top = np.concatenate(under)
+    z, y0, y1, x = float(top[0][2]), top[:, 1].min() + 2, top[:, 1].max() - 2, top[:, 0].max() - 4
+    line = [[x, y0, z], [x, y1, z]]
+    tried = fins.draw(str(tmp_path / "jobs" / "table" / "part.stl"), [line, [[x, y0, z], [x + 0.5, y0, z]]], 0.2, "PLA")
+    assert tried[0]["height"] > 3 and "triangles" in tried[0] and "too short" in tried[1]["reason"]
+    beside = [[x + 60, y0, z], [x + 60, y1, z]]
+    half = [[x, y0, z], [x + 60, y0, z]]
+    loose = fins.draw(str(tmp_path / "jobs" / "table" / "part.stl"), [beside, half], 0.2, "PLA")
+    assert all("reason" in w for w in loose)                                                      # never a wall that holds nothing
+    mine = pipeline.prepare(src, "h3c", "PLA", fins=False, into="table", own_fins=[line], **kw)
+    assert mine["fins"]["own"] == mine["fins"]["fins"] == 1 and first["fins"]["fins"] == 0
+    again = pipeline.prepare(src, "h3c", "PETG", fins=False, into="table", **kw)                # another filament keeps them
+    assert again["fins"]["own"] == 1 and again["asked"]["own_fins"] == [line]
+    _table().apply_transform(trimesh.transformations.rotation_matrix(np.pi, [1, 0, 0])).export(src)
+    turned = pipeline.prepare(src, "h3c", "PLA", fins=False, into="table", **kw)
+    assert "own" not in turned["fins"] and any("lies differently" in n for n in turned["notes"])
+    with pytest.raises(ValueError):
+        fins.lines_of([[[0, 0, float("nan")], [1, 1, 1]]])
+
+
+def test_a_print_made_again_keeps_a_name_that_says_something():
+    assert about.kept_name("bambuly-tag", {"source": "model.stl", "name": "model"}) == "bambuly tag"
+    assert about.kept_name("bambuly-tag", {"source": "model.stl"}) == "bambuly tag"
+    assert about.kept_name("model-2", {"name": "Gift for Sam"}) == "Gift for Sam"
+    assert about.kept_name("model", {"source": "model.stl"}) == "model"
