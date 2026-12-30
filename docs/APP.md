@@ -1,28 +1,38 @@
 # The app
 
-One server gives people the screens and API, and gives agents the MCP tools.
+Two programs, started together by `studio3d app serve`:
+
+- **The web server** (`web/`, TanStack Start on Node 22.13+) is the only door. It has the screens, sign-in (Better Auth), the
+  Claude chat (TanStack AI, see [MAKER.md](MAKER.md)), and passes `/api`, `/files` and `/mcp` on.
+- **The engine** (`harness/studio3d/app`, Python) does the work: models, slicing, printers, spools. It listens on this computer
+  only, on a random port, and answers only calls that carry a secret made at each start.
 
 ```bash
 cd web && npm ci && npm run build && cd ..     # once, and after changing screens
 ./bin/studio3d app serve                       # this computer only
 ./bin/studio3d app serve --host 0.0.0.0        # phones on your network too
-./bin/studio3d app pair                        # a new sign-in code
+./bin/studio3d app open                        # open it, starting it first if needed
+./bin/studio3d app reset                       # forget the account and every login; printers and designs stay
 ```
 
 The displayed name is in `harness/studio3d/app/brand.json` and nowhere else. Don't write it in code, folders or commands.
+Running it on a NAS: [NAS.md](NAS.md).
 
-## Adding an area
+## Adding things
 
-**Screen:** `web/src/features/<id>/index.tsx`, default export of the `Feature` type in `web/src/lib/feature.ts`. It is found by
-itself. Give it an `order` to put it on the main bar (Make 1, Tools 2, Prints 3, Printers 4, Spools 5; five is the most a phone
-fits). Use `also: ["/s"]` for extra addresses. Put its styles in the same folder and import them there. Shared parts are in
-`web/src/ui`, colours and spacing are the variables at the top of `web/src/styles.css`.
+**A screen:** a component in `web/src/features/<area>/` and a file in `web/src/routes/_app/` (everything under `_app` needs a
+login). Add it to `web/src/nav.ts` if it belongs on the bar; five is the most a phone fits. Read data with
+`useQuery(load("/api/…", zodSchema))`, change things with `useAction(() => call(schema, "/api/…", body))` from `web/src/lib`.
+Shared parts are in `web/src/ui`; colours and spacing are the variables at the top of `web/src/styles.css`.
 
-**API:** `harness/studio3d/app/features/<id>.py` with `FEATURE = Feature("<id>", {"GET /api/<id>": handler})`. A handler takes a
-`Request` and returns JSON data or a `Response`. End a route with `/*` to take everything below it, and use `*` as the method to
-take every method, so `"* /api/spools/*"` hands a whole area to one function. A ValueError's message is shown to the person.
+**An API route:** `harness/studio3d/app/features/<id>.py` with `FEATURE = Feature("<id>", {"GET /api/<id>": handler})`. A handler
+takes a `Request` and returns JSON data or a `Response`. End a route with `/*` to take everything below it, and use `*` as the
+method to take every method. A ValueError's message is shown to the person. No change is needed in `web/`.
 
-**MCP tools:** `mcp/server.py`, as before. The same list is served over stdio and at `/mcp`.
+**A private route:** `Feature(…, private={…})`, for the web server's own use: the chat's tools, or a saved key. Browsers can't
+reach these. Call them with `engine(path, {body})` from `web/src/server/engine.server.ts`, leaving `person` out.
+
+**MCP tools:** `mcp/server.py`. The same list is served over stdio and at `/mcp`.
 
 **Files:** a browser sends a file to `POST /api/upload` (raw body, `X-File-Name`) and gets `{upload: name}`. Turn that name into a
 path with `req.app.upload_path(name)`. Never accept a path from a browser.
@@ -34,8 +44,17 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 
 ## Who can do what
 
-- A person signs in once per device with a one-time code, then a cookie keeps them in. Every `/api` and `/files` route needs it.
-- An agent uses a key made in Settings, which opens `/mcp` only. So anything a person must decide (approve a print, spend
-  money, save an access code) belongs in an API route and must never become an MCP tool.
-- Changes need the `X-App: 1` header, which another website can't send. `api()` in `web/src/lib/api.ts` adds it.
-- Requests must name an IP address, a plain machine name, a `.local` name or one listed in `STUDIO3D_HOSTS`.
+- The first person to open the app makes the one account. After that, sign-up is closed. A phone can join by scanning a QR code
+  from Settings, which works once, for ten minutes.
+- A route in `routes` needs a signed-in person. The web server passes their id on; `X-Person` or `X-Private` sent by a browser
+  is thrown away.
+- Whatever a model steers uses private routes only. So anything a person must decide (approve a print, spend money, save an
+  access code or a key) belongs in `routes`, and must never become a private route or an MCP tool.
+- An agent outside the app uses a key made in Settings, which opens `/mcp` only.
+- Changes need the `X-App: 1` header, which another website can't send. `web/src/lib/api.ts` adds it.
+- Requests must name an IP address, a plain machine name, a `.local` name, the one in `STUDIO3D_URL` or one in `STUDIO3D_HOSTS`.
+- Accounts are in `accounts.db`, chats in `chats.db`, keys in `maker.json`, all in the config folder and readable only by its owner.
+
+## Tests
+
+`python -m pytest tests`. `tests/test_app.py` and `tests/test_chat.py` run the real built server, so build `web/` first.

@@ -182,7 +182,8 @@ def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dic
     from ..slicer import _parse_gcode_text, _read_gcode_from_3mf, _run
     exe = bambu_exe()
     if not exe:
-        return {"sliced": False, "reason": "Bambu Studio was not found on this computer."}
+        return {"sliced": False, "reason": "Bambu Studio was not found on this computer." if not os.path.exists("/.dockerenv") else
+                "This machine can't make the final print file, because Bambu Lab has no Bambu Studio for its processor."}
     job = os.path.abspath(job)
     prof = settings.write_slicer_profiles(printer, preset, job)
     out = os.path.join(job, "print.gcode.3mf")

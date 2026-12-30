@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import urllib.error
+import urllib.request
 
 from ..profiles import config_dir
 
@@ -29,6 +31,24 @@ def _save(cfg: dict) -> None:
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
     os.chmod(_path(), 0o600)
+
+
+def check(service: str, key: str) -> None:
+    """Ask the service whether it knows this key, so a typing mistake shows at once and not at the first design.
+    Free on both. If the service can't be reached, the key is kept and any problem shows when it is used."""
+    ask = {"claude": (os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com") + "/v1/models?limit=1",
+                      {"x-api-key": key, "anthropic-version": "2023-06-01"}),
+           "meshy": (os.environ.get("STUDIO3D_MESHY_URL", "https://api.meshy.ai") + "/openapi/v2/balance",
+                     {"Authorization": f"Bearer {key}"})}.get(service)
+    if not ask or not key:
+        return
+    try:
+        urllib.request.urlopen(urllib.request.Request(ask[0], headers=ask[1]), timeout=10).close()
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            raise ValueError(f"{service.title()} didn't accept that key. Copy it again, or make a new one") from None
+    except OSError:
+        pass
 
 
 def save(service: str, key: str) -> dict:

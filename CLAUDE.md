@@ -57,10 +57,11 @@ benchmark. A static React + three.js app previews results.
     `list_agents`/`load_agent`, `studio3d_reference`/`styles`/`subjects`. The entry-point
     skills tell the agent to `load_skill`/`load_agent` from here. Smoke-test:
     `python3 ~/.claude/skills/plugin-creator/scripts/smoke_test_mcp.py … python3 mcp/server.py`.
-- `harness/studio3d/app/` — the web app's server: sign-in, API, `/mcp`. One module per area in `features/`. Contract and
-  rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
-- `web/` — React 19 + Vite 8 + three.js screens, one folder per area in `src/features/` (versions are pinned & coupled:
-  fiber@9 needs react ≥19 <19.3 — do not bump react past 19.2 without bumping the quad)
+- `harness/studio3d/app/` — the app's private engine: API and `/mcp`, one module per area in `features/`. Only the web server
+  can reach it. Contract and rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
+- `web/` — the public server and screens: TanStack Start, Router, Query and AI, Better Auth, React 19, three.js. Screens in
+  `src/features/`, addresses in `src/routes/`, server code in `src/server/` (`*.server.ts` never reaches the browser). Versions are
+  pinned & coupled: fiber@9 needs react ≥19 <19.3. Tests of the running app: `tests/test_app.py`, `tests/test_chat.py` (build first).
 - `examples/` — print-safe DSL scripts (also used as test fixtures)
 - `tests/test_studio3d.py` — pytest end-to-end
 

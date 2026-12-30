@@ -2,7 +2,7 @@ services:
   app:
     build: .
     image: studio3d-app
-    platform: linux/amd64
+    platform: ${APP_PLATFORM:-linux/amd64}       # linux/arm64 for an ARM NAS (no slicer inside)
     restart: unless-stopped
     ports:
       - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8765}:8765"
@@ -10,6 +10,7 @@ services:
       STUDIO3D_URL: ${STUDIO3D_URL:-}
       STUDIO3D_HOSTS: ${STUDIO3D_HOSTS:-}
       STUDIO3D_HTTPS: ${STUDIO3D_HTTPS:-}
+      STUDIO3D_LAN_IP: ${STUDIO3D_LAN_IP:-}
       STUDIO3D_BLENDER_SHARED: ${STUDIO3D_BLENDER_SHARED:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:

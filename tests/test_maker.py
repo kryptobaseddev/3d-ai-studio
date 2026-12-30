@@ -53,6 +53,8 @@ class Fake(BaseHTTPRequestHandler):
     def do_GET(self):
         f = self.server
         if self.path == "/openapi/v2/balance":
+            if self.headers["Authorization"] == "Bearer msy_typo":
+                return self._json({}, 401)
             return self._json({"balance": 100})
         if self.path == "/openapi/v2/tasks/task-1":
             assert self.headers["Authorization"] == f"Bearer {MESHY_KEY}"
@@ -450,6 +452,8 @@ def test_only_the_web_server_can_read_the_claude_key(world):
 
 def test_keys_are_private_and_never_shown(world):
     assert call(world, "/api/maker/keys", {"service": "meshy", "key": "hello"})[0] == 400
+    code, r = call(world, "/api/maker/keys", {"service": "meshy", "key": "msy_typo"})
+    assert code == 400 and "didn't accept" in r["error"] and not keys.get("meshy")
     code, r = call(world, "/api/maker/keys", {"service": "meshy", "key": MESHY_KEY})
     assert code == 200 and r["meshy"]["connected"] and MESHY_KEY not in json.dumps(r)
     p = keys._path()

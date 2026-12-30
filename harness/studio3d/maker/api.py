@@ -78,7 +78,10 @@ def post(room: Room, path: str, d: dict) -> dict:
         room.get(d["chat"]).stop()
         return {"stopped": True}
     if what == "keys":
-        return keys.save(d["service"], d.get("key", ""))
+        key = (d.get("key") or "").strip()
+        if key.isascii() and key.startswith(keys.PREFIX.get(d["service"], "")):
+            keys.check(d["service"], key)
+        return keys.save(d["service"], key)
     if what == "blender":
         return keys.set_blender(d.get("on") is True)
     raise FileNotFoundError("not found")
