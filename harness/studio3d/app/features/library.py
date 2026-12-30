@@ -1,6 +1,6 @@
 """Folders of the computer or NAS the app may read: models to print, and models and templates to bring into the library.
 
-STUDIO3D_MODELS and STUDIO3D_TEMPLATES name them. In Docker they are where compose.nas.yaml mounts the NAS's own folders, and
+STUDIO3D_MODELS and STUDIO3D_TEMPLATES name them. In Docker they are where compose.yaml mounts the NAS's own folders, and
 STUDIO3D_MODELS_NAME and so on carry the names people know them by."""
 from __future__ import annotations
 

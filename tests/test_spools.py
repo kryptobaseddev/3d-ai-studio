@@ -249,6 +249,16 @@ def test_a_stopped_print_counts_only_what_was_printed():
     assert store.get(s)["left_g"] == 990
 
 
+def test_a_print_that_ends_while_the_app_is_away_is_counted():
+    """An update or a crash in the middle: nothing about a print is only in memory."""
+    s = white_petg()
+    track.expect("H3C", "hook", [{"slot": "32:0", "grams": 40}])
+    run("RUNNING", pct=30)
+    subprocess.run([sys.executable, "-c", "from studio3d.spools import track; track.observe('H3C', {'gcode_state': 'FINISH', 'subtask_name': 'hook', 'mc_percent': 100}, [])"],
+                   env={**os.environ, "PYTHONPATH": os.path.join(os.path.dirname(__file__), "..", "harness")}, check=True)
+    assert store.get(s)["left_g"] == 960 and track.questions() == []
+
+
 def test_print_from_elsewhere_asks_instead_of_guessing():
     s = white_petg()
     track.expect("H3C", "never-started", [{"slot": "32:0", "grams": 500}])

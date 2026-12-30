@@ -251,6 +251,18 @@ def test_the_admins_address_can_be_set(tmp_path, monkeypatch):
         assert go("/api/auth/sign-up/email", {**ME, "email": "boss@example.com"})[0] == 200
 
 
+def test_strangers_cannot_claim_a_new_app(tmp_path, monkeypatch):
+    with serving(tmp_path) as go:
+        for who in ({"X-Forwarded-For": "203.0.113.9"}, {"X-Forwarded-For": "192.168.1.5, 203.0.113.9"}, {"X-Real-IP": "2001:db8::1"}, {"X-Forwarded-For": "nonsense"}):
+            status, said, _ = go("/api/auth/sign-up/email", ME, **who)
+            assert status == 403 and "from the internet" in str(said)
+        assert go("/api/auth/sign-up/email", ME, **{"X-Forwarded-For": "192.168.1.5, 100.100.1.2"})[0] == 200
+    monkeypatch.setenv("STUDIO3D_ADMIN", ME["email"])
+    (tmp_path / "other").mkdir()
+    with serving(tmp_path / "other") as go:
+        assert go("/api/auth/sign-up/email", ME, **{"X-Forwarded-For": "203.0.113.9"})[0] == 200
+
+
 def test_nobody_becomes_admin_by_signing_up_with_the_admins_address(tmp_path, monkeypatch):
     with serving(tmp_path) as go:
         me = cookies(go("/api/auth/sign-up/email", ME)[2])

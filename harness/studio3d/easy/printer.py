@@ -508,13 +508,14 @@ def _sends():
 
 
 def unfinished() -> str | None:
-    """What would go wrong if the app stopped now, in words that follow "Waiting for"."""
+    """What would go wrong if the app stopped now, in words that follow "Waiting for". A print that runs isn't: the printer
+    does that by itself, and spools/track.py picks it up again."""
     with _lock:
         if _sending or time.time() - _sent < 60:                    # the printer takes a moment to say that it prints
             return "a print that is being sent"
     if any(t.is_alive() for t in list(_cooling.values())):
         return "the heating to go off"                              # we are the ones who switch it off
-    return next((f"the print on {p['name']}" for p in now() if p["busy"]), None)
+    return None
 
 
 def request_start(name: str, job_dir: str, slot: list | None = None, slots: dict | None = None) -> dict:

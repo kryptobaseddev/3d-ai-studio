@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
+import { BlockList, isIP } from "node:net";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { BetterAuthPlugin } from "better-auth";
@@ -47,9 +48,20 @@ export function settle(db: DatabaseSync) {
   if (adminEmail()) db.prepare(`update "user" set role='admin', banned=0 where lower(email)=?`).run(adminEmail());
 }
 
+const home = new BlockList();
+for (const [ip, bits] of [["127.0.0.0", 8], ["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["169.254.0.0", 16], ["100.64.0.0", 10]] as const) home.addSubnet(ip, bits, "ipv4");   // the last is Tailscale's
+for (const [ip, bits] of [["::1", 128], ["fc00::", 7], ["fe80::", 10]] as const) home.addSubnet(ip, bits, "ipv6");
+/** Did this come from the internet? Asked before the proxy's settings may be right, so any address a proxy wrote down counts. */
+function outside(h: Headers | undefined) {
+  const from = ["x-client-ip", "x-forwarded-for", "x-real-ip", "cf-connecting-ip"].flatMap((k) => h?.get(k)?.split(",") ?? []);
+  return from.map((x) => x.trim().replace(/^::ffff:(?=\d+\.)/i, "")).some((x) => x && x !== "unknown" && !(isIP(x) && home.check(x, isIP(x) === 6 ? "ipv6" : "ipv4")));
+}
+
 /** What a new account starts with. The first person gets everything; anyone else gets nothing until an admin says so. */
-export function newcomer(db: DatabaseSync, user: { email: string }, path: string | undefined) {
+export function newcomer(db: DatabaseSync, user: { email: string }, path: string | undefined, headers?: Headers) {
   if (!anyone(db)) {
+    if (!adminEmail() && outside(headers))
+      throw new APIError("FORBIDDEN", { message: "The first account can't be made from the internet. Open this app by its address at home, or set STUDIO3D_ADMIN to your email address." });
     if (adminEmail() && user.email.toLowerCase() !== adminEmail()) throw new APIError("FORBIDDEN", { message: "Use the email address this app was set up with." });
     return { role: "admin", home: MAIN };
   }

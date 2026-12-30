@@ -52,7 +52,7 @@ function build(db: DatabaseSync) {
     advanced: { useSecureCookies: secure(), cookiePrefix: "studio", ipAddress: { ipAddressHeaders: ["x-client-ip"] } },
     telemetry: { enabled: false },
     databaseHooks: { user: { create: {
-      before: async (user, c) => ({ data: { ...user, ...newcomer(db, user, c?.path) } }),
+      before: async (user, c) => ({ data: { ...user, ...newcomer(db, user, c?.path, c?.headers ?? c?.request?.headers) } }),
       after: async () => settle(db),
     } } },
     // roles and blocking come from the admin plugin. Its own addresses are off: people.server.ts has the few we need, with our rules
