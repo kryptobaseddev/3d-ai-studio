@@ -267,11 +267,14 @@ class Work:
     def path(self, info: dict, name: str = "model.stl") -> str:
         return os.path.join(self.dir, f"v{info['version']}", name)
 
-    def _keep(self, mesh, name: str, how: str, pieces: int = 1, notes=(), script: str | None = None, sliders=(), **more) -> dict:
+    def _keep(self, mesh, name: str, how: str, pieces: int = 1, notes=(), script: str | None = None, sliders=(), files: dict | None = None, **more) -> dict:
+        """`files` are ready-made ones to use in place of the plain ones, such as those with colors."""
         shape.on_bed(mesh)
         v = (self.versions() or [0])[-1] + 1
         folder = os.path.join(self.dir, f"v{v}")
         shape.save(mesh, folder)
+        for n, src in (files or {}).items():
+            shutil.copyfile(src, os.path.join(folder, n))
         if start := more.pop("start", None):
             shutil.copyfile(start, os.path.join(folder, "start.stl"))
         if script:
@@ -325,7 +328,8 @@ class Work:
     def _show(self, info: dict) -> list[dict]:
         seen = {k: v for k, v in info.items() if k not in ("sliders", "design")}
         seen["file"] = self.path(info)
-        return [{"type": "text", "text": json.dumps(seen)}, picture(self.path(info, "views.png"))]
+        colored = [picture(self.path(info, "preview.png"))] if info.get("colors", 1) > 1 else []        # the four views have none
+        return [{"type": "text", "text": json.dumps(seen)}, picture(self.path(info, "views.png")), *colored]
 
     # ---- tools
 

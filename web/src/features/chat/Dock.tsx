@@ -1,9 +1,9 @@
-import { ArrowsOutSimple, ChatCircleDots, CircleNotch, NotePencil, SlidersHorizontal, X } from "@phosphor-icons/react";
+import { ArrowsOutSimple, ChatCircleDots, CircleNotch, NotePencil, X } from "@phosphor-icons/react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { brand } from "../../lib/api";
-import { Button, Sheet } from "../../ui";
-import { Lines, Options } from ".";
+import { Sheet } from "../../ui";
+import { Change, Lines, Options } from ".";
 import { begin, useChat, type Attachment } from "./chat";
 import { modelsOf, Preview } from "./Preview";
 import { Composer } from "./Composer";
@@ -68,9 +68,9 @@ function Talk({ id, seen, box, open, gone }: { id: string; seen: Seen | null; bo
   const now = modelsOf(chat.items).at(-1);
   useEffect(() => { setDock({ busy: chat.busy }); return () => setDock({ busy: false }); }, [chat.busy]);
   useEffect(() => { if (chat.gone) gone(); }, [chat.gone]);
-  const view = <Preview chat={chat} picked={picked} unpick={() => setPicked(null)} />;
+  const view = <Preview chat={chat} picked={picked} unpick={() => setPicked(null)} more={!big && <Change open={() => setBig(true)} />} />;
   return <>
-    {now && open && !big && <div className="dock-view">{view}<Button icon={<SlidersHorizontal size={20} />} onClick={() => setBig(true)}>Change, print or save</Button></div>}
+    {now && open && !big && <div className="dock-view">{view}</div>}
     <Lines chat={chat} pick={(v) => setPicked(v === now?.version ? null : v)} />
     <Sees seen={seen} />
     <Composer {...box} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />

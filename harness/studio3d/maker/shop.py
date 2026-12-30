@@ -175,20 +175,18 @@ def make(work, tool: str, params: dict, name: str | None = None, **more):
     colors = len({p["color"] for p in r["parts"]})
     notes = [*r["notes"], *r["warnings"]]
     if colors > 1:
-        notes.append("Getting it ready here prints it in one color. For colors, download the color 3MF and open it in Bambu Studio.")
+        notes.append("Prints made ready here use one color for now.")
     t = T.get(tool)
     sliders = [{"key": p.name, "label": p.label, "value": r["params"][p.name], "min": p.min, "max": p.max, "unit": p.unit or ""}
                for p in t.params if p.type in ("number", "integer") and not p.advanced and not p.show_if
                and p.min is not None and p.max is not None and r["params"][p.name] is not None][:6]      # the few Claude hears about each time
     info = work._keep(mesh, name or r["name"].replace("-", " "), "design", max(1, int(mesh.body_count)), notes, sliders=sliders,
                       design={"tool": tool, "params": r["params"]}, colors=colors,
-                      parts=[{k: p[k] for k in ("name", "color", "size_mm")} for p in r["parts"]][:12], **more)
+                      parts=[{k: p[k] for k in ("name", "color", "size_mm")} for p in r["parts"]][:12],
+                      files={n: os.path.join(r["dir"], r["files"][k]) for n, k in (("model.glb", "glb"), ("preview.png", "preview"), ("color.3mf", "3mf"))
+                             if r["files"].get(k) and (n != "color.3mf" or colors > 1)}, **more)
     if pipeline.is_laid_out(made):
         pipeline.keep_as_laid(work.path(info))
-    if r["files"].get("glb"):                                     # the one with its colors
-        shutil.copyfile(os.path.join(r["dir"], r["files"]["glb"]), work.path(info, "model.glb"))
-    if colors > 1:
-        shutil.copyfile(os.path.join(r["dir"], r["files"]["3mf"]), work.path(info, "color.3mf"))
     return info
 
 

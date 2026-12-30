@@ -25,7 +25,7 @@ export function Conversation({ id }: { id: string }) {
   const [picked, setPicked] = useState<number | null>(null);
   const now = modelsOf(chat.items).at(-1);
   if (chat.gone) return <Page title="That chat is gone"><p><Link to="/">Start a new one</Link></p></Page>;
-  const view = <Preview chat={chat} picked={picked} unpick={() => setPicked(null)} />;
+  const view = <Preview chat={chat} picked={picked} unpick={() => setPicked(null)} more={!big && <Change open={() => setBig(true)} />} />;
   return (
     <div className={`make ${now ? "with-model" : ""}`}>
       <section className="talk" aria-label="Chat">
@@ -34,12 +34,14 @@ export function Conversation({ id }: { id: string }) {
         <Composer label="Ask for a change" placeholder="Ask for a change, like: make it taller" text={text} setText={setText} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
       </section>
       {now && <aside className="stage" aria-label="Model">{!big && view}
-        <Button className="stage-more" icon={<SlidersHorizontal size={20} />} onClick={() => setBig(true)}>Change, print or save</Button>
         <Options m={now} chat={chat} /></aside>}
       {big && now && <Sheet title="Your model" onClose={() => setBig(false)}>{view}<Options m={now} chat={chat} /></Sheet>}
     </div>
   );
 }
+
+/** Where there is no room for the settings beside the model, this opens them. */
+export const Change = ({ open }: { open: () => void }) => <Button className="stage-more" icon={<SlidersHorizontal size={20} />} aria-label="Change, print or save" onClick={open}>Change</Button>;
 
 /** Everything said and made so far, with the newest in view unless someone scrolled up to read. */
 export function Lines({ chat, pick }: { chat: Chat; pick: (version: number) => void }) {

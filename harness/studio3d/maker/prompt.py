@@ -122,7 +122,7 @@ def facts(work, attachments=(), at=None) -> str:
     out.append("Saved printers: " + (", ".join(f"{p['name']} ({p['model'].upper()})" for p in saved) or "none yet") + ".")
     if work.versions():
         now = work.info()
-        dials = ", ".join(f"{x['key']}={_short(x['value'])}" for x in now["sliders"])
+        dials = ", ".join(f"{p['name']}={_short(p['value'])}" for p in work.params(now)[:16] if p.get("value") not in (None, ""))
         out.append(f"Current model: version {now['version']}" + (f", settings at {dials}" if dials else "") + ".")
     if seen := screen.looking(work.out, at):
         out.append(seen)

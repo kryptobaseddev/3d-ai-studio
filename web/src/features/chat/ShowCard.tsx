@@ -35,7 +35,7 @@ function Picks({ show, chat, now }: { show: Show; chat: Chat; now?: Model }) {
   const [error, setError] = useState<string | null>(null);
   const press = (b: NonNullable<Show["buttons"]>[number]) => {
     try {
-      const loose = show.live ? [] : fields;
+      const loose = show.live && now ? [] : fields;
       const x = filled(loose.map(asSetting), v);
       setError(null);
       void chat.send(said(b, loose, x), []);

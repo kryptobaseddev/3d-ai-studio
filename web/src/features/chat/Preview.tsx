@@ -1,5 +1,5 @@
 import { ArrowCounterClockwise } from "@phosphor-icons/react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { useAction } from "../../lib/hooks";
 import { Button, ErrorNote } from "../../ui";
 import type { Chat, Item, Model } from "./chat";
@@ -23,8 +23,9 @@ export function Pair({ a, b }: { a: Model; b: Model }) {
 }
 
 type Which = "was" | "now" | "both";
-/** The model, with the one it came from a tap away or beside it. `picked` is an earlier version chosen in the chat. */
-export function Preview({ chat, picked, unpick }: { chat: Chat; picked: number | null; unpick: () => void }) {
+/** `more` is a button that shares the row with the choice of version.
+ * The model, with the one it came from a tap away or beside it. `picked` is an earlier version chosen in the chat. */
+export function Preview({ chat, picked, unpick, more }: { chat: Chat; picked: number | null; unpick: () => void; more?: ReactNode }) {
   const [which, setWhich] = useState<Which>("now");
   const all = modelsOf(chat.items), now = all.at(-1);
   const old = picked ? all.find((m) => m.version === picked) : before(chat.items);
@@ -40,11 +41,12 @@ export function Preview({ chat, picked, unpick }: { chat: Chat; picked: number |
         {w !== "now" && <div><View m={old!} /></div>}
         {w !== "was" && <div><View m={now} /></div>}
       </div>
-      {old && old !== now && <div className="preview-bar">
-        <div className="toggle" role="group" aria-label="Which version">{([["was", picked ? "Earlier" : "Before"], ["now", "Now"], ["both", "Both"]] as const).map(([k, t]) =>
-          <button key={k} type="button" aria-pressed={w === k} onClick={() => choose(k)}>{t}</button>)}</div>
+      <div className="preview-bar">
+        {old && old !== now && <div className="toggle" role="group" aria-label="Which version">{([["was", picked ? "Earlier" : "Before"], ["now", "Now"], ["both", "Both"]] as const).map(([k, t]) =>
+          <button key={k} type="button" aria-pressed={w === k} onClick={() => choose(k)}>{t}</button>)}</div>}
         {w === "was" && <Button icon={<ArrowCounterClockwise size={18} />} busy={back.busy} disabled={chat.busy} onClick={() => void back.run()}>Use this one</Button>}
-      </div>}
+        {more}
+      </div>
       <ErrorNote>{back.error}</ErrorNote>
     </div>
   );

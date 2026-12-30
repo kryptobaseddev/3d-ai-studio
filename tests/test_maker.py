@@ -645,3 +645,25 @@ def test_a_look_through_the_camera_is_shown_to_the_person_too(world, monkeypatch
     ev = use(world, new(world), "printer", name="My H3C", action="camera")
     pic, = kinds(ev, "picture")
     assert pic["text"] == "My H3C's camera" and call(world, pic["url"])[1][:2] == b"\xff\xd8" and ev[-1]["content"][1]["type"] == "image"
+
+
+def test_a_design_with_colors_shows_them_everywhere(world):
+    cid = new(world)
+    ev = use(world, cid, "use_design", id="name_keychain", settings={"text": "Bo", "base_color": "#ffffff", "ink_color": "#042f56"})
+    assert [b["type"] for b in ev[-1]["content"]] == ["text", "image", "image"] and "Bambu Studio" not in json.dumps(ev)
+    from PIL import Image
+    shown = Image.open(io.BytesIO(call(world, kinds(ev, "model")[0]["preview"])[1])).convert("RGB")
+    a = np.asarray(shown).reshape(-1, 3).astype(int)
+    assert ((a[:, 0] < 30) & (a[:, 2] > 50) & (a[:, 2] < 110)).sum() > 100              # navy, not the plain blue
+    from studio3d.maker import prompt
+    from studio3d.maker.tools import Work
+    said = prompt.facts(Work(os.path.join(world.studio.out, "_maker"), cid, world.studio.out))
+    assert "ink_color='#042f56'" in said
+
+
+def test_it_knows_who_it_is_and_never_sends_people_elsewhere():
+    from studio3d.app import BRAND
+    from studio3d.maker import prompt, shop
+    assert prompt.system_text().startswith(f"You are {BRAND['name']}.") and "Never send them to Bambu Studio" in prompt.SYSTEM
+    assert "Bambu Studio" not in json.dumps(shop.TOOLS)
+    assert shop._plain({"slots": [{"uuid": "x", "color": "#fff"}]}) == {"slots": [{"color": "#fff"}]}
