@@ -90,11 +90,12 @@ label.btn:focus-within { outline: 3px solid var(--accent-ink); outline-offset: 2
 .field:has(> :is(.pick, select, textarea, input:not([type=color], [type=range], [type=file]))) { position: relative; margin-top: 6px; gap: 0; grid-template-columns: minmax(0, 1fr) auto; }
 .field:has(> :is(.pick, select, textarea, input:not([type=color], [type=range], [type=file]))) > * { grid-column: 1 / -1; }
 .field > .label:has(~ :is(.pick, select, textarea, input:not([type=color], [type=range], [type=file]))) { display: contents; }
-.field > .label:has(~ :is(.pick, select, textarea, input:not([type=color], [type=range], [type=file]))) > label { position: absolute; top: -.625rem; left: 10px; max-width: calc(100% - 24px); padding: 0 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; line-height: 1.25rem; color: var(--soft); background: linear-gradient(transparent calc(50% - 1px), var(--surface) 0); }
+.field > .label:has(~ :is(.pick, select, textarea, input:not([type=color], [type=range], [type=file]))) > label { position: absolute; z-index: 1; top: -.625rem; left: 10px; max-width: calc(100% - 24px); padding: 0 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; line-height: 1.25rem; color: var(--soft); background: linear-gradient(transparent calc(50% - 1px), var(--surface) 0); }
 .field > .label:has(~ :is(.pick, select, textarea, input:not([type=color], [type=range], [type=file]))) > .why { grid-area: 1 / 2; align-self: center; margin: 0 -8px 0 0; }
 .field > :is(.pick, select, textarea, input:not([type=color], [type=range], [type=file])) { grid-column: 1; grid-row: 1; }
 .field > .label ~ .help { margin-top: 8px; }
 .field:focus-within > .label > label { color: var(--ink); }
+.field > .label ~ :is(.pick, select, textarea, input:not([type=color], [type=range], [type=file])):focus-visible { outline-offset: -2px; }
 .pick { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 48px; padding: 8px 14px; border: 1px solid light-dark(#858c97, #69717c); border-radius: var(--r); background: var(--surface); text-align: left; cursor: pointer; }
 .field:has(> input[type=color]) { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; } .field > input[type=color] { grid-area: 1 / 1; } .field:has(> input[type=color]) > .label { grid-area: 1 / 2; } .field:has(> input[type=color]) > .help { grid-column: 1 / -1; }
 .label { display: inline-flex; align-items: center; gap: 2px; }
