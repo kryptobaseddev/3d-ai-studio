@@ -94,6 +94,10 @@ def _studio3d(*args: str, timeout: float = 120) -> str:
         return json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"})
 
 
+def _spools(action: str, d: dict) -> dict:
+    return json.loads(_studio3d("spools", action, "--json", json.dumps(d), timeout=240))
+
+
 # ---------------------------------------------------------------- tool defs
 
 TOOLS = [
@@ -112,6 +116,11 @@ TOOLS = [
     {"name": "easy_find_models", "description": "Links to search MakerWorld, Printables, Thingiverse and STL Buddy, plus model files recently downloaded on this computer. The person downloads; this tool does not scrape.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
     {"name": "easy_open", "description": "Open a prepared job (its `dir`) in Bambu Studio, where the person checks it and presses Print.", "inputSchema": {"type": "object", "properties": {"dir": {"type": "string"}}, "required": ["dir"]}},
     {"name": "easy_printer", "description": "Read a saved printer (status, filaments, camera), or pause or cancel its print. Only cancel when the person asked. Omit `name` to list saved printers. Printers are added by the person on the local page.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "action": {"type": "string", "enum": ["status", "filaments", "camera", "pause", "cancel"]}, "save": {"type": "string", "description": "path for the camera picture"}}}},
+    {"name": "spools_list", "description": "The person's filament: every spool, grams left, where it is, and what is in each printer slot. Filter by material, or by need_g to see which spools have enough for a print. refresh asks the printers first. A slot with `spool: null` holds a spool nobody has named yet; ask which one it is (`maybe` lists likely ones), never guess.", "inputSchema": {"type": "object", "properties": {"material": {"type": "string"}, "need_g": {"type": "number"}, "refresh": {"type": "boolean"}}}},
+    {"name": "spools_save", "description": "Add spools (no `spool`) or change one. `count` adds several identical ones. To add the spool already sitting in a slot, pass printer and slot; material and colour come from the printer. Leave brand out if unknown.", "inputSchema": {"type": "object", "properties": {"spool": {"type": "string", "description": "spool number, to change an existing one"}, "material": {"type": "string"}, "color": {"type": "string", "description": "#RRGGBB"}, "more_colors": {"type": "array", "items": {"type": "string"}, "description": "other colours on a mixed-colour spool"}, "clear": {"type": "boolean", "description": "see-through"}, "brand": {"type": "string"}, "name": {"type": "string"}, "net_g": {"type": "number", "description": "filament on a full spool, default 1000"}, "left_g": {"type": "number", "description": "filament left when adding"}, "empty_g": {"type": "number", "description": "weight of the bare spool"}, "location": {"type": "string"}, "notes": {"type": "string"}, "count": {"type": "integer"}, "printer": {"type": "string"}, "slot": {"type": "string"}}}},
+    {"name": "spools_place", "description": "Record which spool is in a printer slot, or that it was taken out (no slot). A note only: it changes nothing on the printer. Relay any `warning`.", "inputSchema": {"type": "object", "properties": {"spool": {"type": "string"}, "printer": {"type": "string"}, "slot": {"type": "string"}, "location": {"type": "string", "description": "where it went when taken out"}}, "required": ["spool"]}},
+    {"name": "spools_log", "description": "Record something that happened to a spool: weighed (scale_g with the spool on the scale, or left_g), used (grams; pass job so it is counted once), dried, archived (finished), restored.", "inputSchema": {"type": "object", "properties": {"spool": {"type": "string"}, "event": {"type": "string", "enum": ["weighed", "used", "dried", "archived", "restored"]}, "scale_g": {"type": "number"}, "left_g": {"type": "number"}, "grams": {"type": "number"}, "job": {"type": "string"}}, "required": ["spool", "event"]}},
+    {"name": "spools_print_done", "description": "Subtract a finished print from the right spools, using the grams in its sliced .gcode.3mf. slots says which slot fed each filament number. done is the share printed (0-1) if it stopped early. Safe to repeat for the same job.", "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "printer": {"type": "string"}, "slots": {"type": "object", "additionalProperties": {"type": "string"}, "description": "e.g. {\"1\": \"32:0\"}"}, "job": {"type": "string", "description": "unique name for this print run; needed if the same file is printed twice"}, "plate": {"type": "integer"}, "done": {"type": "number"}}, "required": ["file", "printer", "slots"]}},
 ]
 
 
@@ -172,6 +181,19 @@ def call_tool(name: str, args: dict) -> str:
         if args.get("save"):
             a += ["--save", args["save"]]
         return _studio3d(*a, timeout=150)
+    if name == "spools_list":
+        note = _spools("sync", {}) if args.get("refresh") else None
+        out = _spools("list", {k: args[k] for k in ("material", "need_g") if args.get(k) is not None})
+        return json.dumps({**out, **({"refresh": note} if note else {})}, indent=1)
+    if name == "spools_save":
+        return json.dumps(_spools("update" if args.get("spool") else "adopt" if args.get("slot") else "add", args))
+    if name == "spools_place":
+        return json.dumps(_spools("place" if args.get("slot") else "take-out", args))
+    if name == "spools_log":
+        ev = {"weighed": "weigh", "used": "use", "dried": "dried", "archived": "archive", "restored": "restore"}[args["event"]]
+        return json.dumps(_spools(ev, {k: v for k, v in args.items() if k != "event"}))
+    if name == "spools_print_done":
+        return json.dumps(_spools("use-file", args))
     raise ValueError(f"unknown tool {name!r}")
 
 
@@ -235,7 +257,8 @@ def main():
                         "author in DFAM/CSG rules; studio3d_build runs the full local CSG pipeline (build→validate→"
                         "real-slice→export+certificate); studio3d_validate checks any mesh; studio3d_muse benchmarks. "
                         "For Bambu printing use easy_prepare (any model + a plain goal), then easy_open; "
-                        "easy_printer reads a saved printer."
+                        "easy_printer reads a saved printer. spools_* track the person's filament: check spools_list "
+                        "before choosing a material or starting a big print."
                     ),
                 })
             elif method in ("notifications/initialized", "initialized"):

@@ -676,6 +676,21 @@ def cmd_easy(args) -> int:
     return _emit({"error": f"unknown action {a!r}"}, ok=False)
 
 
+def cmd_spools(args) -> int:
+    """Filament inventory. Values are key=value pairs, or one JSON object with --json."""
+    from .spools import api
+    try:
+        d = json.loads(args.json) if args.json else {}
+        for pair in args.values:
+            k, sep, v = pair.partition("=")
+            if not sep:
+                raise ValueError(f"write {pair!r} as name=value")
+            d[k] = json.loads(v) if v[:1] == "{" else v
+        return _emit(api.run(args.action, d))
+    except Exception as e:
+        return _emit({"error": str(e) or type(e).__name__}, ok=False)
+
+
 def _read_script(args) -> str:
     if getattr(args, "script", None) and args.script != "-":
         with open(args.script) as f:
@@ -862,6 +877,13 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--color")
     pl.add_argument("--out", help="output path for 'new'")
     pl.set_defaults(func=cmd_plan)
+
+    sp = sub.add_parser("spools", help="filament inventory: what you own, where it is, how much is left")
+    sp.add_argument("action", help="list, sync, add, adopt, update, place, take-out, weigh, use, use-file, dried, archive, "
+                                   "restore, get, tag, address")
+    sp.add_argument("values", nargs="*", help="name=value, e.g. material=PETG color=#ffffff brand=SUNLU count=6")
+    sp.add_argument("--json", help="the same values as one JSON object")
+    sp.set_defaults(func=cmd_spools)
 
     ez = sub.add_parser("easy", help="easy Bambu printing: orient, snap-off fins, tuned settings, printer link")
     ez.add_argument("action", choices=["prepare", "serve", "links", "downloads", "open", "printers", "status",
