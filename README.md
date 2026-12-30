@@ -77,7 +77,8 @@ way a person does.
 
 Bambuly's code is [MIT](LICENSE). Snap-off fins are made by [support-fins](https://github.com/gittrahan/support-fins) (MIT). Filament data comes
 from [Open Filament Database](https://openfilamentdatabase.org) and [SpoolmanDB](https://github.com/Donkie/SpoolmanDB) (MIT). The Docker image
-also contains Bambu Studio (AGPL-3.0), unchanged, as a separate program. Ideas, but no code, came from
+also contains [Bambu Studio 02.09.02.62](https://github.com/bambulab/BambuStudio/tree/v02.09.02.62), unchanged, as a separate program under its
+own license ([AGPL-3.0](docker/BAMBU-STUDIO-LICENSE)). Ideas, but no code, came from
 [SpoolEase](https://github.com/yanshay/SpoolEase) and [Bambuddy](https://github.com/maziggy/bambuddy).
 
 Bambuly is not made or endorsed by Bambu Lab.

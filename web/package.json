@@ -10,6 +10,8 @@
     "types": "tsc --noEmit"
   },
   "dependencies": {
+    "@better-auth/cimd": "1.7.32",
+    "@better-auth/mcp": "1.7.32",
     "@fontsource-variable/outfit": "6.0.0",
     "@phosphor-icons/react": "2.1.10",
     "@react-three/drei": "10.7.7",

@@ -2,7 +2,13 @@
 
 Settings, Agents (MCP): pick Claude Code, Claude Desktop, Cursor or Other, press Connect, copy what it shows. Each agent gets its own
 key, so one can be removed without touching the others. The app must be reachable from where the agent runs: `localhost` on the same
-computer, the app's network address otherwise. claude.ai on the web can't reach an app at home.
+computer, the app's network address otherwise. claude.ai reaches it only
+at a public https address.
+
+**Claude without a key.** When `STUDIO3D_URL` is an https address the internet can reach, Settings also offers Claude: add the app's `/mcp`
+address in Claude under Customize, Connectors, sign in here, press Allow. This covers claude.ai, Claude Desktop and the phone apps. The agent then
+shows in Settings like any other, switches off, and removing it there ends it at once. Claude Code can sign in this way too, also at
+`http://localhost:8765/mcp` on the app's own computer when `STUDIO3D_URL` is empty.
 
 A key belongs to the person who made it. The agent sees their things only, and can do what an admin lets that person do.
 
@@ -49,6 +55,13 @@ FEATURE = Feature("things", {…}, tools=[
 - Raise `ValueError` with a sentence that tells the agent what to do instead.
 - Work over 45 seconds is handed over by itself: the agent gets `working` and calls `work_wait`.
 - The modeling tools in `maker/tools.py` appear here too, with a `project` added. Don't list them twice.
+
+## Signing in
+
+`web/src/server/connect.server.ts` sets up Better Auth's MCP plugin (OAuth). An agent names itself with a web address that describes it (CIMD); it
+can't register itself here, so agents that need that (dynamic registration) use a key. The Allow page (`/connect`) shows every time. A token is
+good for an hour and renews itself for 30 days; each call also checks that the agent is still in Settings and its person may still use the
+app. Only the four `/oauth2` addresses this needs answer, all others of the plugin are shut. Tests: `tests/test_connect.py`.
 
 ## Protocol
 

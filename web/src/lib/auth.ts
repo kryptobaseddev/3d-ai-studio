@@ -33,3 +33,5 @@ export const removePerson = (id: string) => people("remove", { id });
 export const join = (code: string, password: string) => people<{ signIn: boolean; email: string }>("join", { code, password });
 export const startPairing = () => ask(client.$fetch<{ code: string }>("/pair/start", { method: "POST", body: {} }));
 export const finishPairing = (code: string) => ask(client.$fetch<{ ok: boolean }>("/pair/finish", { method: "POST", body: { code } }));
+/** Allow or refuse an agent that asked to connect. Gives the address that takes the person back to it. */
+export const answerAgent = async (oauth_query: string, accept: boolean) => (await ask(client.$fetch<{ url: string }>("/oauth2/consent", { method: "POST", body: { accept, oauth_query } }))).url;

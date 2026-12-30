@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import re
 import signal
 import socket
 import threading
@@ -13,6 +14,7 @@ from conftest import HOME
 from studio3d.app import front
 from studio3d.app.server import App
 from studio3d.app.web import Feature, Response
+from studio3d.easy import settings
 
 pytestmark = pytest.mark.skipif(not front.program(), reason="the Rust engine is not built (bin/build-native)")
 SECRET = "a secret"
@@ -62,6 +64,7 @@ def ask(port, method, path, body=None, secret=SECRET, person="ada", **headers):
         if kept.get("content-type") == "application/json" and body:       # spaces between the parts may differ
             kept.pop("content-length", None)
             body = json.dumps(json.loads(body)).encode()
+            body = re.sub(rb'"free": \d+', b'"free": 0', body)              # the disk fills a little between two calls
         return r.status, kept, body
     finally:
         c.close()
@@ -201,6 +204,22 @@ def test_filament_is_kept_in_one_list_whoever_writes_it(both, tmp_path, monkeypa
     for who in ({"person": None}, {"secret": "wrong"}, {"person": None, "X_Private": "1"}):
         assert same(both, "GET", "/api/spools", **who)[0] in (401, 403, 404)
     assert ask(port, "POST", "/api/spools/add", b"[1")[0] == 400
+
+
+@pytest.mark.skipif(not settings.profiles_dir(), reason="needs Bambu Studio's own profiles")
+def test_print_settings_answer_the_same(both):
+    port = both[1].port
+    ask_for = {"printer": "h3c", "material": "PETG", "goal": "strong", "brand": "SUNLU PETG"}
+    changes = {"process": {"wall_loops": 6}, "filament": {"nozzle_temperature": 240}}
+    kept = json.loads(ask(port, "POST", "/api/print-settings/save", json.dumps({**ask_for, "name": "Hooks", "changes": changes}).encode())[2])
+    assert kept["said"] and not kept["can_undo"]
+    for path, d in (("", {}), ("", {**ask_for, "every": True, "changes": changes}), ("", {"search": "fan"}), ("", {"kind": "fins"}), ("", {"goal": "x"}), ("/check", ask_for),
+                    ("/check", {"changes": {"process": {"wall_loops": 99}}}), ("/check", {"changes": 3}), ("/save", {}), ("/save", {"name": "x"}), ("/undo", {"name": "Hooks"}),
+                    ("/undo", {}), ("/delete", {"name": "nope"})):
+        same(both, "POST", "/api/print-settings" + path, json.dumps(d).encode())
+    assert len(json.loads(same(both, "GET", "/api/print-settings/saved")[2])["saved"]) == 1
+    assert ask(port, "POST", "/api/print-settings/delete", b'{"name": "Hooks"}')[0] == 200
+    assert json.loads(same(both, "GET", "/api/print-settings/saved")[2]) == {"saved": []}
 
 
 def test_filament_answers_without_python():

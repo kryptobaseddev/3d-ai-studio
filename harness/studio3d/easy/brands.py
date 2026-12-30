@@ -10,6 +10,8 @@ import json
 import os
 import re
 
+from ..rust import either
+
 _DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "filament_lines.json")
 # stock profiles that behave differently from plain PLA or PETG, on both printers
 _KIN = (("silk", "PLA", "Generic PLA Silk"), ("high speed", "PLA", "Generic PLA High Speed"), ("rapid", "PLA", "Generic PLA High Speed"))
@@ -87,7 +89,7 @@ def _tagged(tag: str, name: str) -> str | None:
 def _stock(base: str, tag: str) -> dict:
     """Bambu's own filaments with a profile for this printer: words -> profile name. The one made for a 0.4 nozzle wins."""
     out: dict = {}
-    for f in sorted(os.listdir(os.path.join(base, "filament")), key=lambda f: "0.4 nozzle" in f):
+    for f in sorted(os.listdir(os.path.join(base, "filament")), key=lambda f: ("0.4 nozzle" in f, f)):
         n = _tagged(tag, f.removesuffix(".json"))
         if n and n.startswith("Bambu ") and "Support" not in n:
             out[_words(n)] = f.removesuffix(".json")
@@ -136,6 +138,7 @@ def nozzle_c(f: dict, speed: float, usual: float) -> int:
     return round(lo + (hi - lo) * min(max((speed - a) / (b - a), 0), 1))
 
 
+@either
 def in_slot(tag: str, slot: dict, spool: dict | None = None) -> str | None:
     """The filament in a printer's slot, in words, from our own spool list first and then from what the printer read."""
     from .settings import profiles_dir
@@ -163,6 +166,7 @@ def same(a: str, b: str) -> bool:
     return a.split(", spool ")[0].casefold() == b.split(", spool ")[0].casefold()
 
 
+@either
 def on_printer(name: str, model: str, slots: list[dict]) -> list[dict]:
     """Add `filament` to each slot we can name. Spools a person has not confirmed don't count."""
     from ..spools import store

@@ -234,7 +234,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(r) if isinstance(r, Response) else self._json(r)
 
     def _mcp(self, desk: Desk, every: bool):
-        who = auth.agent(self.headers.get("Authorization"))
+        aid = self.headers.get("X-Agent")         # one that signed in at the web server, which checked it
+        who = auth.of(desk.home, aid=aid) if aid else auth.agent(self.headers.get("Authorization"))
         if not who or who["home"] != desk.home:
             return self._json({"error": "a valid agent key is needed"}, 401, {"WWW-Authenticate": "Bearer"})
         if self.command != "POST":
