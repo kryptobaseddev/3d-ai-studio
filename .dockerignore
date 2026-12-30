@@ -3,6 +3,7 @@
 **/node_modules
 **/dist
 **/__pycache__
+harness/native/target
 output
 .cleo
 .env

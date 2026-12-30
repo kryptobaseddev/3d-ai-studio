@@ -1,0 +1,23 @@
+[package]
+name = "studio3d-native"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "The slow number work of studio3d, in Rust. The Python versions stay as the reference and the fallback."
+
+[lib]
+name = "studio3d_native"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+numpy = "0.30"
+pyo3 = { version = "0.30", features = ["abi3-py310"] }
+rayon = "1.12"
+
+[profile.release]
+lto = true
+codegen-units = 1
+
+[lints.rust]
+unsafe_code = "deny"

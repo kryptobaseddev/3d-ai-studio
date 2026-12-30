@@ -55,6 +55,25 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - Requests must name an IP address, a plain machine name, a `.local` name, the one in `STUDIO3D_URL` or one in `STUDIO3D_HOSTS`.
 - Accounts are in `accounts.db`, chats in `chats.db`, keys in `maker.json`, all in the config folder and readable only by its owner.
 
+## The Rust part
+
+`harness/native` is an optional Rust package for the slow number work. `bin/build-native` builds it for this computer; the Docker
+image has it already. `studio3d doctor` says if it is on, and `STUDIO3D_NATIVE=0` turns it off.
+
+Python stays the reference. Each function here calls Rust through `studio3d/native.py`, and runs its Python version when Rust is
+missing or fails. `tests/test_native.py` puts the same models through both. If you change one side, change the other.
+
+| Rust | Python version | Used for |
+| --- | --- | --- |
+| `draw` | `_draw` in tools/export.py, dots in easy/pipeline.py | preview pictures |
+| `score_turns` | `_measure` in easy/strength.py | choosing which way up to print |
+| `broken_edges` | `_non_manifold_edge_count` in validate.py | mesh check |
+| `mesh_xml` | `_mesh_xml` in tools/export.py | colour 3MF |
+
+Not worth moving: shape building, booleans and ray casting (manifold3d and Embree are compiled already), slicing (Bambu Studio),
+and anything that waits for a printer or a web service. To add one: measure first, keep the Python, add both to the test, then
+break the Rust on purpose once and check that the test fails.
+
 ## Tests
 
 `python -m pytest tests`. `tests/test_app.py` and `tests/test_chat.py` run the real built server, so build `web/` first.

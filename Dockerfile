@@ -15,6 +15,17 @@ RUN mkdir -p /out/node_modules && cp -rL node_modules/srvx /out/node_modules/ &&
 
 FROM node:22-slim AS node
 
+# The Rust part, built for the machine the image is for. Only the finished package goes into the image.
+FROM rust:1-slim AS rust
+FROM python:3.14 AS native
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
+RUN pip install --no-cache-dir "maturin>=1.9,<2"
+WORKDIR /native
+COPY harness/native/ ./
+RUN maturin build --release --locked --out /wheels
+
 # Bambu Studio 02.09.02.62 (AGPL-3.0, github.com/bambulab/BambuStudio), unpacked by the LinuxServer.io project.
 FROM --platform=linux/amd64 linuxserver/bambustudio@sha256:249ce317403dae972aa567d92472ab04dae87e057cfbe62c6d8b262e08ba72c1 AS studio-amd64
 FROM ubuntu:26.04 AS studio-arm64
@@ -34,7 +45,8 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=studio /opt/bambustudio /opt/bambustudio
 WORKDIR /app
 COPY harness/requirements.txt harness/requirements.txt
-RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir -r harness/requirements.txt
+COPY --from=native /wheels /tmp/wheels
+RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir -r harness/requirements.txt /tmp/wheels/*.whl
 # Its own environment: it needs an older mcp package than the app.
 RUN python3 -m venv /opt/blender-link && /opt/blender-link/bin/pip install --no-cache-dir mcp-for-blender==2.7.1 \
     && ln -s /opt/blender-link/bin/mcp-for-blender /usr/local/bin/
