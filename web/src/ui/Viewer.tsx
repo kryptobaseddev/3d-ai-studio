@@ -35,7 +35,7 @@ function ThreeMf({ url, color }: { url: string; color: string }) {
 function Glb({ url }: { url: string }) {
   const { scene } = useLoader(GLTFLoader, url);
   const copy = useMemo(() => scene.clone(), [scene]);
-  return <primitive object={copy} />;
+  return <group rotation={[Math.PI / 2, 0, 0]}><primitive object={copy} /></group>;   // glTF files are Y-up
 }
 
 /** Move the camera so all of the model shows, whatever its size or the shape of the frame. */

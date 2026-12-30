@@ -96,7 +96,7 @@ def _filament(req: Request) -> dict:
 def _discover(req: Request) -> dict:
     """Everything found on the network, or the one printer at an address. Never needs the access code."""
     host = req.json().get("host")
-    hint = (req.headers.get("Host") or "").rsplit(":", 1)[0]       # how the person's browser reaches us, useful in Docker
+    hint = (req.headers.get("X-Forwarded-Host") or "").rsplit(":", 1)[0]       # how the person's browser reaches us, useful in Docker
     known = printer.saved_serials()
     return {"printers": [{**p, "saved": p["serial"] in known} for p in ([at(host)] if host else find((hint,)))]}
 

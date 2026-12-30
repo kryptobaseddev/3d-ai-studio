@@ -644,19 +644,21 @@ def cmd_plan(args) -> int:
 
 
 def cmd_app(args) -> int:
-    """The web app: `serve` runs it, `open` starts it if needed and signs this computer's browser in,
-    `pair` prints a sign-in code, `reset` is for a forgotten password."""
-    from .app import auth
+    """The web app: `serve` runs it, `open` starts it if needed and opens it here, `reset` is for a forgotten password."""
+    from .profiles import config_dir
     if args.action == "reset":
-        auth.reset()
-        return _emit({"ok": True, "next": "open the app and choose a new password"})
+        for end in ("", "-wal", "-shm"):
+            p = os.path.join(config_dir(), "accounts.db" + end)
+            if os.path.exists(p):
+                os.remove(p)
+        return _emit({"ok": True, "next": "restart the app, then create your account again. Printers, prints and keys are kept"})
     if args.action == "open":
         return _app_open(args)
-    if args.action == "pair":
-        return _emit({"code": auth.new_code(10), "good_for_minutes": 10})
     from .app.server import serve
-    serve(args.port, args.out, args.host)
-    return 0
+    try:
+        return serve(args.port, args.out, args.host)
+    except RuntimeError as e:
+        return _emit({"error": str(e)}, ok=False)
 
 
 def _app_open(args) -> int:
@@ -664,8 +666,7 @@ def _app_open(args) -> int:
     import time
     import urllib.request
     import webbrowser
-    from .app import auth
-    base = f"http://127.0.0.1:{args.port}"
+    base = f"http://localhost:{args.port}"
 
     def up() -> bool:
         try:
@@ -682,8 +683,8 @@ def _app_open(args) -> int:
                 break
         else:
             return _emit({"error": "the app did not start; run `studio3d app serve` to see why"}, ok=False)
-    webbrowser.open(base + "/" if auth.is_new() else f"{base}/#code={auth.new_code(10)}")
-    return _emit({"ok": True, "url": base + "/"})
+    webbrowser.open(base)
+    return _emit({"ok": True, "url": base})
 
 
 def cmd_easy(args) -> int:
@@ -693,8 +694,7 @@ def cmd_easy(args) -> int:
     try:
         if a == "serve":
             from .app.server import serve
-            serve(args.port, args.out, args.host)
-            return 0
+            return serve(args.port, args.out, args.host)
         if a == "prepare":
             pull = [float(x) for x in args.pull.split(",")] if args.pull else None
             return _emit(pipeline.prepare(args.target, args.printer, args.material, args.goal, pull=pull,
@@ -761,6 +761,26 @@ def cmd_maker(args) -> int:
                                f"({e.ask['cost'] or 'free'}). Once they have, call this again with the same inputs."}, ok=False)
     except Exception as e:
         return _emit({"error": (str(e) or type(e).__name__)[-3000:]}, ok=False)
+
+
+def cmd_tools(args) -> int:
+    """The design tools: search them, read one's settings, make a design."""
+    from . import tools as T
+    from .tools import core
+    try:
+        if args.action == "list":
+            return _emit({"tools": T.find(args.target or "", args.group), "groups": core.GROUPS})
+        t = T.get(args.target or "") if args.target or not args.change else None
+        if args.action == "show":
+            return _emit(t.public())
+        params = json.loads(sys.stdin.read() if args.params == "-" else args.params)
+        for p in core.TOOLS[t.id].params if t else ():        # a bare name is a file sent to the app
+            v = params.get(p.name)
+            if p.type in core.FILES and v and os.path.basename(v) == v and not os.path.exists(v):
+                params[p.name] = os.path.join(args.uploads or "", v)
+        return _emit(T.make(t.id if t else None, params, out=args.out, name=args.name, change=args.change))
+    except Exception as e:
+        return _emit({"error": (str(e) or type(e).__name__)[-2000:]}, ok=False)
 
 
 def _read_script(args) -> str:
@@ -957,7 +977,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--json", help="the same values as one JSON object")
     sp.set_defaults(func=cmd_spools)
     ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
-    ap.add_argument("action", choices=["serve", "open", "pair", "reset"])
+    ap.add_argument("action", choices=["serve", "open", "reset"])
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets phones on your network reach it")
     ap.add_argument("--out", default="output/easy")
@@ -991,6 +1011,17 @@ def build_parser() -> argparse.ArgumentParser:
     mk.add_argument("--project", default="shared", help="keeps versions of one model together")
     mk.add_argument("--out", default="output/easy")
     mk.set_defaults(func=cmd_maker)
+
+    dt = sub.add_parser("tools", help="93 ready-made design tools: name signs, boxes, charms, threads, jigsaws and more")
+    dt.add_argument("action", choices=["list", "show", "make"])
+    dt.add_argument("target", nargs="?", help="words to search for, or a tool id")
+    dt.add_argument("--group", help="only one kind of tool")
+    dt.add_argument("--params", default="{}", help="settings as JSON, or - to read them from stdin")
+    dt.add_argument("--name", help="name of the design")
+    dt.add_argument("--change", help="name of an earlier design to adjust; give only the settings that change")
+    dt.add_argument("--out", default="output/tools")
+    dt.add_argument("--uploads", help="folder that bare file names are looked up in")
+    dt.set_defaults(func=cmd_tools)
 
     return p
 

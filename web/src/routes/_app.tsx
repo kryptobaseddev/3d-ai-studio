@@ -1,32 +1,33 @@
 import { GearSix } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { z } from "zod";
-import { brand, load } from "../lib/api";
+import { brand } from "../lib/api";
 import { nav } from "../nav";
-import { SignIn } from "../SignIn";
-import { ErrorNote } from "../ui";
+import { getMe } from "../server/me";
 
-/** Everything except signing in lives below this route, so nothing loads for a stranger. */
-export const Route = createFileRoute("/_app")({ component: Shell });
-const session = load("/api/session", z.object({ signed_in: z.boolean(), new: z.boolean(), password: z.boolean() }));
+/** Everything except signing in lives below this route. The server checks who is asking before any of it loads. */
+export const Route = createFileRoute("/_app")({
+  ssr: "data-only",
+  beforeLoad: async ({ location }) => {
+    const me = await getMe();
+    if (!me.user) throw redirect({ to: "/welcome", search: location.href === "/" ? {} : { to: location.href } });
+    return { me: { ...me.user, session: me.session } };
+  },
+  component: Shell,
+});
 
 function Shell() {
-  const { data, error, refetch } = useQuery({ ...session, staleTime: Infinity });
+  const router = useRouter();
   const path = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
-    const out = () => void refetch();
+    const out = () => void router.invalidate();          // asks again who is signed in, and leaves if nobody is
     addEventListener("signed-out", out);
     return () => removeEventListener("signed-out", out);
-  }, [refetch]);
+  }, [router]);
   const on = (t: (typeof nav)[number]) => [t.to!, ...(t.also ?? [])].some((b) => path === b || (b !== "/" && path.startsWith(`${b}/`)));
   const here = nav.find(on);
   useEffect(() => { document.title = here && here.to !== "/" ? `${here.title} - ${brand.name}` : brand.name; }, [here]);
 
-  if (error && !data) return <main className="alone"><ErrorNote>{error.message}</ErrorNote></main>;
-  if (!data) return null;
-  if (!data.signed_in) return <SignIn isNew={data.new} hasPassword={data.password} done={() => void refetch()} />;
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>

@@ -23,11 +23,9 @@ function manifest(): Plugin {
   };
 }
 
-const target = process.env.APP_SERVER ?? "http://127.0.0.1:8765";
 export default defineConfig({
-  // `spa` builds plain files. The Python server sends them, so nothing here needs Node once built.
-  plugins: [tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react(), manifest()],
+  plugins: [tanstackStart(), react(), manifest()],
   define: { __BRAND__: JSON.stringify(brand) },
-  server: { port: 5173, proxy: { "/api": target, "/files": target } },
+  server: { port: 5173 },
   build: { chunkSizeWarningLimit: 1100 },
 });

@@ -10,11 +10,16 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as HealthRouteImport } from './routes/health'
+import { Route as McpRouteImport } from './routes/mcp'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppFindRouteImport } from './routes/_app/find'
 import { Route as AppPrintRouteImport } from './routes/_app/print'
 import { Route as AppPrintersRouteImport } from './routes/_app/printers'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as ApiSplatRouteImport } from './routes/api/$'
+import { Route as FilesSplatRouteImport } from './routes/files.$'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat.$chatId'
 import { Route as AppPrintsIndexRouteImport } from './routes/_app/prints.index'
 import { Route as AppPrintsJobRouteImport } from './routes/_app/prints.$job'
@@ -23,9 +28,25 @@ import { Route as AppSpoolsIndexRouteImport } from './routes/_app/spools.index'
 import { Route as AppSpoolsRefRouteImport } from './routes/_app/spools.$ref'
 import { Route as AppToolsIndexRouteImport } from './routes/_app/tools.index'
 import { Route as AppToolsIdRouteImport } from './routes/_app/tools.$id'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HealthRoute = HealthRouteImport.update({
+  id: '/health',
+  path: '/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -52,6 +73,16 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => AppRoute,
+} as any)
+const ApiSplatRoute = ApiSplatRouteImport.update({
+  id: '/api/$',
+  path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FilesSplatRoute = FilesSplatRouteImport.update({
+  id: '/files/$',
+  path: '/files/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppChatChatIdRoute = AppChatChatIdRouteImport.update({
   id: '/chat/$chatId',
@@ -93,33 +124,50 @@ const AppToolsIdRoute = AppToolsIdRouteImport.update({
   path: '/tools/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/health': typeof HealthRoute
+  '/mcp': typeof McpRoute
+  '/welcome': typeof WelcomeRoute
   '/find': typeof AppFindRoute
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
   '/settings': typeof AppSettingsRoute
+  '/api/$': typeof ApiSplatRoute
+  '/files/$': typeof FilesSplatRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
   '/s/$ref': typeof AppSRefRoute
   '/spools/$ref': typeof AppSpoolsRefRoute
   '/tools/$id': typeof AppToolsIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/prints/': typeof AppPrintsIndexRoute
   '/spools/': typeof AppSpoolsIndexRoute
   '/tools/': typeof AppToolsIndexRoute
 }
 export interface FileRoutesByTo {
+  '/health': typeof HealthRoute
+  '/mcp': typeof McpRoute
+  '/welcome': typeof WelcomeRoute
   '/find': typeof AppFindRoute
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
   '/settings': typeof AppSettingsRoute
+  '/api/$': typeof ApiSplatRoute
+  '/files/$': typeof FilesSplatRoute
   '/': typeof AppIndexRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
   '/s/$ref': typeof AppSRefRoute
   '/spools/$ref': typeof AppSpoolsRefRoute
   '/tools/$id': typeof AppToolsIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/prints': typeof AppPrintsIndexRoute
   '/spools': typeof AppSpoolsIndexRoute
   '/tools': typeof AppToolsIndexRoute
@@ -127,16 +175,22 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/health': typeof HealthRoute
+  '/mcp': typeof McpRoute
+  '/welcome': typeof WelcomeRoute
   '/_app/find': typeof AppFindRoute
   '/_app/print': typeof AppPrintRoute
   '/_app/printers': typeof AppPrintersRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/api/$': typeof ApiSplatRoute
+  '/files/$': typeof FilesSplatRoute
   '/_app/': typeof AppIndexRoute
   '/_app/chat/$chatId': typeof AppChatChatIdRoute
   '/_app/prints/$job': typeof AppPrintsJobRoute
   '/_app/s/$ref': typeof AppSRefRoute
   '/_app/spools/$ref': typeof AppSpoolsRefRoute
   '/_app/tools/$id': typeof AppToolsIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
   '/_app/prints/': typeof AppPrintsIndexRoute
   '/_app/spools/': typeof AppSpoolsIndexRoute
   '/_app/tools/': typeof AppToolsIndexRoute
@@ -145,46 +199,64 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/health'
+    | '/mcp'
+    | '/welcome'
     | '/find'
     | '/print'
     | '/printers'
     | '/settings'
+    | '/api/$'
+    | '/files/$'
     | '/chat/$chatId'
     | '/prints/$job'
     | '/s/$ref'
     | '/spools/$ref'
     | '/tools/$id'
+    | '/api/auth/$'
     | '/prints/'
     | '/spools/'
     | '/tools/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/health'
+    | '/mcp'
+    | '/welcome'
     | '/find'
     | '/print'
     | '/printers'
     | '/settings'
+    | '/api/$'
+    | '/files/$'
     | '/'
     | '/chat/$chatId'
     | '/prints/$job'
     | '/s/$ref'
     | '/spools/$ref'
     | '/tools/$id'
+    | '/api/auth/$'
     | '/prints'
     | '/spools'
     | '/tools'
   id:
     | '__root__'
     | '/_app'
+    | '/health'
+    | '/mcp'
+    | '/welcome'
     | '/_app/find'
     | '/_app/print'
     | '/_app/printers'
     | '/_app/settings'
+    | '/api/$'
+    | '/files/$'
     | '/_app/'
     | '/_app/chat/$chatId'
     | '/_app/prints/$job'
     | '/_app/s/$ref'
     | '/_app/spools/$ref'
     | '/_app/tools/$id'
+    | '/api/auth/$'
     | '/_app/prints/'
     | '/_app/spools/'
     | '/_app/tools/'
@@ -192,6 +264,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  HealthRoute: typeof HealthRoute
+  McpRoute: typeof McpRoute
+  WelcomeRoute: typeof WelcomeRoute
+  ApiSplatRoute: typeof ApiSplatRoute
+  FilesSplatRoute: typeof FilesSplatRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -201,6 +279,27 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/health': {
+      id: '/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -237,6 +336,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/api/$': {
+      id: '/api/$'
+      path: '/api/$'
+      fullPath: '/api/$'
+      preLoaderRoute: typeof ApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/files/$': {
+      id: '/files/$'
+      path: '/files/$'
+      fullPath: '/files/$'
+      preLoaderRoute: typeof FilesSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/chat/$chatId': {
       id: '/_app/chat/$chatId'
@@ -294,6 +407,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppToolsIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -333,16 +453,23 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  HealthRoute: HealthRoute,
+  McpRoute: McpRoute,
+  WelcomeRoute: WelcomeRoute,
+  ApiSplatRoute: ApiSplatRoute,
+  FilesSplatRoute: FilesSplatRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

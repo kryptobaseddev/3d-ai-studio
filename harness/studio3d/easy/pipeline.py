@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -37,6 +38,26 @@ def load(path: str) -> tuple[trimesh.Trimesh, list[str]]:
     return mesh, notes
 
 
+def keep_as_laid(path: str) -> None:
+    """Mark a model that is already laid out for printing. Turning a hinge, a chain or a plate
+    of loose pieces, or adding fins to it, would spoil it."""
+    with open(path + ".as-is", "w") as f:
+        f.write(_digest(path))
+
+
+def is_laid_out(path: str) -> bool:
+    try:
+        with open(path + ".as-is") as f:
+            return f.read() == _digest(path)          # a new file under the old name is not marked
+    except OSError:
+        return False
+
+
+def _digest(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
 def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = "everyday",
             pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
             name: str | None = None, do_slice: bool = True,
@@ -45,6 +66,9 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     p = settings.printer(printer)
     preset = settings.build(printer, material, goal, brand)
     mesh, notes = load(path)
+    if is_laid_out(path):
+        orient = fins = False
+        notes.append("Kept the way it was designed to print.")
     slug = slugify(name or os.path.splitext(os.path.basename(path))[0]) or "model"
     job = os.path.join(out, slug)
     os.makedirs(job, exist_ok=True)

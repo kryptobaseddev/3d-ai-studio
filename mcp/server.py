@@ -19,6 +19,7 @@ Tools:
   studio3d_subjects              — list reference subjects
 Resources mirror the registry as skill://<id> and agent://<id>.
 """
+import base64
 import json
 import os
 import re
@@ -125,6 +126,9 @@ TOOLS = [
     {"name": "easy_printer", "description": "Live status, filaments, camera and everyday controls for a saved Bambu printer. Omit `name` to list saved printers; `discover` finds printers on the network. Pause freely if a print is clearly failing. Resume, cancel, speed, light and dry only when the person asked. `value`: speed silent/standard/sport/ludicrous, light on/off, dry PETG (H3C drying bay, 65 C for 12 h) or stop. A control is done only if the result says the printer confirmed it. People add printers and type access codes themselves on the local page.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "action": {"type": "string", "enum": ["status", "filaments", "camera", "discover", "pause", "resume", "cancel", "speed", "light", "dry"]}, "value": {"type": "string"}, "save": {"type": "string", "description": "path for the camera picture"}}}},
     {"name": "easy_set_filament", "description": "Tell a printer which generic filament and color is loaded in a slot. Only when the person said what is in it. unit and slot come from easy_printer filaments.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "unit": {"type": "integer"}, "slot": {"type": "integer"}, "material": {"type": "string", "enum": ["PLA", "PETG"]}, "color": {"type": "string", "description": "#rrggbb"}}, "required": ["name", "unit", "slot", "material", "color"]}},
     {"name": "easy_request_print", "description": "Ask to start a prepared, sliced job on a saved printer. It needs Developer Mode. This only makes a request: a person must approve it on the local page. Without Developer Mode use easy_open.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "dir": {"type": "string"}, "unit": {"type": "integer"}, "slot": {"type": "integer"}}, "required": ["name", "dir"]}},
+    {"name": "design_tools", "description": "Search 93 ready-made design tools before modelling from scratch: name signs, keychains, picture charms, cookie cutters, lithophanes, boxes, jars, drawers, brackets, bolts, dice, jigsaws, flexi toys, costume parts, changes to a model (split, hollow, add text, texture, mold, stand) and shop sums. Plain words; empty lists all.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "group": {"type": "string", "enum": ["names", "pictures", "home", "parts", "play", "wear", "change", "sell"]}}}},
+    {"name": "design_tool_details", "description": "The settings of one design tool, with defaults, limits and choices. Read this before design_make.", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
+    {"name": "design_make", "description": "Make a printable design with a design tool. Give only the settings that differ from the defaults; sizes are mm. File settings take a path on this computer. Writes STL, colour 3MF and GLB and returns a picture: look at it before replying, and pass on `warnings` and `notes`. To adjust an earlier design, pass `change` with its name and only the new settings. It also shows in the app under Prints. Next step is easy_prepare on its STL. Never prints.", "inputSchema": {"type": "object", "properties": {"tool": {"type": "string"}, "params": {"type": "object"}, "name": {"type": "string"}, "change": {"type": "string", "description": "name of the earlier design"}}}},
     {"name": "maker_tools", "description": "List the modelling tools the app's own chat uses (build from a script and see four views, sliders, photo or words to a sculpted shape with Meshy, Blender, print check, get ready to print), with their inputs, and which extras are connected. Run them with maker_use.", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "maker_attach", "description": "Attach a photo or 3D file on this computer, such as an STL or 3MF exported from Claude 3D Builds. Returns an attachment id for maker_use.", "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}}, "required": ["file"]}},
     {"name": "maker_use", "description": "Run one modelling tool from maker_tools. Results include pictures of the model: look at them before replying. Paid steps wait for the person to say yes in the app.", "inputSchema": {"type": "object", "properties": {"tool": {"type": "string"}, "inputs": {"type": "object"}, "project": {"type": "string", "description": "short lowercase name that keeps versions of one model together"}}, "required": ["tool", "inputs", "project"]}},
@@ -216,6 +220,27 @@ def call_tool(name: str, args: dict):
         if args.get("slot") is not None:
             a += ["--slot", f"{int(args.get('unit') or 0)},{int(args['slot'])}"]
         return _studio3d(*a)
+    if name == "design_tools":
+        a = ["tools", "list", args.get("query") or ""]
+        return _studio3d(*a, *(["--group", args["group"]] if args.get("group") else []))
+    if name == "design_tool_details":
+        return _studio3d("tools", "show", args["id"])
+    if name == "design_make":
+        a = ["tools", "make", *([args["tool"]] if args.get("tool") else []), "--params", "-",
+             "--out", os.path.join(APP_OUT, "_designs"), "--uploads", os.path.join(APP_OUT, "_uploads")]
+        for k in ("name", "change"):
+            if args.get(k):
+                a.append(f"--{k}={args[k]}")
+        text = _studio3d(*a, stdin=json.dumps(args.get("params") or {}), timeout=300)
+        r = json.loads(text)
+        if not r.get("ok"):
+            raise RuntimeError(r.get("error", "failed"))
+        out = [{"type": "text", "text": text}]
+        for k, kind in (("preview", "image/png"), ("photo", "image/jpeg")):
+            if (r.get("files") or {}).get(k):
+                with open(os.path.join(r["dir"], r["files"][k]), "rb") as f:
+                    out.append({"type": "image", "data": base64.b64encode(f.read()).decode(), "mimeType": kind})
+        return out
     if name == "maker_tools":
         return json.dumps([json.loads(_studio3d("maker", "tools")), json.loads(_studio3d("maker", "status"))])
     if name == "maker_attach":
@@ -277,7 +302,8 @@ def handle(req: dict) -> dict | None:
                     "For Bambu printing use easy_prepare (any model + a plain goal), then easy_open; "
                     "easy_printer reads a saved printer. spools_* track the person's filament: check spools_list "
                     "before choosing a material or starting a big print. maker_tools and maker_use are the app chat's "
-                    "modelling tools."
+                    "modelling tools. design_tools finds ready-made generators (signs, boxes, charms, toys, model "
+                    "changes): try it first when someone wants a common object, then design_make."
                 ),
             })
         elif method in ("notifications/initialized", "initialized"):

@@ -18,6 +18,8 @@ anthropic>=2.25,<3    # the chat (needs the person's own API key)
 mcp>=2.4,<3           # optional Meshy and Blender connections
 jsonschema>=4.20      # checks tool inputs before they run
 pillow-heif>=1.0      # iPhone photos
+scikit-image>=0.26    # tracing pictures for the design tools
+segno>=1.6            # QR codes
 # external tool (not pip): Blender (headless Workbench) for multi-view renders;
 # the render step falls back to matplotlib if `blender` is not on PATH.
 
