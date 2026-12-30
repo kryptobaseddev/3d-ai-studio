@@ -47,6 +47,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=studio /opt/bambustudio /opt/bambustudio
+# Its license and where its source is. Change both, and the link in README.md, together with the version above.
+COPY docker/BAMBU-STUDIO-LICENSE /opt/bambustudio/LICENSE
+COPY docker/BAMBU-STUDIO-SOURCE /opt/bambustudio/SOURCE
 WORKDIR /app
 COPY harness/requirements.txt harness/requirements.txt
 COPY --from=native /wheels /tmp/wheels
