@@ -11,7 +11,7 @@ import shutil
 import time
 
 from .. import kb, origin
-from ..easy import pipeline, settings
+from ..easy import about, pipeline, settings
 from ..sandbox import run_script_text
 from ..spec import slugify
 from . import asks, engines, extras, keys, measure, meshy, shape, shop
@@ -657,7 +657,9 @@ class Work:
         with self.lock:
             plan = pipeline.prepare(self._copy(now), printer, material, goal, pull=pull, out=self.out,
                                     brand=brand, fins=fins, changes=changes, saved=saved,
-                                    name=f"{slugify(now['name']) or 'model'}-{self.chat[:6]}")
+                                    into=f"{slugify(now['name']) or 'model'}-{self.chat[:6]}")
+        if not os.path.exists(os.path.join(plan["dir"], about.FILE)):      # a person's own name for it stays
+            about.write(plan["dir"], now["name"])
         return self._made_ready(plan, c, version=now["version"], upload=self._upload(now))
 
     def _copy(self, info: dict) -> str:

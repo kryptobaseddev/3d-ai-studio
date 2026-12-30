@@ -71,7 +71,7 @@ button. Those tools are in `maker/shop.py` and are not offered to outside agents
 **From any page:** `web/src/features/chat/Dock.tsx` is the button and side panel on every page except Home and a chat's own page.
 `dock.ts` turns the page's address into a short reference such as `print:JOB`, which goes along with each message; `maker/screen.py`
 looks it up and tells Claude in a line. A new kind of page needs a line in both. To open the panel from a page, call
-`openDock("first words")`. `change_print` remakes a print in place with other settings or the chat's model, and the page follows.
+`openDock("first words")`. `change_print` renames a print, or remakes it in place with other settings or the chat's model, and the page follows.
 
 **Pictures:** Claude can't draw. `make_picture` uses Meshy's text to image (or image to image, to change one) after a yes. `sculpt`
 then shows that picture beside its own question, so nothing becomes 3D without the person approving the picture.

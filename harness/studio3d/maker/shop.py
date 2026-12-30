@@ -84,7 +84,8 @@ TOOLS = [
        {"job": STR, **SETUP, "changes": CHANGES, "reset": {"type": "boolean", "description": "drop earlier single settings and use only the changes given here"},
         "fins": {"type": "boolean", "description": "false leaves out the snap-off supports"},
         "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3, "description": "direction of the main force on it"},
-        "new_shape": {"type": "boolean", "description": "true puts this chat's current model in it"}}, ["job"]),
+        "new_shape": {"type": "boolean", "description": "true puts this chat's current model in it"},
+        "name": {**STR, "description": "rename it. With nothing but name or note, it isn't remade"}, "note": {**STR, "description": "the person's own note, kept with the print. Replaces the old one"}}, ["job"]),
     _t("ask_to_print", "Put a job from get_ready_to_print in front of the person with a Print button. It never starts a print "
        "itself. If it can't, it says why and what the person can do instead.",
        {"job": STR, "printer": STR, "unit": {"type": "integer"},
@@ -253,9 +254,14 @@ def my_prints(work, job=None):
     return {"jobs": [j for _, j in sorted(jobs, key=lambda x: -x[0])[:8]]}
 
 
-def change_print(work, job, printer=None, material=None, goal=None, brand=None, changes=None, reset=False, fins=None, pull=None, new_shape=False):
-    from ..easy import pipeline
-    p = screen.plan(work.out, job)
+def change_print(work, job, printer=None, material=None, goal=None, brand=None, changes=None, reset=False, fins=None, pull=None, new_shape=False, name=None, note=None):
+    from ..easy import about, pipeline
+    p, folder = screen.plan(work.out, job), os.path.join(work.out, job)
+    if name is not None or note is not None:
+        said = about.write(folder, name, note)
+        if not new_shape and not reset and all(x is None for x in (printer, material, goal, brand, changes, fins, pull)):
+            work.emit(type="job", job=job)
+            return {"job": job, **said}
     asked = p.get("asked") or {}
     printer, same = printer or p["printer"].lower(), material in (None, p["material"])
     old = {} if reset else dict(p.get("changes") or {})
@@ -266,13 +272,11 @@ def change_print(work, job, printer=None, material=None, goal=None, brand=None, 
         now = work.info()
         check, path = work._fit_to_print(now, printer, material), work._copy(now)
     else:
-        path = os.path.join(work.out, "_uploads", os.path.basename(p.get("source") or ""))
-        if not os.path.isfile(path):
-            raise ValueError("the file this print was made from is gone. Bring it in with open_model, then call this again with new_shape true")
+        path = pipeline.source_of(folder, os.path.join(work.out, "_uploads"))
     work.emit(type="working", text="Making the print again")
     with work.lock:
         plan = pipeline.prepare(path, printer, material, goal or p["goal"], pull=pull or asked.get("pull"), fins=asked.get("fins", True) if fins is None else fins,
-                                out=work.out, brand=brand or (asked.get("brand") if same else None), name=job,
+                                out=work.out, brand=brand or (asked.get("brand") if same else None), into=job,
                                 changes={k: {**old.get(k, {}), **(changes or {}).get(k, {})} for k in options.KINDS})
     return work._made_ready(plan, check)
 

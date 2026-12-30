@@ -293,6 +293,13 @@ def test_a_print_is_changed_in_place(world):
     ev = use(world, other, "my_prints", job=job)
     assert '"orientation"' in said(ev) and ev[-1]["content"][1]["type"] == "image"
     assert use(world, other, "change_print", job="../x")[-1]["error"]
+    name = lambda: next(j for j in call(world, "/api/jobs")[1]["jobs"] if j["job"] == job)["name"]
+    assert name() == "Desk hook"
+    made = plan()
+    ev = use(world, other, "change_print", job=job, name="Coat hook", note="Holds 2 kg")
+    assert kinds(ev, "job") and name() == "Coat hook" and plan() == made and "Holds 2 kg" in facts("print:" + job)
+    use(world, chat, "get_ready_to_print", printer="h3c", material="PETG", goal="strong")
+    assert name() == "Coat hook"                                                          # a person's name stays
 
 
 def test_a_yes_covers_one_attempt_at_exactly_that(tmp_path):
