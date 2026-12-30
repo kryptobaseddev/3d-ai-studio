@@ -35,6 +35,8 @@ def observe(printer: str, report: dict, active: list[str]) -> None:
         pct = min(100.0, max(0.0, float(report.get("mc_percent") or 0)))
     except (TypeError, ValueError):
         pct = 0.0
+    if state in ("PREPARE", "SLICING"):          # until plastic flows, the printer still names the last job's slot,
+        active, pct = [], 0.0                    # and its percentage counts heating up
     over = None
     with store.db() as c:
         row = c.execute("SELECT * FROM prints WHERE printer=? AND state='running'", (printer,)).fetchone()

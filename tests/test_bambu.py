@@ -286,6 +286,12 @@ def test_h3c_nine_slots_zones_and_packed_temperatures():
     assert "about 1h 35m left, layer 3 of 90" in s["text"]
 
 
+def test_the_last_jobs_layer_is_not_shown_while_getting_ready():
+    s = state.summary(h3c_report(gcode_state="PREPARE", layer_num=278, total_layer_num=18))
+    assert s["layer"] is None and "278" not in s["text"]
+    assert state.summary(h3c_report(layer_num=278, total_layer_num=18))["layer"] is None
+
+
 def test_problem_codes_link_to_bambus_page():
     p = state.problems({"hms": [{"attr": 0x05000500, "code": 0x00010007}], "print_error": 0x05004003})
     assert p[0]["code"] == "0500_0500_0001_0007" and p[0]["level"] == "fatal"
