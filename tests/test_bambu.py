@@ -295,8 +295,20 @@ def test_the_last_jobs_layer_is_not_shown_while_getting_ready():
 
 def test_problem_codes_link_to_bambus_page():
     p = state.problems({"hms": [{"attr": 0x05000500, "code": 0x00010007}], "print_error": 0x05004003})
-    assert p[0]["code"] == "0500_0500_0001_0007" and p[0]["level"] == "fatal"
-    assert p[1]["code"] == "0500-4003"
+    assert p[1]["code"] == "0500_0500_0001_0007" and p[1]["level"] == "fatal"
+    assert p[0]["code"] == "0500-4003"
+
+
+def test_problems_are_told_in_bambus_words(tmp_path, monkeypatch):
+    (tmp_path / "hms").mkdir()
+    (tmp_path / "hms" / "hms_en_32X.json").write_text(json.dumps({"data": {
+        "device_hms": {"en": [{"ecode": "2A00210000020012", "intro": "Slot 2 feeding failed. Please scan the QR code to view the wiki for troubleshooting."}]},
+        "device_error": {"en": [{"ecode": "2A018006", "intro": "The spool is stuck. Then tap \"Continue\"."}]}}}))
+    monkeypatch.setenv("STUDIO3D_BBL_PROFILES", str(tmp_path / "profiles" / "BBL"))
+    r = {"gcode_state": "PAUSE", "hms": [{"attr": 0x2A002100, "code": 0x00020012}], "print_error": 0x2A018006}
+    assert [x["help"] for x in state.problems(r, "32X000000000000000")] == ['The spool is stuck. Then tap "Continue".', "Slot 2 feeding failed."]
+    assert "Read the message" in state.problems(r, "039000000000000")[0]["help"] and state.problems(r)[1]["help"].startswith("http")
+    assert "The spool is stuck" in state.summary(r, "32X000000000000000")["text"]
 
 
 def test_empty_report_does_not_crash():
