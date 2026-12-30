@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 import urllib.request
 
 import pytest
@@ -567,6 +568,43 @@ def test_h3c_print_uses_its_own_slot_numbers_and_checks_the_hotend(fake, tmp_pat
     g, = fake.got
     assert g["ams_mapping"] == [33] and g["ams_mapping2"] == [{"ams_id": 32, "slot_id": 5}]
     assert g["url"].startswith("ftp:///thing-")
+
+
+def test_each_color_gets_its_own_slot(fake, tmp_path):
+    from studio3d.spools import store
+    save(fake, "Big", model="h3c")
+    fake.report = h3c_report(gcode_state="IDLE")
+    trays = fake.report["ams"]["ams"][0]["tray"]
+    trays[0]["tray_color"], trays[1]["tray_color"], trays[5]["tray_color"] = "FFFFFFFF", "042F56FF", "000000FF"
+    j = job(tmp_path, "H3C", "PETG")
+    colored = [{"filament": 1, "color": "#042f56", "material": "PETG", "slot": None, "tuned_for": None},
+               {"filament": 3, "color": "#fafafa", "material": "PETG", "slot": None, "tuned_for": None}]
+    (j / "plan.json").write_text(json.dumps({"printer": "H3C", "material": "PETG", "colors": colored, "filaments_in_file": 3}))
+    info = '<config><plate><metadata key="index" value="1"/><filament id="1" type="PETG" used_g="2"/><filament id="3" type="PETG" used_g="5"/></plate></config>'
+    with zipfile.ZipFile(j / "print.gcode.3mf", "w") as z:
+        z.writestr("Metadata/slice_info.config", info)
+    t = printer.request_start("Big", str(j))
+    assert [m["slot"] for m in t["filaments"]] == [[32, 1], [32, 0]] and "warning" not in t                    # by color, in any order
+    assert [m["label"] for m in printer.waiting(str(j))["filaments"]] == ["Slot 2", "Slot 1"]
+    with pytest.raises(PrinterError, match="one slot"):
+        printer.request_start("Big", str(j), slots={"1": [32, 0], "3": [32, 0]})
+    with pytest.raises(PrinterError, match="does not hold"):
+        printer.request_start("Big", str(j), slots={"1": [32, 3]})
+    t = printer.request_start("Big", str(j), slots={"1": [32, 5]})
+    assert [m["slot"] for m in t["filaments"]] == [[32, 5], [32, 0]] and "not the color" in t["warning"]        # black for navy
+    t = printer.request_start("Big", str(j))
+    printer.approve(str(j), t["ticket"])
+    printer.start(str(j))
+    g, = fake.got
+    assert g["ams_mapping"] == [29, -1, 28] and g["use_ams"] is True
+    assert g["ams_mapping2"] == [{"ams_id": 32, "slot_id": 1}, {"ams_id": 255, "slot_id": 255}, {"ams_id": 32, "slot_id": 0}]
+    with store.db() as c:
+        assert json.loads(c.execute("SELECT usage FROM prints WHERE state='expected'").fetchone()["usage"]) == [{"slot": "32:1", "grams": 2.0}, {"slot": "32:0", "grams": 5.0}]
+    trays[0]["tray_type"] = "PLA"
+    fake.push(fake.report | {"command": "push_status"})
+    time.sleep(.3)
+    with pytest.raises(PrinterError, match="does not hold"):
+        printer.request_start("Big", str(j), slots={"1": [32, 5], "3": [32, 0]})
 
 
 def test_no_usb_drive_is_said_before_printing(fake, tmp_path):
