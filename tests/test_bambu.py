@@ -43,7 +43,7 @@ class FakePrinter:
 
     def __init__(self, tmp, serial=SERIAL, code=CODE):
         self.code, self.report, self.got, self.files, self.signed_only = code, a1_report(), [], {}, False
-        self.logins = []
+        self.logins, self.slow = [], 0
         cert, key = str(tmp / f"{serial}.pem"), str(tmp / f"{serial}.key")
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert,
                         "-days", "2", "-subj", f"/CN={serial}"], check=True, capture_output=True)
@@ -58,6 +58,7 @@ class FakePrinter:
 
     def serve(self, srv, fn):
         def one(raw):
+            time.sleep(self.slow)
             try:
                 with self.ctx.wrap_socket(raw, server_side=True) as c:
                     fn(c)
@@ -259,12 +260,27 @@ def test_an_address_is_enough_to_identify_a_printer(fake, monkeypatch):
         finder.at("printer; rm")
 
 
+def test_a_slow_printer_with_a_long_serial_is_found_and_connects(tmp_path):
+    """The first real H3C has an 18-character serial number; the first real A1 took over a second to introduce itself."""
+    long = "32X" + "A9A99A9A9999999"
+    f = FakePrinter(tmp_path, serial=long)
+    f.slow = 1.3
+    try:
+        p = finder.identify("127.0.0.1", f.ports[MQTT], reach=1.0)
+        assert (p["serial"], p["model"]) == (long, "h3c")
+        save(f, "Long", "h3c", serial=p["serial"])
+        assert printer.read("Long", "status")
+    finally:
+        printer.close_all()
+        f.close()
+
+
 def test_finding_works_without_announcements(monkeypatch):
     monkeypatch.setattr(finder, "listen", lambda: [])
     monkeypatch.setattr(finder.os.path, "exists", lambda p: True)          # as inside Docker
     asked = []
 
-    def fake_identify(host, port, timeout):
+    def fake_identify(host, port, reach):
         asked.append(host)
         return {"name": "H3C", "serial": "32X" + "0" * 12, "host": host, "model": "h3c"} if host == "192.168.7.40" else None
     monkeypatch.setattr(finder, "identify", fake_identify)
