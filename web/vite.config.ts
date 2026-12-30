@@ -11,7 +11,7 @@ function manifest(): Plugin {
   const icon = (src: string, sizes: string, purpose = "any") => ({ src, sizes, type: src.endsWith("svg") ? "image/svg+xml" : "image/png", purpose });
   const text = JSON.stringify({
     id: "/", name: brand.name, short_name: brand.name, description: brand.tagline, start_url: "/", scope: "/", display: "standalone",
-    background_color: "#121417", theme_color: "#121417",
+    background_color: "#121315", theme_color: "#121315",
     icons: [icon("/icon-192.png", "192x192"), icon("/icon-512.png", "512x512"), icon("/icon-maskable.png", "512x512", "maskable"), icon("/icon.svg", "any")],
     shortcuts: [{ name: "Printing", url: "/printing" }, { name: "Find a model", url: "/find" }, { name: "Printers", url: "/printers" }],
   });

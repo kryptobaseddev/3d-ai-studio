@@ -1,0 +1,17 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f7f6f3, #121315);
+  --surface: light-dark(#ffffff, #1b1c1f);
+  --sunk: light-dark(#eceae5, #25272a);
+  --line: light-dark(#dad7d1, #36383d);
+  --ink: light-dark(#19191b, #f7f6f2);
+  --soft: light-dark(#595b5e, #b0b2b8);
+  --accent: #ff642b;
+  --on-accent: #19191b;
+  --accent-ink: light-dark(#a7350b, #ff986d);
+  --accent-wash: light-dark(#ffe5d9, #3b251d);
+  --bad: light-dark(#a51d2d, #ff9aa2);
+  --bad-wash: light-dark(#fde7e9, #3a1d21);
+  --r: 10px;
+  --R: 18px;
+}
