@@ -1,6 +1,7 @@
 //! What a design is saved as: STEP (exact), 3MF and STL (triangles).
 use crate::flat::R;
-use springrep::mesh::{MeshOptions, tessellate};
+use springrep::ctx::{Ctx, mesh::tessellate};
+use springrep::mesh::MeshOptions;
 use springrep::step::{Instance, Part, write_assembly};
 use springrep::{math::Transform, math::Vec3, topo::Brep};
 use std::fmt::Write as _;
@@ -19,8 +20,8 @@ pub struct Tris {
 }
 
 /// Triangles that stay within `fine` mm of the true surface.
-pub fn triangles(b: &Brep, fine: f64) -> R<Tris> {
-    let m = tessellate(b, &MeshOptions::new(fine, 0.2)).map_err(|e| e.to_string())?;
+pub fn triangles(c: &Ctx, b: &Brep, fine: f64) -> R<Tris> {
+    let m = tessellate(c, b, &MeshOptions::new(fine, 0.2)).map_err(|e| e.to_string())?;
     Ok(Tris { points: m.positions.iter().map(|p| [p.x, p.y, p.z]).collect(), faces: m.triangles })
 }
 
@@ -43,13 +44,14 @@ impl Tris {
     }
 }
 
-pub fn step(parts: &[Made], name: &str) -> R<String> {
+/// `moves` is where each part goes on the plate; the parts stay as designed without it.
+pub fn step(parts: &[Made], moves: &[[f64; 3]], name: &str) -> R<String> {
     let color = |c: &str| {
         let n = u32::from_str_radix(&c[1..], 16).ok()?;
         Some([n >> 16, n >> 8 & 255, n & 255].map(|x| x as f64 / 255.0))
     };
     let p: Vec<Part> = parts.iter().map(|p| Part::new(&p.name, &p.solid, color(&p.color))).collect();
-    let i: Vec<Instance> = parts.iter().enumerate().map(|(i, p)| Instance::new(&p.name, i, Transform::translation(Vec3::ZERO))).collect();
+    let i: Vec<Instance> = parts.iter().enumerate().map(|(i, p)| Instance::new(&p.name, i, Transform::translation(moves.get(i).map_or(Vec3::ZERO, |m| Vec3::new(m[0], m[1], m[2]))))).collect();
     write_assembly(name, &p, &i).map_err(|e| e.to_string())
 }
 
@@ -70,7 +72,7 @@ fn plain(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// A standard 3MF: one object made of coloured parts, in millimetres.
+/// A standard 3MF: one object made of colored parts, in millimeters.
 pub fn three_mf(parts: &[Made], all: &[Tris], name: &str) -> R<Vec<u8>> {
     let mut x = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"><resources><basematerials id=\"1\">");
     for p in parts {

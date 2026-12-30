@@ -5,8 +5,12 @@ use serde_json::Value;
 use springrep::math::{Frame, Transform, Vec3};
 use springrep::profile::Profile;
 use springrep::topo::{Brep, EdgeId, FaceId};
-use springrep::{blend, boolean, edit, loft, primitive, sweep};
+use springrep::ctx::{Ctx, blend, boolean, edit, loft, primitive, sweep};
+use springrep::sweep::Helix;
 use std::f64::consts::{PI, TAU};
+use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const COMMON: [&str; 8] = ["op", "at", "turn", "size_by", "mirror", "repeat", "as", "if"];
@@ -23,7 +27,8 @@ const OPS: [(&str, &str, &str); 17] = [
 pub struct Run<'a> {
     pub names: Names,
     steps: usize,
-    end: Instant,
+    ctx: &'a Ctx,
+    fonts: &'a Path,
     pub warnings: &'a mut Vec<String>,
 }
 
@@ -35,14 +40,14 @@ fn at(z: f64) -> Frame {
     Frame::new(Vec3::new(0.0, 0.0, z), Vec3::Z, Vec3::X).unwrap()
 }
 
-fn up(p: &Profile, h: f64) -> R<Brep> {
-    sweep::extrude(p, &at(0.0), h, "s").map_err(e)
+fn up(c: &Ctx, p: &Profile, h: f64) -> R<Brep> {
+    sweep::extrude(c, p, &at(0.0), h, "s").map_err(e)
 }
 
-pub fn join(s: Vec<Brep>) -> R<Option<Brep>> {
+pub fn join(c: &Ctx, s: Vec<Brep>) -> R<Option<Brep>> {
     match s.len() {
         0 | 1 => Ok(s.into_iter().next()),
-        _ => boolean::union_all(&s.iter().collect::<Vec<_>>()).map(Some).map_err(e),
+        _ => boolean::union_all(c, &s.iter().collect::<Vec<_>>()).map(Some).map_err(e),
     }
 }
 
@@ -78,18 +83,52 @@ fn cap(b: &Brep, z: f64) -> Vec<FaceId> {
     }).collect()
 }
 
-fn soft(p: &Profile, h: f64, edge: f64) -> R<Brep> {
-    let s = up(p, h)?;
+/// The kernel stops with a panic in a few rare spots. Here that is an error like any other.
+pub fn calmly<T>(f: impl FnOnce() -> R<T>) -> R<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err("the engine gave up on this shape".into()))
+}
+
+/// A thick outline with a rounded top edge.
+fn soft(c: &Ctx, p: &Profile, h: f64, edge: f64) -> R<Brep> {
+    let s = up(c, p, h)?;
     let edge = edge.min(h * 0.95);
     if edge <= 0.05 {
         return Ok(s);
     }
-    blend::fillet_edges(&s, &edges(&s, "top")?, edge, "round").map_err(|x| format!("the top edge can't be rounded by {edge} mm here ({x})"))
+    let rim = edges(&s, "top")?;
+    // the time this takes grows steeply with the number of edges
+    let round = if rim.len() > 100 || rim.iter().filter(|&&i| s.edge(i).curve.as_ref().is_some_and(|c| !matches!(c, springrep::geom::Curve::Line(_)))).count() > 40 { Err(String::new()) } else { calmly(|| blend::fillet_edges(c, &s, &rim, edge, "round").map_err(e)) };
+    if round.is_ok() || c.is_canceled() {
+        return round;
+    }
+    // Some inner corners can't be rolled round, and long outlines take seconds. Then it is made of steps finer than a printed layer,
+    // with straight sides, which join far quicker.
+    let n = (edge / 0.2 * 1.5).max(3.0) as usize;
+    let p = &flat::straight(p)?;
+    let mut all = vec![up(c, p, h - edge + 0.001)?];
+    for i in 0..n {
+        let (a, b) = (edge * i as f64 / n as f64, edge * (i + 1) as f64 / n as f64);
+        let by = edge - (edge * edge - ((a + b) / 2.0).powi(2)).max(0.0).sqrt();
+        for q in flat::inset(p, by)? {
+            all.push(sweep::extrude(c, &q, &at(h - edge + a), b - a + if i + 1 < n { 0.001 } else { 0.0 }, "step").map_err(e)?);
+        }
+    }
+    join(c, all)?.ok_or_else(|| "the top edge can't be rounded here".into())
+}
+
+/// Every text in a shape: its sums, and words with {settings} in them.
+fn words<'v>(x: &'v Value, out: &mut Vec<&'v str>) {
+    match x {
+        Value::String(s) => out.push(s),
+        Value::Array(a) => a.iter().for_each(|x| words(x, out)),
+        Value::Object(o) => o.values().for_each(|x| words(x, out)),
+        _ => {}
+    }
 }
 
 impl<'a> Run<'a> {
-    pub fn new(names: Names, warnings: &'a mut Vec<String>) -> Self {
-        Run { names, steps: 0, end: Instant::now() + Duration::from_secs(20), warnings }
+    pub fn new(names: Names, ctx: &'a Ctx, fonts: &'a Path, warnings: &'a mut Vec<String>) -> Self {
+        Run { names, steps: 0, ctx, fonts, warnings }
     }
 
     pub fn val(&self, x: &Value) -> R<Val> {
@@ -156,6 +195,9 @@ impl<'a> Run<'a> {
         }
         let count = self.num(n, "repeat", 0.0, 500.0)? as usize;
         let counter = n.get("as").and_then(Value::as_str).unwrap_or("i").to_string();
+        if !(1..=8).contains(&counter.len()) || !counter.bytes().all(|b| b.is_ascii_lowercase()) || n.get("as").is_some_and(|a| !a.is_string()) {
+            return Err("a repeat's counter must be a short word".into());
+        }
         let before = self.names.get(&counter).cloned();
         let mut out = vec![];
         for i in 0..count {
@@ -166,18 +208,19 @@ impl<'a> Run<'a> {
             Some(x) => self.names.insert(counter, x),
             None => self.names.remove(&counter),
         };
-        join(out)
+        join(self.ctx, out)
     }
 
     fn one(&mut self, n: &Value, op: &str, depth: usize) -> R<Option<Brep>> {
         self.steps += 1;
-        if self.steps > 3000 || Instant::now() > self.end {
-            return Err("those settings make this template too much work; use fewer or bigger parts".into());
+        if self.steps > 3000 || self.ctx.is_canceled() {
+            return Err(crate::TOO_MUCH.into());
         }
         if let Some(test) = n.get("if") && !self.val(test)?.yes() {
             return Ok(None);
         }
-        let Some(mut s) = self.make(n, op, depth)? else { return Ok(None) };
+        let s = self.remembered(n, op, depth)?;
+        let Some(mut s) = s else { return Ok(None) };
         if n.get("size_by").is_some() {
             let k = self.num(n, "size_by", 0.01, 100.0)?;
             s.transform_similar([[k, 0.0, 0.0], [0.0, k, 0.0], [0.0, 0.0, k]], Vec3::ZERO).map_err(e)?;
@@ -201,32 +244,62 @@ impl<'a> Run<'a> {
         Ok(Some(s))
     }
 
+    /// `make`, unless the same shape was made a moment ago: for the last hook, or before a slider moved something else.
+    fn remembered(&mut self, n: &Value, op: &str, depth: usize) -> R<Option<Brep>> {
+        static LAST: Mutex<VecDeque<(String, Option<Brep>)>> = Mutex::new(VecDeque::new());
+        let shelf = || LAST.lock().unwrap_or_else(|x| x.into_inner());
+        let mut key = String::new();
+        let mut sums = vec![];
+        for (k, x) in n.as_object().into_iter().flatten().filter(|(k, _)| !COMMON[1..].contains(&k.as_str())) {
+            key += &format!("{k}={x};");
+            words(x, &mut sums);
+        }
+        let mut used: Vec<&str> = sums.iter().flat_map(|x| x.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')).filter(|w| self.names.contains_key(*w)).collect();
+        used.sort_unstable();
+        used.dedup();
+        let values = used.iter().map(|w| format!("{w}:{:?};", self.names[*w])).collect::<String>();
+        key += &values;
+        let found = shelf().iter().find(|x| x.0 == key).map(|x| x.1.clone());
+        if let Some(s) = found {
+            return Ok(s);
+        }
+        let clock = Instant::now();
+        let s = self.make(n, op, depth)?;
+        if clock.elapsed() > Duration::from_millis(5) {
+            let mut all = shelf();
+            all.push_front((key, s.clone()));
+            all.truncate(48);
+        }
+        Ok(s)
+    }
+
     fn make(&mut self, n: &Value, op: &str, depth: usize) -> R<Option<Brep>> {
         let tall = |r: &Self| r.mm(n, "height");
         Ok(Some(match op {
             "box" => {
                 let (c, h) = self.corners(n)?.unwrap();
-                soft(&flat::band(&c)?, h, self.or(n, "edge", 0.0)?)?
+                soft(self.ctx, &flat::band(&c)?, h, self.or(n, "edge", 0.0)?)?
             }
             "cylinder" => {
                 let (a, h) = (self.mm(n, "width")? / 2.0, tall(self)?);
                 let b = self.or(n, "top", 2.0 * a)? / 2.0;
-                if a == b { up(&Profile::circle(v(0.0, 0.0), 2.0 * a), h)? } else { primitive::cone(&at(0.0), a, b, h, "s").map_err(e)? }
+                if a == b { up(self.ctx, &Profile::circle(v(0.0, 0.0), 2.0 * a), h)? } else { primitive::cone(self.ctx, &at(0.0), a, b, h, "s").map_err(e)? }
             }
-            "ball" => primitive::sphere(&at(0.0), self.mm(n, "width")? / 2.0, "s").map_err(e)?,
+            "ball" => primitive::sphere(self.ctx, &at(0.0), self.mm(n, "width")? / 2.0, "s").map_err(e)?,
             "tube" => {
                 let (w, hole) = (self.mm(n, "width")?, self.mm(n, "hole")?);
                 if hole >= w {
                     return Err("a hole came out wider than the part round it; make the part bigger or the hole smaller".into());
                 }
                 let p = Profile::named_circle(v(0.0, 0.0), w, "out").with_holes(Profile::named_circle(v(0.0, 0.0), hole, "in").loops);
-                up(&p.normalized().map_err(e)?, tall(self)?)?
+                up(self.ctx, &p.normalized().map_err(e)?, tall(self)?)?
             }
-            "prism" => up(&flat::prism(self.num(n, "sides", 3.0, 64.0)? as usize, self.mm(n, "width")?), tall(self)?)?,
+            "prism" => up(self.ctx, &flat::prism(self.num(n, "sides", 3.0, 64.0)? as usize, self.mm(n, "width")?), tall(self)?)?,
             "plate" => {
                 let d = if n.get("depth").is_some() { Some(self.mm(n, "depth")?) } else { None };
-                let p = flat::named(&self.word(n, "kind", "rounded")?, self.mm(n, "width")?, d)?;
-                soft(&p, tall(self)?, self.or(n, "edge", 0.0)?)?
+                let (h, edge) = (tall(self)?, self.or(n, "edge", 0.0)?);
+                let all = flat::named(&self.word(n, "kind", "rounded")?, self.mm(n, "width")?, d)?;
+                return join(self.ctx, all.iter().map(|p| soft(self.ctx, p, h, edge)).collect::<R<_>>()?);
             }
             "text" => {
                 let words = self.word(n, "text", "")?;
@@ -235,14 +308,14 @@ impl<'a> Run<'a> {
                 }
                 let most = (self.or(n, "max_width", 1e9)?, self.or(n, "max_height", 1e9)?);
                 let h = tall(self)?;
-                let ink = flat::text(&words, self.mm(n, "size")?, &self.word(n, "font", "bold")?, most)?;
-                return join(ink.iter().map(|p| up(p, h)).collect::<R<_>>()?);
+                let ink = flat::text(&words, self.mm(n, "size")?, &self.word(n, "font", "bold")?, most, self.fonts)?;
+                return join(self.ctx, ink.iter().map(|p| up(self.ctx, p, h)).collect::<R<_>>()?);
             }
             "outline" => {
                 let k = self.or(n, "round", 0.0)?;
                 let p = self.points(n)?;
                 let p = if k > 0.0 { flat::softened(&p, k)? } else { flat::polygon(&p) };
-                soft(&p, tall(self)?, self.or(n, "edge", 0.0)?)?
+                soft(self.ctx, &p, tall(self)?, self.or(n, "edge", 0.0)?)?
             }
             "turned" => {
                 let p = self.points(n)?;
@@ -250,20 +323,20 @@ impl<'a> Run<'a> {
                     return Err("a turned shape can't cross its own middle".into());
                 }
                 let f = Frame::new(Vec3::ZERO, -Vec3::Y, Vec3::X).map_err(e)?;
-                sweep::revolve(&flat::polygon(&p), &f, Vec3::ZERO, Vec3::Z, TAU, "s").map_err(e)?
+                sweep::revolve(self.ctx, &flat::polygon(&p), &f, Vec3::ZERO, Vec3::Z, TAU, "s").map_err(e)?
             }
             "thread" => self.thread(self.mm(n, "width")?, self.num(n, "pitch", 0.7, 20.0)?, tall(self)?)?,
-            "join" => return join(self.many(n, "of", depth)?),
+            "join" => return join(self.ctx, self.many(n, "of", depth)?),
             "cut" => {
                 let take = self.many(n, "take", depth)?;
                 let Some(from) = self.shape(&n["from"], depth + 1)? else { return Ok(None) };
-                if take.is_empty() { from } else { boolean::difference_all(&from, &take.iter().collect::<Vec<_>>()).map_err(e)? }
+                if take.is_empty() { from } else { boolean::difference_all(self.ctx, &from, &take.iter().collect::<Vec<_>>()).map_err(e)? }
             }
             "overlap" => {
                 let mut all = self.many(n, "of", depth)?.into_iter();
                 let Some(mut a) = all.next() else { return Ok(None) };
                 for b in all {
-                    a = boolean::intersection(&a, &b).map_err(e)?;
+                    a = boolean::intersection(self.ctx, &a, &b).map_err(e)?;
                 }
                 a
             }
@@ -278,10 +351,10 @@ impl<'a> Run<'a> {
                         "none" => vec![],
                         x => return Err(format!("open must be top, bottom or none, not {x:?}")),
                     };
-                    edit::shell(&s, &open, self.mm(n, "wall")?, edit::Wall::Inward, "inside").map_err(e)?
+                    edit::shell(self.ctx, &s, &open, self.mm(n, "wall")?, springrep::edit::Wall::Inward, "inside").map_err(e)?
                 } else {
                     let (which, by) = (edges(&s, &self.word(n, "edges", "all")?)?, self.mm(n, "by")?);
-                    if op == "round" { blend::fillet_edges(&s, &which, by, "round") } else { blend::chamfer_edges(&s, &which, by, "bevel") }
+                    if op == "round" { blend::fillet_edges(self.ctx, &s, &which, by, "round") } else { blend::chamfer_edges(self.ctx, &s, &which, by, "bevel") }
                         .map_err(|x| format!("those edges can't take {by} mm; try a smaller number ({x})"))?
                 }
             }
@@ -318,18 +391,31 @@ impl<'a> Run<'a> {
             all.push((c, z, z + h));
         }
         let Some(first) = all.first().cloned() else { return Ok(None) };
-        let prism = |c: &[Corner], a: f64, b: f64| sweep::extrude(&flat::band(c)?, &at(a), b - a, "s").map_err(e);
+        let prism = |c: &[Corner], a: f64, b: f64| sweep::extrude(self.ctx, &flat::band(c)?, &at(a), b - a, "s").map_err(e);
         if all.iter().all(|x| (x.1 - first.1).abs() < 1e-9 && (x.2 - first.2).abs() < 1e-9) {
             let c: Vec<Corner> = all.iter().flat_map(|x| x.0.clone()).collect();
             return prism(&c, first.1, first.2).map(Some);
         }
-        let [a, b] = all.as_slice() else { return Err("this prototype pulls a skin over two heights only".into()) };
+        let [a, b] = all.as_slice() else { return Err("a skin over more than two heights is made by the older engine".into()) };
         let (a, b) = if a.1 <= b.1 { (a, b) } else { (b, a) };
-        let wide = |c: &[Corner]| c.iter().map(|c| c.0 + c.2).fold(f64::MIN, f64::max) - c.iter().map(|c| c.0 - c.2).fold(f64::MAX, f64::min);
-        let (za, zb) = if wide(&a.0) >= wide(&b.0) { (a.2, b.2) } else { (a.1, b.1) };
-        let cut = |c: &[Corner], z: f64| Ok::<_, String>(loft::Section::new(flat::band(c)?, at(z)));
-        let side = loft::loft_developable(&[cut(&a.0, za)?, cut(&b.0, zb)?], "side").map_err(e)?;
-        join(vec![prism(&a.0, a.1, a.2)?, side, prism(&b.0, b.1, b.2)?])
+        if b.1 < a.2 || b.2 <= a.2 {
+            return Err("a skin round shapes beside each other is made by the older engine".into());
+        }
+        // Where the lower shape reaches further out, the skin leans in from its top to the other's top.
+        // Where it reaches less far, the skin leans out from its bottom to the other's bottom.
+        let lead = (0..360).map(|i| (i as f64).to_radians()).map(|t| flat::reach(&a.0, t) - flat::reach(&b.0, t));
+        let (least, most) = lead.fold((f64::MAX, f64::MIN), |m, x| (m.0.min(x), m.1.max(x)));
+        let cut = |c: &[Corner], z: f64| Ok::<_, String>(springrep::loft::Section::new(flat::band(c)?, at(z)));
+        let mut skins = vec![];
+        if most > 1e-6 || least > -1e-6 {
+            skins.push(prism(&a.0, a.1, a.2)?);
+            skins.push(loft::loft_developable(self.ctx, &[cut(&a.0, a.2)?, cut(&b.0, b.2)?], "in").map_err(e)?);
+        }
+        if least < -1e-6 {
+            skins.push(loft::loft_developable(self.ctx, &[cut(&a.0, a.1)?, cut(&b.0, b.1)?], "out").map_err(e)?);
+            skins.push(prism(&b.0, b.1, b.2)?);
+        }
+        join(self.ctx, skins)
     }
 
     /// A right-hand screw. One turned ridge joined to its core, then trimmed level.
@@ -339,12 +425,12 @@ impl<'a> Run<'a> {
         }
         let (r, deep) = (d / 2.0, 0.6134 * p);
         let root = r - deep;
-        let core = sweep::extrude(&Profile::circle(v(0.0, 0.0), 2.0 * root + 0.1), &at(-p), h + 2.0 * p, "core").map_err(e)?;
+        let core = sweep::extrude(self.ctx, &Profile::circle(v(0.0, 0.0), 2.0 * root + 0.1), &at(-p), h + 2.0 * p, "core").map_err(e)?;
         let f = Frame::new(Vec3::new(0.0, 0.0, -p), -Vec3::Y, Vec3::X).map_err(e)?;
         let ridge = flat::polygon(&[(root, -p * 0.4375), (r, -p * 0.1375), (r, p * 0.1375), (root, p * 0.4375)]);
-        let screw = sweep::Helix { origin: Vec3::ZERO, axis: Vec3::Z, rise: p / TAU, sign: 1.0 };
-        let ridge = sweep::helix(&ridge, &f, &screw, 2.0 * PI * (h / p + 2.0), "ridge").map_err(e)?;
-        let all = boolean::union(&core, &ridge).map_err(e)?;
-        boolean::intersection(&all, &up(&Profile::rect(v(0.0, 0.0), 2.0 * d, 2.0 * d), h)?).map_err(e)
+        let screw = Helix { origin: Vec3::ZERO, axis: Vec3::Z, rise: p / TAU, sign: 1.0 };
+        let ridge = sweep::helix(self.ctx, &ridge, &f, &screw, 2.0 * PI * (h / p + 2.0), "ridge").map_err(e)?;
+        let all = boolean::union(self.ctx, &core, &ridge).map_err(e)?;
+        boolean::intersection(self.ctx, &all, &up(self.ctx, &Profile::rect(v(0.0, 0.0), 2.0 * d, 2.0 * d), h)?).map_err(e)
     }
 }

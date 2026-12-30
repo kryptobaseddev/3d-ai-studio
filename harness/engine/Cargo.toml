@@ -2,16 +2,17 @@
 name = "bambuly-engine"
 version = "0.1.0"
 edition = "2024"
-description = "Prototype: Bambuly's template recipes to exact solids, STEP and 3MF. No Python, no C++."
+description = "Bambuly's template recipes to exact solids, STEP and 3MF. No Python, no C++."
 license = "MIT"
 publish = false
 
 [dependencies]
-fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+cavalier_contours = "0.7"
+i_overlay = "9"
+rustybuzz = "0.20"
 # Pinned on purpose: a young engine. Move it only when tests/ still agree.
 springrep = "=2.6.1"
-ttf-parser = "0.25"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [profile.release]

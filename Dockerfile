@@ -23,6 +23,7 @@ COPY --from=rust /usr/local/cargo /usr/local/cargo
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
 RUN pip install --no-cache-dir "maturin>=1.9,<2"
 WORKDIR /native
+COPY harness/engine/ /engine/
 COPY harness/native/ ./
 RUN maturin build --release --locked --out /wheels
 

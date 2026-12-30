@@ -1,15 +1,15 @@
-use bambuly_engine::{build, files, settings};
+use bambuly_engine::{Limit, build, files, font_folder, settings};
 use serde_json::{Map, Value, json};
 
 fn make(t: &Value, given: Value) -> Result<bambuly_engine::Design, String> {
-    build(&t["recipe"], settings(t, given.as_object().unwrap_or(&Map::new()))?)
+    build(&t["recipe"], settings(t, given.as_object().unwrap_or(&Map::new()))?, &Limit::seconds(20.0).ctx, &font_folder())
 }
 
 fn sound(id: &str, d: &bambuly_engine::Design) {
     for p in &d.parts {
         let issues = springrep::check::check(&p.solid);
         assert!(issues.is_empty(), "{id} {}: {issues:?}", p.name);
-        let (m, v) = (files::triangles(&p.solid, 0.01).unwrap(), springrep::measure::volume(&p.solid));
+        let (m, v) = (files::triangles(&springrep::ctx::Ctx::NONE, &p.solid, 0.01).unwrap(), springrep::measure::volume(&p.solid));
         assert!(m.closed(), "{id} {}: the surface is open", p.name);
         assert!((m.volume() / v - 1.0).abs() < 0.01, "{id} {}: triangles hold {} and the shape {v}", p.name, m.volume());
     }
@@ -26,7 +26,7 @@ fn shipped_templates() {
         let id = t["id"].as_str().unwrap();
         let d = make(&t, json!({})).unwrap_or_else(|e| panic!("{id}: {e}"));
         sound(id, &d);
-        let step = files::step(&d.parts, id).unwrap();
+        let step = files::step(&d.parts, &[], id).unwrap();
         let back = springrep::step::read(step.as_bytes(), "back").unwrap();
         assert!(back.rejected.is_empty() && back.brep.face_count() > 0, "{id}: its STEP holds no solid");
         n += 1;

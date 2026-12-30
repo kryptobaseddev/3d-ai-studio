@@ -168,6 +168,7 @@ class Part:
     solid: object
     color: str = "#3a86ff"
     piece: str = "main"
+    moved: tuple = (0.0, 0.0, 0.0)   # from where it was designed to its place on the plate
 
 
 @dataclass
@@ -175,6 +176,7 @@ class Build:
     parts: list
     notes: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
+    step: object = None              # (moves, name) -> the design as an exact STEP file, where the engine can write one
 
 
 def every() -> dict[str, Tool]:
@@ -269,6 +271,7 @@ def lay_out(parts: list, gap: float = 6.0) -> None:
     for k, g in groups.items():
         for x in g:
             x.solid = x.solid.translate(move[k])
+            x.moved = tuple(float(v) for v in move[k])
 
 
 def _rows(boxes: dict, row_w: float, gap: float) -> tuple[dict, tuple]:
@@ -315,6 +318,16 @@ def make(tool_id: str, params: dict | None = None, out: str = "output/tools", na
         shutil.rmtree(os.path.join(folder, "parts"), ignore_errors=True)
     meshes = [(S.to_trimesh(x.solid), x) for x in b.parts]
     files = export.write(meshes, folder, slug, look)
+    if look:
+        files.update({"step": "model.step"} if b.step else {})
+    else:
+        step = b.step and b.step([x.moved for x in b.parts], slug)
+        if step:
+            with open(os.path.join(folder, "model.step"), "w", encoding="utf-8") as f:
+                f.write(step)
+            files["step"] = "model.step"
+        elif os.path.exists(old_step := os.path.join(folder, "model.step")):
+            os.remove(old_step)
     mark = os.path.join(folder, "model.stl.as-is")
     if look:
         pass
@@ -366,7 +379,7 @@ def folder_of(out: str, name: str) -> str:
 
 def file_path(out: str, name: str, file: str) -> str:
     """One of the files make() wrote."""
-    if not re.fullmatch(r"(model\.(stl|3mf|glb)|preview\.png|photo\.jpg|parts/\d\d-[a-z0-9-]+\.stl)", file or ""):
+    if not re.fullmatch(r"(model\.(stl|3mf|glb|step)|preview\.png|photo\.jpg|parts/\d\d-[a-z0-9-]+\.stl)", file or ""):
         raise ValueError("unknown file")
     return os.path.join(folder_of(out, name), file)
 

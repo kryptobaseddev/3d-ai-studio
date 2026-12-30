@@ -7,11 +7,15 @@ list too, and there are limits on steps, triangles and time. GUIDE.md explains i
 from __future__ import annotations
 
 import ast
+import json
+import logging
 import math
 import operator
+import os
 import re
 import time
 
+from .. import native
 from ..tools import shapes as S
 from ..tools.shapes import M, ext, join
 
@@ -300,8 +304,54 @@ def _hull(r, n, d):
 
 # ---------------------------------------------------------------- the whole recipe
 
+FINE = 0.01                                        # mm between the triangles and the true shape
+EXACT_ONLY = {"round", "bevel", "hollow"}
+
+
 def build(recipe: dict, values: dict):
-    """A recipe and its settings to a Build of parts."""
+    """A recipe and its settings to a Build of parts, by the exact engine (harness/engine). What it can't make, and every
+    recipe where the Rust part is not installed, is made by the older triangle engine below."""
+    from ..tools.core import Build, Part
+    new = _uses(recipe, EXACT_ONLY)
+    if native.has("recipe"):
+        words = json.dumps(recipe), json.dumps(values)
+        fonts = os.path.dirname(S.font_file("bold"))
+        problem, got = native.call("recipe", *words, fonts, FINE, float(MAX_SECONDS), MAX_TRIANGLES) or ("the exact engine stopped", None)
+        if not problem:
+            parts, notes, warnings = got
+            try:
+                parts = [Part(n[:80], S.solid_from(v, f), c.lower(), p[:80]) for n, c, p, v, f in parts]
+            except ValueError as e:
+                problem = str(e)
+            else:
+                def step(moves: list, name: str) -> str | None:
+                    bad, text = native.call("recipe_step", *words, fonts, moves, name, float(MAX_SECONDS)) or ("it stopped", "")
+                    return None if bad else text
+                return Build(parts, notes, warnings, step)
+        if new:
+            raise RecipeError(problem)
+        logging.getLogger(__name__).info("made by the older engine: %s", problem)
+    elif new:
+        raise RecipeError(f"{', '.join(sorted(new))} needs Bambuly's Rust part; run bin/build-native once")
+    return by_triangles(recipe, values)
+
+
+def _uses(x, ops: set) -> set:
+    """Which of these shapes a recipe has anywhere in it."""
+    found, todo = set(), [x]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, dict):
+            if isinstance(x.get("op"), str):
+                found |= {x["op"]} & ops
+            todo.extend(x.values())
+        elif isinstance(x, list):
+            todo.extend(x)
+    return found
+
+
+def by_triangles(recipe: dict, values: dict):
+    """The older engine: everything as triangles from the start."""
     from ..tools.core import Build, Part
     if not isinstance(recipe, dict) or set(recipe) - {"parts", "notes", "warnings", "checks", "sums"}:
         raise RecipeError("a recipe holds only parts, sums, checks, notes and warnings")

@@ -31,6 +31,10 @@ def status() -> dict:
     return {"on": on(), "version": getattr(_module, "VERSION", None)}
 
 
+def has(name: str) -> bool:
+    return on() and hasattr(_module, name)
+
+
 def call(name: str, *args):
     """The Rust answer, or None when the caller should use its Python version."""
     if not on():

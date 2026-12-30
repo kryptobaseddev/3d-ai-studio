@@ -16,7 +16,7 @@ import "./tools.css";
 
 const Viewer = lazy(() => import("../../ui/Viewer"));
 
-interface Made { name?: string; files?: { stl?: string; "3mf"?: string; glb?: string; preview?: string; photo?: string; pieces?: string[] }; steps?: string[]; parts?: { name: string; file: string; color?: string }[]; size_mm?: number[]; notes?: string[]; warnings?: string[]; upload?: string; result?: Record<string, unknown> | string }
+interface Made { name?: string; files?: { stl?: string; "3mf"?: string; step?: string; glb?: string; preview?: string; photo?: string; pieces?: string[] }; steps?: string[]; parts?: { name: string; file: string; color?: string }[]; size_mm?: number[]; notes?: string[]; warnings?: string[]; upload?: string; result?: Record<string, unknown> | string }
 
 export function Tools({ id }: { id?: string }) {
   const { data, error } = useQuery(catalogQuery);
@@ -81,7 +81,7 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
   const done = useRef<{ of: Values; files: Made } | null>(null);
   const ready = async () => { if (done.current?.of !== v) done.current = { of: v, files: await make(v, false) }; return done.current.files; };
   const print = useAction(async () => navigate({ to: "/print", search: { upload: (await ready()).upload } }));
-  const save = useAction(async (k: "3mf" | "stl") => { const f = (await ready()).files?.[k]; if (f) location.assign(url(f, `${k}${n}`)); });
+  const save = useAction(async (k: "3mf" | "stl" | "step") => { const f = (await ready()).files?.[k]; if (!f) throw new Error("This one can't be saved as STEP. Use the 3MF or STL."); location.assign(url(f, `${k}${n}`)); });
   const piece = useAction(async (file: string) => { await ready(); await navigate({ to: "/print", search: { upload: (await api<{ upload: string }>("/api/tools/piece", { name: made?.name, file })).upload } }); });
   const talk = useAction(async () => {
     const r = await api<{ chat: string }>("/api/maker/open", { from: `template:${tool.id}`, params: filled(tool.params, v) });
@@ -120,7 +120,7 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
         {model && <><Button kind="main" icon={<Printer {...icon} />} disabled={!made || !!live.error} busy={print.busy} onClick={() => void print.run()}>Print this</Button>
           <Button aria-label="Ask for a change" title="Ask for a change" icon={<ChatCircle {...icon} />} busy={talk.busy} onClick={() => void talk.run()}>Ask</Button>
           <Button aria-label="Save as my template" title="Save as my template" icon={<BookmarkSimple {...icon} />} onClick={() => setSheet("save")}>Save</Button>
-          <Menu label="Download" items={(["3mf", "stl"] as const).map((k) => ({ label: k === "3mf" ? "Download 3MF, with colors" : "Download STL", icon: <DownloadSimple {...icon} />, run: () => void save.run(k) }))} /></>}
+          <Menu label="Download" items={([["3mf", "Download 3MF, with colors"], ["stl", "Download STL"], ...(made?.files?.step ? [["step", "Download STEP, for CAD programs"] as const] : [])] as const).map(([k, label]) => ({ label, icon: <DownloadSimple {...icon} />, run: () => void save.run(k) }))} /></>}
         {made?.files?.photo && <a className="btn main" href={`${url(made.files.photo)}&save=1`} download><DownloadSimple {...icon} />Save the photo</a>}
       </div>}
       {sheet === "save" && <SaveTemplate tool={tool} filled={() => filled(tool.params, v)} onClose={() => setSheet(null)} />}

@@ -4,6 +4,7 @@
 **/dist
 **/__pycache__
 harness/native/target
+harness/engine/target
 output
 .cleo
 .env

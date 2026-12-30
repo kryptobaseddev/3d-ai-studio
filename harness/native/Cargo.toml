@@ -1,6 +1,6 @@
 [package]
 name = "studio3d-native"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -11,9 +11,11 @@ name = "studio3d_native"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+bambuly-engine = { path = "../engine" }
 numpy = "0.30"
 pyo3 = { version = "0.30", features = ["abi3-py310"] }
 rayon = "1.12"
+serde_json = "1"
 
 [profile.release]
 lto = true
