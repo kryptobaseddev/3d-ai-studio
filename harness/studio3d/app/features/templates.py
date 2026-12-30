@@ -1,6 +1,7 @@
 """Templates: keep, tidy, share and bring in. Making something from one is in features/tools.py."""
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 from urllib.parse import unquote
@@ -9,6 +10,7 @@ from ... import templates as X, tools as T
 from ...tools import core
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, one_of, text, yes
+from .designs import find
 
 
 def _save(req: Request) -> dict:
@@ -73,11 +75,33 @@ def _t_guide(call: Call) -> str:
         return f.read()
 
 
-def _t_save(call: Call, **d) -> list:
+def _t_list(call: Call, query: str = "", show: str = "all") -> dict:
+    marks, data, rows = X.marks(), X.tools(), []
+    for t in (T.get(i) for i in core.every()):
+        r = {"id": t.id, "name": t.name, "blurb": t.blurb, "group": t.group, "kind": X.folder(t.id)[1] if t.id in data else "built-in",
+             **{k: True for k in ("star", "hide") if t.id in marks[k]}}
+        hay = f"{t.name} {t.blurb} {t.keywords}".lower()
+        if (show == "all" or r["kind"] == show or r.get({"starred": "star", "hidden": "hide"}.get(show))) and all(w in hay for w in query.lower().split()):
+            rows.append(r)
+    return {"templates": rows}
+
+
+def _t_save(call: Call, design: str | None = None, **d) -> list:
+    if sum(bool(x) for x in (design, d.get("base"), d.get("recipe"))) != 1:
+        raise ValueError("give one of design, base or recipe")
+    if design:
+        made = os.path.join(find(call.app, design), "design.json")
+        if not os.path.isfile(made):
+            raise ValueError("that model was not made with design_make; give its `file` from design_get to template_bring instead")
+        with open(made, encoding="utf-8") as f:
+            m = json.load(f)
+        d["base"] = m["tool"]
     if d.get("base"):
         for p in T.get(d["base"]).params:
             if p.type in core.FILES and (d.get("values") or {}).get(p.name):
                 d["values"][p.name] = call.file(str(d["values"][p.name]))
+    if design:
+        d["values"] = {**m["params"], **(d.get("values") or {})}
     with call.app.lock:
         r = X.save(**d)
     pic = X.picture(r["id"])
@@ -121,14 +145,18 @@ FEATURE = Feature("templates", {
     "POST /api/templates/mark": _mark,
     "POST /api/templates/delete": _delete,
 }, tools=[
+    Tool("templates_list", "The templates in the app and how the person keeps them: built-in, shipped or their own, starred or hidden. "
+         "Make something from one with design_make, using its id.", _t_list,
+         {"query": text(), "show": one_of(("all", "mine", "shipped", "built-in", "starred", "hidden"))}, kind="read"),
     Tool("template_guide", "How to write a template: a design with a short form, as JSON shapes and sums. Read this before template_save with a recipe.",
          _t_guide, kind="read"),
-    Tool("template_save", "Add a template to the person's own, for them to reuse in the app. Either a new shape (recipe and params, see "
-         "template_guide) or saved choices for an existing design (base and values, from design_tools). The app checks it and returns a "
+    Tool("template_save", "Add a template to the person's own, for them to reuse in the app. Give one of: a new shape (recipe and params, see "
+         "template_guide), saved choices for an existing design (base and values, from design_tools), or design, the name of something made "
+         "with design_make. The app checks it and returns a "
          "picture: look at it, and fix it with `change` if it is wrong. Then make it with design_make. Only when the person wants "
          "something they can reuse.", _t_save,
          {"name": text(), "blurb": text("one plain sentence"), "group": GROUP, "keywords": text(), "params": {"type": "array", "items": {"type": "object"}},
-          "recipe": {"type": "object"}, "base": text(), "values": {"type": "object"}, "ask": {**WORDS, "description": "with base: settings to show first"},
+          "recipe": {"type": "object"}, "base": text(), "design": text(), "values": {"type": "object"}, "ask": {**WORDS, "description": "with base or design: settings to show first"},
           "change": text("id of the person's own template to replace")}, ("name",)),
     Tool("template_edit", "Rename or describe one of the person's own templates, or star or hide any design tool.", _t_edit,
          {"id": text(), "name": text(), "blurb": text(), "group": GROUP, "keywords": text(), "star": yes(), "hide": yes()}, ("id",)),

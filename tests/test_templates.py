@@ -282,9 +282,20 @@ def test_agents_can_add_and_manage_templates(tmp_path):
     saved = call("template_save", name="Cup", recipe=CUP, params=CUP_PARAMS)
     assert [c["type"] for c in saved] == ["text", "image"] and X.folder("cup")
     with pytest.raises(ValueError, match="part"):
-        call("template_save", name="Bad", recipe={})
+        call("template_save", name="Bad", recipe={"parts": []})
     call("template_edit", id="cup", name="Mug", star=True)
     assert X.details("cup")["name"] == "Mug" and X.marks()["star"] == ["cup"]
+    ids = lambda show: [t["id"] for t in first(call("templates_list", show=show))["templates"]]
+    assert ids("mine") == ids("starred") == ["cup"]
+    call("template_edit", id="cup", hide=True)
+    assert ids("hidden") == ["cup"]
+    core.make("cup", {"width": 55}, str(tmp_path / "out" / "_designs"))
+    [made] = os.listdir(tmp_path / "out" / "_designs")
+    mine = first(call("template_save", name="Wide cup", design=made))["id"]
+    assert next(p.default for p in T.get(mine).params if p.name == "width") == 55
+    with pytest.raises(ValueError, match="one of"):
+        call("template_save", name="Nothing")
+    X.delete(mine)
     assert first(call("template_share", ids=["cup"]))["link"]
     [shared] = (tmp_path / "out" / "_shared").iterdir()
     assert first(call("template_delete", id="cup"))["deleted"] == "cup" and not X.folder("cup")
