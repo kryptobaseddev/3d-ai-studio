@@ -24,3 +24,4 @@
 .chosen { display: grid; gap: 8px; margin: 0; } .chosen > div { display: flex; justify-content: space-between; gap: 16px; } .chosen dt { color: var(--soft); } .chosen dd { margin: 0; text-align: right; font-weight: 500; }
 .look { list-style: none; display: grid; gap: 6px; padding: 10px 14px; border-radius: var(--r); background: var(--accent-wash); }
 .found .kind { margin-left: auto; flex: none; } a.found { color: var(--ink); text-decoration: none; }
+.place-view { height: min(44vh, 520px); border-radius: var(--R); overflow: hidden; background: light-dark(#dfe2e7, #1f2327); touch-action: none; }

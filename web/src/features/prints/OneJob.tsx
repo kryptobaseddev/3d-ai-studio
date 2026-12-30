@@ -1,4 +1,4 @@
-import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, PaperPlaneTilt, PencilSimple, Printer, TextT, Trash } from "@phosphor-icons/react";
+import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, PaperPlaneTilt, PencilSimple, Printer, TextT, Trash, Wall } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type ReactNode } from "react";
@@ -16,6 +16,7 @@ import { count } from "./Tune";
 import "./prints.css";
 
 const Viewer = lazy(() => import("../../ui/Viewer"));
+const PlaceFins = lazy(() => import("./PlaceFins"));
 const Opened = z.object({ opened: z.boolean(), reason: z.string().nullish() });
 
 export function OneJob({ id, slot }: { id: string; slot?: string }) {
@@ -32,7 +33,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
   const refetch = () => void qc.invalidateQueries({ queryKey: jobs.queryKey });
   const { data: h } = useQuery(home);
   const [said, say] = useState<string>();
-  const [sheet, setSheet] = useState<"edit" | "export">();
+  const [sheet, setSheet] = useState<"edit" | "export" | "fins">();
   const navigate = useNavigate();
   const open = useAction(async (to: "studio" | "connect") => {
     const r = await call(Opened, to === "studio" ? "/api/open" : "/api/open-connect", { job: id });
@@ -53,9 +54,11 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
       { label: "Edit", icon: <PencilSimple size={20} aria-hidden />, run: () => void navigate({ to: "/print", search: { job: id } }) },
       { label: j.hidden ? "Show" : "Hide", icon: j.hidden ? <Eye size={20} aria-hidden /> : <EyeSlash size={20} aria-hidden />, busy: tidy.hide.busy, run: () => void tidy.hide.run() },
       { label: "Delete", icon: <Trash size={20} aria-hidden />, danger: true, run: tidy.ask },
-      { label: "Export", icon: <Export size={20} aria-hidden />, run: () => setSheet("export") }]}
+      { label: "Export", icon: <Export size={20} aria-hidden />, run: () => setSheet("export") },
+      ...(j.fins?.file !== undefined ? [{ label: "Place fins", icon: <Wall size={20} aria-hidden />, run: () => setSheet("fins") }] : [])]}
       view={<Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/files/${id}/print.stl?view=${j.made}`} bed={j.printer === "A1" ? 256 : 320} /></Suspense>}>
           {tidy.sheet}
+          {sheet === "fins" && <Suspense fallback={null}><PlaceFins job={j} onClose={() => setSheet(undefined)} done={refetch} /></Suspense>}
           {j.waiting && <ApprovePrint job={j} ask={j.waiting} done={refetch} />}
           <section className="card">
             <h2>{j.slice.sliced ? "Ready to print" : "One step left"}</h2>

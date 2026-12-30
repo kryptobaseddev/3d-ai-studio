@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const gone = (p) => rmSync(p, { recursive: true, force: true });
-const run = (c) => execSync(c, { stdio: "inherit", env: { ...process.env, OUT_DIR: "dist-next" } });
+const id = Date.now().toString(36);          // the same in the browser and the server, or every page would load twice
+const run = (c) => execSync(c, { stdio: "inherit", env: { ...process.env, OUT_DIR: "dist-next", BUILD_ID: id } });
 gone("dist-next");
 try { run("npx vite build"); run("npx tsc --noEmit"); } catch { gone("dist-next"); process.exit(1); }
 
