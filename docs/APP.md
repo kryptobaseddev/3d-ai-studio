@@ -222,7 +222,7 @@ none is ever half written. An update waits for the few things that would be lost
 | A model being made ready | Done again, once. The page finds it by the id it made up |
 | A chat answer | Written again from the last whole step, twice at most and within an hour. Later, a person presses "Finish it" |
 | A chat tool | Never run again by itself. Claude gets its result, or is told that it is unclear and to look first |
-| A Meshy job | Picked up by its number, so it is paid once |
+| A Meshy job | Picked up by its number, so it is paid once. An update waits until the number is written down (`meshy.paying`) |
 
 **For the printer code, in Python and Rust alike.** Two files in the settings folder, both 0600. Only the running app acts on them, once at its
 start (`printer.recover`), never the command line or an agent's own process:

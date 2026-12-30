@@ -31,7 +31,7 @@ shows the two commands instead of the button. The same happens where there is no
 What an update does:
 
 1. Downloads the new image, by its exact digest, while everything keeps running. Checks that there is room for a backup.
-2. Waits only for what can't be picked up again: a print file being sent (until a minute after), a design tool or a plate being worked out, a tool an outside agent
+2. Waits only for what can't be picked up again: a print file being sent (until a minute after), the few seconds in which Meshy takes a paid order, a design tool or a plate being worked out, a tool an outside agent
    started, and Blender's download. You can cancel until here. **Running prints are no reason to wait**: the printer does those by itself, and Bambuly picks them up
    again and still counts their filament. Models being made ready and chat answers carry on afterwards too, and heat you switched on still goes off in time.
 3. Stops Bambuly and copies all of `/data` to `bambuly_backups`. The last three copies stay. They hold keys and accounts.
