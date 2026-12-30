@@ -1,4 +1,4 @@
-import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, PaperPlaneTilt, PencilSimple, Printer, TextT, Trash, Wall } from "@phosphor-icons/react";
+import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, NotePencil, PaperPlaneTilt, PencilSimple, Printer, TextT, Trash, Wall } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type ReactNode } from "react";
@@ -81,7 +81,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
           </section>
           <section className="card">
             <dl className="chosen">{chosen.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-            <div className="row"><ChangeModel from={`print:${id}`} /><Button icon={<TextT size={20} />} onClick={() => setSheet("edit")}>Name and note</Button></div>
+            <div className="row"><ChangeModel from={`print:${id}`} /><Button icon={<TextT size={20} />} onClick={() => void navigate({ to: "/add", search: { from: `print:${id}` } })}>Add text or an image</Button><Button icon={<NotePencil size={20} />} onClick={() => setSheet("edit")}>Name and note</Button></div>
           </section>
       {sheet === "edit" && <Edit j={j} onClose={() => setSheet(undefined)} />}
       {sheet === "export" && <ExportSheet j={j} onClose={() => setSheet(undefined)} />}
