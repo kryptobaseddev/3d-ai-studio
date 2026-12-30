@@ -6,6 +6,7 @@
 **/dist-old
 **/__pycache__
 harness/native/target
+rust/target
 output
 .cleo
 .env
