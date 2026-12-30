@@ -184,7 +184,7 @@ def summary(p: dict) -> dict:
     layer, total = _num(p.get("layer_num"), int), _num(p.get("total_layer_num"), int)
     s = {"state": raw or "UNKNOWN", "state_text": STATES.get(raw, "Unknown"), "busy": busy,
          "job": (p.get("subtask_name") or p.get("gcode_file") or None) if raw not in ("", "IDLE") else None,
-         "progress_percent": _num(p.get("mc_percent"), int) if busy else None,
+         "progress_percent": _num(p.get("mc_percent"), int) if busy and raw != "PREPARE" else None,   # it jumps while heating
          "minutes_left": _num(p.get("mc_remaining_time"), int) if busy else None,
          "layer": layer if busy and raw != "PREPARE" and not (layer and total and layer > total) else None,   # else the last job's
          "layers": total if busy else None,
