@@ -28,9 +28,11 @@ The DXP4800 Pro and DXP8800 Ultra are Intel, so they run everything, slicing inc
 | `MODELS_DIR` | A folder of models to print. Empty: none |
 | `TEMPLATES_DIR` | A folder to put `.template` files in. Empty: none |
 | `BAMBULY_MEMORY` | The most memory it may use, `3g` if empty. Slicing an 80 mm solid ball (a 3 to 4 hour print) took 1.2 to 1.6 GB, a 150 mm one (14 hours) 5.4 GB. Give `8g` for prints that size |
-| `BAMBULY_VERSION` | `edge` for the newest, or a version such as `1.0.0` |
+| `BAMBULY_VERSION` | `latest` if empty: each release. `edge` for every change, `sha-…` or a version such as `1.0.0` to stay on one |
+| `COMPOSE_PROFILES` | `updates` for an Update button in Settings. Read [UPDATES.md](UPDATES.md) first |
+| `BACKUP_DIR` | A folder for the copies made before each update. Empty: the Docker volume `bambuly_backups` |
 
-Start and update it with `docker compose -f compose.nas.yaml pull` and `docker compose -f compose.nas.yaml up -d`.
+Start it, and update it by hand, with `docker compose -f compose.nas.yaml pull` and `docker compose -f compose.nas.yaml up -d`.
 
 In Nginx Proxy Manager, add a proxy host to `http`, `bambuly`, port `8765`, with your certificate, Force SSL and Websockets on, and
 under Advanced:

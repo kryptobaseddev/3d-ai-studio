@@ -1,4 +1,8 @@
-.git
+.git/*
+# only to know which version this is
+!.git/HEAD
+!.git/refs
+!.git/packed-refs
 .venv
 **/node_modules
 **/dist

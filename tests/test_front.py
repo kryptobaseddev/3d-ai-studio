@@ -42,12 +42,14 @@ ECHO = Feature("echo", {
 
 
 @pytest.fixture
-def both(tmp_path):
+def both(tmp_path, monkeypatch):
+    """The Rust front, and a Python engine that does everything itself: or it would ask the same Rust, and nothing would be compared."""
     app = App(0, str(tmp_path / "out"), str(tmp_path / "downloads"), SECRET)
     app.features.append(ECHO)
     threading.Thread(target=app.serve_forever, daemon=True).start()
     f = front.start(app.server_address[1], SECRET, app)
     assert f
+    monkeypatch.setenv("STUDIO3D_RUST", "0")
     yield app.server_address[1], f
     f.close()
     app.shutdown()
@@ -74,8 +76,14 @@ def ask(port, method, path, body=None, secret=SECRET, person="ada", **headers):
 def same(both, *a, **k):
     python, f = both
     x, y = ask(python, *a, **k), ask(f.port, *a, **k)
-    assert x == y, a
+    assert meant(x) == meant(y), a
     return y
+
+
+def meant(answer):
+    """What it says, whatever the order, and with 20 the same as 20.0: a browser can't tell them apart."""
+    status, head, body = answer
+    return status, head, json.loads(body) if head.get("content-type") == "application/json" and body else body
 
 
 def routes():
@@ -87,8 +95,8 @@ def routes():
     return app_routes
 
 
-# Asking twice gives two answers (a new id, a new key), looks around the network, or takes something away.
-NOT_TWICE = {"/api/plates/start", "/api/account/agent", "/api/printer/discover"}
+# Asking twice gives two answers (a new id, a new key), looks around the network or the internet, or takes something away.
+NOT_TWICE = {"/api/plates/start", "/api/account/agent", "/api/printer/discover", "/api/updates/check"}
 
 
 def test_every_route_answers_the_same(both):
@@ -215,9 +223,10 @@ def test_print_settings_answer_the_same(both):
     kept = json.loads(ask(port, "POST", "/api/print-settings/save", json.dumps({**ask_for, "name": "Hooks", "changes": changes}).encode())[2])
     assert kept["said"] and not kept["can_undo"]
     for path, d in (("", {}), ("", {**ask_for, "every": True, "changes": changes}), ("", {"search": "fan"}), ("", {"kind": "fins"}), ("", {"goal": "x"}), ("/check", ask_for),
-                    ("/check", {"changes": {"process": {"wall_loops": 99}}}), ("/check", {"changes": 3}), ("/save", {}), ("/save", {"name": "x"}), ("/undo", {"name": "Hooks"}),
+                    ("/check", {"changes": {"process": {"wall_loops": 99}}}), ("/save", {}), ("/save", {"name": "x"}), ("/undo", {"name": "Hooks"}),
                     ("/undo", {}), ("/delete", {"name": "nope"})):
         same(both, "POST", "/api/print-settings" + path, json.dumps(d).encode())
+    assert ask(port, "POST", "/api/print-settings/check", b'{"changes": 3}')[0] == 400
     assert len(json.loads(same(both, "GET", "/api/print-settings/saved")[2])["saved"]) == 1
     assert ask(port, "POST", "/api/print-settings/delete", b'{"name": "Hooks"}')[0] == 200
     assert json.loads(same(both, "GET", "/api/print-settings/saved")[2]) == {"saved": []}

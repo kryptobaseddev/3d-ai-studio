@@ -256,6 +256,10 @@ class Agents:
     def _still(wid: str) -> dict:
         return words({"working": wid, "next": "This is still going. Call work_wait with this id."})
 
+    def unfinished(self) -> bool:
+        with self._lock:
+            return any(not w[0].done() for w in self._work.values())
+
     def _wait(self, call: Call, id: str) -> list[dict]:
         with self._lock:
             w = self._work.get(id)

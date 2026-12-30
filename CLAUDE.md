@@ -37,7 +37,8 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed. Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job), `colors` (prints in several colors), `sources`, `printer` (saved printers, controls,
-    print tickets). Screens and API are in `app/`. `settings`, `options` and `brands` have a Rust twin (`rust/settings`): change both. `printer.approve` and `start` may only be called
+    print tickets). Screens and API are in `app/`. `settings`, `options` and `brands` have a Rust twin (`rust/settings`), and
+    so has the My Prints list with `about` (`rust/prints`): change both. `printer.approve` and `start` may only be called
     from the page, and in the `print_request` tool behind `call.may("prints")`, a switch only a signed-in person can flip. Never from the CLI or the chat.
     `printer.hands_on` (heat, fans, moving, loading) is for a person at the page only: no tool, no private route. Tests: `tests/test_easy.py`.
   - `bambu/` — our own printer link: `state` (reports → one dict), `video` (H family camera), `link` (MQTT, FTPS, camera, certificate
@@ -58,6 +59,9 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   can reach it. Contract and rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
   Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or
   tool must say which right it needs. Tests: `tests/test_people.py`.
+- `rust/updater/` — the Update button's helper, a container of its own and the only part with the Docker socket. The app may only say "fetch" and "install" to it
+  (`app/features/updates.py`). Never give the app or an agent more. Anything new that must not be cut off goes in `waiting_for`. Read `docs/UPDATES.md`.
+  Tests: `tests/test_updates.py`, and `tests/test_updater.py` with real containers.
 - `web/` — the public server and screens: TanStack Start, Router, Query and AI, Better Auth, React 19, three.js. Screens in
   `src/features/`, addresses in `src/routes/`, server code in `src/server/` (`*.server.ts` never reaches the browser). Versions are
   pinned & coupled: fiber@9 needs react ≥19 <19.3. Tests of the running app: `tests/test_app.py`, `tests/test_chat.py` (build first).

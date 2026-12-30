@@ -8,12 +8,12 @@ import { Button, ErrorNote } from "../ui";
 
 /** An agent such as claude.ai wants to use the app as this person. */
 export const Route = createFileRoute("/connect")({
-  validateSearch: z.object({ q: z.string().max(8000) }),
+  validateSearch: z.object({ q: z.string().max(8000).optional().catch(undefined) }),
   loaderDeps: ({ search }) => search,
   loader: async ({ deps, location }) => {
     const me = await getMe();
     if (!me.user) throw redirect({ to: "/welcome", search: { to: location.href } });
-    return { me: me.user, asking: await getAsking({ data: deps.q }) };
+    return { me: me.user, asking: deps.q ? await getAsking({ data: deps.q }) : null };
   },
   component: Connect,
 });

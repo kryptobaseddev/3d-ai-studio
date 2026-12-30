@@ -290,6 +290,12 @@ fn printable(f: &Value) -> bool {
     EXTS.iter().any(|e| name.ends_with(e))
 }
 
+/// `model`, for when there may be no token yet.
+pub fn model_with(token: Option<String>, id: &str) -> Res {
+    number(id)?;
+    model(&token.ok_or_else(|| Fail::Runtime(OFF.into()))?, id)
+}
+
 /// One model with the files this app can print.
 pub fn model(token: &str, id: &str) -> Res {
     let id = number(id)?;

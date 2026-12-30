@@ -16,6 +16,7 @@ import { People } from "./People";
 import { Qr } from "./Qr";
 import { Storage } from "./Storage";
 import { TwoStep } from "./TwoStep";
+import { Updates } from "./Updates";
 
 const Account = z.object({
   agents: z.array(Outsider), phone_url: z.string().nullable(), container: z.boolean(),
@@ -32,6 +33,7 @@ export function Settings() {
       {!data ? <Skeleton height={160} /> : (
         <div className="split">
           <div className="stack">
+            {may("admin") && <Updates />}
             {may("admin") && <People />}
             {may("admin") && <Connect />}
             {may("chat") && <Memory />}

@@ -6,6 +6,7 @@ __pycache__/
 harness/native/target/
 harness/engine/target/
 rust/target/
+version.json
 # node / web
 web/node_modules/
 web/dist/
