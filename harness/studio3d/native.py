@@ -50,3 +50,12 @@ def points(a) -> np.ndarray:
 
 def faces(a) -> np.ndarray:
     return np.ascontiguousarray(a, np.int64)
+
+
+def has(name: str) -> bool:
+    """Whether the installed Rust part is new enough to hold this function."""
+    return hasattr(_module, name)
+
+
+def module():
+    return _module

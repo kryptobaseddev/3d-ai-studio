@@ -3,6 +3,7 @@
 mod lay;
 mod mesh;
 mod raster;
+mod spools;
 
 use numpy::{
     IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods,
@@ -170,5 +171,6 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(broken_edges, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_xml, m)?)?;
     m.add_function(wrap_pyfunction!(lay_on, m)?)?;
+    m.add_function(wrap_pyfunction!(spools::spools, m)?)?;
     Ok(())
 }

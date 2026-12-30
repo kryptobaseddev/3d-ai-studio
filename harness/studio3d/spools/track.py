@@ -14,11 +14,13 @@ import threading
 import time
 
 from . import store
+from .rust import either
 
 BUSY = {"RUNNING", "PAUSE", "PREPARE", "SLICING"}
 OVER = {"FINISH", "FAILED", "IDLE"}
 
 
+@either
 def expect(printer: str, title: str, slot: str, grams: float) -> None:
     """The app just started this print. The next print seen on that printer should be it."""
     with store.db() as c:
@@ -27,6 +29,7 @@ def expect(printer: str, title: str, slot: str, grams: float) -> None:
                   (printer, title, json.dumps([{"slot": slot, "grams": grams}]), time.time()))
 
 
+@either
 def observe(printer: str, report: dict, active: list[str]) -> None:
     """Call with each new report. `active` is the slot feeding right now, if any."""
     state = str(report.get("gcode_state") or "")
@@ -74,6 +77,7 @@ def _close(row, done: float) -> None:
                   ("ask" if ask else "done", json.dumps(ask), done * 100, time.time(), row["id"]))
 
 
+@either
 def questions() -> list[dict]:
     """Finished prints whose filament use only the person can tell us."""
     with store.db() as c:
@@ -86,6 +90,7 @@ def questions() -> list[dict]:
     return [q for q in out if q["spools"]]
 
 
+@either
 def answer(print_id, grams: dict | None = None) -> dict:
     """grams: {spool number: grams}. Leave it out to skip the question."""
     counted = []

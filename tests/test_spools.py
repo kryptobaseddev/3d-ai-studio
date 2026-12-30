@@ -13,14 +13,19 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 from studio3d.easy import printer  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
-from studio3d.spools import ams, api, catalog, store, tags, track  # noqa: E402
+from studio3d.spools import ams, api, catalog, rust, store, tags, track  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 U1, U2 = "A" * 32, "B" * 32
 
 
-@pytest.fixture(autouse=True)
-def own_db(tmp_path, monkeypatch):
+@pytest.fixture(autouse=True, params=["python", "rust"])
+def own_db(request, tmp_path, monkeypatch):
+    """Every test runs against both versions: Python is the reference until it is removed."""
+    if request.param == "python":
+        monkeypatch.setenv("STUDIO3D_RUST", "0")
+    elif not rust.on():
+        pytest.skip("the Rust part is not built")
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("STUDIO3D_SPOOLS_DB", str(tmp_path / "spools.db"))
 
@@ -434,12 +439,12 @@ def test_our_own_label_opens_its_spool():
     assert store.find(f"http://my-mac.local:8765/s/{s['key']}")["spool"] == s["id"]
 
 
-def test_what_the_box_says_beats_the_catalog(monkeypatch):
-    monkeypatch.setattr(catalog, "facts", lambda *a: {"nozzle": [{"speed": None, "c": [240, 260]}], "bed_c": [60, 80]})
+def test_what_the_box_says_beats_the_catalog():
+    usual = catalog.facts("SUNLU", "PETG", "PETG")
     label = {"nozzle": [{"speed": [50, 100], "c": [240, 230]}, {"speed": [100, 200], "c": [240, 260]}], "dry": {"temp_c": 65, "hours": 8}}
     s = store.add({**CERAMIC, "label": label})
-    assert s["print"]["nozzle"][0] == {"speed": [50, 100], "c": [230, 240]} and s["print"]["bed_c"] == [60, 80]
-    assert store.update(s["id"], {"label": None})["print"]["nozzle"][0]["c"] == [240, 260]
+    assert s["print"]["nozzle"][0] == {"speed": [50, 100], "c": [230, 240]} and s["print"]["bed_c"] == usual["bed_c"]
+    assert store.update(s["id"], {"label": None})["print"]["nozzle"] == usual["nozzle"]
     for bad in ({"nozzle": [{"c": [20, 30]}]}, {"bed_c": [1]}, {"dry": {"temp_c": 900}}, [1]):
         with pytest.raises(ValueError):
             store.update(s["id"], {"label": bad})
