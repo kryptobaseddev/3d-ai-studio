@@ -31,6 +31,7 @@ type Search = z.infer<typeof LibrarySearch>;
 interface Row { id: string; name: string; line: string; words: string; group: string; collection: string; from: Show; shared: boolean; star: boolean; hide: boolean; creator: string; item?: Item; tool?: Tool }
 const ofItem = (m: Item): Row => ({ id: m.id, name: m.name, line: m.collection, words: `${m.name} ${m.note} ${m.collection} ${m.creator} ${m.by ?? ""}`, group: "", collection: m.collection, from: m.mine ? "mine" : "shared", shared: m.shared, star: m.star, hide: m.hide, creator: m.creator, item: m });
 const ofTool = (t: Tool): Row => ({ id: t.id, name: t.name, line: t.blurb, words: `${t.name} ${t.blurb} ${(t.keywords ?? []).join(" ")} ${t.collection ?? ""} ${t.creator ?? ""}`, group: t.group, collection: t.collection ?? "", from: t.from ?? "app", shared: !!t.shared, star: !!t.star, hide: !!t.hide, creator: t.creator ?? "", tool: t });
+const spaced = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")}`;
 const within = (c: string, at: string) => c === at || c.startsWith(`${at}/`);
 
 export function Library({ search }: { search: Search }) {
@@ -41,7 +42,7 @@ export function Library({ search }: { search: Search }) {
   const [adding, setAdding] = useState<{ first?: Promise<Picked[]> }>();
   const [picked, setPicked] = useState<Set<string>>();
   const [over, setOver] = useState(false);
-  const words = useDeferredValue(search.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const words = spaced(useDeferredValue(search.q ?? "")).split(" ").filter(Boolean);
   if (!data || !catalog) return <Page title="Library">{error ?? bad ? <ErrorNote>{(error ?? bad)!.message}</ErrorNote> : <Skeleton rows={4} height={96} />}</Page>;
 
   // a finished shape is a model to everyone who sees it, however it came in
@@ -56,7 +57,13 @@ export function Library({ search }: { search: Search }) {
   const places = [...new Set(shown.flatMap((r) => r.collection ? r.collection.split("/").map((_, i, a) => a.slice(0, i + 1).join("/")) : []))].sort((a, b) => a.localeCompare(b));
   const groups = catalog.groups.filter((g) => shown.some((r) => r.group === g.id && r.tool));
   const inside = (r: Row) => !search.in || (search.in.startsWith("group:") ? r.group === search.in.slice(6) : within(r.collection, search.in));
-  const rows = shown.filter((r) => inside(r) && words.every((w) => r.words.toLowerCase().includes(w)));
+  // the start of a word first, so "pen" doesn't bring up everything that opens; anywhere in a word when that finds nothing
+  const starts = (r: Row) => words.every((w) => spaced(r.words).includes(` ${w}`)), strict = [...models, ...templates].some((r) => !r.hide && starts(r));
+  const said = (r: Row) => strict ? starts(r) : words.every((w) => spaced(r.words).includes(w));
+  const rows = shown.filter((r) => inside(r) && said(r));
+  // a search looks in the other list too, and says what it found there
+  const other = tab === "models" ? "templates" : "models", there = words.length ? (tab === "models" ? templates : models).filter((r) => !r.hide && said(r)).length : 0;
+  const across = there > 0 && <Button onClick={() => set({ tab: other, show: undefined, in: undefined })}>{there} in {other === "models" ? "Models" : "Templates"}</Button>;
   const chosen = rows.filter((r) => picked?.has(r.id));
   const flip = (id: string) => setPicked((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; });
   const drag = { onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } },
@@ -85,7 +92,8 @@ export function Library({ search }: { search: Search }) {
             {places.map((c) => <option key={c} value={c}>{c.replaceAll("/", " / ")}</option>)}</select>}
         </div>}
         <ErrorNote>{mark.error}</ErrorNote>
-        {!rows.length ? words.length > 0 || search.in || search.show ? <Empty icon={<MagnifyingGlass />} title="Nothing matches" action={tab === "templates" && search.q ? <Link className="btn" to="/" search={{ say: search.q }}>Ask for it</Link> : <Button onClick={() => set({ q: undefined, show: undefined, in: undefined })}>Show all</Button>} />
+        {rows.length > 0 && across && <div className="row">{across}</div>}
+        {!rows.length ? words.length > 0 || search.in || search.show ? <Empty icon={<MagnifyingGlass />} title="Nothing matches" action={across || (tab === "templates" && search.q ? <Link className="btn" to="/" search={{ say: search.q }}>Ask for it</Link> : <Button onClick={() => set({ q: undefined, show: undefined, in: undefined })}>Show all</Button>)} />
           : <Empty icon={<Books />} title="No models yet" action={<Button icon={<Plus size={20} aria-hidden />} onClick={() => setAdding({})}>Add files or a folder</Button>} />
           : tab === "models" ? <div className="grid">{rows.map(card)}</div>
             : groups.filter((g) => rows.some((r) => r.group === g.id)).map((g) => <section key={g.id} className="stack"><h2>{g.name}</h2><ul className="tool-list">{rows.filter((r) => r.group === g.id).map(card)}</ul></section>)}
