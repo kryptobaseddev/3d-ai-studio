@@ -9,6 +9,7 @@ import { Button, ErrorNote, Page, Sheet } from "../../ui";
 import { Asks } from "./Asides";
 import { useChat, type Item, type Model, type Param } from "./chat";
 import { Composer } from "./Composer";
+import { Using } from "./Connect";
 
 const Viewer = lazy(() => import("../../ui/Viewer"));
 
@@ -23,7 +24,7 @@ export function Conversation({ id }: { id: string }) {
   return (
     <div className={`make ${latest ? "with-model" : ""}`}>
       <section className="talk" aria-label="Chat">
-        <div className="talk-top"><Link to="/" className="btn quiet"><NotePencil size={20} /><span>New design</span></Link></div>
+        <div className="talk-top"><Link to="/" className="btn quiet"><NotePencil size={20} /><span>New design</span></Link><Using /></div>
         <div className="lines" aria-live="polite">
           <Asks not={chat.id} />
           {chat.items.map((i) => <Line key={i.key} item={i} latest={i === latest} chat={chat} open={() => setBig(true)} />)}

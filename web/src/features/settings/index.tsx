@@ -1,19 +1,20 @@
-import { Copy, DeviceMobile, DownloadSimple, Robot, Trash } from "@phosphor-icons/react";
+import { DeviceMobile, DownloadSimple, Trash } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { encode } from "uqr";
 import { z } from "zod";
-import { api, brand, load } from "../../lib/api";
+import { load } from "../../lib/api";
 import { changePassword, endSession, sessions, signOut, startPairing } from "../../lib/auth";
 import { useAction } from "../../lib/hooks";
 import { waiting } from "../../lib/install";
 import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
+import { Agent, Seen } from "./Agent";
 
 const Account = z.object({
-  agent: z.boolean(), phone_url: z.string().nullable(), container: z.boolean(),
+  agent: z.boolean(), agent_seen: Seen, phone_url: z.string().nullable(), container: z.boolean(),
 });
 type Account = z.infer<typeof Account>;
 
@@ -28,7 +29,7 @@ export function Settings() {
           <div className="stack">
             <Connect />
             <FindSettings />
-            <Agent on={data.agent} reload={reload} />
+            <Agent on={data.agent} seen={data.agent_seen} reload={reload} />
           </div>
           <div className="stack"><Phone account={data} /><Install /><Me /><Devices /></div>
         </div>
@@ -82,28 +83,6 @@ function Devices() {
         <li key={d.id}><span><b>{browser(d.userAgent)}</b><small>{d.id === me.session ? "This one" : `Since ${new Date(d.createdAt).toLocaleDateString()}`}</small></span>
           {d.id !== me.session && <Button kind="quiet" icon={<Trash size={20} aria-label={`Sign out ${browser(d.userAgent)}`} />} disabled={drop.busy} onClick={() => void drop.run(d.token)} />}</li>))}
       </ul>
-    </section>
-  );
-}
-
-function Agent({ on, reload }: { on: boolean; reload: () => void }) {
-  const [key, setKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const turn = useAction(async (v: boolean) => { setKey((await api<{ key: string | null }>("/api/account/agent", { on: v })).key); reload(); });
-  const cmd = `claude mcp add --transport http printing ${location.origin}/mcp --header "Authorization: Bearer ${key}"`;
-  return (
-    <section className="card">
-      <h2>Let an agent use {brand.name} (MCP)</h2>
-      {key && <>
-        <p>Run this where your agent is. The key is shown only once.</p>
-        <pre>{cmd}</pre>
-        <div><Button icon={<Copy size={20} />} onClick={() => void navigator.clipboard?.writeText(cmd).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</Button></div>
-      </>}
-      <ErrorNote>{turn.error}</ErrorNote>
-      <div className="row">
-        <Button kind={on ? "plain" : "main"} icon={<Robot size={20} />} busy={turn.busy} onClick={() => void turn.run(true)}>{on ? "Make a new key" : "Make a key"}</Button>
-        {on && <Button kind="danger" onClick={() => void turn.run(false)}>Turn off</Button>}
-      </div>
     </section>
   );
 }

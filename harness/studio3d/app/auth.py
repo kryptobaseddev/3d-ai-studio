@@ -65,6 +65,23 @@ def agent_on() -> bool:
     return bool(_read().get("agent"))
 
 
+def agent_seen() -> dict:
+    """When an agent last used the key, and what it calls itself."""
+    a = _read().get("agent") or {}
+    return {"at": a.get("seen"), "name": a.get("name")}
+
+
+def saw_agent(name: str | None = None) -> None:
+    a = _read().get("agent") or {}
+    if time.time() - (a.get("seen") or 0) < 60 and name in (None, a.get("name")):
+        return
+    with _edit() as d:
+        if d.get("agent"):
+            d["agent"]["seen"] = time.time()
+            if name:
+                d["agent"]["name"] = name
+
+
 def agent(header: str | None) -> bool:
     a = _read().get("agent")
     return bool(a and header and header.startswith("Bearer ")

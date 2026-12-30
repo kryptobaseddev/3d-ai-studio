@@ -18,6 +18,16 @@ def _load():
     return _server
 
 
+def client_name(body: bytes) -> str | None:
+    """What the agent calls itself when it first connects. Shown to the person, so kept short and plain."""
+    try:
+        c = json.loads(body)["params"]["clientInfo"]
+        name = (c.get("title") or c["name"]).split(" (via ")[0]
+        return "".join(x for x in name if x.isprintable())[:40] or None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def answer(body: bytes) -> tuple[int, dict | None]:
     try:
         req = json.loads(body)
