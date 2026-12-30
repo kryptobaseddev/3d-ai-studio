@@ -65,6 +65,17 @@ Changes look like `{"process": {"wall_loops": 4}, "filament": {"nozzle_temperatu
 (`every`, `search`, `kind`), `/check` says what a change does, `/saved`, `/save`, `/undo` and `/delete` handle named sets, and
 `POST /api/prepare` takes `changes` and `saved`. The chat has the same under `/private/print-settings`, except delete.
 
+## The Rust engine
+
+Python is being replaced by Rust one area at a time. `rust/engine` is a small server that `app/front.py` starts between the web
+server and the Python engine. It checks the secret and passes every route that has not moved on to Python, unchanged.
+
+- `bin/build-native` builds it, and the Docker image has it. `studio3d doctor` shows if it is there.
+- Without it, or with `STUDIO3D_RUST=0`, the web server talks to Python directly. If it stops, it is started again.
+- `tests/test_front.py` asks every route both ways and compares. New routes are picked up by themselves.
+
+Until an area has moved, add to it in Python as described above.
+
 ## The Rust part
 
 `harness/native` is an optional Rust package for the slow number work. `bin/build-native` builds it for this computer; the Docker

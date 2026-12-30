@@ -23,7 +23,7 @@ from urllib.parse import parse_qsl, unquote, urlparse
 
 from ..easy import printer
 from ..profiles import config_dir
-from . import agents, auth
+from . import agents, auth, front
 from .web import Feature, Request, Response
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -88,6 +88,7 @@ class Workspace:
 
 class App(Workspace, ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 128         # the usual 5 turns callers away when a page asks for many things at once
 
     def __init__(self, port: int = 0, out: str = "output/easy", downloads: str | None = None, secret: str | None = None):
         ThreadingHTTPServer.__init__(self, ("127.0.0.1", port), Handler)
@@ -240,12 +241,13 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
     app = App(0, out)
     tls = certificate()
     os.environ.update(APP_PORT=str(port), APP_HOST=host)
-    env = {**os.environ, "NODE_ENV": "production", "ENGINE_URL": f"http://127.0.0.1:{app.server_address[1]}",
+    threading.Thread(target=app.serve_forever, daemon=True).start()
+    rust = front.start(app.server_address[1], app.secret)
+    env = {**os.environ, "NODE_ENV": "production", "ENGINE_URL": rust.url if rust else f"http://127.0.0.1:{app.server_address[1]}",
            "ENGINE_SECRET": app.secret, "APP_CONFIG": config_dir(), **({"APP_TLS_CERT": tls[0], "APP_TLS_KEY": tls[1]} if tls else {})}
     for f in app.features:
         if f.start:
             f.start(app)
-    threading.Thread(target=app.serve_forever, daemon=True).start()
     web = subprocess.Popen([node, "--disable-warning=ExperimentalWarning", web_entry()], env=env)
     signal.signal(signal.SIGTERM, lambda *_: web.terminate())
     try:
@@ -254,5 +256,7 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
         web.wait(5)
         return 0
     finally:
+        if rust:
+            rust.close()
         printer.close_all()
         app.shutdown()

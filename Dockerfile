@@ -25,6 +25,9 @@ RUN pip install --no-cache-dir "maturin>=1.9,<2"
 WORKDIR /native
 COPY harness/native/ ./
 RUN maturin build --release --locked --out /wheels
+WORKDIR /rust
+COPY rust/ ./
+RUN cargo build --release --locked
 
 # Bambu Studio 02.09.02.62 (AGPL-3.0, github.com/bambulab/BambuStudio), unpacked by the LinuxServer.io project.
 FROM --platform=linux/amd64 linuxserver/bambustudio@sha256:249ce317403dae972aa567d92472ab04dae87e057cfbe62c6d8b262e08ba72c1 AS studio-amd64
@@ -53,6 +56,7 @@ RUN python3 -m venv /opt/blender-link && /opt/blender-link/bin/pip install --no-
 COPY . .
 RUN [ "$TARGETARCH" != amd64 ] || ln -s /app/docker/bambu-studio /usr/local/bin/bambu-studio
 COPY --from=web /out web/
+COPY --from=native /rust/target/release/studio3d-engine rust/target/release/
 RUN mkdir -p /data/config /data/work && chown -R ubuntu:ubuntu /data
 USER ubuntu
 ENV HOME=/home/ubuntu \

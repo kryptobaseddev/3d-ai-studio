@@ -495,6 +495,8 @@ def cmd_doctor(args) -> int:
         checks["library_error"] = str(e)
     from . import native
     checks["rust_part"] = native.status()["version"] or "not installed, using Python (bin/build-native adds it)"
+    from .app.front import program
+    checks["rust_engine"] = "ok" if program() else "not built, using Python alone (bin/build-native adds it)"
     checks["python"] = sys.version.split()[0]
     checks["studio3d"] = __version__
     ok = all(not str(v).startswith("MISSING") for v in checks.values()) and boolean_ok
