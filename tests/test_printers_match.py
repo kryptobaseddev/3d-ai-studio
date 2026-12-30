@@ -191,8 +191,7 @@ def test_random_controls_and_requests_do_the_same(tmp_path, monkeypatch):
             r = random.Random(seed)
             model, report = r.choice(["h3c", "h3c", "a1"]), machine(r)
             save(fake, "Big", model=model, serial="32XTESTCAMERA01", allow_start=r.random() < .95)
-            if not seed:
-                fake.report = report
+            fake.report = report                            # also for a connection that is opened again in between
             links = []
             for n, way in enumerate(ways):
                 monkeypatch.setenv("STUDIO3D_RUST", way)
