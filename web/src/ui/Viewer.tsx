@@ -1,6 +1,7 @@
-import { Bounds, Grid, OrbitControls } from "@react-three/drei";
-import { Canvas, useLoader } from "@react-three/fiber";
-import { Component, Suspense, useMemo, type ReactNode } from "react";
+import { Grid, OrbitControls } from "@react-three/drei";
+import { Canvas, useLoader, useThree } from "@react-three/fiber";
+import { Component, Suspense, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { Box3, Group, PerspectiveCamera, Sphere, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 
@@ -23,6 +24,24 @@ function Glb({ url }: { url: string }) {
   return <primitive object={copy} />;
 }
 
+/** Move the camera so all of the model shows, whatever its size or the shape of the frame. */
+function Fit({ children }: { children: ReactNode }) {
+  const ref = useRef<Group>(null);
+  const { camera, controls, size, invalidate } = useThree();
+  useLayoutEffect(() => {
+    const s = new Box3().setFromObject(ref.current!).getBoundingSphere(new Sphere());
+    if (!(s.radius > 0) || !(camera instanceof PerspectiveCamera)) return;
+    const half = (camera.fov * Math.PI) / 360;
+    const narrow = Math.min(half, Math.atan(Math.tan(half) * (size.width / size.height)));
+    camera.position.copy(new Vector3(0.5, -0.75, 0.5).normalize().multiplyScalar((s.radius * 1.05) / Math.sin(narrow)).add(s.center));
+    camera.lookAt(s.center);
+    const c = controls as unknown as { target: Vector3; update: () => void } | null;
+    c?.target.copy(s.center); c?.update();
+    invalidate();
+  }, [camera, controls, size.width, size.height, invalidate]);
+  return <group ref={ref}>{children}</group>;
+}
+
 class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { bad: boolean }> {
   state = { bad: false };
   static getDerivedStateFromError() { return { bad: true }; }
@@ -38,7 +57,7 @@ export default function Viewer({ url, glb, color = "#ff6b35", bed = 256 }: { url
           <hemisphereLight intensity={1.1} color="#ffffff" groundColor="#6b7078" />
           <directionalLight position={[bed * 0.6, -bed * 0.8, bed * 1.3]} intensity={2.1} castShadow shadow-mapSize={[1024, 1024]} />
           <directionalLight position={[-bed, bed * 0.4, bed * 0.6]} intensity={0.6} />
-          <Suspense fallback={null}><Bounds fit clip observe margin={1.25}>{glb ? <Glb url={url} /> : <Stl url={url} color={color} />}</Bounds></Suspense>
+          <Suspense fallback={null}><Fit>{glb ? <Glb url={url} /> : <Stl url={url} color={color} />}</Fit></Suspense>
           <Grid args={[bed, bed]} position={[0, 0, -0.05]} rotation={[Math.PI / 2, 0, 0]} cellSize={10} sectionSize={50} cellThickness={0.6}
             sectionThickness={1} cellColor="#8b919b" sectionColor="#737985" fadeDistance={bed * 5} />
           <OrbitControls makeDefault enableDamping minDistance={5} />

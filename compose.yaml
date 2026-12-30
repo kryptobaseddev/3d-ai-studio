@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    image: studio3d-app
+    platform: linux/amd64
+    restart: unless-stopped
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8765}:8765"
+    environment:
+      STUDIO3D_URL: ${STUDIO3D_URL:-}
+      STUDIO3D_HOSTS: ${STUDIO3D_HOSTS:-}
+      STUDIO3D_HTTPS: ${STUDIO3D_HTTPS:-}
+    volumes:
+      - data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  data:

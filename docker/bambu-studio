@@ -1,0 +1,4 @@
+#!/bin/sh
+# Bambu Studio's command line, with the libraries it was packed with.
+export LD_LIBRARY_PATH=/opt/bambustudio/bin LC_ALL=C
+exec /opt/bambustudio/bin/bambu-studio "$@"

@@ -131,7 +131,7 @@ def draw_preview(mesh: trimesh.Trimesh, path: str, width: int = 720) -> None:
     light = np.array([0.35, -0.55, 0.76])
     shade = 0.35 + 0.65 * np.clip(n @ light, 0, 1)
     img = np.full((h, w, 3), 255, np.uint8)
-    img[h - 1 - xy[order, 1], xy[order, 0]] = (np.array([58, 134, 255]) * shade[order, None]).astype(np.uint8)
+    img[h - 1 - xy[order, 1], xy[order, 0]] = (np.array([255, 107, 53]) * shade[order, None]).astype(np.uint8)
     Image.fromarray(img).filter(ImageFilter.MedianFilter(5)).save(path)   # fills missed pixels
 
 
