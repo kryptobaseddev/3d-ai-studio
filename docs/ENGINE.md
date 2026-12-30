@@ -11,6 +11,7 @@ Axiom chose it on 2026-12-30, with the recipe format in `harness/studio3d/templa
 - **Kernel.** [springrep](https://crates.io/crates/springrep) 2.6.1, MIT or Apache-2.0, pinned. It is young (first release 2026-11-18), so all calls to
   it stay in this folder and no template mentions it. Move the version only when `tests/test_exact.py` still passes.
 - **Speed.** Most templates take under 0.1 s. A shape that took a while is remembered, so moving one slider rebuilds only what it changes.
+- **Building.** `bin/build-native` takes about 2 minutes the first time on 4 cores, and seconds after that.
 - **Limit.** 20 seconds, also in the middle of one shape, and 400,000 triangles.
 
 ```bash

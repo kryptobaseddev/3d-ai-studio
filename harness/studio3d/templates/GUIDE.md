@@ -40,7 +40,7 @@ There are two ways to make one.
 
 ## Numbers
 
-Millimetres and degrees. Any number can be a sum: settings and `sums` by name, `+ - * / %`, comparisons, `and or not`, `a if b else c`,
+Millimeters and degrees. Any number can be a sum: settings and `sums` by name, `+ - * / %`, comparisons, `and or not`, `a if b else c`,
 and `min max abs round floor ceil sqrt sin cos tan`. Words can hold settings in braces: `"Hello {text}"`.
 
 ## Shapes
