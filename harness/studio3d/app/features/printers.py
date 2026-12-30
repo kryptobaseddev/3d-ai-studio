@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 
-from ...bambu.discover import discover
+from ...bambu.discover import at, find
 from ...easy import printer
 from ..web import Feature, Request, Response
 
@@ -73,6 +73,14 @@ def _filament(req: Request) -> dict:
     return printer.set_filament(d["name"], int(d["unit"]), int(d["slot"]), d["material"], d["color"])
 
 
+def _discover(req: Request) -> dict:
+    """Everything found on the network, or the one printer at an address. Never needs the access code."""
+    host = req.json().get("host")
+    hint = (req.headers.get("Host") or "").rsplit(":", 1)[0]       # how the person's browser reaches us, useful in Docker
+    known = printer.saved_serials()
+    return {"printers": [{**p, "saved": p["serial"] in known} for p in ([at(host)] if host else find((hint,)))]}
+
+
 FEATURE = Feature("printers", {
     "GET /api/printers": lambda r: {"printers": printer.list_printers(), "materials": sorted(printer.FILAMENT_IDS)},
     "POST /api/printer/remove": lambda r: printer.remove_printer(r.json()["name"]),
@@ -83,5 +91,5 @@ FEATURE = Feature("printers", {
     "POST /api/printer/stop": _stop,
     "POST /api/printer/control": _control,
     "POST /api/printer/filament": _filament,
-    "POST /api/printer/discover": lambda r: {"printers": discover()},
+    "POST /api/printer/discover": _discover,
 })

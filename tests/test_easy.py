@@ -33,7 +33,6 @@ def hook():
 
 @pytest.fixture(autouse=True)
 def clean_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     monkeypatch.setattr(sys, "platform", "linux")
     for k in ("STUDIO3D_BAMBU", "STUDIO3D_BBL_PROFILES"):
         monkeypatch.delenv(k, raising=False)

@@ -14,7 +14,7 @@ interface Live {
   filaments: Slot[]; problems: { code: string; level: string; help: string }[];
   filament_units: { unit: number; kind: number; name: string; zones: { slots: number[] | null; humidity_percent: number | null; drying_minutes_left: number }[] }[];
 }
-interface Found { name: string; serial: string; host: string; model: string | null; model_code: string }
+interface Found { saved: boolean; name: string; serial: string; host: string; model: string | null; model_code: string }
 
 const time = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 const q = encodeURIComponent;
@@ -131,41 +131,54 @@ function Card({ printer: p, materials, onChanged }: { printer: Saved; materials:
   );
 }
 
-const blank = { name: "", model: "h3c", host: "", serial: "", access_code: "" };
 const open = location.protocol === "http:" && !["localhost", "127.0.0.1"].includes(location.hostname);
 
+/** Finds printers by itself. The access code is the only thing a person has to type. */
 function Add({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const [f, set] = useState(blank);
   const [found, setFound] = useState<Found[]>();
-  const [picked, setPicked] = useState<"found" | "typed">();
-  const find = useAction(async () => setFound((await api<{ printers: Found[] }>("/api/printer/discover", {})).printers));
-  const save = useAction(async () => { await api("/api/printer/save", f); onSaved(); });
-  const field = (k: keyof typeof blank, label: string, help?: string) => <Field label={label} help={help}>{(id, h) =>
-    <input id={id} aria-describedby={h} required value={f[k]} autoComplete="off" autoCapitalize="off" spellCheck={false} type={k === "access_code" ? "password" : "text"} onChange={(e) => set({ ...f, [k]: e.target.value })} />}</Field>;
+  const [p, setP] = useState<Found>();
+  const [ip, setIp] = useState("");
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const pick = (x: Found) => { setP(x); setName(x.name); setCode(""); };
+  const ask = async (body: { host?: string }) => (await api<{ printers: Found[] }>("/api/printer/discover", body)).printers;
+  const find = useAction(async () => setFound(await ask({})));
+  const byIp = useAction(async () => { const [x] = await ask({ host: ip }); if (!x.model) throw new Error("That is a Bambu printer, but this app only knows the H3C and A1 so far."); if (x.saved) throw new Error("That printer is already here."); pick(x); });
+  const save = useAction(async () => {
+    const given = { name: name.trim(), model: p!.model, host: p!.host, serial: p!.serial, access_code: code.trim() };
+    await api("/api/printer/save", given);
+    try { await api("/api/printer/read", { name: given.name, what: "status" }); }
+    catch (e) { await api("/api/printer/remove", { name: given.name }); throw e; }      // a wrong code is asked again, not kept
+    onSaved();
+  });
   useEffect(() => { void find.run(); }, []); // eslint-disable-line
-  if (!picked) return (
-    <Sheet title="Add a printer" onClose={onClose}>
-      {find.busy && <p className="soft" role="status">Looking for printers on your network. This takes about six seconds.</p>}
-      <ErrorNote>{find.error}</ErrorNote>
-      {found?.map((x) => <Button key={x.serial} className="wide" icon={<Printer size={20} />} disabled={!x.model}
-        onClick={() => { set({ ...blank, name: x.name, model: x.model!, host: x.host, serial: x.serial }); setPicked("found"); }}>{x.name}{x.model ? ` (${x.model.toUpperCase()})` : ", not supported yet"}</Button>)}
-      {found?.length === 0 && <p>No printer answered. Check that it is on and on the same network, or type its details.</p>}
-      <div className="row"><Button icon={<MagnifyingGlass size={20} />} busy={find.busy} onClick={() => find.run()}>Look again</Button><Button kind="quiet" onClick={() => setPicked("typed")}>Type the details</Button></div>
+  if (p) return (
+    <Sheet title={`Connect ${p.name}`} onClose={onClose}>
+      <form className="stack" onSubmit={(e: FormEvent) => { e.preventDefault(); void save.run(); }}>
+        <Field label="Access code" help="On the printer's screen, open Settings, then WLAN. The code stays on the computer running this app.">{(id, h) =>
+          <input id={id} aria-describedby={h} required autoFocus value={code} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />}</Field>
+        <Field label="Name">{(id) => <input id={id} required value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        {open && <p className="error"><span>This page is not encrypted. Do this step on the computer running the app, so the code doesn't cross your network.</span></p>}
+        <ErrorNote>{save.error}</ErrorNote>
+        <Button kind="main" type="submit" busy={save.busy}>Connect</Button>
+        <Button kind="quiet" onClick={() => setP(undefined)}>Choose a different printer</Button>
+      </form>
     </Sheet>
   );
   return (
-    <Sheet title={picked === "found" ? `Add ${f.name}` : "Add a printer"} onClose={onClose}>
-      <form className="stack" onSubmit={(e: FormEvent) => { e.preventDefault(); void save.run(); }}>
-        {picked === "typed" && <>
-          {field("name", "Name", "Anything you like.")}
-          <Choices label="Model" value={f.model} options={[{ value: "h3c", label: "H3C" }, { value: "a1", label: "A1" }]} onChange={(model) => set({ ...f, model })} />
-          {field("host", "IP address")}{field("serial", "Serial number")}
-        </>}
-        {field("access_code", "Access code", "It is on the printer's screen, under Settings, in the network section. It stays on the computer running this app.")}
-        {open && <p className="error"><span>This page is not encrypted. Add the printer from the computer running the app, so the code doesn't cross your network.</span></p>}
-        <ErrorNote>{save.error}</ErrorNote>
-        <Button kind="main" type="submit" busy={save.busy}>Save printer</Button>
-      </form>
+    <Sheet title="Add a printer" onClose={onClose}>
+      {find.busy && <><p className="soft" role="status">Looking for printers on your network.</p><Skeleton rows={2} height={64} /></>}
+      <ErrorNote>{find.error}</ErrorNote>
+      {!find.busy && found?.map((x) => <button key={x.serial} type="button" className="found" disabled={!x.model || x.saved} onClick={() => pick(x)}>
+        <Printer size={28} aria-hidden /><span><b>{x.name}</b><small>{x.saved ? "Already added" : x.model ? `${x.model.toUpperCase()} at ${x.host}` : "This model isn't supported yet"}</small></span></button>)}
+      {!find.busy && found && !found.length && <p>No printer answered. Check that it is on and uses the same network as this app.</p>}
+      {!find.busy && <>
+        <Button icon={<MagnifyingGlass size={20} />} onClick={() => find.run()}>Look again</Button>
+        <form className="stack" onSubmit={(e: FormEvent) => { e.preventDefault(); void byIp.run(); }}>
+          <Field label="Not listed? Type its IP address" help="On the printer's screen, open Settings, then WLAN.">{(id, h) => <input id={id} aria-describedby={h} required inputMode="decimal" placeholder="192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} />}</Field>
+          <ErrorNote>{byIp.error}</ErrorNote>
+          <Button type="submit" busy={byIp.busy}>Find this printer</Button>
+        </form></>}
     </Sheet>
   );
 }
