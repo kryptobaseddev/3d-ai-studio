@@ -1,38 +1,15 @@
 import { Camera, Drop, Lightbulb, Pause, Play, Plus, Printer, Stop } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { printers, type Live, type Saved, type Slot } from "../../lib/schemas";
 import { duration } from "../../lib/text";
 import { Button, Choices, Empty, ErrorNote, Field, Page, Sheet, Skeleton, Switch } from "../../ui";
+import { CameraView } from "./CameraView";
 import { ConnectPrinter } from "./Connect";
 import { useLive } from "./live";
 import "./printers.css";
-
-const q = encodeURIComponent;
-
-/** The A1 sends video. The H3C gives one picture at a time. */
-function CameraView({ name, model }: { name: string; model: string }) {
-  const video = model.startsWith("a1");
-  const [src, setSrc] = useState<string>();
-  const [error, setError] = useState<string>();
-  useEffect(() => {
-    let gone = false, timer = 0;
-    const next = async () => {
-      try {
-        const { image } = await api<{ image: string }>("/api/printer/read", { name, what: "camera" });
-        if (gone) return;
-        setSrc(video ? `/api/printer/camera.mjpg?name=${q(name)}&t=${Date.now()}` : `${image}?t=${Date.now()}`);
-        if (!video) timer = window.setTimeout(next, 3000);
-      } catch (e) { if (!gone) setError((e as Error).message); }
-    };
-    void next();
-    return () => { gone = true; clearTimeout(timer); };
-  }, [name, video]);
-  if (error) return <ErrorNote>{error}</ErrorNote>;
-  return src ? <img className="cam" src={src} alt={`Live view from ${name}`} onError={() => setError("The camera stopped. Hide it and open it again.")} /> : <div className="skeleton cam" role="status" aria-label="Loading the camera" />;
-}
 
 function SetSlot({ printer, slot, materials, onClose }: { printer: string; slot: Slot; materials: string[]; onClose: () => void }) {
   const [material, setMaterial] = useState(materials.includes(slot.material ?? "") ? slot.material! : materials[0]);
@@ -63,7 +40,7 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
     <section className="card" aria-label={p.name}>
       <header className="p-head"><div><h2>{p.name}</h2><p className="soft">Bambu Lab {p.model.toUpperCase()}{s && `, ${s.state_text.toLowerCase()}`}</p></div>
         <Button icon={<Camera size={20} />} aria-pressed={camera} onClick={() => setCamera(!camera)}>{camera ? "Hide camera" : "Camera"}</Button></header>
-      {camera && <CameraView name={p.name} model={p.model} />}
+      {camera && <CameraView name={p.name} />}
       {error && <ErrorNote>{error}</ErrorNote>}
       {!s && !error && <Skeleton rows={2} height={56} />}
       {s && <>
