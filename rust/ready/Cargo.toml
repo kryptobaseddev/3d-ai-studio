@@ -9,8 +9,10 @@ description = "Getting a model ready to print: its colors and places on the plat
 [dependencies]
 parry3d-f64 = "0.31"
 rayon = "1.12"
+regex = "1"
 roxmltree = "0.21"
 serde_json = { version = "1", features = ["preserve_order"] }
+studio3d-settings = { path = "../settings" }
 studio3d-spools = { path = "../spools" }
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 

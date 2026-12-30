@@ -18,9 +18,9 @@ pytestmark = pytest.mark.skipif(not (rust.on() and native.has("Plate")), reason=
 @pytest.fixture
 def both(monkeypatch):
     """What a function gives in Python and in Rust: its answer, or that it said no and why."""
-    def ask(fn, *, words=True):
+    def ask(fn, *, words=True, ways="01"):
         got = []
-        for way in "01":
+        for way in ways:
             monkeypatch.setenv("STUDIO3D_RUST", way)
             try:
                 got.append(("ok", fn()))
@@ -243,3 +243,171 @@ def test_flat_and_empty_shapes_are_no_trouble(monkeypatch):
     for v, f in (([], []), ([[0, 0, float("nan")]] * 3, [[0, 1, 2]]), ([[0, 0, 0]], [[0, 1, 2]])):
         with pytest.raises(ValueError):
             strength.choose(SimpleNamespace(vertices=np.array(v, float).reshape(-1, 3), faces=np.array(f, int).reshape(-1, 3)))
+
+
+# ---- running the slicer
+
+SLICER = '''#!{python}
+import json, os, re, subprocess, sys, time, zipfile
+a = sys.argv[1:]
+do = json.load(open(os.environ["FAKE_SLICER"]))
+n = len(open(do["log"]).readlines()) if os.path.exists(do["log"]) else 0
+get = lambda k: a[a.index(k) + 1]
+machine, process = (json.load(open(p)) for p in get("--load-settings").split(";"))
+filaments = [json.load(open(p)) for p in get("--load-filaments").split(";")]
+with zipfile.ZipFile(a[-1]) if a[-1].endswith("3mf") else open(a[-1]) as f:
+    parts = re.findall(r'"extruder" value="(.*?)"', f.read("Metadata/model_settings.config").decode()) if a[-1].endswith("3mf") else ""
+with open(do["log"], "a") as f:
+    print(json.dumps([[os.path.basename(x) if "/" in x and ";" not in x else x.replace(os.getcwd(), "") for x in a], os.getcwd(), machine, process, filaments, parts], sort_keys=True), file=f)
+print("said")
+print(do.get("err", ""), file=sys.stderr)
+how = do["runs"][min(n, len(do["runs"]) - 1)]
+if how == "hang":
+    child = subprocess.Popen(["sleep", "60"])
+    open(do["log"] + ".pid", "w").write(str(child.pid))
+    time.sleep(60)
+if how == "memory":
+    os.kill(os.getpid(), 9)
+if how == "nothing":
+    sys.exit(3)
+with zipfile.ZipFile(get("--export-3mf"), "w") as z:
+    z.writestr("Metadata/plate_1.gcode.md5", "x")
+    z.writestr("Metadata/slice_info.config", do["info"])
+    if how != "no gcode":
+        z.writestr("Metadata/plate_1.gcode", do["text"][min(n, len(do["text"]) - 1)].encode() + b"\\xff")
+    if how != "one color":
+        at = [float(process.get("wipe_tower_" + k, ["0"])[0]) for k in "xy"]
+        z.writestr("Metadata/plate_1.json", json.dumps({"bbox_objects": [{"name": "wipe_tower", "bbox": [*at, at[0] + how, at[1] + how / 2]}]}))
+'''
+INFO = ('<?xml version="1.0"?><config><plate><metadata key="index" value="{}"/><metadata key="printer_model_id" value=""/>'
+        '<filament id="1" type="PLA" color="#FFFFFF" used_g="{}"/><filament id="2" type="PLA" color="#042F56" used_g=""/></plate></config>')
+
+
+@pytest.fixture
+def bambu(tmp_path, monkeypatch):
+    """Something that takes the slicer's place, with a few profiles for it."""
+    import sys
+    from studio3d.easy import settings
+    base = tmp_path / "BBL"
+    for kind, names in {"machine": ["Bambu Lab H3C 0.4 nozzle", "Bambu Lab H3C"], "process": ["0.20mm Standard @BBL H3C"], "filament": ["Generic PLA @BBL H3C", "Generic PLA"]}.items():
+        (base / kind).mkdir(parents=True)
+        for n in names:
+            (base / kind / f"{n}.json").write_text(json.dumps({"name": n, "model_id": "N10", "a": ["1"]}))
+    exe = tmp_path / "slicer"
+    exe.write_text(SLICER.replace("{python}", sys.executable))
+    exe.chmod(0o755)
+    monkeypatch.setenv("STUDIO3D_BBL_PROFILES", str(base))
+    monkeypatch.setenv("STUDIO3D_BAMBU", str(exe))
+    monkeypatch.setenv("FAKE_SLICER", str(tmp_path / "do.json"))
+    preset = settings.build("h3c", "PLA", "everyday")
+    if not (base / "filament" / f"{preset['filament']['inherits']}.json").exists():
+        (base / "filament" / f"{preset['filament']['inherits']}.json").write_text("{}")
+
+    def ask(both, do, fn):
+        """What both answer, and what each told the slicer and left behind."""
+        logs, got = [], []
+        for way in range(2):
+            job = tmp_path / f"job{way}"
+            job.mkdir(exist_ok=True)
+            for f in job.iterdir():
+                f.unlink()
+            log = tmp_path / f"log{way}"
+            log.unlink(missing_ok=True)
+            (tmp_path / "do.json").write_text(json.dumps({"info": INFO.format(1, 3.456), "text": ["; total filament weight [g] : 3.40,1.234\n; total estimated time: 1h 2m 3s\n"], **do, "log": str(log)}))
+            got += both(lambda: fn(str(job), preset), ways=str(way))
+            out = job / "print.gcode.3mf"
+            logs.append((log.read_text().replace(str(job), "job"), sorted(p.name for p in job.iterdir()), out.exists() and {n: zipfile.ZipFile(out).read(n) for n in zipfile.ZipFile(out).namelist()}))
+        assert logs[0] == logs[1]
+        assert got[0] == got[1]
+        return got[1][1], logs[1]
+    return ask
+
+
+def test_slicing_one_color(both, bambu):
+    from studio3d.easy import pipeline
+
+    def go(job, preset, **k):
+        open(os.path.join(job, "print.stl"), "w").close()
+        open(os.path.join(job, "print.gcode.3mf"), "w").close()              # an old one is never taken for the new one
+        return pipeline.slice_job(job, "h3c", preset, **k)
+    made, (log, _, files) = bambu(both, {"runs": [20]}, go)
+    assert made == {"sliced": True, "filament_g": 4.63, "print_time": "1h 2m 3s"} and b'value="N10"' in files["Metadata/slice_info.config"]
+    assert '"--arrange", "1", "--orient", "0"' in log and "Textured PEI Plate" in log
+    for how in ("nothing", "no gcode", "memory"):
+        for err in ("", " é" * 700):
+            made, (_, left, _) = bambu(both, {"runs": [how], "err": err}, go)
+            assert not made["sliced"] and made["reason"] and "print.gcode.3mf" not in left
+    assert "BAMBULY_MEMORY" in made["reason"]
+
+
+def test_a_slicer_that_hangs_is_stopped(both, bambu, tmp_path):
+    from studio3d.easy import pipeline
+
+    def go(job, preset):
+        open(os.path.join(job, "print.stl"), "w").close()
+        return pipeline.slice_job(job, "h3c", preset, timeout=2)
+    made, _ = bambu(both, {"runs": ["hang"]}, go)
+    assert made == {"sliced": False, "reason": "slicer timed out after 2s"}
+    pid = int((tmp_path / "log1.pid").read_text())
+    for _ in range(50):
+        try:
+            if open(f"/proc/{pid}/stat").read().split(") ")[1][0] == "Z":
+                break
+        except OSError:
+            break
+        time.sleep(.05)
+    else:
+        raise AssertionError("what the slicer started still runs")
+
+
+def test_slicing_in_colors(both, bambu, tmp_path):
+    from studio3d.easy import pipeline
+    from types import SimpleNamespace
+    from studio3d.tools import export
+    import trimesh
+    box = trimesh.creation.box((30, 20, 2))
+    box.apply_translation((100, 100, 1))
+    top = trimesh.creation.box((10, 10, 1))
+    top.apply_translation((100, 100, 2.5))
+    part = lambda n, c: SimpleNamespace(name=n, color=c, piece="a")
+    export.color_3mf([(box, part("a", "#FFFFFF")), (top, part("b", "#042F56"))], str(tmp_path / "two.3mf"), "two")
+    text = "; total filament weight [g] : {}\n; total estimated time: {}\n" + "; CP TOOLCHANGE START\n" * 3
+    texts = [text.format("9.5, 2.25", "1h 0m 30s"), text.format("9", "42m 30s")]
+
+    def go(job, preset, spot=(200.04, 150.0)):
+        colors.Plate(str(tmp_path / "two.3mf")).write(os.path.join(job, "plate.3mf"))
+        return pipeline.slice_plate(job, "h3c", preset, [preset, preset], ["#FFFFFF", "#042F56"], [[85, 90, 115, 110]], spot)
+    made, (log, left, _) = bambu(both, {"runs": [30, "one color"], "text": texts}, go)
+    assert made["cost"] == {"changes": 3, "minutes": 18, "grams": 2.8} and made["tower"] == {"x": 200.0, "y": 150.0, "width": 30.0, "depth": 15.0}
+    assert made["grams"] == {"1": 3.46, "2": 0.0} and len(log.splitlines()) == 2 and '"wipe_tower_x": ["200.0"]' in log
+    assert left == ["filament.json", "machine.json", "plate.3mf", "print.gcode.3mf", "process.json"]
+    # too big for its spot: another try, then a plain no
+    made, (log, _, _) = bambu(both, {"runs": [140, 30], "text": texts}, go)
+    assert made["sliced"] and len(log.splitlines()) == 3
+    for runs, spot, why in ((["one color"], None, None), ([140, 320], (200, 150), "doesn't fit"), ([400], (200, 150), "no room left"), (["nothing"], (200, 150), "made no print file"), ([30, "nothing"], (200, 150), None)):
+        made, (_, left, _) = bambu(both, {"runs": runs, "text": texts}, lambda j, p: go(j, p, spot))
+        assert (why is None and made["sliced"]) or why in made["reason"], (runs, made)
+        assert "one-color.3mf" not in left and ("print.gcode.3mf" in left) == made["sliced"]
+
+
+def test_what_slicers_say(both, tmp_path):
+    from studio3d import slicer
+    from studio3d.spools import api
+    lines = ["; total filament weight [g] : {}", "; total filament weight [g]={}", "; filament used [g] = {}", "; total filament length [mm] : {}", "; filament used [mm] = {}"]
+    times = ["; estimated printing time (normal mode) = 1h 2m 3s", "; model printing time: 12m 1s; total estimated time: 19m 11s", "; model printing time: 5s", ";TIME:0123", ";TIME: 5", "; total estimated time: 7"]
+    for seed in range(SEEDS):
+        r = random.Random(seed)
+        text = "\n".join(r.sample([*(x.format(r.choice([", ", ",", " "]).join(f"{r.choice([0, r.uniform(0, 5000)]):.2f}" for _ in range(r.randint(1, 4)))) for x in r.sample(lines, 2)), *r.sample(times, 2), "G1 X1", "é"], 6)) + "\n"
+        a, b = both(lambda: slicer._parse_gcode_text(text, r.choice(["pla"]) if seed % 2 else "PETG"))
+        assert a == b and a[0] == "ok", text
+    f = tmp_path / "s.3mf"
+    for info in (INFO.format(1, 2.5), INFO.format(2, 2.5), INFO.format(1, "x"), INFO.format(1, 1).replace('id="1"', ""), INFO.format(1, 1).replace("<config>", "<!DOCTYPE a><config>"), "<config>", None,
+                 INFO.format(1, 1).replace('key="index"', 'key="i"')):
+        with zipfile.ZipFile(f, "w") as z:
+            z.writestr("a", "b")
+            if info:
+                z.writestr("Metadata/slice_info.config", info)
+        for plate in (1, 2):
+            a, b = both(lambda: api.usage_in_file(str(f), plate), words=False)
+            assert a == b, (info, plate)
+    assert [x[0] for x in both(lambda: api.usage_in_file(str(tmp_path / "none")), words=False)] == ["no", "no"]

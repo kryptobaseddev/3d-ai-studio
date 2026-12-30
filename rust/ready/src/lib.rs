@@ -3,18 +3,20 @@
 pub mod colors;
 pub mod hull;
 pub mod plate;
+mod program;
+pub mod slice;
 mod sources;
 pub mod strength;
 
 use serde_json::{Value, json};
 use std::path::Path;
 use studio3d_spools::{
-    Res,
+    Ctx, Res,
     py::{Obj, at, float, int, text},
 };
 
 /// Runs one function by its Python name (`harness/studio3d/easy`). None when it is not one of these.
-pub fn call(name: &str, a: &Obj) -> Option<Res> {
+pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let get = |k| at(a, k);
     let path = |k| text(get(k));
     let numbers = |v: &Value| -> Vec<f64> { v.as_array().into_iter().flatten().filter_map(float).collect() };
@@ -33,6 +35,6 @@ pub fn call(name: &str, a: &Obj) -> Option<Res> {
             let most = int(get("limit")).and_then(|n| usize::try_from(n).ok()).unwrap_or(12);
             Ok(sources::recent_downloads(get("folder").as_str(), days, most))
         }
-        _ => return None,
+        _ => return slice::call(ctx, name, a),
     })
 }

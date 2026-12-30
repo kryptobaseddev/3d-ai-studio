@@ -25,7 +25,7 @@ pub fn run(py: Python<'_>, places: &str, name: &str, args: &str) -> PyResult<(&'
             studio3d_find::call(&ctx, name, args)
                 .or_else(|| studio3d_printers::call(&ctx, name, args))
                 .or_else(|| studio3d_prints::call(&ctx.data, name, args))
-                .or_else(|| studio3d_ready::call(name, args))
+                .or_else(|| studio3d_ready::call(&ctx, name, args))
                 .unwrap_or_else(|| call(&ctx, name, args))
         }) {
             Ok(v) => ("", v.to_string()),

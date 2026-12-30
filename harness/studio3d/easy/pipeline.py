@@ -15,6 +15,7 @@ import numpy as np
 import trimesh
 
 from .. import journal, keep, native, origin
+from ..rust import either
 from ..spec import slugify
 from ..validate import heal, validate
 from . import about, colors, settings, strength
@@ -351,7 +352,7 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
         files["preview"] = "preview.png"
     except Exception as e:  # a missing picture must not fail the job
         notes.append(f"No preview picture ({type(e).__name__}).")
-    sliced = _noted(slice_plate, job, printer, main, presets, [f["color"] for f in kept], plate, move, boxes, spot) if do_slice else {"sliced": False, "reason": "skipped"}
+    sliced = _noted(slice_plate, job, printer, main, presets, [f["color"] for f in kept], boxes, spot) if do_slice else {"sliced": False, "reason": "skipped"}
     tower, cost, grams = sliced.pop("tower", None), sliced.pop("cost", None), sliced.pop("grams", {})
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
@@ -360,7 +361,7 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
             "asked": {"brand": kept[used[0] - 1]["filament"], "fins": False, "pull": None, "orient": False, "filaments": kept, "arrange": arrange, **({"no_supports": True} if bare else {})},
             "material": main["material"], "goal": goal, "changes": main.get("changed") or {}, "tuned_for": main["known"],
             "size_mm": [round(float(x), 1) for x in mesh.extents], "orientation": {"as_is": True}, "fins": {"fins": 0}, "slice": sliced, "files": files,
-            "colors": [{"filament": n, **{k: kept[n - 1][k] for k in ("color", "material", "slot")}, "tuned_for": presets[n - 1]["known"], "grams": grams.get(n)} for n in used],
+            "colors": [{"filament": n, **{k: kept[n - 1][k] for k in ("color", "material", "slot")}, "tuned_for": presets[n - 1]["known"], "grams": grams.get(str(n))} for n in used],
             "filaments_in_file": len(kept), "tower": tower, "color_cost": cost,
             "settings": {"process": main["process"]["name"], "filament": main["filament"]["name"]},
             "notes": [*notes, *_notes_by_color(used, presets)], "issues": rep.issues, "warnings": rep.warnings}
@@ -457,7 +458,8 @@ def _noted(slicing, *a) -> dict:
     return r
 
 
-def slice_plate(job: str, printer: str, main: dict, presets: list, hues: list, plate, move, boxes: list, spot, timeout: float = 300) -> dict:
+@either
+def slice_plate(job: str, printer: str, main: dict, presets: list, hues: list, boxes: list, spot, timeout: float = 300) -> dict:
     """Slice in several colors, exactly as laid out. Then once more in one color, to say what the colors cost."""
     from ..slicer import _parse_gcode_text, _read_gcode_from_3mf, _run
     from ..spools.api import usage_in_file
@@ -504,21 +506,21 @@ def slice_plate(job: str, printer: str, main: dict, presets: list, hues: list, p
             os.remove(out)
         return {"sliced": False, "reason": str(e), "exit": code}
     _name_printer(out, settings.model_id(printer))
-    made = {"sliced": True, **_parse_gcode_text(text, main["material"]), "grams": {u["filament"]: round(u["grams"], 2) for u in usage_in_file(out)}}
+    made = {"sliced": True, **_parse_gcode_text(text, main["material"]), "grams": {str(u["filament"]): round(u["grams"], 2) for u in usage_in_file(out)}}
     if tower:
         made["tower"] = {"x": tower[0], "y": tower[1], "width": round(tower[2] - tower[0], 1), "depth": round(tower[3] - tower[1], 1)}
-        made["cost"] = _color_cost(job, go, plate, move, each, made, text, main["material"])
+        made["cost"] = _color_cost(job, go, each, made, text, main["material"])
     for f in each:
         os.remove(f)
     return made
 
 
-def _color_cost(job: str, go, plate, move, each: list, made: dict, text: str, material: str) -> dict:
+def _color_cost(job: str, go, each: list, made: dict, text: str, material: str) -> dict:
     from ..slicer import _parse_gcode_text
-    cost = {"changes": text.count("\n; VFLUSH_START")}
+    cost = {"changes": text.count("\n; CP TOOLCHANGE START")}
     one, to = os.path.join(job, "one-color.3mf"), os.path.join(job, "one-color.gcode.3mf")
     try:
-        plate.write(one, move, one=True)
+        colors.Plate(os.path.join(job, "plate.3mf")).write(one, one=True)
         plain = _parse_gcode_text(go(one, each[:1], to, None, 120), material)
         cost.update(minutes=round((_seconds(made["print_time"]) - _seconds(plain["print_time"])) / 60), grams=round(made["filament_g"] - plain["filament_g"], 1))
     except (RuntimeError, KeyError):
@@ -538,6 +540,7 @@ def _touches(t: list, boxes: list, bed) -> bool:
     return t[0] < 0 or t[1] < 0 or t[2] > bed[0] or t[3] > bed[1] or any(t[0] < b[2] and t[2] > b[0] and t[1] < b[3] and t[3] > b[1] for b in boxes)
 
 
+@either
 def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dict:
     """Slice with the installed Bambu Studio, keeping OUR orientation."""
     from ..slicer import _parse_gcode_text, _read_gcode_from_3mf, _run
@@ -560,6 +563,7 @@ def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dic
     return {"sliced": True, **_parse_gcode_text(text, preset["material"])}
 
 
+@either
 def _name_printer(path: str, code: str | None) -> None:
     """Bambu Studio's command line leaves the printer model blank in the file; its window fills it in. So do we."""
     import zipfile

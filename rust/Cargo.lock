@@ -1701,8 +1701,10 @@ version = "0.1.0"
 dependencies = [
  "parry3d-f64",
  "rayon",
+ "regex",
  "roxmltree",
  "serde_json",
+ "studio3d-settings",
  "studio3d-spools",
  "zip",
 ]
