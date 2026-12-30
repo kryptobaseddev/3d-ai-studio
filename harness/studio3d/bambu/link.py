@@ -11,15 +11,14 @@ import hashlib
 import json
 import os
 import secrets
-import shutil
 import socket
 import ssl
 import struct
-import subprocess
 import threading
 import time
 
 from . import state as st
+from . import video
 
 USER = "bblp"
 MQTT, FTPS, CAM, RTSP = 8883, 990, 6000, 322
@@ -238,60 +237,26 @@ class Link:
         finally:
             s.close()
 
-    def snapshot(self, model: str) -> bytes:
+    def video(self, model: str):
+        """JPEG pictures, one after another, from any model we know."""
         if model.startswith("a1"):
-            frames = self.frames()
-            try:
-                return next(frames)
-            finally:
-                frames.close()
+            yield from self.frames()
+            return
         if not self.summary()["rtsp"]:
             raise PrinterError("this printer is not sharing its camera on the local network. On its screen, open "
                                "Settings, then Network, and turn on LAN Only Liveview. Bambu's own apps keep working")
-        return self._rtsp_picture()
-
-    def _rtsp_picture(self) -> bytes:
-        exe = shutil.which("ffmpeg")
-        if not exe:
-            raise PrinterError("install ffmpeg to see this printer's camera")
-        # ffmpeg cannot check the printer's certificate, so it talks to us and we do the checked connection
-        far = _tls(self.host, self.ports[RTSP], self.ident, RTSP)
-        srv = socket.create_server(("127.0.0.1", 0))
-        srv.settimeout(10)
-
-        def pump(a, b):
-            try:
-                while data := a.recv(65536):
-                    b.sendall(data)
-            except OSError:
-                pass
-            for x in (a, b):
-                try:
-                    x.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-
-        def bridge():
-            try:
-                near, _ = srv.accept()
-            except OSError:
-                return
-            threading.Thread(target=pump, args=(near, far), daemon=True).start()
-            pump(far, near)
-            near.close()
-        threading.Thread(target=bridge, daemon=True).start()
-        url = f"rtsp://{USER}:{self._code}@127.0.0.1:{srv.getsockname()[1]}/streaming/live/1"
+        stream = video.Rtsp(lambda: _tls(self.host, self.ports[RTSP], self.ident, RTSP), self.host, RTSP, USER, self._code)
         try:
-            r = subprocess.run([exe, "-loglevel", "error", "-rtsp_transport", "tcp", "-i", url, "-frames:v", "1",
-                                "-f", "image2pipe", "-c:v", "mjpeg", "-"], capture_output=True, timeout=30)
-        except subprocess.TimeoutExpired:
-            raise PrinterError("the camera did not send a picture in time") from None
+            yield from video.pictures(stream)
+        except video.VideoError as e:
+            raise PrinterError(str(e)) from None
+
+    def snapshot(self, model: str) -> bytes:
+        frames = self.video(model)
+        try:
+            return next(frames)
         finally:
-            srv.close()
-            far.close()
-        if not r.stdout.startswith(b"\xff\xd8"):
-            raise PrinterError("the camera did not send a picture")
-        return r.stdout
+            frames.close()
 
 
 def _exactly(s, n: int) -> bytes:

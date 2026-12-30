@@ -27,11 +27,9 @@ def _live(req: Request) -> Response:
 
 
 def _video(req: Request) -> Response:
-    """Moving picture for an <img>. A1 only; the H3C gives single pictures."""
+    """Moving picture for an <img>."""
     name = req.query.get("name", "")
-    if not printer._get(name)["model"].startswith("a1"):
-        raise ValueError("this printer has no simple local video")
-    frames = printer.link(name).frames()
+    frames = printer.link(name).video(printer._get(name)["model"])
     first = next(frames)             # so a camera that won't start is an error, not a broken picture
 
     def parts():

@@ -191,17 +191,17 @@ def test_an_agent_starts_a_print_only_while_a_person_allows_it(engine, fake, tmp
 
     async def req(c, **more):
         return await c.call_tool("print_request", {**ask, **more})
-    r = data(engine(lambda c: req(c, plate_is_clear=True)))
+    r = data(engine(lambda c: req(c, plate_is_ready=True)))
     assert "Waiting" in r["status"] and not fake.files                    # off at first
     auth.allow(engine.id, "credits", True)
-    assert "Waiting" in data(engine(lambda c: req(c, plate_is_clear=True)))["status"]      # one switch is not the other
+    assert "Waiting" in data(engine(lambda c: req(c, plate_is_ready=True)))["status"]      # one switch is not the other
     auth.allow(engine.id, "prints", True)
-    assert "plate_is_clear" in data(engine(req), error=True) and not fake.files
-    r = data(engine(lambda c: req(c, plate_is_clear=True)))
+    assert "plate_is_ready" in data(engine(req), error=True) and not fake.files
+    r = data(engine(lambda c: req(c, plate_is_ready=True)))
     assert r["started"] == "clip" and len(fake.files) == 1
     assert auth.agents()[0]["did"]["what"] == "Started clip on Small"
     auth.allow(engine.id, "prints", False)
-    assert "Waiting" in data(engine(lambda c: req(c, plate_is_clear=True)))["status"] and len(fake.files) == 1
+    assert "Waiting" in data(engine(lambda c: req(c, plate_is_ready=True)))["status"] and len(fake.files) == 1
 
 
 def test_the_printers_own_switch_still_counts(engine, fake, tmp_path):
@@ -210,7 +210,7 @@ def test_the_printers_own_switch_still_counts(engine, fake, tmp_path):
     cfg = printer.load_config()
     cfg["printers"]["Small"]["allow_start"] = False
     printer._write(cfg)
-    r = engine(lambda c: c.call_tool("print_request", {"job": "clip", "printer": "Small", "plate_is_clear": True}))
+    r = engine(lambda c: c.call_tool("print_request", {"job": "clip", "printer": "Small", "plate_is_ready": True}))
     assert "off for this printer" in data(r, error=True) and not fake.files
 
 

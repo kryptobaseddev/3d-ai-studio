@@ -244,13 +244,14 @@ def _t_job(call: Call, job: str) -> list:
         return _show(call, {**json.load(f), "waiting": printer.waiting(d)})
 
 
-def _t_request(call: Call, job: str, printer: str, unit: int | None = None, slot: int | None = None, plate_is_clear: bool = False) -> dict:
+def _t_request(call: Call, job: str, printer: str, unit: int | None = None, slot: int | None = None, plate_is_ready: bool = False) -> dict:
     if (unit is None) != (slot is None):
         raise ValueError("give unit and slot together")
     d = call.app.job_dir(job)
     alone = call.may("prints")
-    if alone and not plate_is_clear:
-        raise ValueError("a print on top of an old one can damage the printer. Look with printer_camera or ask the person, then pass plate_is_clear")
+    if alone and not plate_is_ready:
+        raise ValueError("printing on an old print, or with no build plate on the bed, can damage the printer. Look with printer_camera or "
+                         "ask the person, then pass plate_is_ready")
     r = _printer.request_start(printer, d, None if slot is None else [unit, slot])
     if alone:
         _printer.approve(d, r["ticket"])
@@ -316,7 +317,8 @@ FEATURE = Feature("printing", {
          "app and nothing starts until they press it. The result says which. Needs Developer Mode on the printer and prints "
          "switched on for it in the app; without them use print_open.",
          _t_request, {"job": text(), "printer": text(), "unit": whole("with slot, when more than one slot fits"), "slot": whole(),
-                      "plate_is_clear": yes("true only if the person said so, or you saw an empty plate with printer_camera just now")},
+                      "plate_is_ready": yes("true only if the person said so, or you saw it with printer_camera just now: the build plate is on the bed, "
+                                             "empty and clean. A bare black bed with markings means the plate is missing")},
          ("job", "printer"), "careful"),
     Tool("print_withdraw", "Take back a print request the person has not answered yet.", _t_withdraw, {"job": text()}, ("job",)),
     Tool("prints_hide", "Hide print jobs and designs from My prints, or bring them back with `on` false. Nothing is lost.",

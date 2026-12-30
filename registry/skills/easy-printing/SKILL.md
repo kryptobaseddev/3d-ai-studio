@@ -16,7 +16,7 @@ and, if it carries load, which way it gets pulled. Choose the rest.
 3. **Say what happened.** Relay `notes`, `issues` and `fins.warnings` plainly. Look at the picture.
    If `uncovered_mm2` is large, say which area still droops, and redesign or use the slicer's supports there.
 4. **Hand it over.** `print_request` when the printer allows it, else `print_open`, where the person presses Print.
-   A request waits for the person's yes in the app unless they let this agent start prints. Never pass `plate_is_clear` on a guess.
+   A request waits for the person's yes in the app unless they let this agent start prints. Never pass `plate_is_ready` on a guess.
 5. **Watch it.** `printer_status` and `printer_camera`. Pause if it is clearly failing. Cancel, resume, speed, light
    and dry only when asked. If it says Developer Mode is needed, use Bambu Studio; do not push the person to turn it on.
 
