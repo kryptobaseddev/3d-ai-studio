@@ -35,6 +35,12 @@ const WEIGHS: [(&str, f64); 7] = [
     ("RESIN", 1.10),
 ];
 
+/// Like PLA when it isn't known.
+pub fn weight(material: &str) -> f64 {
+    let material = material.to_uppercase();
+    WEIGHS.iter().find(|(m, _)| *m == material).map_or(1.24, |w| w.1)
+}
+
 fn broken(e: impl std::fmt::Display) -> Fail {
     Fail::Broken(e.to_string())
 }
@@ -105,8 +111,7 @@ pub fn said(text: &str, material: &str) -> Obj {
     if let Some(g) = GRAMS[..2].iter().filter_map(total).find(|g| *g > 0.0) {
         out.insert("filament_g".into(), json!(round(g, 2)));
     } else if let Some(mm) = total(&GRAMS[2]) {
-        let material = material.to_uppercase();
-        let weighs = WEIGHS.iter().find(|(m, _)| *m == material).map_or(1.24, |w| w.1);
+        let weighs = weight(material);
         let across: f64 = 1.75 / 2.0;
         out.insert(
             "filament_g".into(),

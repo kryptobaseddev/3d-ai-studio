@@ -411,3 +411,96 @@ def test_what_slicers_say(both, tmp_path):
             a, b = both(lambda: api.usage_in_file(str(f), plate), words=False)
             assert a == b, (info, plate)
     assert [x[0] for x in both(lambda: api.usage_in_file(str(tmp_path / "none")), words=False)] == ["no", "no"]
+
+
+# ---- the model check
+
+def report_like(a, b, where, pieces_known=True):
+    """The same report. Walls are looked for in the same places, but the last digits of a hit differ."""
+    a, b = a.to_dict(), b.to_dict()
+    wall = [x["metrics"].pop("wall_thickness") for x in (a, b)]
+    kernel = [x["metrics"]["kernel_metrics"].pop("wall_p05_mm") for x in (a, b)]
+    assert wall[0]["available"] == wall[1]["available"], where
+    if wall[0]["available"]:
+        assert wall[0]["p05"] == pytest.approx(wall[1]["p05"], abs=.05, rel=.08) and wall[0]["median"] == pytest.approx(wall[1]["median"], abs=.05, rel=.08), (where, wall)
+        assert (kernel[0] is None) == (kernel[1] is None)
+    if a["warnings"] != b["warnings"]:                            # the thickness is in the words
+        assert [w.split("~")[0] for w in a["warnings"]] == [w.split("~")[0] for w in b["warnings"]], where
+
+    def near(x, y, at):
+        if isinstance(x, dict):
+            assert x.keys() == y.keys(), (where, at, x.keys() ^ y.keys())
+            for k in x:
+                near(x[k], y[k], f"{at}.{k}")
+        elif isinstance(x, list) and at != ".issues":
+            assert len(x) == len(y)
+            for i, (p, q) in enumerate(zip(x, y)):
+                near(p, q, f"{at}[{i}]")
+        elif isinstance(x, float):
+            assert x == pytest.approx(y, abs=.11 if "area" in at or "volume" in at else .011, rel=1e-6), (where, at)
+        else:
+            assert x == y and type(x) is type(y), (where, at)
+    near({k: v for k, v in a.items() if k != "warnings"}, {k: v for k, v in b.items() if k != "warnings"}, "")
+
+
+def hurt(r, m):
+    """What broken files have: holes, faces twice, inside out, corners not shared, lines for faces."""
+    import trimesh
+    f, v = np.array(m.faces), np.array(m.vertices)
+    for _ in range(r.randint(0, 2)):
+        kind, some = r.choice(["hole", "twice", "turned", "inside out", "soup", "thin", "all but one"]), r.sample(range(len(f)), min(len(f), r.randint(1, 3)))
+        if kind == "hole":
+            f = np.delete(f, some, 0)
+        elif kind == "twice":
+            f = np.vstack([f, f[some]])
+        elif kind == "turned":
+            f[some] = f[some][:, ::-1]
+        elif kind == "inside out":
+            f = f[:, ::-1].copy()
+        elif kind == "soup":
+            v, f = v[f].reshape(-1, 3), np.arange(len(f) * 3).reshape(-1, 3)
+        elif kind == "thin":
+            f = np.vstack([f, [[f[0][0], f[0][1], f[0][1]]]])
+        else:
+            v = np.vstack([v, v[f[0][0]] + 1e-10])
+            f[0][0] = len(v) - 1
+    return trimesh.Trimesh(v, f, process=False)
+
+
+def test_the_model_check(both):
+    import trimesh
+    from studio3d import validate
+    for seed in range(SEEDS // 2):
+        r = random.Random(seed)
+        parts = r.sample(shapes(r), r.randint(1, 2))
+        if len(parts) == 2 and r.random() < .7:
+            parts[1].apply_translation([r.choice([0, 200]), 0, 0])
+        m = hurt(r, trimesh.util.concatenate(parts))
+        ask = {"material": r.choice(["PLA", "petg", "Wood"]), "bed_mm": r.choice([(256, 256, 256), (330.0, 320.0, 325.0), (50, 40.5, 30)]), "expected_components": r.randint(1, 2),
+               "multicolor": r.random() < .3, "do_repair": r.random() < .7, "printer_profile": r.choice(["fdm_0.4", "resin", "none"])}
+        fixed = []
+
+        def go():
+            fixed.append(m.copy())
+            return validate.validate(fixed[-1], **ask)
+        a, b = both(go)
+        assert a[0] == b[0] == "ok", (seed, a, b)
+        if ask["do_repair"] and fixed[1].is_watertight and fixed[1].volume > fixed[0].volume * 1.001:
+            continue                                              # Python turned a whole piece inside out to match one wrong face
+        closed = "filled_holes" in a[1].metrics.get("repair", {})
+        if closed and b[1].metrics["watertight"] and not a[1].metrics["watertight"]:
+            continue                                              # Rust closed it and Python did not
+        if closed:                                                # a hole with four corners can be closed along either diagonal; Rust takes the one that doesn't fold
+            for x in (a[1], b[1]):
+                for k in ("volume_mm3", "surface_area_mm2", "est_mass_g_solid", "est_filament_m_solid", "overhang"):
+                    x.metrics.pop(k)
+                x.metrics["kernel_metrics"] = {**x.metrics["kernel_metrics"], "volume_mm3": 0, "steepest_overhang_deg": 0}
+                x.dimensions["D3_print_geometry"]["steepest_overhang_deg"] = 0
+                x.suggestions.clear()
+                x.warnings.clear()
+                x.metrics["wall_thickness"] = {"available": False}
+        if closed:
+            b[1].dimensions["D3_print_geometry"]["pass"] = a[1].dimensions["D3_print_geometry"]["pass"]
+            b[1].score = a[1].score
+        report_like(a[1], b[1], (seed, ask))
+        assert len(fixed[0].faces) == len(fixed[1].faces) and len(fixed[0].vertices) == len(fixed[1].vertices) and (closed or fixed[0].volume == pytest.approx(fixed[1].volume, abs=1e-6)), seed

@@ -17,6 +17,7 @@ The output is a JSON-serializable report with per-dimension pass/fail, an overal
 """
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass, field
 from typing import Any
@@ -24,7 +25,7 @@ from typing import Any
 import numpy as np
 import trimesh
 
-from . import native
+from . import native, rust
 from .spec import PRINTER_PROFILES, DEFAULT_PROFILE
 
 # material density g/cm^3 for mass estimate (solid / 100% infill upper bound)
@@ -52,7 +53,7 @@ def repair(mesh: trimesh.Trimesh) -> dict:
     # remove degenerate & duplicate faces (API varies across trimesh versions)
     try:
         nondegen = mesh.nondegenerate_faces()
-        if nondegen is not None and len(nondegen) < len(mesh.faces):
+        if not nondegen.all():
             mesh.update_faces(nondegen)
             actions["removed_degenerate"] = int(n_faces_0 - len(mesh.faces))
     except Exception:
@@ -249,6 +250,26 @@ class Report:
         }
 
 
+def _slice(mesh: trimesh.Trimesh, model_path: str | None, material: str) -> dict:
+    """What a real slicer says, or why it wasn't asked."""
+    try:
+        import os
+        import tempfile
+
+        from .slicer import detect_slicer, slice_model
+        if not detect_slicer():
+            return {"slice_note": "no slicer installed — using labeled proxy (set $STUDIO3D_SLICER or install OrcaSlicer/PrusaSlicer for a real slice)"}
+        with tempfile.TemporaryDirectory() as tmp:
+            if not model_path:
+                model_path = os.path.join(tmp, "model.stl")
+                mesh.export(model_path)
+            sl = slice_model(model_path, material=material)
+        return {"pass": bool(sl.get("sliced")), "method": "slice", **{k: sl.get(k) for k in ("slicer", "print_time", "filament_g", "gcode_lines", "error")},
+                "rationale": "real headless slice to G-code"}
+    except Exception as e:
+        return {"slice_error": f"{type(e).__name__}: {e}"}
+
+
 def validate(mesh: trimesh.Trimesh, printer_profile: str = DEFAULT_PROFILE,
              material: str = "PLA", multicolor: bool = False,
              bed_mm: tuple[float, float, float] = (256, 256, 256),
@@ -268,6 +289,16 @@ def validate(mesh: trimesh.Trimesh, printer_profile: str = DEFAULT_PROFILE,
     This is a hard gate so a floating backrest or levitating letters can't score 100.
     """
     prof = PRINTER_PROFILES.get(printer_profile, PRINTER_PROFILES[DEFAULT_PROFILE])
+    if rust.on() and native.has("check") and len(mesh.faces):
+        ask = {"profile": printer_profile, "min_wall": prof["min_wall"], "overhang": prof["overhang_deg"], "material": material, "multicolor": multicolor,
+               "bed": [float(x) if isinstance(x, float) else int(x) for x in bed_mm], "repair": do_repair, "pieces": int(expected_components),
+               "sliced": _slice(mesh, model_path, material) if do_slice else None}
+        if got := native.call("check", native.points(mesh.vertices), native.faces(mesh.faces), json.dumps(ask)):
+            if got[1] and mesh.visual.defined:
+                repair(mesh)                               # its colors have to follow
+            elif got[1]:
+                mesh.vertices, mesh.faces = got[1]
+            return Report(**json.loads(got[0]))
     rep = Report()
 
     if do_repair:
@@ -374,40 +405,12 @@ def validate(mesh: trimesh.Trimesh, printer_profile: str = DEFAULT_PROFILE,
         "rationale": "watertight + manifold + valid volume opens cleanly in Bambu Studio/PrusaSlicer",
     }
     if do_slice:
-        try:
-            from .slicer import slice_model, detect_slicer
-            import tempfile as _tf, os as _os
-            if not detect_slicer():
-                d2["slice_note"] = "no slicer installed — using labeled proxy (set $STUDIO3D_SLICER or install OrcaSlicer/PrusaSlicer for a real slice)"
-            else:
-                sp, tmp = model_path, None
-                if not sp:
-                    tmp = _tf.NamedTemporaryFile(suffix=".stl", delete=False)
-                    tmp.close()
-                    mesh.export(tmp.name)
-                    sp = tmp.name
-                sl = slice_model(sp, material=material)
-                if tmp:
-                    try:
-                        _os.unlink(tmp.name)
-                    except Exception:
-                        pass
-                d2 = {
-                    "pass": bool(sl.get("sliced")),
-                    "method": "slice",
-                    "slicer": sl.get("slicer"),
-                    "print_time": sl.get("print_time"),
-                    "filament_g": sl.get("filament_g"),
-                    "gcode_lines": sl.get("gcode_lines"),
-                    "error": sl.get("error"),
-                    "rationale": "real headless slice to G-code",
-                }
-                if sl.get("filament_g") is not None:
-                    rep.metrics["filament_g_sliced"] = sl["filament_g"]
-                if sl.get("print_time"):
-                    rep.metrics["print_time"] = sl["print_time"]
-        except Exception as e:
-            d2["slice_error"] = f"{type(e).__name__}: {e}"
+        d2.update(_slice(mesh, model_path, material))
+        if d2["method"] == "slice":
+            if d2["filament_g"] is not None:
+                rep.metrics["filament_g_sliced"] = d2["filament_g"]
+            if d2["print_time"]:
+                rep.metrics["print_time"] = d2["print_time"]
     d2_pass = bool(d2["pass"])
     rep.dimensions["D2_slicer_pass"] = d2
 

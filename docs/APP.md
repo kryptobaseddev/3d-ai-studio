@@ -171,11 +171,13 @@ tickets with their approval (`tickets.rs`) are there too; `easy/printer.py` call
 
 **Getting a model ready to print** (`rust/ready`) moves over one part at a time. There now: reading, moving and writing a 3MF in several colors
 (`plate.rs`, for `easy/colors.py`), colors and the tower's free spot (`colors.rs`), recent downloads (`sources.rs`), the print direction (`strength.rs`, with the tight skin and smallest box in `hull.rs`), and running Bambu Studio and
-reading what it made (`slice.rs`; `program.rs` stops it when the app is gone). `colors.Plate` is the Rust one
+reading what it made (`slice.rs`; `program.rs` stops it when the app is gone), and
+the model check (`solid.rs`, for `validate.validate`; `heal` is still Python). `colors.Plate` is the Rust one
 when it is built. A file is written by changing only the places and paint in its text, so everything else stays as it came.
 The direction uses each flat's exact angle, so a long part lies flat on the plate. A round shape has many equal sides, and the two versions may
 pick another one of them.
 Bambu Studio's own print time differs by a few seconds from one run to the next, so compare settings, places and grams.
+The check mends better than Python: it closes a hole with four corners the way that doesn't fold, and one wrong face doesn't turn its whole piece.
 `tests/test_ready_match.py` compares both versions on random files (`READY_SEEDS` for more).
 
 ## The Rust part

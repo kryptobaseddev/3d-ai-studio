@@ -5,6 +5,7 @@ pub mod hull;
 pub mod plate;
 mod program;
 pub mod slice;
+pub mod solid;
 mod sources;
 pub mod strength;
 
