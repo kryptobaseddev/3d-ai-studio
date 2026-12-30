@@ -81,7 +81,12 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
   // What follows someone's hand is only the shape to look at. The files to print are written when they are wanted.
   const done = useRef<{ of: Values; files: Made } | null>(null);
   const ready = async () => { if (done.current?.of !== v) done.current = { of: v, files: await make(v, false) }; return done.current.files; };
-  const print = useAction(async () => navigate({ to: "/print", search: { upload: (await ready()).upload } }));
+  const print = useAction(async () => {
+    const f = await ready();
+    // several colors go to the plate, which keeps them; a model in one color goes straight to getting it ready
+    if (new Set(f.parts?.map((p) => p.color)).size > 1) return navigate({ to: "/plate", search: { from: `design:${f.name}` } });
+    return navigate({ to: "/print", search: { upload: f.upload } });
+  });
   const save = useAction(async (k: "3mf" | "stl" | "step") => { const f = (await ready()).files?.[k]; if (!f) throw new Error("This one can't be saved as STEP. Use the 3MF or STL."); location.assign(url(f, `${k}${n}`)); });
   const piece = useAction(async (file: string) => { await ready(); await navigate({ to: "/print", search: { upload: (await api<{ upload: string }>("/api/tools/piece", { name: made?.name, file })).upload } }); });
   const talk = useAction(async () => {

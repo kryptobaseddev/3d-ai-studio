@@ -1,13 +1,11 @@
-# CLAUDE.md — 3D Studio
+# CLAUDE.md: Bambuly
 
 Guidance for Claude Code working in this repository.
 
 ## What this is
-A Claude Code **plugin + agent harness** that turns natural language (+ images) into
-**print-ready 3D files** (STL/3MF/GLB). Default engine is a local, manifold-by-
-construction **CSG** kernel the agent authors; an optional generative backend handles
-organic shapes. Every model is validated against the 4-dimension print-readiness
-benchmark. A static React + three.js app previews results.
+Bambuly: a self-hosted app that runs Bambu Lab printers, print jobs, filament and 3D models, for people (web and phone) and agents (MCP).
+It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking and export code it still uses; the package is still called
+`studio3d`. New work goes in the app, not the plugin.
 
 ## Layout
 - `harness/studio3d/` — the Python harness (the real engine). Package home; run via

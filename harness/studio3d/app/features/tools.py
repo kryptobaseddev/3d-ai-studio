@@ -51,8 +51,6 @@ def _make(req: Request) -> dict:
     r.pop("params", None)                                     # holds paths on this computer
     if isinstance(r.get("result"), list):
         r["result"] = {x["label"]: x["value"] for x in r["result"]}
-    if len({x["color"] for x in r.get("parts", ())}) > 1:
-        r["notes"] = [*r["notes"], "Print this uses one color. To print in color, download the 3MF and open it in Bambu Studio."]
     return r
 
 
