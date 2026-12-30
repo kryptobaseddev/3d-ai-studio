@@ -1,0 +1,160 @@
+//! Print settings: plain goals to Bambu Studio presets, single settings with their limits, and saved sets.
+//!
+//! The Python version in harness/studio3d/easy (settings.py, options.py, brands.py) is the reference the tests compare against.
+
+mod brands;
+mod build;
+mod options;
+mod profiles;
+
+use build::Ask;
+use options::{Setup, Want};
+use profiles::tables;
+use serde_json::{Value, json};
+use studio3d_spools::{
+    Ctx, Fail, Res, must,
+    py::{Obj, at, or_text, truthy},
+};
+
+/// The Python functions by name, with their arguments by name. A name that isn't here belongs to the filament records.
+pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
+    if !["options.", "settings.", "brands."].iter().any(|p| name.starts_with(p)) {
+        return studio3d_spools::call(ctx, name, a);
+    }
+    let v = |k: &str| at(a, k);
+    let setup = v("s").as_object().cloned().unwrap_or_default();
+    let t = tables(ctx)?;
+    let here = Ask {
+        printer: at(&setup, "printer"),
+        material: at(&setup, "material"),
+        goal: at(&setup, "goal"),
+        brand: at(&setup, "brand"),
+    };
+    match name {
+        "options.check" => options::check(&Setup::new(ctx, &t, here)?, v("changes")),
+        "options.listing" => {
+            let kind = given_text(v("kind"));
+            let want = Want {
+                every: truthy(v("every")),
+                search: &or_text(v("search")),
+                kind: kind.as_deref(),
+            };
+            options::listing(&Setup::new(ctx, &t, here)?, v("changes"), want).map(Value::from)
+        }
+        "options.saved" => options::saved(ctx).map(Value::from),
+        "options.save" => {
+            let ask = Ask {
+                printer: v("printer"),
+                material: v("material"),
+                goal: v("goal"),
+                brand: v("brand"),
+            };
+            options::save(ctx, &t, v("name"), ask, v("changes"))
+        }
+        "options.undo" => options::undo(ctx, v("name")),
+        "options.forget" => options::forget(ctx, v("name")).map(|()| Value::Null),
+        "options.recall" => options::recall(ctx, v("name")),
+        "settings.build" => {
+            let ask = Ask {
+                printer: v("printer_key"),
+                material: v("material"),
+                goal: v("goal"),
+                brand: v("brand"),
+            };
+            build::build(ctx, &t, ask, v("changes")).map(Value::from)
+        }
+        "settings.write_slicer_profiles" => {
+            let mut ctx = ctx.clone();
+            if let Some(base) = v("base").as_str() {
+                ctx.bambu = Some(base.into());
+            }
+            build::write_slicer_profiles(&ctx, &t, v("printer_key"), v("preset"), v("out_dir"))
+        }
+        "settings.model_id" => build::model_id(ctx, &t, v("printer_key")),
+        "brands.on_printer" => brands::on_printer(ctx, &t, v("name"), v("model"), v("slots")),
+        "brands.in_slot" => {
+            let empty = Obj::new();
+            let slot = v("slot").as_object().unwrap_or(&empty);
+            brands::in_slot(ctx, &or_text(v("tag")), slot, v("spool").as_object()).map(|n| json!(n))
+        }
+        _ => studio3d_spools::call(ctx, name, a),
+    }
+}
+
+fn given_text(v: &Value) -> Option<String> {
+    (!v.is_null()).then(|| studio3d_spools::py::text(v))
+}
+
+/// The print settings screen's calls. None: not one of ours.
+pub fn web(ctx: &Ctx, path: &str, d: &Obj) -> Option<Res> {
+    let done = answer(ctx, path, d)?;
+    Some(done.map_err(|e| match e {
+        Fail::Missing(what) => Fail::Value(format!("missing '{what}'")),
+        e => e,
+    }))
+}
+
+fn answer(ctx: &Ctx, path: &str, d: &Obj) -> Option<Res> {
+    let or = |k: &str, usual: &str| {
+        if truthy(at(d, k)) {
+            at(d, k).clone()
+        } else {
+            json!(usual)
+        }
+    };
+    let (printer, material, goal) = (or("printer", "h3c"), or("material", "PLA"), or("goal", "everyday"));
+    let ask = Ask {
+        printer: &printer,
+        material: &material,
+        goal: &goal,
+        brand: at(d, "brand"),
+    };
+    let changes = at(d, "changes");
+    Some(match path {
+        "/api/print-settings" => tables(ctx).and_then(|t| {
+            let s = Setup::new(ctx, &t, ask)?;
+            let got = options::check(&s, changes)?;
+            let kind = given_text(at(d, "kind"));
+            let want = Want {
+                every: truthy(at(d, "every")),
+                search: &or_text(at(d, "search")),
+                kind: kind.as_deref(),
+            };
+            let rows = options::listing(&s, changes, want)?;
+            Ok(json!({"settings": rows, "said": got["said"], "warnings": got["warnings"]}))
+        }),
+        "/api/print-settings/check" => tables(ctx).and_then(|t| options::check(&Setup::new(ctx, &t, ask)?, changes)),
+        "/api/print-settings/saved" => saved(ctx),
+        "/api/print-settings/save" => tables(ctx).and_then(|t| {
+            let name = must(d, "name")?;
+            let ask = Ask {
+                printer: must(d, "printer")?,
+                material: must(d, "material")?,
+                ..ask
+            };
+            options::save(ctx, &t, name, ask, changes)
+        }),
+        "/api/print-settings/undo" => must(d, "name").and_then(|n| options::undo(ctx, n)),
+        "/api/print-settings/delete" => must(d, "name")
+            .and_then(|n| options::forget(ctx, n))
+            .map(|()| json!({"removed": true})),
+        _ => return None,
+    })
+}
+
+fn saved(ctx: &Ctx) -> Res {
+    let mut all: Vec<(String, Value)> = options::saved(ctx)?.into_iter().collect();
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    let rows: Vec<Value> = all
+        .into_iter()
+        .map(|(name, s)| {
+            let mut row = Obj::from_iter([("name".into(), json!(name))]);
+            let can_undo = truthy(&s["before"]);
+            row.extend(s.as_object().cloned().unwrap_or_default());
+            row.shift_remove("before");
+            row.insert("can_undo".into(), json!(can_undo));
+            row.into()
+        })
+        .collect();
+    Ok(json!({"saved": rows}))
+}

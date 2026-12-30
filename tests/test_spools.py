@@ -13,7 +13,8 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 from studio3d.easy import printer  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
-from studio3d.spools import ams, api, catalog, rust, store, tags, track  # noqa: E402
+from studio3d import rust  # noqa: E402
+from studio3d.spools import ams, api, catalog, store, tags, track  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 U1, U2 = "A" * 32, "B" * 32

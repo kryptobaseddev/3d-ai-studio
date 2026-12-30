@@ -8,7 +8,8 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
-from studio3d.spools import ams, api, catalog, rust, store, tags, track  # noqa: E402
+from studio3d import rust  # noqa: E402
+from studio3d.spools import ams, api, catalog, store, tags, track  # noqa: E402
 from test_spools import U1, U2, a1, bambu, h3c, tray  # noqa: E402
 
 pytestmark = pytest.mark.skipif(not rust.on(), reason="the Rust part is not built")

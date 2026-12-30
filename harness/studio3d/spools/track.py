@@ -14,7 +14,7 @@ import threading
 import time
 
 from . import store
-from .rust import either
+from ..rust import either
 
 BUSY = {"RUNNING", "PAUSE", "PREPARE", "SLICING"}
 OVER = {"FINISH", "FAILED", "IDLE"}

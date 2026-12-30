@@ -2,7 +2,7 @@
 
 mod mesh;
 mod raster;
-mod spools;
+mod records;
 
 use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::{exceptions::PyValueError, prelude::*};
@@ -132,6 +132,6 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(score_turns, m)?)?;
     m.add_function(wrap_pyfunction!(broken_edges, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_xml, m)?)?;
-    m.add_function(wrap_pyfunction!(spools::spools, m)?)?;
+    m.add_function(wrap_pyfunction!(records::run, m)?)?;
     Ok(())
 }

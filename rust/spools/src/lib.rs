@@ -6,7 +6,7 @@
 pub mod ams;
 pub mod catalog;
 pub mod py;
-mod store;
+pub mod store;
 mod tags;
 mod track;
 
@@ -45,6 +45,8 @@ impl Ctx {
 pub enum Fail {
     Value(String),
     Missing(String),
+    /// a file that isn't there
+    NoFile(String),
     Runtime(String),
     Broken(String),
 }
@@ -57,11 +59,11 @@ impl From<rusqlite::Error> for Fail {
 
 pub type Res<T = Value> = Result<T, Fail>;
 
-pub(crate) fn no<T>(why: impl Into<String>) -> Res<T> {
+pub fn no<T>(why: impl Into<String>) -> Res<T> {
     Err(Fail::Value(why.into()))
 }
 
-fn must<'a>(d: &'a Obj, k: &str) -> Res<&'a Value> {
+pub fn must<'a>(d: &'a Obj, k: &str) -> Res<&'a Value> {
     d.get(k).ok_or_else(|| Fail::Missing(k.into()))
 }
 

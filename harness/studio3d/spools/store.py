@@ -16,7 +16,7 @@ import time
 
 from ..profiles import config_dir
 from . import ams, catalog
-from .rust import either
+from ..rust import either
 
 LOW_G = 150
 EMPTY_SPOOL_G = 250      # typical Bambu spool; other brands differ, so people can change it
