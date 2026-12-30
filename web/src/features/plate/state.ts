@@ -63,8 +63,9 @@ export function usePlate(first: Plate) {
       }).catch(() => {});
     }, 4000);
     const leave = () => { if (at.current !== saved.current) void save().catch(() => {}); };
-    addEventListener("pagehide", leave); addEventListener("server-back", leave);
-    return () => { clearInterval(t); clearTimeout(timer.current); removeEventListener("pagehide", leave); removeEventListener("server-back", leave); leave(); void qc.invalidateQueries({ queryKey: plates.queryKey }); };
+    const hide = () => { if (document.hidden) leave(); };               // a phone may end the app any time after this
+    document.addEventListener("visibilitychange", hide); addEventListener("pagehide", leave); addEventListener("server-back", leave);
+    return () => { clearInterval(t); clearTimeout(timer.current); document.removeEventListener("visibilitychange", hide); removeEventListener("pagehide", leave); removeEventListener("server-back", leave); leave(); void qc.invalidateQueries({ queryKey: plates.queryKey }); };
   }, [first.id, qc, queue, save, step]);
 
   return { plate, change, edit, run, save, busy, error, setError, undo: past.length ? () => go(past, setPast, setNext) : undefined, redo: next.length ? () => go(next, setNext, setPast) : undefined };

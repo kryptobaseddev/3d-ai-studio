@@ -259,6 +259,20 @@ signed in and the lists named in it, for the browser only, until they sign out. 
 server; never anything secret. Unsent text is kept by `lib/draft.ts`. Printers can't be reached from a browser, so controls, slicing and the chat need
 the server.
 
+**Coming back to the installed app.** A phone ends an app that has been out of sight for a while, and then always opens it at `/`. `lib/place.ts`
+writes down the page, how far it was scrolled and whether the chat was open beside it, on every step and as the app goes out of sight. When the
+app is opened by its icon within three days, it goes back there, with Home behind it. A browser tab keeps its own address and is left alone. So:
+
+- What a screen shows belongs in its address (search, filters, an open form such as `/spools?add=true`). An address must not do something when it
+  opens; the few that do are in `SKIP`.
+- What someone has begun but not finished goes through `lib/work.ts`: `useWork(key, first)` is a `useState` that stays on the device, 30 days unless
+  told otherwise. Put in the key what it was made from, so old work never lands on something newer, and `drop` it once it is saved or given up. It
+  uses this now: a template's settings, words and pictures on a model, getting a file ready, new spools, placed fins, the plate's tool. The plate
+  itself and chats are kept by the server.
+- What the server no longer has is not an error: start fresh.
+- All of it is a `draft:` in localStorage, and goes when they sign out. The installed app asks the browser to keep its storage. Settings shows how
+  much is used, under "On this device".
+
 ## Tests
 
 `python -m pytest tests`. `tests/test_app.py` and `tests/test_chat.py` run the real built server, so build `web/` first.
