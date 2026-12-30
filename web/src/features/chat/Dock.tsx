@@ -3,8 +3,9 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { brand } from "../../lib/api";
 import { Sheet } from "../../ui";
-import { Lines, newest, Stage, View } from ".";
+import { Change, Lines, Options } from ".";
 import { begin, useChat, type Attachment } from "./chat";
+import { modelsOf, Preview } from "./Preview";
 import { Composer } from "./Composer";
 import { onScreen, setDock, useDock, type Seen } from "./dockState";
 
@@ -63,14 +64,16 @@ const Ideas = ({ seen, pick }: { seen: Seen | null; pick: (t: string) => void })
 function Talk({ id, seen, box, open, gone }: { id: string; seen: Seen | null; box: { label: string; placeholder: string; text: string; setText: (s: string) => void }; open: boolean; gone: () => void }) {
   const chat = useChat(id, seen?.at);
   const [big, setBig] = useState(false);
-  const latest = newest(chat.items);
+  const [picked, setPicked] = useState<number | null>(null);
+  const now = modelsOf(chat.items).at(-1);
   useEffect(() => { setDock({ busy: chat.busy }); return () => setDock({ busy: false }); }, [chat.busy]);
   useEffect(() => { if (chat.gone) gone(); }, [chat.gone]);
+  const view = <Preview chat={chat} picked={picked} unpick={() => setPicked(null)} more={!big && <Change open={() => setBig(true)} />} />;
   return <>
-    {latest && open && <div className="dock-view"><View m={latest.model} /></div>}
-    <Lines chat={chat} open={() => setBig(true)} />
+    {now && open && !big && <div className="dock-view">{view}</div>}
+    <Lines chat={chat} pick={(v) => setPicked(v === now?.version ? null : v)} />
     <Sees seen={seen} />
     <Composer {...box} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
-    {big && latest && <Sheet title="Your model" onClose={() => setBig(false)}><Stage m={latest.model} chat={chat} /></Sheet>}
+    {big && now && <Sheet title="Your model" onClose={() => setBig(false)}>{view}<Options m={now} chat={chat} /></Sheet>}
   </>;
 }

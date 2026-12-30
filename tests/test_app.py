@@ -1,12 +1,16 @@
 """The whole app as people meet it: the web server in front, the engine behind. Needs Node and a build of web/."""
+import base64
+import hmac
 import json
 import os
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -126,3 +130,36 @@ def test_a_stranger_behind_the_proxy_cannot_lock_the_owner_out(behind_a_proxy, s
 def test_without_a_known_proxy_nobody_can_pretend_to_be_someone_else(site):
     site("/api/auth/sign-up/email", ME)
     assert [_guess(site, f"203.0.113.{i}") for i in range(12)][-2:] == [429, 429]
+
+
+def _code(uri, ahead=0):
+    """What an authenticator app shows."""
+    key = base64.b32decode((s := urllib.parse.parse_qs(urllib.parse.urlparse(uri).query)["secret"][0]) + "=" * (-len(s) % 8))
+    d = hmac.new(key, struct.pack(">Q", int(time.time()) // 30 + ahead), "sha1").digest()
+    return f"{(struct.unpack('>I', d[d[-1] & 15:][:4])[0] & 0x7FFFFFFF) % 10**6:06d}"
+
+
+def test_two_step_sign_in(site):
+    me = cookies(site("/api/auth/sign-up/email", ME)[2])
+    pw = {"password": ME["password"]}
+    assert site("/api/auth/two-factor/enable", {"password": "wrong horse"}, me)[0] == 400
+    setup = json.loads(site("/api/auth/two-factor/enable", pw, me)[1])
+    assert site("/api/jobs", cookie=cookies(site("/api/auth/sign-in/email", ME)[2]))[0] == 200     # not on until a code was right
+    status, _, h = site("/api/auth/two-factor/verify-totp", {"code": _code(setup["totpURI"])}, me)
+    assert status == 200
+    me = cookies(h) or me
+
+    status, body, h = site("/api/auth/sign-in/email", ME)
+    half = "; ".join(c for c in cookies(h).split("; ") if not c.endswith("="))
+    assert status == 200 and json.loads(body)["twoFactorRedirect"] is True
+    assert site("/api/jobs", cookie=half)[0] == 401                                                # the password alone opens nothing
+    assert site("/api/auth/two-factor/verify-totp", {"code": "000000"}, half)[0] == 401
+    status, _, h = site("/api/auth/two-factor/verify-totp", {"code": _code(setup["totpURI"], 1)}, half)
+    assert status == 200 and site("/api/jobs", cookie=cookies(h))[0] == 200
+
+    backup = {"code": setup["backupCodes"][0]}
+    for expected in (200, 401):                                                                    # a backup code works once
+        half = "; ".join(c for c in cookies(site("/api/auth/sign-in/email", ME)[2]).split("; ") if not c.endswith("="))
+        assert site("/api/auth/two-factor/verify-backup-code", backup, half)[0] == expected
+    assert site("/api/auth/two-factor/disable", pw, me)[0] == 200
+    assert "twoFactorRedirect" not in json.loads(site("/api/auth/sign-in/email", ME)[1])

@@ -3,7 +3,7 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { brand } from "../lib/api";
-import { finishPairing, signIn, signUp } from "../lib/auth";
+import { finishPairing, giveCode, signIn, signUp } from "../lib/auth";
 import { useAction } from "../lib/hooks";
 import { getMe } from "../server/me";
 import { Button, ErrorNote, Field } from "../ui";
@@ -23,7 +23,10 @@ function Welcome() {
   const { to } = Route.useSearch();
   const router = useRouter();
   const enter = async () => { await router.invalidate(); await router.navigate({ href: inside(to), replace: true }); };
-  const go = useAction(async (v: { name: string; email: string; password: string }) => { if (owned) { await signIn(v); return enter(); } await signUp(v); await router.navigate({ to: "/setup", replace: true }); });
+  const go = useAction(async (v: { name: string; email: string; password: string }) => { if (owned) return (await signIn(v)) ? setSecond(true) : enter(); await signUp(v); await router.navigate({ to: "/setup", replace: true }); });
+  const [second, setSecond] = useState(false);
+  const [code, setCode] = useState("");
+  const check = useAction(async () => { await giveCode(code); await enter(); });
   const pair = useAction(async (code: string) => { await finishPairing(code); await enter(); });
   // the QR code in Settings carries its code after #, which browsers never send to a server
   const once = useRef(false);
@@ -37,6 +40,19 @@ function Welcome() {
   });
   const form = useForm({ defaultValues: { name: "", email: "", password: "" }, onSubmit: ({ value }) => go.run({ ...value, name: value.name.trim() || "Me", email: value.email.trim() }) });
   if (joining) return <main className="alone"><img src="/icon.svg" alt="" width={56} height={56} /><h1>Signing you in</h1></main>;
+  if (second) return (
+    <main className="alone">
+      <img src="/icon.svg" alt="" width={56} height={56} />
+      <h1>Enter your code</h1>
+      <form method="post" onSubmit={(e) => { e.preventDefault(); void check.run(); }}>
+        <Field label="Code from your authenticator app" help="Lost your phone? Type one of your backup codes instead.">{(id, h) =>
+          <input id={id} aria-describedby={h} autoFocus autoComplete="one-time-code" autoCapitalize="off" spellCheck={false} required value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
+        <ErrorNote>{check.error}</ErrorNote>
+        <Button kind="main" type="submit" busy={check.busy}>Sign in</Button>
+        <Button kind="quiet" onClick={() => { setSecond(false); setCode(""); }}>Back</Button>
+      </form>
+    </main>
+  );
   return (
     <main className="alone">
       <img src="/icon.svg" alt="" width={56} height={56} />

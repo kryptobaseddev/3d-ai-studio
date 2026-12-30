@@ -1,4 +1,5 @@
-import { toolDefinition, type AnyTool, type ContentPart, type JSONSchema } from "@tanstack/ai";
+import { toolDefinition, type AnyTool, type ContentPart, type JSONSchema, type ModelMessage } from "@tanstack/ai";
+import { Show } from "../../features/chat/show";
 import { engine, engineRaw } from "../engine.server";
 
 interface Toolbox { system: string; tools: { name: string; description: string; input_schema: JSONSchema }[] }
@@ -26,6 +27,22 @@ export async function toolbox(chat: string): Promise<{ system: string; tools: An
       throw new Error("The engine stopped before this finished.");
     })),
   };
+}
+
+/** The last thing in an answer: it puts controls in the chat, and what they pick arrives as their next message. */
+export const SHOW = "show";
+const SHOWN = "Shown. Their pick comes as their next message.";
+export const showTool: AnyTool = toolDefinition({
+  name: SHOW, inputSchema: Show,
+  description: "Put controls you design in the chat: buttons, settings to pick (colors, sizes, words, choices, switches), a few facts, a before-and-after, "
+    + "or a printer, live. Say what you have to say first, then call this last and by itself: your turn ends here. A press sends you the words of the "
+    + "button with everything they picked. Use it whenever there is a next step or a choice, so nobody has to type.",
+}).server(() => SHOWN);
+/** True when the newest round ended by showing controls, so there is nothing left for Claude to add. */
+export function endedWithShow(messages: readonly ModelMessage[]) {
+  const answers: ModelMessage[] = [];
+  for (let i = messages.length - 1; i >= 0 && messages[i]!.role === "tool"; i--) answers.push(messages[i]!);
+  return answers.length > 0 && JSON.stringify(answers[0]!.content).includes(SHOWN);
 }
 
 async function* lines<T>(r: Response): AsyncGenerator<T> {

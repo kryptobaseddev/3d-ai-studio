@@ -481,7 +481,7 @@ def request_start(name: str, job_dir: str, slot: list | None = None, slots: dict
     if p["model"] not in STARTS:
         raise PermissionError(f"starting prints on the {p['model'].upper()} is not supported; use 'Open in Bambu Studio'")
     if not p.get("allow_start"):
-        raise PermissionError("starting prints from here is off for this printer; use 'Open in Bambu Studio'")
+        raise PermissionError("starting prints from this app is off for this printer. The switch is on the Printers screen")
     sliced = os.path.join(job_dir, "print.gcode.3mf")
     if not os.path.exists(sliced):
         raise FileNotFoundError("this job has not been sliced yet")

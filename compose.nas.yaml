@@ -9,9 +9,16 @@ services:
       TZ: ${TZ:-America/Los_Angeles}
       STUDIO3D_URL: ${STUDIO3D_URL:?the https address people use, such as https://bambuly.example.com}
       STUDIO3D_LAN_IP: ${STUDIO3D_LAN_IP:?the address of this NAS at home, needed to find printers}
+      STUDIO3D_MODELS_NAME: ${MODELS_DIR:-}            # shown in Settings, so you know which folder is which
+      STUDIO3D_TEMPLATES_NAME: ${TEMPLATES_DIR:-}
+      STUDIO3D_DATA_NAME: ${DATA_DIR:-}
       STUDIO3D_PROXIES: ${STUDIO3D_PROXIES:-172.16.0.0/12,192.168.0.0/16}   # Docker's own networks, where the proxy is
     volumes:
-      - data:/data                      # accounts, keys, printers, spools and prints. Back this up
+      # accounts, keys, printers, spools and prints. Private: back it up, don't share it. A Docker volume unless you name a folder
+      - ${DATA_DIR:-data}:/data
+      # folders of the NAS you can put files in: models to print, and .template files, which are taken in by themselves
+      - ${MODELS_DIR:-models}:/library/models:ro
+      - ${TEMPLATES_DIR:-templates}:/library/templates:ro
     networks: [proxy]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -25,3 +32,5 @@ networks:
 volumes:
   data:
     name: bambuly_data
+  models:
+  templates:
