@@ -85,7 +85,7 @@ export function SiteList({ sites, q }: { sites: Site[]; q: string }) {
     <ul className="find-sites">{sites.map((s) => (
       <li key={s.site}>
         <a href={s.url} target="_blank" rel="noopener noreferrer" onClick={() => setWent(s.site)}>
-          <span><b>{q && s.searches ? `Search ${s.name} for "${q}"` : `Open ${s.name}`}</b><small>{s.about}</small></span><ArrowSquareOut size={22} aria-hidden />
+          <span><b>{q && s.searches ? `Search ${s.name} for "${q}"` : `Open ${s.name}`}</b></span><ArrowSquareOut size={22} aria-hidden />
         </a>
         {went === s.site && <p className="find-tip" role="status"><Cursor size={20} aria-hidden /><span>{s.tip} Then come back here.</span></p>}
       </li>))}

@@ -74,23 +74,23 @@ function Choose({ search, home: h }: { search: Search; home: NonNullable<Awaited
   const file = search.upload ?? search.download ?? "";
   const seen = search.upload && /\.(stl|glb|3mf)$/i.test(file);
   return (
-    <Page title={nice(file)} intro="Three quick choices, then it is ready to print.">
+    <Page title={nice(file)}>
       <div className="split">
         {seen && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/api/upload?name=${encodeURIComponent(file)}`} kind={file.split(".").pop()!.toLowerCase() as "stl"} /></Suspense></div>}
         <form className="card prepare" onSubmit={(e) => { e.preventDefault(); form.setFieldValue("spool", spool ? slotId(spool) : ""); void form.handleSubmit(); }}>
           <form.Field name="on">{(f) => <Options tight label="Which printer?" value={f.state.value} onChange={(x) => { f.handleChange(x); form.setFieldValue("spool", ""); setOther(false); }}
-            options={places.map((p) => ({ value: p.id, label: p.id, about: p.saved && p.id !== p.model ? `Bambu Lab ${p.model}` : undefined }))} />}</form.Field>
+            options={places.map((p) => ({ value: p.id, label: p.id, fact: p.saved && p.id !== p.model ? `Bambu Lab ${p.model}` : undefined }))} />}</form.Field>
           {showLoaded ? <div className="stack">
             <Options tight label="Which filament?" value={spool ? slotId(same.find((g) => g.includes(spool))![0]) : null} onChange={(x) => form.setFieldValue("spool", x)}
-              options={same.map((g) => ({ value: slotId(g[0]), label: g[0].name || g[0].material!, about: g.length > 1 ? `Slots ${g.map((s) => s.label.replace(/^Slot /, "")).join(", ")}` : g[0].label, lead: <i className="swatch" style={{ background: g[0].color ?? undefined }} /> }))} />
-            <div><Button kind="quiet" onClick={() => setOther(true)}>I will load something else</Button></div></div>
-            : <form.Field name="material">{(f) => <Options label="Which filament?" value={f.state.value} onChange={f.handleChange} options={h.materials.map((m) => ({ value: m, label: m, about: ABOUT[m] }))} />}</form.Field>}
-          <form.Field name="goal">{(f) => <Options label="What matters most?" value={f.state.value} onChange={f.handleChange} options={Object.entries(h.goals).map(([value, g]) => ({ value, ...g }))} />}</form.Field>
+              options={same.map((g) => ({ value: slotId(g[0]), label: g[0].name || g[0].material!, fact: g.length > 1 ? `Slots ${g.map((s) => s.label.replace(/^Slot /, "")).join(", ")}` : g[0].label, lead: <i className="swatch" style={{ background: g[0].color ?? undefined }} /> }))} />
+            <div><Button kind="quiet" onClick={() => setOther(true)}>Use another filament</Button></div></div>
+            : <form.Field name="material">{(f) => <Options tight label="Which filament?" value={f.state.value} onChange={f.handleChange} options={h.materials.map((m) => ({ value: m, label: m, about: ABOUT[m] }))} />}</form.Field>}
+          <form.Field name="goal">{(f) => <Options tight label="What matters most?" value={f.state.value} onChange={f.handleChange} options={Object.entries(h.goals).map(([value, g]) => ({ value, ...g }))} />}</form.Field>
           <details>
-            <summary>Fine-tune (you can skip this)</summary>
+            <summary>More options</summary>
             <div className="stack">
               <form.Field name="fins">{(f) => <Switch label="Supports that snap off" help="Thin walls that hold up overhanging parts while printing. You break them off by hand." checked={f.state.value} onChange={f.handleChange} />}</form.Field>
-              <form.Field name="pull">{(f) => <Field label="Which way will it be pulled or pushed?" help="A print is weakest between its layers. This turns the part so the force runs along them.">
+              <form.Field name="pull">{(f) => <Field label="Pulled or pushed which way?" help="A print is weakest between its layers. This turns the part so the force runs along them.">
                 {(id, d) => <select id={id} aria-describedby={d} value={f.state.value} onChange={(e) => f.handleChange(e.target.value)}>{Object.entries(PULLS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}</Field>}</form.Field>
               {h.brands.length > 0 && <form.Field name="brand">{(f) => <Field label="Filament brand" help="Only brands that need their own settings are listed.">
                 {(id, d) => <select id={id} aria-describedby={d} value={f.state.value} onChange={(e) => f.handleChange(e.target.value)}><option value="">Any other brand</option>{h.brands.map((b) => <option key={b}>{b}</option>)}</select>}</Field>}</form.Field>}
@@ -98,7 +98,7 @@ function Choose({ search, home: h }: { search: Search; home: NonNullable<Awaited
           </details>
           <ErrorNote>{make.error}</ErrorNote>
           <Button kind="main" type="submit" busy={make.busy}>{make.busy ? "Getting it ready" : "Get it ready"}</Button>
-          <p className="soft" role="status">{make.busy ? "Big models can take a few minutes. You can leave; it will be in My prints." : "Nothing prints yet. You see the time and filament first."}</p>
+          <p className="sr" role="status">{make.busy ? "Getting it ready" : ""}</p>
         </form>
       </div>
     </Page>

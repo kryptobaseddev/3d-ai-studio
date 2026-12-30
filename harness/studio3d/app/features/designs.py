@@ -10,6 +10,7 @@ from ... import tools as T
 from ...tools import core, core as design
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, text
+from .printing import is_hidden
 
 
 def _roots(app) -> list[str]:
@@ -17,13 +18,39 @@ def _roots(app) -> list[str]:
     return [os.path.join(app.out, "_builds"), os.path.join(app.out, "_designs"), os.path.join(ROOT, "output")]
 
 
-def _find(app, name: str) -> str:
+def find(app, name: str) -> str:
     if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name or ""):
         for r in _roots(app):
             d = os.path.join(r, name)
             if any(os.path.isfile(os.path.join(d, n)) for n in ("report.json", "design.json")):
                 return d
+        if d := _project(app, name):
+            return d
     raise FileNotFoundError("that design is gone")
+
+
+def _project(app, name: str) -> str:
+    """The newest version of a model an agent built with build_model and friends. The chat's own are found in the chat."""
+    d = os.path.join(app.out, "_maker", name)
+    if not os.path.isfile(os.path.join(d, "agent.json")):
+        return ""
+    versions = [int(n[1:]) for n in os.listdir(d) if re.fullmatch(r"v\d+", n) and os.path.isfile(os.path.join(d, n, "info.json"))]
+    return os.path.join(d, f"v{max(versions)}") if versions else ""
+
+
+def _folders(app):
+    for r in _roots(app):
+        for name in os.listdir(r) if os.path.isdir(r) else ():
+            yield name, os.path.join(r, name)
+    maker = os.path.join(app.out, "_maker")
+    for name in os.listdir(maker) if os.path.isdir(maker) else ():
+        if d := _project(app, name):
+            yield name, d
+
+
+def removable(app, folder: str) -> bool:
+    """The app deletes only what is in its own work folder, never the repository's output."""
+    return os.path.dirname(folder) in _roots(app)[:2]
 
 
 def _report(d: str) -> dict:
@@ -33,6 +60,11 @@ def _report(d: str) -> dict:
         with open(p, encoding="utf-8") as f:
             w = json.load(f)["warnings"]
         return {"print_ready": True, "issues": w}
+    p = os.path.join(d, "info.json")
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8") as f:
+            c = json.load(f)["check"]
+        return {"print_ready": c["ready"], "issues": c["problems"]}
     with open(os.path.join(d, "report.json"), encoding="utf-8") as f:
         return json.load(f)
 
@@ -42,26 +74,25 @@ def _thumb(d: str) -> str:
 
 
 def _list(req: Request) -> dict:
-    return {"designs": _all(req.app)[:60]}
+    return {"designs": _all(req.app)}
 
 
 def _all(app) -> list[dict]:
     out = {}
-    for r in _roots(app):
-        for name in os.listdir(r) if os.path.isdir(r) else ():
-            d = os.path.join(r, name)
-            try:
-                rep = _report(d)
-                made = os.stat(os.path.join(d, "model.stl")).st_mtime
-            except (OSError, ValueError):
-                continue
-            out.setdefault(name, {"id": name, "ready": bool(rep.get("print_ready")), "issues": rep.get("issues", []),
-                                  "made": made, "picture": bool(_thumb(d))})
+    for name, d in _folders(app):
+        try:
+            rep = _report(d)
+            made = os.stat(os.path.join(d, "model.stl")).st_mtime
+        except (OSError, ValueError):
+            continue
+        out.setdefault(name, {"hidden": is_hidden(d, made), "removable": removable(app, d),
+                              "id": name, "ready": bool(rep.get("print_ready")), "issues": rep.get("issues", []),
+                              "made": made, "picture": bool(_thumb(d))})
     return sorted(out.values(), key=lambda x: -x["made"])
 
 
 def _picture(req: Request) -> Response:
-    with open(_thumb(_find(req.app, req.query.get("id", ""))), "rb") as f:
+    with open(_thumb(find(req.app, req.query.get("id", ""))), "rb") as f:
         return Response(f.read(), "image/png")
 
 
@@ -70,7 +101,7 @@ def _use(req: Request) -> dict:
 
 
 def _hand_over(app, name: str) -> str:
-    d = _find(app, name)
+    d = find(app, name)
     if os.path.isfile(os.path.join(d, "design.json")):
         return design.hand_over(d, app.uploads)
     shutil.copy(os.path.join(d, "model.stl"), os.path.join(app.uploads, f"{name}.stl"))
@@ -80,7 +111,7 @@ def _hand_over(app, name: str) -> str:
 # ---- for agents
 
 def _t_get(call: Call, design: str) -> list:
-    d = _find(call.app, design)
+    d = find(call.app, design)
     r = _report(d)
     out = {"design": design, "ready": bool(r.get("print_ready")), "issues": r.get("issues", []), "file": _hand_over(call.app, design),
            "links": {n: call.link(os.path.join(d, n), f"{design}-{n}") for n in ("model.stl", "model.3mf", "model.glb") if os.path.isfile(os.path.join(d, n))}}

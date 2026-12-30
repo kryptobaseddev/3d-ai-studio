@@ -39,9 +39,9 @@ export function Home({ start }: { start?: string }) {
         <ul className="ideas">{IDEAS.map((i) => <li key={i}><button type="button" onClick={() => setText(i)}>{i}</button></li>)}</ul>
       </section>
       <section className="ways" aria-label="Other ways to start">
-        <Link to="/find" className="way"><MagnifyingGlass size={28} aria-hidden /><span><b>Find a model</b><small>Thousands of free ones, made by other people</small></span><CaretRight size={20} aria-hidden /></Link>
-        <Link to="/tools" className="way"><Shapes size={28} aria-hidden /><span><b>Use a template</b><small>Boxes, hooks, name signs. Fill in your sizes and words</small></span><CaretRight size={20} aria-hidden /></Link>
-        <label className="way"><UploadSimple size={28} aria-hidden /><span><b>{up.busy ? "Opening it" : "Open a file"}</b><small>A 3MF or STL you already have</small></span><CaretRight size={20} aria-hidden />
+        <Link to="/find" className="way"><MagnifyingGlass size={28} aria-hidden /><span><b>Find a model</b></span><CaretRight size={20} aria-hidden /></Link>
+        <Link to="/tools" className="way"><Shapes size={28} aria-hidden /><span><b>Use a template</b></span><CaretRight size={20} aria-hidden /></Link>
+        <label className="way"><UploadSimple size={28} aria-hidden /><span><b>{up.busy ? "Opening it" : "Open a file"}</b></span><CaretRight size={20} aria-hidden />
           <input type="file" accept={FILES} disabled={up.busy} onChange={(e) => void up.run(e.target.files?.[0])} /></label>
       </section>
       <ErrorNote>{up.error}</ErrorNote>
@@ -79,7 +79,7 @@ function First() {
   return (
     <section className="card">
       <div className="first-head"><div><h2>{fresh.length ? `Found ${fresh.length === 1 ? "your printer" : `${fresh.length} printers`}` : "Connect your printer"}</h2>
-        <p className="soft">{fresh.length ? "Connect it to see what it is printing and what filament is loaded." : isFetching ? "Looking on your network now." : "None answered yet. Check that it is on and on the same network, or type its address."}</p></div>
+        {!fresh.length && <p className="soft" role="status">{isFetching ? "Looking on your network" : "None found"}</p>}</div>
         <Button kind="quiet" icon={<X size={20} aria-label="Not now" />} onClick={() => { localStorage.setItem(LATER, "1"); setLater(true); }} /></div>
       {fresh.map((x) => <FoundRow key={x.serial} x={x} pick={setOpen} />)}
       {!fresh.length && !isFetching && <div><Button onClick={() => setOpen(true)}>Connect a printer</Button></div>}

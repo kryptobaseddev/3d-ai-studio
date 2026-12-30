@@ -1,10 +1,12 @@
 """Any model file, a plain goal, a print-ready job, and a person's yes before it prints."""
 from __future__ import annotations
 
+import glob
 import json
 import mimetypes
 import os
 import shutil
+import time
 from urllib.parse import unquote
 
 from ...easy import pipeline, printer, settings, sources
@@ -24,7 +26,7 @@ def _home(req: Request) -> dict:
 
 
 def _jobs(req: Request) -> dict:
-    return {"jobs": _all_jobs(req.app.out)[:60]}
+    return {"jobs": _all_jobs(req.app.out)}
 
 
 def _all_jobs(out: str) -> list[dict]:
@@ -36,10 +38,83 @@ def _all_jobs(out: str) -> list[dict]:
                     p = json.load(f)
                 p.pop("dir", None)
                 p["waiting"] = printer.waiting(e.path)
-                jobs.append({**p, "made": os.stat(f.name).st_mtime})
+                made = os.stat(f.name).st_mtime
+                jobs.append({**p, "made": made, "hidden": is_hidden(e.path, made)})
             except (OSError, ValueError):
                 continue
     return sorted(jobs, key=lambda j: -j["made"])
+
+
+def is_hidden(folder: str, made: float) -> bool:
+    """Hidden by a person. Making it again brings it back."""
+    try:
+        return os.stat(os.path.join(folder, ".hidden")).st_mtime >= made
+    except OSError:
+        return False
+
+
+def _picked(app, d: dict) -> tuple[list[str], list[str]]:
+    """The folders a person picked: jobs, and designs made by agents. All must exist, or nothing is touched."""
+    from . import designs
+    jobs = [app.job_dir(j) for j in d.get("jobs") or []]
+    if not all(os.path.isfile(os.path.join(j, "plan.json")) for j in jobs):
+        raise FileNotFoundError("that print is gone")
+    return jobs, [designs.find(app, x) for x in d.get("designs") or []]
+
+
+def _hide(req: Request) -> dict:
+    return hide(req.app, req.json())
+
+
+def hide(app, d: dict) -> dict:
+    jobs, made = _picked(app, d)
+    for folder in jobs + made:
+        p = os.path.join(folder, ".hidden")
+        if d.get("on") is True:
+            with open(p, "w"):
+                os.utime(p, (time.time() + 1,) * 2)
+        elif os.path.exists(p):
+            os.remove(p)
+    return {"changed": len(jobs + made)}
+
+
+def _delete(req: Request) -> dict:
+    return delete(req.app, req.json())
+
+
+def delete(app, d: dict) -> dict:
+    """Removes the files for good."""
+    from . import designs
+    jobs, made = _picked(app, d)
+    if not all(designs.removable(app, m) for m in made):
+        raise ValueError("one of these was made outside the app, so the app won't delete it. Hide it instead")
+    if not app.lock.acquire(timeout=5):
+        raise ValueError("the app is getting a print ready. Try again when it is done")
+    try:
+        sources_ = set()
+        for j in jobs:
+            with open(os.path.join(j, "plan.json"), encoding="utf-8") as f:
+                sources_.add(json.load(f).get("source"))
+        for folder in jobs + made:
+            shutil.rmtree(folder)
+        for name in sources_ - {None} - {x.get("source") for x in _all_jobs(app.out)}:
+            _drop_upload(app, name)
+    finally:
+        app.lock.release()
+    return {"deleted": len(jobs + made)}
+
+
+def _drop_upload(app, name: str) -> None:
+    """The app's own copy of the model, once no print uses it. One a chat made stays, because the chat still offers it."""
+    word = json.dumps(name)
+    for log in glob.glob(os.path.join(glob.escape(app.out), "_maker", "*", "events.jsonl")):
+        with open(log, encoding="utf-8") as f:
+            if word in f.read():
+                return
+    base = os.path.basename(name)
+    for p in (os.path.join(app.uploads, base), os.path.join(app.uploads, base + ".as-is"), os.path.join(app.out, "_find", "sources", base + ".json")):
+        if os.path.isfile(p):
+            os.remove(p)
 
 
 def _file(req: Request) -> Response:
@@ -106,7 +181,8 @@ def _refuse(req: Request) -> dict:
 
 # ---- for agents
 
-BRIEF = ("job", "printer", "material", "goal", "tweaks", "size_mm", "slice", "issues", "warnings", "waiting", "made")
+NAMES = {"type": "array", "items": text(), "maxItems": 50}
+BRIEF = ("job", "printer", "material", "goal", "tweaks", "size_mm", "slice", "issues", "warnings", "waiting", "made", "hidden")
 
 
 def _t_overview(call: Call) -> dict:
@@ -189,6 +265,8 @@ _printer = printer          # `printer` is also what the tools call their input
 FEATURE = Feature("printing", {
     "GET /api/home": _home,
     "GET /api/jobs": _jobs,
+    "POST /api/jobs/hide": _hide,
+    "POST /api/jobs/delete": _delete,
     "GET /files/*": _file,
     "POST /api/upload": _upload,
     "GET /api/upload": _view,
@@ -223,6 +301,10 @@ FEATURE = Feature("printing", {
          _t_request, {"job": text(), "printer": text(), "unit": whole("with slot, when more than one slot fits"), "slot": whole()},
          ("job", "printer")),
     Tool("print_withdraw", "Take back a print request the person has not answered yet.", _t_withdraw, {"job": text()}, ("job",)),
+    Tool("prints_hide", "Hide print jobs and designs from My prints, or bring them back with `on` false. Nothing is lost.",
+         lambda call, on=True, **d: hide(call.app, {**d, "on": on}), {"jobs": NAMES, "designs": NAMES, "on": yes()}),
+    Tool("prints_delete", "Delete print jobs and designs for good, with their files. Only the ones the person said to delete, by name.",
+         lambda call, **d: delete(call.app, d), {"jobs": NAMES, "designs": NAMES}, kind="careful"),
     Tool("print_open", "Open a job on the computer running the app, in Bambu Studio or Bambu Connect, where the person checks it "
          "and presses Print. Works without Developer Mode.", _t_open,
          {"job": text(), "app": one_of(("studio", "connect"))}, ("job",)),
