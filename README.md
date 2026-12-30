@@ -43,7 +43,7 @@ How finding models works: [docs/FIND.md](docs/FIND.md).
 Pick a model, pick what matters (everyday, strong, fast, good looking), press one button. It turns the part to its
 strongest low-support direction, adds thin snap-off fins under overhangs, writes tuned Bambu Studio presets,
 slices if Bambu Studio is installed, and opens the result there. Agents get the same through the MCP tools
-`easy_prepare`, `find_models`, `find_import`, `easy_open`, `easy_printer`, `easy_set_filament` and `easy_request_print`.
+`print_prepare`, `find_models`, `find_import`, `print_open`, `printer_status`, `printer_control` and `print_request`.
 
 - **Printer link.** The app talks to your printers directly over your own network: live status, filament slots,
   camera, light, speed, pause, resume, cancel, PETG drying in the H3C, and telling the printer what is loaded.
@@ -195,7 +195,7 @@ skills/                        NATIVE entry points (always-on, user-invocable):
   grill-me/                    interactive Q&A → validated design plan
 mcp/server.py + .mcp.json      the app's tools for agents, over stdio (docs/MCP.md)
                                (~0 always-on cost): list_skills/load_skill, list_agents/
-                               load_agent, studio3d_reference/styles/subjects
+                               load_agent, design_reference and the rest
 registry/skills/               on-demand reference knowledge:
   print-readiness/ cad-authoring/ printer-setup/ 3d-modeling-foundations/
 registry/agents/               on-demand specialists:
