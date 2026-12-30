@@ -303,6 +303,12 @@ impl Part {
         })
     }
 
+    /// Keep it under exactly this name, in place of what was there.
+    pub fn replace(mut self, name: &str) -> io::Result<()> {
+        self.file.flush()?;
+        fs::rename(&self.path, self.folder.join(name))
+    }
+
     /// Keep it under `name`, unless another model already has that one. Returns the name it got.
     pub fn keep(mut self, name: &str) -> Res<String> {
         self.file.flush().map_err(broken)?;

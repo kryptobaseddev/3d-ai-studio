@@ -199,8 +199,7 @@ pub fn web(
                 .collect();
             Ok(json!({"licences": thingiverse::licenses_for(k.as_deref(), &ids)?}))
         }),
-        ("GET", "/model") => keys::get(ctx)
-            .and_then(|k| thingiverse::model(&k.ok_or_else(|| Fail::Runtime(thingiverse::OFF.into()))?, q("id"))),
+        ("GET", "/model") => keys::get(ctx).and_then(|k| thingiverse::model_with(k, q("id"))),
         ("GET", "/downloads") => Ok(inbox::recent(place.downloads.as_deref(), inbox::DAYS, inbox::SHOWN)),
         ("GET", "/source") => Ok(json!({"source": place.source(q("upload"))})),
         ("GET", "/picture") => return Some(picture(place, q("u"), q("where"), q("file"))),
@@ -258,12 +257,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Map<String, Value>) -> Option<Res> {
             let ids: Vec<_> = v("ids").as_array().into_iter().flatten().map(text).collect();
             thingiverse::licenses_for(k.as_deref(), &ids)
         }),
-        "thingiverse.model" => keys::get(ctx).and_then(|k| {
-            thingiverse::model(
-                &k.ok_or_else(|| Fail::Runtime(thingiverse::OFF.into()))?,
-                &text(v("tid")),
-            )
-        }),
+        "thingiverse.model" => keys::get(ctx).and_then(|k| thingiverse::model_with(k, &text(v("tid")))),
         "thingiverse.connected" => keys::get(ctx).map(|k| json!(k.is_some())),
         "inbox.recent" => Ok(inbox::recent(
             v("downloads").as_str().map(Path::new),

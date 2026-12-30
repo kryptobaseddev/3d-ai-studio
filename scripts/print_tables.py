@@ -1,6 +1,7 @@
-"""Write harness/studio3d/data/print_tables.json: the goals, materials, limits and plain words the Rust print settings read.
+"""Write harness/studio3d/data/print_tables.json: the goals, materials, limits and plain words the Rust print settings read, and tool_names.json,
+the built-in design tools.
 
-The tables are still written in easy/settings.py, easy/options.py and easy/brands.py. Run this after changing one:
+The tables are still written in easy/settings.py, easy/options.py and easy/brands.py. Run this after changing one, or adding a tool:
     .venv/bin/python scripts/print_tables.py
 Once that Python is gone, the JSON file itself is where they are kept."""
 import json
@@ -9,7 +10,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
-PATH = os.path.join(ROOT, "harness", "studio3d", "data", "print_tables.json")
+DATA = os.path.join(ROOT, "harness", "studio3d", "data")
+PATH, NAMES = os.path.join(DATA, "print_tables.json"), os.path.join(DATA, "tool_names.json")
 
 
 def tables() -> str:
@@ -22,6 +24,14 @@ def tables() -> str:
                       indent=1, ensure_ascii=False) + "\n"
 
 
+def tool_names() -> str:
+    """The built-in design tools, so My Prints knows which models have settings."""
+    from studio3d.tools import core
+    return json.dumps(sorted(core.TOOLS), indent=1) + "\n"
+
+
 if __name__ == "__main__":
     with open(PATH, "w", encoding="utf-8") as f:
         f.write(tables())
+    with open(NAMES, "w", encoding="utf-8") as f:
+        f.write(tool_names())

@@ -5,6 +5,8 @@ import json
 import os
 import re
 
+from ..rust import either
+
 FILE = "about.json"
 DULL = {"model", "print", "part", "object", "mesh", "untitled", "output", "file", "scene"}      # names that say nothing
 
@@ -32,6 +34,7 @@ def kept_name(slug: str, plan: dict) -> str:
     return first_name(slug, slug) if said.lower() in DULL and slug.lower() not in DULL else said
 
 
+@either
 def read(job_dir: str, plan: dict | None = None) -> dict:
     try:
         with open(os.path.join(job_dir, FILE), encoding="utf-8") as f:
@@ -45,6 +48,7 @@ def read(job_dir: str, plan: dict | None = None) -> dict:
     return {"name": name, "note": d.get("note") or ""}
 
 
+@either
 def write(job_dir: str, name: str | None = None, note: str | None = None) -> dict:
     """Leave out what should stay. The folder, and so the print's address, never changes."""
     now = read(job_dir)
