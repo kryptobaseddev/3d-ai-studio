@@ -33,7 +33,7 @@ EVENTS = {"weighed": "weigh", "used": "use", "dried": "dried", "finished": "arch
           "placed": "place", "taken_out": "take-out"}
 
 TOOLS = [
-    _t("find_design", "Search 93 ready-made designs (name signs, keychains, lithophanes, cookie cutters, boxes, brackets, "
+    _t("find_design", "Search over 100 ready-made designs and the person's own templates (name signs, keychains, lithophanes, cookie cutters, boxes, brackets, "
        "dice, flexi toys, changes to an existing model such as split, hollow or add text). Try this before writing a script "
        "for a common object. Give `id` instead to read one design's settings before using it.",
        {"words": {**STR, "description": "plain words, like 'box with a hinged lid'"}, "id": STR}),
@@ -41,6 +41,12 @@ TOOLS = [
        "For a picture, SVG or 3D file setting pass an attachment id, or 'current' for the model in this chat. "
        "If the current model already came from this design, its other settings are kept. Returns four views and a print check.",
        {"id": STR, "settings": {"type": "object"}}, ["id", "settings"]),
+    _t("save_template", "Keep something as one of the person's own templates, to reuse from the Templates screen. Only when they ask. Give just "
+       "a name to keep the current model, if it came from a ready-made design. To make a new kind of shape reusable, call with `guide` "
+       "true first, then give recipe and params.",
+       {"name": STR, "blurb": STR, "group": {"type": "string", "enum": ["names", "pictures", "home", "parts", "play", "wear", "change"]},
+        "ask": {"type": "array", "items": STR, "description": "settings to ask for each time"},
+        "guide": {"type": "boolean"}, "recipe": {"type": "object"}, "params": {"type": "array", "items": {"type": "object"}}}),
     _t("my_printers", "Every saved printer: what it is doing, problems, and the filament in each slot. "
        "If there are none, the person adds one on the Printers screen; they type its access code there, never here.", {}),
     _t("printer", "Look at or control one printer. camera shows you the print, to check on it or see what went wrong. Pause at "
@@ -106,6 +112,19 @@ def use_design(work, id, settings):
     work.emit(type="working", text=f"Making the {t.name.lower()}")
     r = _make(work, id, given)
     return r if t.makes == "answer" else work._show(r)
+
+
+def save_template(work, name="", blurb="", group=None, ask=None, guide=False, recipe=None, params=None):
+    from .. import templates as X
+    if guide:
+        with open(os.path.join(os.path.dirname(X.__file__), "GUIDE.md"), encoding="utf-8") as f:
+            return {"guide": f.read()}
+    if recipe:
+        return {"saved": X.save(name, recipe=recipe, params=params, group=group, blurb=blurb)}
+    d = work.info().get("design")
+    if not d:
+        raise ValueError("this model didn't come from a ready-made design. Write it as a recipe instead; call with guide true to learn how")
+    return {"saved": X.save(name, base=d["tool"], values=d["params"], ask=ask, group=group, blurb=blurb)}
 
 
 def _file(work, ref: str) -> str:
@@ -260,6 +279,7 @@ def saved_settings(work, action, name=None, printer=None, material=None, goal="e
     return options.save(name, printer, material, goal, changes or {}, brand)
 
 
-RUN = {"print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design, "my_printers": my_printers, "printer": use_printer,
+RUN = {"print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design,
+       "save_template": save_template, "my_printers": my_printers, "printer": use_printer,
        "set_slot": set_slot, "my_filament": my_filament, "save_spool": save_spool, "log_spool": log_spool,
        "my_prints": my_prints, "ask_to_print": ask_to_print}

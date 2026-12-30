@@ -61,8 +61,8 @@ slices if Bambu Studio is installed, and opens the result there. Agents get the 
 
 ## Design tools
 
-93 ready-made tools for signs, keychains, picture charms, boxes, jars, drawers, threads, toys, costume parts, changes to a
-model and shop sums. Use them on the app's **Tools** screen, ask an agent (`design_tools`, `design_make`), or run
+94 ready-made tools and 16 templates for signs, keychains, picture charms, boxes, jars, drawers, threads, toys, costume parts, changes to a
+model and shop sums. Use them on the app's **Templates** screen, where you can also save, share and bring in your own, ask an agent (`design_tools`, `design_make`), or run
 `./bin/studio3d tools list`. The full list is in [docs/TOOLS.md](docs/TOOLS.md).
 
 ## Filament and spools

@@ -1,0 +1,158 @@
+{
+ "format": 1,
+ "id": "hose-adapter",
+ "name": "Hose adapter",
+ "blurb": "Joins two hoses or pipes of different sizes.",
+ "group": "parts",
+ "keywords": "vacuum pipe reducer connector dust collection tube coupling",
+ "params": [
+  {
+   "name": "a",
+   "type": "number",
+   "label": "First pipe",
+   "default": 35,
+   "min": 8,
+   "max": 160,
+   "unit": "mm",
+   "step": 0.1
+  },
+  {
+   "name": "a_fit",
+   "type": "choice",
+   "label": "First pipe goes",
+   "default": "inside",
+   "choices": [
+    {
+     "value": "inside",
+     "label": "Into the adapter"
+    },
+    {
+     "value": "over",
+     "label": "Over the adapter"
+    }
+   ]
+  },
+  {
+   "name": "b",
+   "type": "number",
+   "label": "Second pipe",
+   "default": 50,
+   "min": 8,
+   "max": 160,
+   "unit": "mm",
+   "step": 0.1
+  },
+  {
+   "name": "b_fit",
+   "type": "choice",
+   "label": "Second pipe goes",
+   "default": "inside",
+   "choices": [
+    {
+     "value": "inside",
+     "label": "Into the adapter"
+    },
+    {
+     "value": "over",
+     "label": "Over the adapter"
+    }
+   ]
+  },
+  {
+   "name": "grip",
+   "type": "number",
+   "label": "Length of each end",
+   "default": 30,
+   "min": 10,
+   "max": 80,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "wall",
+   "type": "number",
+   "label": "Wall",
+   "default": 2.4,
+   "min": 1.2,
+   "max": 6,
+   "unit": "mm",
+   "step": 0.2
+  },
+  {
+   "name": "gap",
+   "type": "number",
+   "label": "Gap",
+   "default": 0.3,
+   "min": 0,
+   "max": 1.5,
+   "unit": "mm",
+   "step": 0.05,
+   "advanced": true
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#6c757d"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "part",
+    "color": "{color}",
+    "shape": {
+     "op": "turned",
+     "points": [
+      [
+       "ra",
+       0
+      ],
+      [
+       "ra+wall",
+       0
+      ],
+      [
+       "ra+wall",
+       "grip"
+      ],
+      [
+       "rb+wall",
+       "grip+slope"
+      ],
+      [
+       "rb+wall",
+       "2*grip+slope"
+      ],
+      [
+       "rb",
+       "2*grip+slope"
+      ],
+      [
+       "rb",
+       "grip+slope"
+      ],
+      [
+       "ra",
+       "grip"
+      ]
+     ]
+    }
+   }
+  ],
+  "sums": {
+   "ra": "(a+gap)/2 if a_fit=='inside' else (a-gap)/2-wall",
+   "rb": "(b+gap)/2 if b_fit=='inside' else (b-gap)/2-wall",
+   "slope": "max(6, abs(ra-rb)*1.2)"
+  },
+  "checks": [
+   {
+    "if": "ra < 2 or rb < 2",
+    "say": "That pipe is too small for this wall."
+   }
+  ],
+  "notes": [
+   "Measure the outside of a pipe that goes in, and the inside of one that goes over."
+  ]
+ }
+}

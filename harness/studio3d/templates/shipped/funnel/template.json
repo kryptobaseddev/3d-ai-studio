@@ -1,0 +1,120 @@
+{
+ "format": 1,
+ "id": "funnel",
+ "name": "Funnel",
+ "blurb": "A funnel in the size you need.",
+ "group": "home",
+ "keywords": "kitchen pour oil bottle powder spice",
+ "params": [
+  {
+   "name": "top",
+   "type": "number",
+   "label": "Top width",
+   "default": 90,
+   "min": 30,
+   "max": 240,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "spout",
+   "type": "number",
+   "label": "Spout width",
+   "default": 14,
+   "min": 4,
+   "max": 80,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "length",
+   "type": "number",
+   "label": "Spout length",
+   "default": 30,
+   "min": 8,
+   "max": 120,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "wall",
+   "type": "number",
+   "label": "Wall",
+   "default": 1.6,
+   "min": 0.8,
+   "max": 4,
+   "unit": "mm",
+   "step": 0.2
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#ffb703"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "part",
+    "color": "{color}",
+    "shape": {
+     "op": "turned",
+     "points": [
+      [
+       "top/2-wall",
+       0
+      ],
+      [
+       "top/2",
+       0
+      ],
+      [
+       "top/2",
+       3
+      ],
+      [
+       "spout/2",
+       "3+cone"
+      ],
+      [
+       "spout/2*0.9",
+       "3+cone+length"
+      ],
+      [
+       "spout/2*0.9-wall",
+       "3+cone+length"
+      ],
+      [
+       "spout/2-wall",
+       "3+cone"
+      ],
+      [
+       "top/2-wall",
+       3
+      ]
+     ]
+    }
+   }
+  ],
+  "sums": {
+   "cone": "(top-spout)/2*1.1"
+  },
+  "checks": [
+   {
+    "if": "spout/2*0.9-wall < 0.8",
+    "say": "The spout is too narrow for that wall."
+   },
+   {
+    "if": "spout > top-8",
+    "say": "The top must be wider than the spout."
+   }
+  ],
+  "notes": [
+   "It prints upside down, wide end on the plate."
+  ],
+  "warnings": [
+   "Layered prints are hard to clean. Use it for dry goods, not every day with food."
+  ]
+ }
+}

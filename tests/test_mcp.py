@@ -90,7 +90,7 @@ def test_a_real_client_makes_and_prepares_a_model_through_the_whole_app(site, mo
 
 def test_every_feature_loaded_and_tools_are_well_formed(engine):
     names = [t["name"] for t in engine.app.agents.listing()]
-    assert {f.id for f in engine.app.features} >= {"account", "designs", "files", "find", "knowledge", "maker", "print-settings", "printers", "printing", "spools", "tools"}
+    assert {f.id for f in engine.app.features} >= {"account", "designs", "files", "find", "knowledge", "maker", "print-settings", "printers", "printing", "spools", "templates", "tools"}
     assert len(names) == len(set(names)) and all(re.fullmatch(r"[a-z_]{3,40}", n) for n in names)
 
 

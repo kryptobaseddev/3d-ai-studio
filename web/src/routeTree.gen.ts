@@ -31,6 +31,7 @@ import { Route as AppSpoolsIndexRouteImport } from './routes/_app/spools.index'
 import { Route as AppSpoolsRefRouteImport } from './routes/_app/spools.$ref'
 import { Route as AppToolsIndexRouteImport } from './routes/_app/tools.index'
 import { Route as AppToolsIdRouteImport } from './routes/_app/tools.$id'
+import { Route as AppToolsManageRouteImport } from './routes/_app/tools.manage'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiChatStopRouteImport } from './routes/api/chat_.stop'
 import { Route as McpFilesSplatRouteImport } from './routes/mcp_.files.$'
@@ -144,6 +145,11 @@ const AppToolsIdRoute = AppToolsIdRouteImport.update({
   path: '/tools/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppToolsManageRoute = AppToolsManageRouteImport.update({
+  id: '/tools/manage',
+  path: '/tools/manage',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/s/$ref': typeof AppSRefRoute
   '/spools/$ref': typeof AppSpoolsRefRoute
   '/tools/$id': typeof AppToolsIdRoute
+  '/tools/manage': typeof AppToolsManageRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/stop': typeof ApiChatStopRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/s/$ref': typeof AppSRefRoute
   '/spools/$ref': typeof AppSpoolsRefRoute
   '/tools/$id': typeof AppToolsIdRoute
+  '/tools/manage': typeof AppToolsManageRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/stop': typeof ApiChatStopRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/_app/s/$ref': typeof AppSRefRoute
   '/_app/spools/$ref': typeof AppSpoolsRefRoute
   '/_app/tools/$id': typeof AppToolsIdRoute
+  '/_app/tools/manage': typeof AppToolsManageRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat_/stop': typeof ApiChatStopRoute
   '/mcp_/files/$': typeof McpFilesSplatRoute
@@ -261,6 +270,7 @@ export interface FileRouteTypes {
     | '/s/$ref'
     | '/spools/$ref'
     | '/tools/$id'
+    | '/tools/manage'
     | '/api/auth/$'
     | '/api/chat/stop'
     | '/mcp/files/$'
@@ -287,6 +297,7 @@ export interface FileRouteTypes {
     | '/s/$ref'
     | '/spools/$ref'
     | '/tools/$id'
+    | '/tools/manage'
     | '/api/auth/$'
     | '/api/chat/stop'
     | '/mcp/files/$'
@@ -314,6 +325,7 @@ export interface FileRouteTypes {
     | '/_app/s/$ref'
     | '/_app/spools/$ref'
     | '/_app/tools/$id'
+    | '/_app/tools/manage'
     | '/api/auth/$'
     | '/api/chat_/stop'
     | '/mcp_/files/$'
@@ -493,6 +505,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppToolsIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tools/manage': {
+      id: '/_app/tools/manage'
+      path: '/tools/manage'
+      fullPath: '/tools/manage'
+      preLoaderRoute: typeof AppToolsManageRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -528,6 +547,7 @@ interface AppRouteChildren {
   AppSRefRoute: typeof AppSRefRoute
   AppSpoolsRefRoute: typeof AppSpoolsRefRoute
   AppToolsIdRoute: typeof AppToolsIdRoute
+  AppToolsManageRoute: typeof AppToolsManageRoute
   AppPrintsIndexRoute: typeof AppPrintsIndexRoute
   AppSpoolsIndexRoute: typeof AppSpoolsIndexRoute
   AppToolsIndexRoute: typeof AppToolsIndexRoute
@@ -544,6 +564,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSRefRoute: AppSRefRoute,
   AppSpoolsRefRoute: AppSpoolsRefRoute,
   AppToolsIdRoute: AppToolsIdRoute,
+  AppToolsManageRoute: AppToolsManageRoute,
   AppPrintsIndexRoute: AppPrintsIndexRoute,
   AppSpoolsIndexRoute: AppSpoolsIndexRoute,
   AppToolsIndexRoute: AppToolsIndexRoute,

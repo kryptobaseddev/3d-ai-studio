@@ -1,0 +1,141 @@
+{
+ "format": 1,
+ "id": "plant-marker",
+ "name": "Plant marker",
+ "blurb": "A name on a spike for pots and garden beds.",
+ "group": "names",
+ "keywords": "garden herb label stake seed vegetable",
+ "params": [
+  {
+   "name": "text",
+   "type": "text",
+   "label": "Plant",
+   "default": "Basil",
+   "max": 20,
+   "required": true
+  },
+  {
+   "name": "size",
+   "type": "number",
+   "label": "Letter height",
+   "default": 14,
+   "min": 7,
+   "max": 40,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "spike",
+   "type": "number",
+   "label": "Spike length",
+   "default": 70,
+   "min": 30,
+   "max": 150,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "font",
+   "type": "choice",
+   "label": "Lettering",
+   "default": "bold",
+   "choices": [
+    {
+     "value": "bold",
+     "label": "Bold"
+    },
+    {
+     "value": "script",
+     "label": "Handwritten"
+    },
+    {
+     "value": "serif",
+     "label": "Classic"
+    },
+    {
+     "value": "rounded",
+     "label": "Rounded"
+    }
+   ]
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#386641"
+  },
+  {
+   "name": "ink",
+   "type": "color",
+   "label": "Lettering colour",
+   "default": "#fefae0"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "marker",
+    "color": "{color}",
+    "shape": {
+     "op": "join",
+     "of": [
+      {
+       "op": "plate",
+       "kind": "rounded",
+       "width": "w",
+       "depth": "size*1.8",
+       "height": 2.4,
+       "edge": 0.6
+      },
+      {
+       "op": "outline",
+       "height": 2.4,
+       "points": [
+        [
+         "-5",
+         "0"
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         "4",
+         "-spike*0.8-size*0.9"
+        ],
+        [
+         0,
+         "-spike-size*0.9"
+        ],
+        [
+         "-4",
+         "-spike*0.8-size*0.9"
+        ]
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "lettering",
+    "color": "{ink}",
+    "shape": {
+     "op": "text",
+     "text": "{text}",
+     "size": "size",
+     "font": "{font}",
+     "height": 0.8,
+     "max_width": "w-6",
+     "at": [
+      0,
+      0,
+      2.39
+     ]
+    }
+   }
+  ],
+  "sums": {
+   "w": "min(200, max(40, size*5))"
+  }
+ }
+}

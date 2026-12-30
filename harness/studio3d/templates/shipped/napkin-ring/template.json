@@ -1,0 +1,137 @@
+{
+ "format": 1,
+ "id": "napkin-ring",
+ "name": "Name napkin ring",
+ "blurb": "A ring for the table with a name standing on it.",
+ "group": "names",
+ "keywords": "wedding table place card dinner party",
+ "params": [
+  {
+   "name": "text",
+   "type": "text",
+   "label": "Name",
+   "default": "Mia",
+   "max": 14,
+   "required": true
+  },
+  {
+   "name": "hole",
+   "type": "number",
+   "label": "Hole",
+   "default": 38,
+   "min": 25,
+   "max": 60,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "height",
+   "type": "number",
+   "label": "Width of the ring",
+   "default": 22,
+   "min": 12,
+   "max": 45,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "size",
+   "type": "number",
+   "label": "Letter height",
+   "default": 14,
+   "min": 8,
+   "max": 30,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "font",
+   "type": "choice",
+   "label": "Lettering",
+   "default": "script",
+   "choices": [
+    {
+     "value": "script",
+     "label": "Handwritten"
+    },
+    {
+     "value": "bold",
+     "label": "Bold"
+    },
+    {
+     "value": "serif",
+     "label": "Classic"
+    }
+   ]
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#d4a373"
+  },
+  {
+   "name": "ink",
+   "type": "color",
+   "label": "Lettering colour",
+   "default": "#582f0e"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "ring",
+    "color": "{color}",
+    "shape": {
+     "op": "join",
+     "of": [
+      {
+       "op": "tube",
+       "width": "hole+5",
+       "hole": "hole",
+       "height": "height"
+      },
+      {
+       "op": "box",
+       "size": [
+        "w",
+        4,
+        "height"
+       ],
+       "at": [
+        0,
+        "-hole/2-2.8",
+        0
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "lettering",
+    "color": "{ink}",
+    "shape": {
+     "op": "text",
+     "text": "{text}",
+     "size": "min(size, height*0.7)",
+     "font": "{font}",
+     "height": 1.2,
+     "max_width": "w-3",
+     "turn": [
+      90,
+      0,
+      0
+     ],
+     "at": [
+      0,
+      "-hole/2-4.79",
+      "height/2"
+     ]
+    }
+   }
+  ],
+  "sums": {
+   "w": "max(hole*0.7, 30)"
+  }
+ }
+}

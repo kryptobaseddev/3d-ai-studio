@@ -12,3 +12,12 @@
   .p-search { flex-basis: 100%; }
   .p-filters { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .p-filters select { width: 100%; }
 }
+.tune { display: grid; } .tune h3 { font-size: 1rem; font-weight: 600; margin: 4px 0; }
+.tune-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; min-height: 60px; padding: 6px 0; border-top: 1px solid var(--line); }
+.tune-row > .help, .tune-row > .error { grid-column: 1 / -1; margin: 6px 0; }
+.tune-row.changed label { color: var(--accent-ink); font-weight: 600; }
+.tune-set { display: flex; align-items: center; gap: 2px; } .tune-set select { width: 190px; }
+.unit { position: relative; } .unit input[type=text] { width: 132px; padding-right: 62px; font-variant-numeric: tabular-nums; } .unit i { position: absolute; right: 12px; top: 0; line-height: 48px; font-style: normal; font-size: .9375rem; color: var(--soft); pointer-events: none; }
+.tune-sets { flex: 1 1 200px; width: auto !important; }
+.warn { display: flex; gap: 10px; padding: 10px 14px; border-radius: var(--r); background: var(--sunk); } .warn svg { flex: none; margin-top: 2px; }
+@media (max-width: 767px) { .tune-set select { width: 150px; } }
