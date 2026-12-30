@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentPro
 import { z } from "zod";
 import { call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
+import { work } from "../../lib/work";
 import { jobs, Uploaded } from "../../lib/schemas";
 import { ModelInput, sendModel } from "../../lib/upload";
 import { Button, Empty, ErrorNote, Page, Skeleton } from "../../ui";
@@ -52,10 +53,13 @@ function Editor({ from, start, plate }: { from: string; start: Start; plate?: st
   const big = Math.max(...start.size_mm);
   const { data: base, error: lost } = useQuery({ queryKey: ["/api/add/model", start.base], staleTime: Infinity, gcTime: 0, retry: false, queryFn: async ({ signal }) => (await shapes(`/api/add/model?base=${start.base}`, undefined, signal)).shapes.model });
   const fonts = useQuery(catalogQuery).data?.tools.find((t) => t.id === "add_text")?.params.find((p) => p.name === "font");
-  const [items, setItems] = useState<Item[]>(() => start.items.map((x) => ({ ...x, id: newId() }) as Item));
+  // what was not finished last time, as long as the model still has on it what it had then
+  const key = `add:${from}:${plate ?? ""}`, on = JSON.stringify(start.items);
+  const [first] = useState(() => { const own = (l: unknown[]) => l.map((x) => ({ ...(x as object), id: newId() }) as Item), was = work.read<{ on: string; items: Item[] }>(key); return { usual: own(start.items), was: was?.on === on ? own(was.items) : null }; });
+  const [items, setItems] = useState<Item[]>(first.was ?? first.usual);
   const [picked, setPicked] = useState<string | undefined>(() => items[0]?.id);
   const [drawn, setDrawn] = useState<Drawn>();
-  const past = useRef<{ items: Item[]; why: string; t: number }[]>([]);
+  const past = useRef<{ items: Item[]; why: string; t: number }[]>(first.was ? [{ items: first.usual, why: "", t: 0 }] : []);
   const stage = useRef<StageHandle>(null);
   const words = useRef<HTMLDivElement>(null);
   const live = useLiveWork(async ({ items, moving }: { items: Item[]; moving: boolean }) => {
@@ -64,7 +68,7 @@ function Editor({ from, start, plate }: { from: string; start: Start; plate?: st
   });
   useEffect(() => { if (items.length) live.push({ items, moving: false }, 0); }, []);       // eslint-disable-line react-hooks/exhaustive-deps
 
-  const put = (next: Item[], moving = false, wait = 30) => { setItems(next); live.push({ items: next, moving }, moving ? 0 : wait); };
+  const put = (next: Item[], moving = false, wait = 30) => { setItems(next); work.save(key, { on, items: next }); live.push({ items: next, moving }, moving ? 0 : wait); };
   /** Remember how it was, once for each run of the same change. */
   const note = (why: string) => {
     const t = Date.now(), last = past.current.at(-1);
@@ -104,6 +108,7 @@ function Editor({ from, start, plate }: { from: string; start: Start; plate?: st
   const finish = async () => call(Done, "/api/add/done", { from, base: start.base, items: plain(items), color: start.color, new_file: !!plate });
   const done = useAction(async () => {
     const r = await finish();
+    work.drop(key);
     if (plate) return navigate({ href: `/plate?${new URLSearchParams({ at: plate, upload: r.upload, ...(r.made && { made: r.made }) })}` });
     if (!r.job) return navigate({ to: "/print", search: { upload: r.upload } });
     await qc.invalidateQueries({ queryKey: jobs.queryKey });

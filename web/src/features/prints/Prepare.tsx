@@ -2,13 +2,14 @@ import { TextT, UploadSimple } from "@phosphor-icons/react";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { z } from "zod";
 import { ApiError, call } from "../../lib/api";
 import { look } from "../../lib/reach";
 import { useAction } from "../../lib/hooks";
 import { home, Job, jobs, type Changes, Uploaded, type PrintSearch, type Slot } from "../../lib/schemas";
 import { nice } from "../../lib/text";
+import { work } from "../../lib/work";
 import { ModelInput } from "../../lib/upload";
 import { Button, ErrorNote, Field, Options, Page, Skeleton, Switch } from "../../ui";
 import { ModelPage } from "../../ui/ModelPage";
@@ -27,19 +28,24 @@ const KEY = "print-choices";
 const last = (): Partial<Record<"goal" | "on" | "material", string>> => { try { return JSON.parse(localStorage.getItem(KEY) ?? "{}"); } catch { return {}; } };
 const slotId = (s: Slot) => `${s.unit}-${s.slot}`;
 
+/** The choices on this page. `doing` is the work the app was already asked for. */
+interface Picks { on: string; spool: string; material: string; goal: string; brand: string; fins: boolean; pull: string }
+interface Doing { id: string; at: number; body: Record<string, unknown> }
+interface Begun { v: Picks; changes: Changes; doing?: Doing }
+
 const Made = Job.pick({ job: true });
 const How = z.object({ state: z.enum(["unknown", "working", "done", "failed"]), job: z.string().nullish(), error: z.string().nullish() });
 /** Getting it ready can take minutes. The app keeps the work under its own id, so after a dropped connection or a restart this asks how
  * it went instead of starting over. Sending it again with the same id is safe: it is only ever done once. */
-async function prepare(body: Record<string, unknown>): Promise<z.infer<typeof Made>> {
-  const work = crypto.randomUUID().replaceAll("-", "").slice(0, 20), post = () => call(Made, "/api/prepare", { ...body, work });
+async function prepare(body: Record<string, unknown>, id: string, begun: boolean): Promise<z.infer<typeof Made>> {
+  const post = () => call(Made, "/api/prepare", { ...body, work: id });
   const lost = (e: unknown) => e instanceof ApiError && [0, 502, 503, 504].includes(e.status);
-  try { return await post(); } catch (e) { if (!lost(e)) throw e; }
+  if (!begun) try { return await post(); } catch (e) { if (!lost(e)) throw e; }
   for (let i = 0; i < 300; i++) {
-    await new Promise((r) => setTimeout(r, 2000));
+    if (i || !begun) await new Promise((r) => setTimeout(r, 2000));
     if (!(await look())) continue;
     try {
-      const h = await call(How, `/api/prepare?work=${work}`);
+      const h = await call(How, `/api/prepare?work=${id}`);
       if (h.state === "done" && h.job) return { job: h.job };
       if (h.state === "failed") throw new ApiError(h.error || "It couldn't be made ready.", 400);
       if (h.state === "unknown") return await post();
@@ -79,28 +85,35 @@ function Pick({ downloads }: { downloads: { name: string }[] }) {
 function Choose({ search, home: h, again }: { again?: Job; search: Search; home: NonNullable<Awaited<ReturnType<NonNullable<typeof home.queryFn>>>> }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const old = last();
+  const old = last(), key = `ready:${again ? `${again.job} ${again.made}` : search.upload ?? search.download}`;
+  const [begun] = useState(() => work.read<Begun>(key));             // chosen here before, and not made yet
   // your own printers by name; before any is connected, the models this app knows
   const places = h.printers.length ? h.printers.map((p) => ({ id: p.name, model: p.model.toUpperCase(), saved: true })) : h.models.map((m) => ({ id: m, model: m, saved: false }));
   const first = places.find((p) => search.printer && p.model === search.printer.toUpperCase()) ?? places.find((p) => p.id === old.on) ?? places[0];
-  const [changes, setChanges] = useState<Changes>(again?.changes ?? none);
+  const [changes, setChanges] = useState<Changes>(begun?.changes ?? again?.changes ?? none);
   const brandOf = (b: string, s?: Slot) => b || s?.filament || h.brands.find((x) => s?.name?.toUpperCase().includes(x.toUpperCase())) || null;
-  const make = useAction(async (v: typeof form.state.values) => {
+  const make = useAction(async (v: Picks, doing?: Doing) => {
     const slot = loaded.find((s) => slotId(s) === v.spool);
     const material = slot ? slot.material!.toUpperCase() : v.material;
     const brand = brandOf(v.brand, slot);
     localStorage.setItem(KEY, JSON.stringify({ goal: v.goal, on: v.on, material }));
-    const j = await prepare({ job: again?.job, upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, changes, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null });
+    const body = doing?.body ?? { job: again?.job, upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, changes, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null }, id = doing?.id ?? crypto.randomUUID().replaceAll("-", "").slice(0, 20);
+    work.save(key, { v, changes, doing: { id, body, at: doing?.at ?? Date.now() } } satisfies Begun);
+    let j: z.infer<typeof Made>;
+    try { j = await prepare(body, id, !!doing); } catch (e) { work.save(key, { v, changes } satisfies Begun); throw e; }
+    work.drop(key);
     await qc.invalidateQueries({ queryKey: jobs.queryKey });
     await navigate({ to: "/prints/$job", params: { job: j.job }, search: { slot: slot ? slotId(slot) : undefined }, replace: true });
   });
   const form = useForm({
-    defaultValues: { on: first.id, spool: "", material: h.materials.find((m) => m === (search.material ?? old.material)?.toUpperCase()) ?? "PLA", goal: search.goal ?? old.goal ?? "everyday", brand: h.brands.find((b) => b === again?.asked?.brand) ?? "", fins: again?.asked?.fins ?? true, pull: again?.asked?.pull?.join(",") ?? "" },
+    defaultValues: begun && places.some((p) => p.id === begun.v.on) ? begun.v : { on: first.id, spool: "", material: h.materials.find((m) => m === (search.material ?? old.material)?.toUpperCase()) ?? "PLA", goal: search.goal ?? old.goal ?? "everyday", brand: h.brands.find((b) => b === again?.asked?.brand) ?? "", fins: again?.asked?.fins ?? true, pull: again?.asked?.pull?.join(",") ?? "" } as Picks,
     onSubmit: ({ value }) => make.run(value),
   });
   const place = (id: string) => places.find((p) => p.id === id) ?? places[0];
   const v = useStore(form.store, (s) => s.values);
   const at = place(v.on);
+  // the app was closed while this was being made: ask how it went, don't start over
+  useEffect(() => { if (begun?.doing && Date.now() - begun.doing.at < 3_600_000) void make.run(begun.v, begun.doing); }, []);       // eslint-disable-line react-hooks/exhaustive-deps
   const { live } = useLive(at.saved ? at.id : undefined);
   const loaded = (live?.filaments ?? []).filter((s) => s.loaded && h.materials.includes(s.material?.toUpperCase() ?? ""));
   const [other, setOther] = useState(false);
@@ -109,6 +122,8 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
   // several slots with the same filament are one choice
   const same = [...loaded.reduce((m, s) => { const k = `${s.material} ${s.filament ?? s.name} ${s.color}`; return m.set(k, [...(m.get(k) ?? []), s]); }, new Map<string, Slot[]>()).values()];
   const setup = { printer: at.model, material: spool?.material?.toUpperCase() ?? v.material, goal: v.goal, brand: brandOf(v.brand, spool) };
+  const told = JSON.stringify([v, changes]), [before] = useState(told);
+  useEffect(() => { if (told !== before && !make.busy) work.save(key, { v: { ...v, material: setup.material }, changes } satisfies Begun); }, [told]);       // eslint-disable-line react-hooks/exhaustive-deps
   // what suits one filament or printer can harm another, so those changes go when it changes
   const [was, setWas] = useState(setup);
   if (was.printer !== setup.printer || was.material !== setup.material) {

@@ -7,6 +7,7 @@ import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { z } from "zod";
 import { call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
+import { work } from "../../lib/work";
 import type { Job } from "../../lib/schemas";
 import { Button, ErrorNote, Sheet, Switch } from "../../ui";
 import { Fit } from "../../ui/Viewer";
@@ -19,26 +20,30 @@ const FLAT = -0.64;                       // facing down more than this needs a 
 
 /** Stand snap-off fins by tapping two points under the part. */
 export default function PlaceFins({ job: j, onClose, done }: { job: Job; onClose: () => void; done: () => void }) {
-  const [own, setOwn] = useState<Own[]>([]);
+  const key = `fins:${j.job} ${j.made}`, [was] = useState(() => work.read<{ own: Own[]; auto: boolean }>(key));      // placed when the app was closed
+  const [own, setOwn] = useState<Own[]>(was?.own ?? []);
   const [from, setFrom] = useState<Point>();
   const [note, setNote] = useState<string>();
-  const [auto, setAuto] = useState(j.asked?.fins ?? true);
+  const [auto, setAuto] = useState(was?.auto ?? j.asked?.fins ?? true);
+  const [ready, setReady] = useState(!!was), shut = () => { work.drop(key); onClose(); };
+  useEffect(() => { if (ready) work.save(key, { own, auto }); }, [key, ready, own, auto]);
   const [below, setBelow] = useState(true);
   const [hangs, setHangs] = useState(true);
   const attempt = (lines: Line[]) => call(Tried, "/api/fins/try", { job: j.job, lines });
   const load = useAction(async () => {
     const lines = (j.asked?.own_fins ?? []) as Line[];
-    if (!lines.length) return;
+    if (!lines.length) return setReady(true);
     const { fins } = await attempt(lines);
+    setReady(true);
     setOwn(fins.flatMap((f, i) => (f.triangles ? [{ line: lines[i], triangles: f.triangles }] : [])));
   });
-  useEffect(() => { void load.run(); }, []);       // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!was) void load.run(); }, []);       // eslint-disable-line react-hooks/exhaustive-deps
   const add = useAction(async (line: Line) => {
     const { fins: [f] } = await attempt([line]);
     if (f.triangles) { setOwn((o) => [...o, { line, triangles: f.triangles! }]); setNote(undefined); }
     else setNote(`No fin fits there: ${f.reason}.`);
   });
-  const save = useAction(async () => { await call(z.object({ job: z.string() }), "/api/fins/place", { job: j.job, lines: own.map((o) => o.line), automatic: auto }); done(); onClose(); });
+  const save = useAction(async () => { await call(z.object({ job: z.string() }), "/api/fins/place", { job: j.job, lines: own.map((o) => o.line), automatic: auto }); done(); shut(); });
   const tap = (p: Vector3, down: boolean) => {
     if (add.busy || save.busy) return;
     if (!down) return setNote("Tap a colored area. Those hang in the air and need holding up.");
@@ -49,7 +54,7 @@ export default function PlaceFins({ job: j, onClose, done }: { job: Job; onClose
   };
   const files = `/files/${j.job}`;
   return (
-    <Sheet wide title="Place fins" onClose={onClose} foot={<Button kind="main" busy={save.busy} disabled={add.busy || load.busy} onClick={() => void save.run()}>{save.busy ? "Getting it ready" : "Use these fins"}</Button>}>
+    <Sheet wide title="Place fins" onClose={shut} foot={<Button kind="main" busy={save.busy} disabled={add.busy || load.busy} onClick={() => void save.run()}>{save.busy ? "Getting it ready" : "Use these fins"}</Button>}>
       <p role="status">{add.busy ? "Trying it" : note ?? (from ? "Now tap where the fin should end." : own.length ? `${own.length} placed. Tap a fin to remove it.` : hangs ? "Tap where a fin should start, on a colored area." : "Nothing on this part hangs in the air, so it needs no fins.")}</p>
       <div className="place-view">
         <Canvas dpr={[1, 2]} frameloop="demand" camera={{ position: [100, -150, 100], up: [0, 0, 1], fov: 36, near: 1, far: 4000 }}>

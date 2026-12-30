@@ -1,9 +1,10 @@
-import { BookmarkSimple, ChatCircle, CircleNotch, DownloadSimple, Export, Eye, EyeSlash, PencilSimple, Printer, Star, Trash, UsersThree } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, BookmarkSimple, ChatCircle, CircleNotch, DownloadSimple, Export, Eye, EyeSlash, PencilSimple, Printer, Star, Trash, UsersThree } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
+import { useWork } from "../../lib/work";
 import { Button, ErrorNote, Page, Skeleton } from "../../ui";
 import { Menu } from "../../ui/Menu";
 import { ModelPage, type ModelAction } from "../../ui/ModelPage";
@@ -27,7 +28,9 @@ export function Tools({ id }: { id: string }) {
 }
 
 function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
-  const [v, setV] = useState<Values>(() => start(tool.params));
+  const [kept, setV, dropWork] = useWork<Values>(`tool:${tool.id} ${tool.seen ?? 0}`, () => start(tool.params));
+  const usual = useMemo(() => start(tool.params), [tool.params]), v = useMemo(() => ({ ...usual, ...kept }), [usual, kept]);
+  const begun = tool.params.some((p) => JSON.stringify(v[p.name]) !== JSON.stringify(usual[p.name]));
   const [made, setMade] = useState<Made | null>(null);
   const [n, setN] = useState(0);
   const [sheet, setSheet] = useState<"save" | "edit" | "delete" | null>(null);
@@ -42,6 +45,7 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
   const ok = (now: Values) => tool.params.every((p) => !p.required || now[p.name]);
   const change = (k: string, x: unknown) => { const now = { ...v, [k]: x }; setV(now); if (ok(now)) live.push(now, 50); else live.drop(); };
   useEffect(() => { if (ok(v)) live.push(v, 0); }, []);
+  const again = () => { setV(usual); dropWork(); if (ok(usual)) live.push(usual, 0); else { live.drop(); setMade(null); } };
   // Parts that have a setting for where they are can be dragged in the picture too.
   const places = tool.params.filter((p) => p.moves);
   const move = (part: string, dx: number, dy: number) => {
@@ -74,7 +78,8 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
     ...(tool.mine || (tool.from === "shared" && lib?.admin) ? [{ label: "Delete", icon: <Trash {...icon} />, danger: true, run: () => setSheet("delete") }] : []),
     { label: "Star", icon: <Star size={20} weight={tool.star ? "fill" : "regular"} aria-hidden />, pressed: !!tool.star, run: () => void mark.run(tool.id, { star: !tool.star }) },
     ...(tool.mine ? [{ label: tool.shared ? "Shared" : "Share", icon: <UsersThree size={20} weight={tool.shared ? "fill" : "regular"} aria-hidden />, pressed: !!tool.shared, busy: share.busy, run: () => void share.run() }]
-      : tool.from === "shared" && lib?.admin ? [{ label: "Stop sharing", icon: <UsersThree {...icon} />, busy: share.busy, run: () => void share.run() }] : [])];
+      : tool.from === "shared" && lib?.admin ? [{ label: "Stop sharing", icon: <UsersThree {...icon} />, busy: share.busy, run: () => void share.run() }] : []),
+    ...(begun ? [{ label: "Start over", icon: <ArrowCounterClockwise {...icon} />, run: again }] : [])];
   const notes = made ? [...(made.warnings ?? []), ...(made.notes ?? [])] : [];
   return (
     <ModelPage back={{ to: "/library", search: { tab }, label: "Library" }} name={tool.name} note={tool.from === "shared" ? `From ${tool.creator || "someone here"}` : undefined} actions={actions} fit view={

@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "re
 import { z } from "zod";
 import { call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
+import { useWork, work } from "../../lib/work";
 import { home, jobs, Uploaded } from "../../lib/schemas";
 import { Button, ErrorNote, Options, Page, Sheet, Skeleton } from "../../ui";
 import { useLive } from "../printers/live";
@@ -33,8 +34,10 @@ export function PlatePage({ id }: { id: string }) {
 
 function Editor({ first }: { first: Plate }) {
   const base = usePlate(first), { plate } = base, navigate = useNavigate();
-  const [tool, setTool] = useState<Tool>("move"), [picked, pick] = useState<string | null>(first.objects.length === 1 ? first.objects[0].id : null);
-  const [paint, setPaint] = useState<PaintSet>({ brush: "brush", color: Math.min(2, first.colors.length), radius: 3, degrees: 30, through: false });
+  const [tool, setTool] = useWork<Tool>(`plate-tool:${first.id}`, () => "move", 1);
+  const [picked, show] = useState<string | null>(() => { const was = work.read<string>(`plate-pick:${first.id}`); return first.objects.find((o) => o.id === was || first.objects.length === 1)?.id ?? null; });
+  const pick = (id: string | null) => { show(id); if (id) work.save(`plate-pick:${first.id}`, id, 1); else work.drop(`plate-pick:${first.id}`); };
+  const [paint, setPaint] = useWork<PaintSet>(`plate-paint:${first.id}`, () => ({ brush: "brush", color: Math.min(2, first.colors.length), radius: 3, degrees: 30, through: false }), 1);
   const [cut, setCut] = useState<Cut | null>(null), [look, setLook] = useState<{ to: "all" | "plate" | "top"; n: number }>({ to: "all", n: 0 });
   const [sheet, setSheet] = useState<"add" | "print">();
   const { live } = useLive(plate.printer.name ?? undefined);
