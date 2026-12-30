@@ -1,7 +1,7 @@
 """Each chat's models and cards. The words are kept by the web server; this keeps what the tools made.
 
 A tool run reports what happens as it goes: working{text}, model{...}, ask{ask,text,cost,picture}, answered{ask,yes},
-picture{url,text}, job{...}, print{job,ticket,printer,filament}. Each carries `call`, the tool call it belongs to, so the page can
+picture{url,text}, found{words,results,sites}, job{...}, print{job,ticket,printer,filament}. Each carries `call`, the tool call it belongs to, so the page can
 put the card in the right place, and can still do so after a reload.
 """
 from __future__ import annotations

@@ -14,7 +14,7 @@ from .. import plate as plates
 from ..bambu.state import describe_filaments
 from ..easy import about, options, printer, settings
 from ..spools import api as spools
-from . import asks, screen, shape
+from . import asks, incoming, screen, shape
 
 NUM, STR = {"type": "number"}, {"type": "string"}
 
@@ -58,6 +58,12 @@ TOOLS = [
        {"name": STR, "blurb": STR, "group": {"type": "string", "enum": ["names", "pictures", "home", "parts", "play", "wear", "change"]},
         "ask": {"type": "array", "items": STR, "description": "settings to ask for each time"},
         "guide": {"type": "boolean"}, "recipe": {"type": "object"}, "params": {"type": "array", "items": {"type": "object"}}}),
+    _t("find_models", "Look for models other people made, on the model sites, or see what a pasted link to one is. The person sees the results as cards. "
+       "Gives each one's id, creator and license, and the `files` of a single model.",
+       {"words": {**STR, "description": "what to look for in a few plain words, or the address they pasted"}, "page": {"type": "integer", "minimum": 1},
+        "sort": {"type": "string", "enum": ["relevant", "popular", "newest", "makes"]}}, ["words"]),
+    _t("get_model", "Bring in one model from a site and make it the current model, with its creator and license kept. Give the link, or `model` and `file` from "
+       "find_models. Only when they picked it or gave the link. Returns four views and a print check, like use_file.", {"link": STR, "model": STR, "file": STR}),
     _t("my_library", "The person's own models and the ones others here share. words searches it. id gives one's facts and its `source`, for "
        "open_model and plate. keep puts a model in the library, when they ask: 'current', or print:JOB. Only the person can share it with others, "
        "in the Library.", {"words": STR, "id": STR, "keep": STR, "name": STR, "collection": {**STR, "description": "a folder name, such as Hooks"}}),
@@ -165,6 +171,14 @@ def save_template(work, name="", blurb="", group=None, ask=None, guide=False, re
         ps = [{**p, "advanced": p["name"] not in ask} if ask is not None else p for p in as_params(now["sliders"])]
         return {"saved": X.save(name, script=script, params=ps, group=group, blurb=blurb)}
     return {"saved": X.save(name, base=d["tool"], values=d["params"], ask=ask, group=group, blurb=blurb)}
+
+
+def find_models(work, words, page=1, sort="relevant"):
+    return incoming.search(work, words, page, sort)
+
+
+def get_model(work, link=None, model=None, file=None):
+    return work.use_upload(incoming.fetch(work, link, model, file))
 
 
 def my_library(work, words="", id=None, keep=None, name=None, collection=""):
@@ -402,6 +416,6 @@ def saved_settings(work, action, name=None, printer=None, material=None, goal="e
 
 
 RUN = {"plate": plate, "plate_ready": plate_ready, "print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design,
-       "save_template": save_template, "my_library": my_library, "my_printers": my_printers, "printer": use_printer,
+       "save_template": save_template, "my_library": my_library, "find_models": find_models, "get_model": get_model, "my_printers": my_printers, "printer": use_printer,
        "set_slot": set_slot, "my_filament": my_filament, "save_spool": save_spool, "log_spool": log_spool,
        "my_prints": my_prints, "change_print": change_print, "ask_to_print": ask_to_print}

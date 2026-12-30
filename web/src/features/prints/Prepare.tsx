@@ -8,6 +8,7 @@ import { call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { home, Job, jobs, type Changes, Uploaded, type PrintSearch, type Slot } from "../../lib/schemas";
 import { nice } from "../../lib/text";
+import { ModelInput } from "../../lib/upload";
 import { Button, ErrorNote, Field, Options, Page, Skeleton, Switch } from "../../ui";
 import { ModelPage } from "../../ui/ModelPage";
 import { useLive } from "../printers/live";
@@ -15,7 +16,7 @@ import { PickModel } from "../library";
 import { SaveToLibrary } from "../library/Save";
 import { Library } from "./Library";
 import { none, Tune } from "./Tune";
-import { FILES, useUpload } from "./upload";
+import { useUpload } from "./upload";
 
 const Viewer = lazy(() => import("../../ui/Viewer"));
 type Search = z.infer<typeof PrintSearch>;
@@ -42,7 +43,7 @@ function Pick({ downloads }: { downloads: { name: string }[] }) {
   return (
     <Page title="Which file?">
       <div className="card">
-        <label className="btn main wide"><UploadSimple size={20} aria-hidden />{up.busy ? "Opening it" : "Choose a file"}<input type="file" accept={FILES} onChange={(e) => void up.run(e.target.files?.[0])} /></label>
+        <label className="btn main wide"><UploadSimple size={20} aria-hidden />{up.busy ? "Opening it" : "Choose a file"}<ModelInput run={up.run} disabled={up.busy} /></label>
         <ErrorNote>{up.error}</ErrorNote>
         {downloads.length > 0 && <><h2>In your Downloads folder</h2><div className="row">{downloads.slice(0, 8).map((d) => <Button key={d.name} onClick={() => void navigate({ to: "/print", search: { download: d.name } })}>{d.name}</Button>)}</div></>}
       </div>

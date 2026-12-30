@@ -14,6 +14,7 @@ import { Controls } from "../tools/Controls";
 import { useChat, type Chat, type Item, type Model } from "./chat";
 import { Composer } from "./Composer";
 import { Using } from "./Connect";
+import { FoundCard } from "./FoundCard";
 import { modelsOf, Preview } from "./Preview";
 import { Learned, ShowCard } from "./ShowCard";
 import { setDock } from "./dockState";
@@ -71,7 +72,7 @@ const WORDS = {
 function Line({ item, over, models, chat, pick }: { item: Item; over: boolean; models: Model[]; chat: Chat; pick: (version: number) => void }): ReactNode {
   const answer = useAction((yes: boolean) => chat.answer((item as Item & { type: "ask" }).ask, yes));
   switch (item.type) {
-    case "user": return <div className="mine">{item.attachments.map((a, i) => (a.url ? <img key={i} src={a.url} alt={a.name} /> : <p key={i}>{a.name}</p>))}{item.text && <p>{item.text}</p>}</div>;
+    case "user": return <div className="mine">{item.attachments.map((a, i) => (a.url ? <img key={i} src={a.url} alt={a.name} /> : <p key={i} className="file"><Cube size={18} aria-hidden />{a.name}</p>))}{item.text && <p>{item.text}</p>}</div>;
     case "text": return <TextPart content={item.text} role="assistant" className="theirs" components={WORDS} />;
     case "model": { const latest = item.model === models.at(-1); return (
       <button type="button" className="model-line" onClick={() => pick(item.model.version)}>
@@ -84,6 +85,7 @@ function Line({ item, over, models, chat, pick }: { item: Item; over: boolean; m
       <section className="card ask">{item.picture && <img src={item.picture} alt="The picture this is about" />}<p>{item.text}</p>{item.cost && <p className="soft">Cost: {item.cost}</p>}
         {item.answer === undefined ? <div className="row"><Button kind="main" busy={answer.busy} onClick={() => void answer.run(true)}>Yes, go ahead</Button><Button disabled={answer.busy} onClick={() => void answer.run(false)}>No</Button></div>
           : <p className="soft">You said {item.answer ? "yes" : "no"}.</p>}<ErrorNote>{answer.error}</ErrorNote></section>);
+    case "found": return <FoundCard found={item.found} over={over} chat={chat} />;
     case "plate": return (
       <Link className="model-line" to="/plate/$id" params={{ id: item.plate }} onClick={() => setDock({ carry: chat.id })}><img src={item.url} alt="" /><span><b>{item.name}</b><small>Open the plate</small></span></Link>);
     case "job": return <div><Link className="btn" to="/prints/$job" params={{ job: item.job }}><Printer size={20} />See how it will print</Link></div>;

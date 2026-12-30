@@ -4,7 +4,7 @@
 
 For the page:
 GET  /api/maker/status | asks | previews | adjustable?from= | made?chat= | file?chat=&name= | file?attachment=
-POST /api/maker/new {} -> {chat}          /api/maker/attach (raw file, X-File-Name)
+POST /api/maker/new {} -> {chat}          /api/maker/attach (raw file, X-File-Name)          /api/maker/attach-kept {upload}
      /api/maker/answer {ask, yes}         /api/maker/adjust {chat, params}
      /api/maker/open {from, params?, chat?} -> {chat, model}       from: print:JOB, design:NAME, template:ID, file:UPLOAD
      /api/maker/stop {chat}               /api/maker/keys {service, key}      /api/maker/blender {on}
@@ -26,7 +26,7 @@ import shutil
 from urllib.parse import unquote
 
 from .. import origin
-from . import asks, engines, keys, measure, prompt, shape, tools
+from . import asks, engines, incoming, keys, measure, prompt, shape, tools
 from .room import Room
 
 FILE = re.compile(r"v\d+/(model\.stl|model\.glb|color\.3mf|preview\.png|views\.png)|seen/[0-9a-f]{40}\.(png|jpg|webp)")
@@ -76,6 +76,8 @@ def post(room: Room, path: str, d: dict) -> dict:
     what = path.removeprefix("/api/maker/")
     if what == "new":
         return {"chat": room.new().id}
+    if what == "attach-kept":
+        return incoming.have(room.root, str(d.get("upload")))
     if what == "answer":
         a = asks.answer(room.root, d["ask"], d.get("yes") is True)
         return {"ask": a["id"], "yes": a["state"] == "yes"}
