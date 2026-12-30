@@ -338,12 +338,19 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
             "colors": [{"filament": n, **{k: kept[n - 1][k] for k in ("color", "material", "slot")}, "tuned_for": presets[n - 1]["known"], "grams": grams.get(n)} for n in used],
             "filaments_in_file": len(kept), "tower": tower, "color_cost": cost,
             "settings": {"process": main["process"]["name"], "filament": main["filament"]["name"]},
-            "notes": [*notes, *{x.split(" for ")[0]: x for n in used for x in presets[n - 1]["notes"]}.values()], "issues": rep.issues, "warnings": rep.warnings}
+            "notes": [*notes, *_notes_by_color(used, presets)], "issues": rep.issues, "warnings": rep.warnings}
     if os.path.dirname(os.path.abspath(path)) != plan["dir"]:
         origin.keep(job, origin.of(path))
     with open(os.path.join(job, "plan.json"), "w", encoding="utf-8") as f:
         json.dump(plan, f, indent=2)
     return plan
+
+
+def _notes_by_color(used: list, presets: list) -> list[str]:
+    """What holds for all colors once, and the rest with the color it is about."""
+    every = [presets[n - 1]["notes"] for n in used]
+    shared = [x for x in every[0] if all(x in e for e in every)]
+    return shared + [f"Color {i}: {x}" for i, e in enumerate(every, 1) for x in e if x not in shared]
 
 
 def _box(group: list, move) -> list:
