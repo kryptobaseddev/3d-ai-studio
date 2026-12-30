@@ -43,7 +43,8 @@ class Tool:
     agent names into a path, call.link(path) to hand one back. Return JSON data, or a list of MCP content blocks
     (agents.picture(path) makes one). Raise ValueError and friends with a message in plain words.
 
-    Anything only a person may do (approve a print, spend money, type an access code or key) is never a tool.
+    Starting a print or spending money needs call.may("prints") or call.may("credits"), a switch only a person can flip,
+    or a question the person answers in the app. Typing an access code or key is never a tool.
     """
     name: str
     description: str               # what it does and when to use it; the agent sees nothing else

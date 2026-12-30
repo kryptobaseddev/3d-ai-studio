@@ -38,6 +38,11 @@ def _post(req: Request) -> dict:
     return api.post(room(req.app), req.path, req.json())
 
 
+def _claude(req: Request) -> dict:
+    key = keys.get("claude")
+    return {"key": key, "model": keys.model(key) if key else None}
+
+
 def _tool(req: Request) -> Response:
     return Response(b"", "application/x-ndjson", stream=api.run_tool(room(req.app), req.json()))
 
@@ -56,7 +61,7 @@ def _t_use(name: str):
         for k in ("file", "attachment"):
             if inputs.get(k) and not re.fullmatch(r"[0-9a-f]{12}", inputs[k]) and not os.path.isfile(os.path.join(chat.work.dir, "blender", inputs[k])):
                 inputs[k] = tools.add_from_disk(r.root, call.file(inputs[k]))["attachment"]
-        work = tools.Work(r.root, project, r.out, lock=call.app.lock, wait_for_yes=False)
+        work = tools.Work(r.root, project, r.out, lock=call.app.lock, wait_for_yes=False, may_spend=lambda: call.may("credits"))
         mark = os.path.join(work.dir, MARK)
         if not work.versions() and not os.path.exists(mark):
             with open(mark, "w", encoding="utf-8") as f:
@@ -68,9 +73,12 @@ def _t_use(name: str):
             except asks.NeedsYes as e:
                 raise PermissionError(f"The person has to say yes first, at {call.page('/')}: {e} ({e.ask['cost'] or 'free'}). Tell them, and "
                                       "once they have, call this again with the same inputs.") from None
+            finally:
+                for cost in work.spent:
+                    call.did(f"Spent {cost.split(' of ')[0]} on {project}")
         out = [{"type": "image", "data": b["source"]["data"], "mimeType": b["source"]["media_type"]} if b["type"] == "image" else b for b in got]
         if work.versions() != before:
-            out[0] = words(_facts(call, work, work.info()))
+            out[0] = words({**_facts(call, work, work.info()), **({"spent": work.spent} if work.spent else {})})
         return out
     return run
 
@@ -119,7 +127,7 @@ def _t_project(call: Call, project: str, version: int | None = None) -> list:
 
 FEATURE = Feature("maker", {"GET /api/maker/*": _get, "POST /api/maker/*": _post}, private={
     "GET /api/maker/tools": lambda r: api.toolbox(),
-    "GET /api/maker/claude-key": lambda r: {"key": keys.get("claude")},
+    "GET /api/maker/claude-key": _claude,
     "GET /api/maker/file": _get,
     "POST /api/maker/facts": lambda r: api.facts(room(r.app), r.json()),
     "POST /api/maker/tool": _tool,

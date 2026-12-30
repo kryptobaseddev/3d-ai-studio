@@ -238,10 +238,19 @@ def _t_job(call: Call, job: str) -> list:
         return _show(call, {**json.load(f), "waiting": printer.waiting(d)})
 
 
-def _t_request(call: Call, job: str, printer: str, unit: int | None = None, slot: int | None = None) -> dict:
+def _t_request(call: Call, job: str, printer: str, unit: int | None = None, slot: int | None = None, plate_is_clear: bool = False) -> dict:
     if (unit is None) != (slot is None):
         raise ValueError("give unit and slot together")
-    r = _printer.request_start(printer, call.app.job_dir(job), None if slot is None else [unit, slot])
+    d = call.app.job_dir(job)
+    alone = call.may("prints")
+    if alone and not plate_is_clear:
+        raise ValueError("a print on top of an old one can damage the printer. Look with printer_camera or ask the person, then pass plate_is_clear")
+    r = _printer.request_start(printer, d, None if slot is None else [unit, slot])
+    if alone:
+        _printer.approve(d, r["ticket"])
+        done = _printer.start(d)
+        call.did(f"Started {job} on {printer}")
+        return {**done, "filament": r["filament"], "next": "Watch the first layers with printer_status and printer_camera; pause if it goes wrong."}
     return {"filament": r["filament"], "status": "Waiting. The person presses Print in the app; nothing starts until they do.",
             "press_at": call.page(f"/prints/{job}")}
 
@@ -296,10 +305,12 @@ FEATURE = Feature("printing", {
          {"search": text("words in the job's name"), "limit": whole(minimum=1, maximum=60)}, kind="read"),
     Tool("print_get", "One print job in full, with a picture, what the slicer said, and links to its files.", _t_job,
          {"job": text()}, ("job",), "read"),
-    Tool("print_request", "Ask to start a sliced job on a printer. The person then sees a Print button in the app, and nothing starts "
-         "until they press it. Needs Developer Mode on the printer and prints switched on for it in the app. Otherwise use print_open.",
-         _t_request, {"job": text(), "printer": text(), "unit": whole("with slot, when more than one slot fits"), "slot": whole()},
-         ("job", "printer")),
+    Tool("print_request", "Print a sliced job. If the person lets you start prints, it starts now; otherwise they see a Print button in the "
+         "app and nothing starts until they press it. The result says which. Needs Developer Mode on the printer and prints "
+         "switched on for it in the app; without them use print_open.",
+         _t_request, {"job": text(), "printer": text(), "unit": whole("with slot, when more than one slot fits"), "slot": whole(),
+                      "plate_is_clear": yes("true only if the person said so, or you saw an empty plate with printer_camera just now")},
+         ("job", "printer"), "careful"),
     Tool("print_withdraw", "Take back a print request the person has not answered yet.", _t_withdraw, {"job": text()}, ("job",)),
     Tool("prints_hide", "Hide print jobs and designs from My prints, or bring them back with `on` false. Nothing is lost.",
          lambda call, on=True, **d: hide(call.app, {**d, "on": on}), {"jobs": NAMES, "designs": NAMES, "on": yes()}),

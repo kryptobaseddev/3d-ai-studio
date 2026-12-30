@@ -1,8 +1,9 @@
-"""The agents' key, and who a request comes from.
+"""The agents' keys, and what each may do.
 
 People sign in at the web server (web/src/server/auth.ts, Better Auth). It passes their id on to this
-engine over a private link. Agents outside the app use a key that opens /mcp only, so an agent cannot
-approve a print, spend money or read a saved access code. Only the key's hash is stored.
+engine over a private link. Agents outside the app each have a key that opens /mcp only. None can read a saved
+access code or API key. Starting prints and spending Meshy credits need the person's yes each time, unless they
+turned on that switch for that agent. Only a key's hash is stored.
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ def _read() -> dict:
         with open(_path(), encoding="utf-8") as f:
             return json.load(f)
     except FileNotFoundError:
-        return {"agent": None}
+        return {"agents": []}
 
 
 @contextlib.contextmanager
@@ -49,23 +50,66 @@ def _edit():
         os.replace(tmp, _path())
 
 
-def new_agent_key() -> str:
+MAY = ("prints", "credits")            # start prints, spend Meshy credits: off until a person turns them on
+
+
+def _agents(d: dict) -> list[dict]:
+    if old := d.pop("agent", None):                                  # there used to be one key for everyone
+        d.setdefault("agents", []).append({"id": secrets.token_hex(6), "name": "Agent", "hash": old["hash"], "made": old.get("made")})
+    return d.setdefault("agents", [])
+
+
+def _one(d: dict, aid: str) -> dict:
+    a = next((a for a in _agents(d) if a["id"] == aid), None)
+    if not a:
+        raise ValueError("that agent was already removed")
+    return a
+
+
+def new_agent(name: str = "") -> dict:
+    """The key is returned once and never stored."""
     key = "agent_" + secrets.token_urlsafe(32)
+    a = {"id": secrets.token_hex(6), "name": plain(name) or "Agent", "hash": _hash(key), "made": time.time()}
     with _edit() as d:
-        d["agent"] = {"hash": _hash(key), "made": time.time()}
-    return key
+        _agents(d).append(a)
+    return {"id": a["id"], "key": key}
 
 
-def remove_agent_key() -> None:
+def remove_agent(aid: str) -> None:
     with _edit() as d:
-        d["agent"] = None
+        _agents(d).remove(_one(d, aid))
 
 
-def agent_on() -> bool:
-    return bool(_read().get("agent"))
+def allow(aid: str, what: str, on: bool) -> None:
+    """Called only when a signed-in person flips a switch in Settings. No tool and no private route may reach this."""
+    if what not in MAY:
+        raise ValueError(f"choose one of {', '.join(MAY)}")
+    with _edit() as d:
+        _one(d, aid)[what] = on is True
 
 
-def agent(header: str | None) -> bool:
-    a = _read().get("agent")
-    return bool(a and header and header.startswith("Bearer ")
-                and secrets.compare_digest(a["hash"], _hash(header[7:].strip())))
+def agents() -> list[dict]:
+    """For the person's own page. Never includes a key's hash."""
+    return [{"id": a["id"], "name": a["name"], "seen": a.get("seen"), "app": a.get("app"), "did": a.get("did"),
+             **{k: a.get(k) is True for k in MAY}} for a in _agents(_read())]
+
+
+def agent(header: str | None) -> dict | None:
+    """Whose key this is, with what they may do right now."""
+    if not header or not header.startswith("Bearer "):
+        return None
+    h = _hash(header[7:].strip())
+    return next((a for a in _agents(_read()) if secrets.compare_digest(a["hash"], h)), None)
+
+
+def saw(aid: str, app: str | None = None, did: str | None = None) -> None:
+    """When an agent last called, what it calls itself, and the last thing it did on the person's behalf."""
+    a = next((a for a in _agents(_read()) if a["id"] == aid), {})
+    if not did and time.time() - (a.get("seen") or 0) < 60 and app in (None, a.get("app")):
+        return
+    with _edit() as d, contextlib.suppress(ValueError):
+        _one(d, aid).update(seen=time.time(), **({"app": app} if app else {}), **({"did": {"what": did, "at": time.time()}} if did else {}))
+
+
+def plain(name) -> str:
+    return "".join(c for c in str(name or "") if c.isprintable()).strip()[:40]

@@ -35,8 +35,9 @@ model it yourself; read `load_skill` "cad-authoring" before your first script, a
 Then `print_prepare` with the model's `file`, check its notes, and `print_request`.
 Files: tools take a file's name in the app. Send one in with `file_send`; results carry `links` to fetch from.
 Long work returns `working`: call `work_wait` with it.
-Only the person can approve a print, spend credits, or type access codes and API keys, on the app's own page. When a \
-tool says it waits for them, tell them what to press, then carry on.
+Starting a print or spending Meshy credits needs the person's yes on the app's own page, unless they switched that on \
+for you in Settings. When a tool says it waits for them, tell them what to press, then carry on. Only they can type \
+access codes and API keys.
 Sizes are millimetres, Z up. Tell the person about warnings in plain words, and never claim something printed or \
 changed unless the result says the printer confirmed it."""
 
@@ -56,9 +57,20 @@ class Call:
     """One tool call, as the tool sees it."""
     app: Any
     who: str                       # the agent's name, for the person to recognise
+    key: dict = field(default_factory=dict)      # its entry in auth.py, or empty over stdio
     base: str = ""                 # the app's own address, for links
     local: bool = False            # an agent on this computer, over stdio
-    wrote: list = field(default_factory=list)
+
+    def may(self, what: str) -> bool:
+        """Has a person let this agent do this without asking each time? Looked up afresh, so switching it off works at once."""
+        from . import auth
+        return any(a["id"] == self.key["id"] and a[what] for a in auth.agents()) if self.key else False
+
+    def did(self, what: str) -> None:
+        """Leave a note the person sees beside this agent in Settings."""
+        from . import auth
+        if self.key:
+            auth.saw(self.key["id"], did=what)
 
     def file(self, ref: str) -> str:
         """A path for a file the agent names: one in the app, or on this computer if that is where the agent runs."""
@@ -193,7 +205,7 @@ class Agents:
         with self._lock:
             now = time.time()
             self._work = {k: v for k, v in self._work.items() if v[2] > now}
-            self._work[wid] = (done, call.who, now + WORK_LIFE)
+            self._work[wid] = (done, call.key.get("id"), now + WORK_LIFE)
         return [self._still(wid)]
 
     @staticmethod
@@ -203,7 +215,7 @@ class Agents:
     def _wait(self, call: Call, id: str) -> list[dict]:
         with self._lock:
             w = self._work.get(id)
-        if not w or w[1] != call.who:
+        if not w or w[1] != call.key.get("id"):
             raise ValueError("there is no such work, or it finished over an hour ago")
         try:
             return w[0].result(HOLD)
@@ -275,8 +287,9 @@ class Agents:
 
     # ---- the two ways in
 
-    def http(self, body: bytes, headers, who: str) -> tuple[int, dict | None]:
-        """One POST: (status, reply). The caller has checked the key."""
+    def http(self, body: bytes, headers, key: dict) -> tuple[int, dict | None]:
+        """One POST: (status, reply). `key` is the agent's entry, which the caller has checked."""
+        from . import auth
         rid, old = None, headers.get("MCP-Protocol-Version") in (None, "", *OLD)
         try:
             try:
@@ -293,7 +306,8 @@ class Agents:
                 for head, want in (("MCP-Protocol-Version", inside), ("Mcp-Method", msg.get("method")), ("Mcp-Name", named)):
                     if want is not None and _plain(headers.get(head)) != want:
                         raise Rejected(-32020, f"the {head} header doesn't match the message")
-            reply = self.answer(msg, Call(self.app, who, headers.get("X-App-Url") or ""))
+            reply = self.answer(msg, Call(self.app, key["name"], key, headers.get("X-App-Url") or ""))
+            auth.saw(key["id"], client_name(msg))
             return (202, None) if reply is None else (200, reply)
         except Rejected as e:
             return (200 if old and rid is not None else e.status), refusal(rid, e)
@@ -330,6 +344,14 @@ class Agents:
         for t in running:
             t.join()
         return 0
+
+
+def client_name(msg: dict) -> str | None:
+    """What the agent's program calls itself."""
+    from . import auth
+    p = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+    c = p.get("clientInfo") or (p.get("_meta") or {}).get(META + "clientInfo")
+    return auth.plain((c.get("title") or c.get("name") or "").split(" (via ")[0]) or None if isinstance(c, dict) else None
 
 
 def _plain(v: str | None) -> str | None:

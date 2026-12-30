@@ -18,6 +18,12 @@ def execute_blender_code(code: str, user_prompt: str = "") -> str:
 
 
 @s.tool()
+def get_addon_status() -> str:
+    """Check the add-on."""
+    return '{"blender_version": "5.1.0"}\nmore words'
+
+
+@s.tool()
 def generate_3d(prompt: str) -> str:
     """Costs money."""
     raise AssertionError("must never be reached")

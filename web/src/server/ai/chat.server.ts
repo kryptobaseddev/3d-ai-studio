@@ -8,10 +8,12 @@ import { engine, engineRaw } from "../engine.server";
 import { addCost, listChats, loadChat, saveChat, startChat } from "./store.server";
 import { toolbox } from "./tools.server";
 
-const MODEL = "claude-opus-5-6";
+/** The engine names the newest Opus for each message. This one shapes the request, and steps in if a new one refuses it. */
+const KNOWN = { id: "claude-opus-5-6", name: "Claude Opus 5.6" } as const;
 const EFFORT = "medium";
 /** Dollars per million tokens: read, written to the cache, read from the cache, answered. */
-const PRICE = { input: 4, write: 5, cached: 0.2, output: 20 };
+const OPUS_5 = { input: 4, write: 5, cached: 0.2, output: 20 };
+const PRICE: Record<string, typeof OPUS_5 | undefined> = { "claude-opus-5-5": OPUS_5, "claude-opus-5-6": OPUS_5 };
 const ROUNDS = 40;
 
 const running = new Map<string, { runId: string; abort: AbortController }>();
@@ -65,20 +67,41 @@ const withPictures = (messages: ModelMessage[]) => Promise.all(messages.map(asyn
   return { ...m, content: parts.filter((p) => p.type !== "document") };      // a 3D file is named by its id in the text
 }));
 
-function claude(key: string) {
-  const adapter = createAnthropicChat(MODEL, key);
+interface Use { id: string; name: string }
+
+/** `use` is changed when the newest model turns the request down, so the rest of the answer stays on one model. */
+function claude(key: string, use: Use) {
+  const adapter = createAnthropicChat(KNOWN.id, key);
   const send = adapter.chatStream.bind(adapter);
-  adapter.chatStream = async function* (o) { yield* send({ ...o, messages: await withPictures(o.messages) }); };
+  adapter.chatStream = async function* (o) { 
+    const messages = await withPictures(o.messages);
+    const go = () => send({ ...o, model: use.id as typeof KNOWN.id, messages });
+    let first = true;
+    for await (const c of go()) {
+      // a model newer than this app may not take the request as it is written
+      if (first && use.id !== KNOWN.id && c.type === "RUN_ERROR" && /^40[04]\b/.test(c.message)) {
+        const was = use.name;
+        Object.assign(use, KNOWN);
+        yield note(`${was} didn't accept that, so ${KNOWN.name} is answering.`);
+        yield* go();
+        return;
+      }
+      first = false;
+      yield c;
+    }
+  };
   return adapter;
 }
 
-function keep(id: string): ChatMiddleware {
+function keep(id: string, use: Use): ChatMiddleware {
   return {
     name: "keep",
     onConfig(ctx, c) { if (ctx.phase === "beforeModel") saveChat(id, c.messages); },
     onUsage(ctx, u) {
+      const price = PRICE[use.id];
+      if (!price) return;                                // newer than the prices known here
       const d = u.promptTokensDetails, cached = d?.cachedTokens ?? 0, write = d?.cacheWriteTokens ?? 0;
-      const usd = ((u.promptTokens - cached - write) * PRICE.input + write * PRICE.write + cached * PRICE.cached + u.completionTokens * PRICE.output) / 1e6;
+      const usd = ((u.promptTokens - cached - write) * price.input + write * price.write + cached * price.cached + u.completionTokens * price.output) / 1e6;
       addCost(id, usd);
       ctx.emitCustomEvent("cost", { usd });
     },
@@ -128,8 +151,8 @@ export const send = answer(async (request, who) => {
   const done = () => { if (running.get(id)?.abort === abort) running.delete(id); };
   try {
     const old = loadChat(id, who);
-    const [{ key }, box, facts] = await Promise.all([
-      engine<{ key: string | null }>("/api/maker/claude-key"), toolbox(id),
+    const [{ key, model }, box, facts] = await Promise.all([
+      engine<{ key: string | null; model: Use | null }>("/api/maker/claude-key"), toolbox(id),
       engine<{ text: string }>("/api/maker/facts", { body: { chat: id, attachments: files.map((f) => f.id) } })]);
     if (!key) throw new Error("Claude isn't connected yet. Add a Claude API key in Settings.");
     startChat(id, who, text || "From a photo");
@@ -137,12 +160,13 @@ export const send = answer(async (request, who) => {
       ...files.map(({ id: a, photo }): ContentPart => ({ type: photo ? "image" : "document", source: { type: "url", value: `/api/maker/file?attachment=${a}` } } as ContentPart)),
       { type: "text", content: `[App: ${facts.text}]` },
       ...(text ? [{ type: "text", content: text } as ContentPart] : [])] };
+    const use = { ...(model ?? KNOWN) };
     const stream = chat({
-      adapter: claude(key), messages: [...old.messages, message], threadId: id, runId: p.runId, abortController: abort,
+      adapter: claude(key, use), messages: [...old.messages, message], threadId: id, runId: p.runId, abortController: abort,
       systemPrompts: [box.system], tools: box.tools, reasoning: { level: EFFORT, summary: false },
       // the adapter sends `fallbacks` for this model but its types do not list it yet
       modelOptions: { max_tokens: 64_000, ...({ fallbacks: "default" } as object) }, promptCache: "short",
-      agentLoopStrategy: maxIterations(ROUNDS), middleware: [keep(id)],
+      agentLoopStrategy: maxIterations(ROUNDS), middleware: [keep(id, use)],
     });
     return toServerSentEventsResponse(told(stream as AsyncIterable<StreamChunk>, abort.signal, done), { abortController: abort, durability: { adapter: memoryStream(request) } });
   } catch (e) { done(); throw e; }

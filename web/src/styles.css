@@ -94,6 +94,7 @@ input[type=color] { width: 64px; height: 48px; padding: 4px; border: 1px solid v
 .switch { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; cursor: pointer; }
 .switch span { display: grid; } .switch b { font-weight: 500; } .switch small { font-size: .9375rem; color: var(--soft); }
 .switch > label { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; cursor: pointer; }
+.switch .row { display: flex; flex-wrap: nowrap; gap: 4px; } .switch .health { display: flex; align-items: center; gap: 6px; } .health svg { flex: none; } .health.good { color: light-dark(#1a7f4b, #6fd39b); } .health.bad { color: var(--bad); }
 .switch input { appearance: none; flex: none; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: light-dark(#858c97, #59616c); cursor: pointer; transition: background .2s; }
 .switch input::before { content: ""; display: block; width: 26px; height: 26px; margin: 3px; border-radius: 50%; background: #fcfcfd; transition: transform .25s var(--ease); }
 .switch input:checked { background: var(--accent); } .switch input:checked::before { transform: translateX(20px); }
@@ -191,3 +192,4 @@ progress::-moz-progress-bar { background: var(--accent); }
 .options.tight > div:not(.help) { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
 .setup { max-width: 520px; align-content: start; padding-top: clamp(32px, 9dvh, 96px); } .setup > .btn { justify-self: stretch; }
 hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
+.agent { display: grid; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } .agent .between { display: flex; justify-content: space-between; align-items: center; } .agent .between span { display: grid; }

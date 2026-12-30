@@ -112,7 +112,7 @@ function Start({ p, s }: { p: Saved; s: Live }) {
     await api("/api/printer/allow", { name: p.name, on });
     await Promise.all([qc.invalidateQueries({ queryKey: printers.queryKey }), qc.invalidateQueries({ queryKey: ["/api/home"] })]);
   });
-  if (s.developer_mode) return <><Switch label="Start prints from this app" help="It still asks you before each print." checked={p.allow_start} onChange={(v) => void set.run(v)} /><ErrorNote>{set.error}</ErrorNote></>;
+  if (s.developer_mode) return <><Switch label="Start prints from this app" help="It asks you before each print, except for an agent you let start prints in Settings." checked={p.allow_start} onChange={(v) => void set.run(v)} /><ErrorNote>{set.error}</ErrorNote></>;
   if (s.developer_mode === null) return null;
   return (
     <details><summary>Control it from here too</summary>

@@ -1,8 +1,8 @@
 """Saved printers, everyday controls, and the guarded way to start a print.
 
 Reading is always allowed. STARTING a print needs all of: allow_start in the config, a ticket for one
-exact sliced file and filament slot, and a person approving that ticket on the local page. An agent can
-request a ticket but has no tool that approves one.
+exact sliced file and filament slot, and a yes to that ticket: a person's on the page, or an outside agent's that a
+person switched prints on for (app/auth.py). The app's own chat can only request a ticket.
 """
 from __future__ import annotations
 
@@ -332,7 +332,7 @@ def refuse(job_dir: str) -> None:
 
 
 def approve(job_dir: str, ticket_id: str) -> dict:
-    """Called only by the local page's button."""
+    """Called by the page's button, and for an agent the person lets start prints."""
     t = _ticket(job_dir)
     if not secrets.compare_digest(t["id"], ticket_id) or time.time() - t["made"] > TICKET_TTL:
         raise PermissionError("that request is out of date; ask again")

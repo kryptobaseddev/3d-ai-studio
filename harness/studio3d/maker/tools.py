@@ -16,6 +16,7 @@ from ..sandbox import run_script_text
 from ..spec import slugify
 from . import asks, extras, keys, meshy, shape, shop
 
+CURRENT = "current-model.stl"      # what Blender finds in the exchange folder
 PHOTOS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif")
 NUM = {"type": "number"}
 STR = {"type": "string"}
@@ -131,7 +132,7 @@ class Work:
     """One chat's folder of versions, and the tools that act on it."""
 
     def __init__(self, root: str, chat: str, out: str, emit=lambda **e: None, stopped=lambda: False,
-                 lock=None, wait_for_yes: bool = True):
+                 lock=None, wait_for_yes: bool = True, may_spend=lambda: False):
         import contextlib
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", chat or ""):
             raise ValueError("unknown chat")
@@ -139,6 +140,7 @@ class Work:
         self.dir = os.path.join(self.root, chat)
         self.emit, self.stopped, self.wait = emit, stopped, wait_for_yes
         self.lock = lock or contextlib.nullcontext()
+        self.may_spend, self.spent = may_spend, []       # an agent the person lets spend credits without asking each time
         os.makedirs(self.dir, exist_ok=True)
 
     # ---- versions
@@ -216,6 +218,9 @@ class Work:
 
     def _yes(self, text: str, what: str, cost: str | None = None, once: bool = True) -> None:
         """Return only when the person said yes. In a chat this waits; over MCP it raises NeedsYes."""
+        if cost and self.may_spend():
+            self.spent.append(cost)
+            return
         while True:
             try:
                 asks.raise_or_use(self.root, self.chat, text, what, cost, once)
@@ -343,11 +348,22 @@ class Work:
         host = os.environ.get("STUDIO3D_BLENDER_SHARED")
         return os.path.join(host, self.chat, "blender") if host else d
 
+    def _share(self) -> str | None:
+        """Put the current model where Blender can open it."""
+        if not self.versions():
+            return None
+        self._blender_folder()
+        shape.load(self.path(self.info())).export(os.path.join(self.dir, "blender", CURRENT))
+        return f"{self._blender_folder()}/{CURRENT}"
+
     def _extra_tools(self, service):
         r = {"tools": extras.list_tools(service)}
         if service == "blender":
             r["how"] = (f"Export the finished part as STL, in millimetres, into {self._blender_folder()} and then call use_file "
                         "with its name. Work in a new collection and leave the person's own objects alone.")
+            if now := self._share():
+                r["how"] += (f" The current model, from a script or Meshy, is {now}, in millimetres and rewritten before every "
+                             "call: import it to change it, and export under another name.")
         return r
 
     def _use_extra(self, service, tool, inputs):
@@ -361,6 +377,8 @@ class Work:
             brief = ", ".join(f"{k}: {str(v)[:60]}" for k, v in inputs.items())
             self._yes(f"Use Meshy's {tool.replace('_', ' ')}? ({brief[:300]})",
                       asks.digest("extra", tool, inputs), cost=f"{extras.COST[tool]} Meshy credits")
+        if service == "blender":
+            self._share()
         self.emit(type="working", text=f"Working in {service.title()}")
         return extras.call(service, tool, inputs)
 
