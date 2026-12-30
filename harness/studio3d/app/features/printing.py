@@ -5,10 +5,11 @@ import glob
 import json
 import os
 import shutil
+import sys
 import time
 from urllib.parse import unquote
 
-from ... import origin, rust
+from ... import notices, origin, rust
 from ...easy import about, brands, fins, pipeline, printer, settings, sources
 from .. import work
 from ..agents import Call, picture, words
@@ -229,8 +230,19 @@ def _request(req: Request) -> dict:
 def _approve(req: Request) -> dict:
     d = req.json()
     job = req.app.job_dir(d["job"])
+    asked = printer.waiting(job)
     printer.approve(job, d["ticket"])
+    if asked:
+        _mine(req.app, asked["printer"], job)
     return printer.start(job)
+
+
+def _mine(app, name: str, job: str) -> None:
+    """Notes who starts it, for the notice when it ends."""
+    try:
+        notices.started(name, about.read(job)["name"], app.home, os.path.basename(job))
+    except (OSError, ValueError) as e:      # a notice must not stop a print
+        print(f"who started {job} was not noted: {e}", file=sys.stderr)
 
 
 def _refuse(req: Request) -> dict:
@@ -316,6 +328,7 @@ def _t_request(call: Call, job: str, printer: str, unit: int | None = None, slot
     r = _printer.request_start(printer, d, None if slot is None else [unit, slot], slots)
     if alone:
         _printer.approve(d, r["ticket"])
+        _mine(call.app, printer, d)
         done = _printer.start(d)
         call.did(f"Started {job} on {printer}")
         return {**done, "filament": r.get("filaments") or r["filament"], "next": "Watch the first layers with printer_status and printer_camera; pause if it goes wrong."}

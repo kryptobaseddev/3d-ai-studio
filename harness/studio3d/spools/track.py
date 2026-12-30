@@ -14,6 +14,7 @@ import threading
 import time
 
 from . import store
+from .. import notices
 from ..rust import either
 
 BUSY = {"RUNNING", "PAUSE", "PREPARE", "SLICING"}
@@ -114,8 +115,12 @@ def slot_key(f: dict) -> str:
 
 
 def look(name: str, link) -> None:
-    raw = copy.deepcopy(link.raw)
-    observe(name, raw, [slot_key(f) for f in link.summary()["filaments"] if f.get("active")])
+    raw, now = copy.deepcopy(link.raw), link.summary()
+    try:
+        notices.look(name, now)
+    except Exception as e:                      # telling a phone must not stop the counting
+        print(f"notices for {name}: {type(e).__name__}: {e}", file=sys.stderr)
+    observe(name, raw, [slot_key(f) for f in now["filaments"] if f.get("active")])
     try:
         store.sync(name, raw)
     except RuntimeError:

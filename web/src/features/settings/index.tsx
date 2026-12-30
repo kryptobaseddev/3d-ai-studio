@@ -8,6 +8,7 @@ import { changePassword, endSession, sessions, signOut, startPairing } from "../
 import { useAction, useMay } from "../../lib/hooks";
 import { waiting } from "../../lib/install";
 import { kept } from "../../lib/kept";
+import { turnOff } from "../../lib/notify";
 import { installed } from "../../lib/place";
 import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
@@ -15,6 +16,7 @@ import { FindSettings } from "../find/Connect";
 import { Memory } from "./Memory";
 import { Kept } from "./Kept";
 import { Agents, Outsider } from "./Agent";
+import { Notifications } from "./Notifications";
 import { People } from "./People";
 import { Qr } from "./Qr";
 import { Storage } from "./Storage";
@@ -44,7 +46,7 @@ export function Settings() {
             {may("admin") && <FindSettings />}
             <Agents list={data.agents} reload={reload} />
           </div>
-          <div className="stack"><Phone account={data} /><Install /><Kept /><Me /><TwoStep /><Devices />{may("admin") && <Storage />}<Temporary /></div>
+          <div className="stack"><Notifications /><Phone account={data} /><Install /><Kept /><Me /><TwoStep /><Devices />{may("admin") && <Storage />}<Temporary /></div>
         </div>
       )}
     </Page>
@@ -101,7 +103,7 @@ function Me() {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState({ now: "", next: "" });
   const save = useAction(async () => { await changePassword(v.now, v.next); setOpen(false); setV({ now: "", next: "" }); });
-  const leave = useAction(async () => { await signOut(); await kept.forget(); qc.clear(); await router.invalidate(); });
+  const leave = useAction(async () => { await turnOff().catch(() => {}); await signOut(); await kept.forget(); qc.clear(); await router.invalidate(); });
   const box = (k: keyof typeof v, label: string, help?: string) => <Field label={label} help={help}>{(id, h) =>
     <input id={id} aria-describedby={h} type="password" autoComplete={k === "now" ? "current-password" : "new-password"} required minLength={k === "next" ? 8 : undefined} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />}</Field>;
   return (

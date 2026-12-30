@@ -1,0 +1,15 @@
+[
+  {"about": "a print finishes", "looks": [[0, "RUNNING", "tag", []], [10, "FINISH", "tag", []], [20, "FINISH", "tag", []]], "tells": [[10, "finished", "tag"]]},
+  {"about": "the first look finds an old end", "looks": [[0, "FINISH", "tag", []], [10, "FINISH", "tag", []]], "tells": []},
+  {"about": "the same print again", "looks": [[0, "FINISH", "tag", []], [10, "PREPARE", "tag", []], [20, "RUNNING", "tag", []], [900, "FINISH", "tag", []]], "tells": [[900, "finished", "tag"]]},
+  {"about": "a new print under the old name for a moment", "looks": [[0, "FINISH", "tag", []], [10, "PREPARE", "tag", []], [20, "PREPARE", "hook", []], [900, "FINISH", "hook", []]], "tells": [[900, "finished", "hook"]]},
+  {"about": "started and ended while the printer was out of reach", "looks": [[0, "FINISH", "tag", []], [9000, "FINISH", "hook", []]], "tells": [[9000, "finished", "hook"]]},
+  {"about": "a slot that doesn't feed, and goes on by itself", "looks": [[0, "RUNNING", "tag", []], [10, "PAUSE", "tag", [["2A01-8006", "print error"]]], [50, "RUNNING", "tag", []], [60, "FINISH", "tag", []]], "tells": [[60, "finished", "tag"]]},
+  {"about": "a pause that waits for someone is told once", "looks": [[0, "RUNNING", "tag", []], [10, "PAUSE", "tag", [["2A01-8006", "print error"]]], [100, "PAUSE", "tag", [["2A01-8006", "print error"]]], [130, "PAUSE", "tag", [["2A01-8006", "print error"]]], [900, "PAUSE", "tag", [["2A01-8006", "print error"]]], [910, "RUNNING", "tag", []], [920, "PAUSE", "tag", [["2A01-8006", "print error"]]], [1040, "PAUSE", "tag", [["2A01-8006", "print error"]]]], "tells": [[130, "paused", "tag"], [1040, "paused", "tag"]]},
+  {"about": "paused by a person", "looks": [[0, "RUNNING", "tag", []], [10, "PAUSE", "tag", [["0C00_0100_0002_0001", "info"]]], [900, "PAUSE", "tag", []]], "tells": []},
+  {"about": "it fails, and says why a moment later", "looks": [[0, "RUNNING", "tag", []], [10, "FAILED", "tag", []], [20, "FAILED", "tag", [["0300-8000", "print error"]]], [30, "FAILED", "tag", [["0300-8000", "print error"]]]], "tells": [[20, "stopped", "tag"]]},
+  {"about": "canceled by a person", "looks": [[0, "RUNNING", "tag", []], [10, "FAILED", "tag", []], [20, "FAILED", "tag", [["0300-400C", "print error"]]], [30, "FAILED", "tag", []]], "tells": []},
+  {"about": "canceled, other code", "looks": [[0, "PAUSE", "tag", []], [10, "FAILED", "tag", [["0500-400E", "print error"]]], [20, "FAILED", "tag", []]], "tells": []},
+  {"about": "nothing said yet after a new connection", "looks": [[0, "RUNNING", "tag", []], [10, "UNKNOWN", null, []], [20, "FINISH", "tag", []]], "tells": [[20, "finished", "tag"]]},
+  {"about": "switched off halfway", "looks": [[0, "RUNNING", "tag", []], [900, "IDLE", null, []]], "tells": []}
+]

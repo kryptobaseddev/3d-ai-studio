@@ -27,6 +27,7 @@ import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiChatsRouteImport } from './routes/api/chats'
 import { Route as ApiMemoryRouteImport } from './routes/api/memory'
+import { Route as ApiNotifyRouteImport } from './routes/api/notify'
 import { Route as ConnectStartRouteImport } from './routes/connect_.start'
 import { Route as FilesSplatRouteImport } from './routes/files.$'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat.$chatId'
@@ -135,6 +136,11 @@ const ApiChatsRoute = ApiChatsRouteImport.update({
 const ApiMemoryRoute = ApiMemoryRouteImport.update({
   id: '/api/memory',
   path: '/api/memory',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNotifyRoute = ApiNotifyRouteImport.update({
+  id: '/api/notify',
+  path: '/api/notify',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectStartRoute = ConnectStartRouteImport.update({
@@ -256,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/memory': typeof ApiMemoryRoute
+  '/api/notify': typeof ApiNotifyRoute
   '/connect/start': typeof ConnectStartRoute
   '/files/$': typeof FilesSplatRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
@@ -294,6 +301,7 @@ export interface FileRoutesByTo {
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/memory': typeof ApiMemoryRoute
+  '/api/notify': typeof ApiNotifyRoute
   '/connect/start': typeof ConnectStartRoute
   '/files/$': typeof FilesSplatRoute
   '/': typeof AppIndexRoute
@@ -335,6 +343,7 @@ export interface FileRoutesById {
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/memory': typeof ApiMemoryRoute
+  '/api/notify': typeof ApiNotifyRoute
   '/connect_/start': typeof ConnectStartRoute
   '/files/$': typeof FilesSplatRoute
   '/_app/': typeof AppIndexRoute
@@ -377,6 +386,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/chats'
     | '/api/memory'
+    | '/api/notify'
     | '/connect/start'
     | '/files/$'
     | '/chat/$chatId'
@@ -415,6 +425,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/chats'
     | '/api/memory'
+    | '/api/notify'
     | '/connect/start'
     | '/files/$'
     | '/'
@@ -455,6 +466,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/chats'
     | '/api/memory'
+    | '/api/notify'
     | '/connect_/start'
     | '/files/$'
     | '/_app/'
@@ -490,6 +502,7 @@ export interface RootRouteChildren {
   ApiChatRoute: typeof ApiChatRoute
   ApiChatsRoute: typeof ApiChatsRoute
   ApiMemoryRoute: typeof ApiMemoryRoute
+  ApiNotifyRoute: typeof ApiNotifyRoute
   ConnectStartRoute: typeof ConnectStartRoute
   FilesSplatRoute: typeof FilesSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -625,6 +638,13 @@ declare module '@tanstack/react-router' {
       path: '/api/memory'
       fullPath: '/api/memory'
       preLoaderRoute: typeof ApiMemoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/notify': {
+      id: '/api/notify'
+      path: '/api/notify'
+      fullPath: '/api/notify'
+      preLoaderRoute: typeof ApiNotifyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connect_/start': {
@@ -830,6 +850,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatRoute: ApiChatRoute,
   ApiChatsRoute: ApiChatsRoute,
   ApiMemoryRoute: ApiMemoryRoute,
+  ApiNotifyRoute: ApiNotifyRoute,
   ConnectStartRoute: ConnectStartRoute,
   FilesSplatRoute: FilesSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
