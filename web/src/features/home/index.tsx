@@ -9,7 +9,7 @@ import { Asks, Recent } from "../chat/Asides";
 import { say } from "../chat/chat";
 import { Composer } from "../chat/Composer";
 import { Connect, status } from "../chat/Connect";
-import { ConnectPrinter, describe, nearby } from "../printers/Connect";
+import { ConnectPrinter, FoundRow, nearby } from "../printers/Connect";
 import { useLive } from "../printers/live";
 import { ApprovePrint } from "../prints/Approve";
 import { FILES, useUpload } from "../prints/upload";
@@ -81,7 +81,7 @@ function First() {
       <div className="first-head"><div><h2>{fresh.length ? `Found ${fresh.length === 1 ? "your printer" : `${fresh.length} printers`}` : "Connect your printer"}</h2>
         <p className="soft">{fresh.length ? "Connect it to see what it is printing and what filament is loaded." : isFetching ? "Looking on your network now." : "None answered yet. Check that it is on and on the same network, or type its address."}</p></div>
         <Button kind="quiet" icon={<X size={20} aria-label="Not now" />} onClick={() => { localStorage.setItem(LATER, "1"); setLater(true); }} /></div>
-      {fresh.map((x) => <button key={x.serial} type="button" className="found" onClick={() => setOpen(x)}><Printer size={28} aria-hidden /><span><b>{x.name}</b><small>{describe(x)}</small></span></button>)}
+      {fresh.map((x) => <FoundRow key={x.serial} x={x} pick={setOpen} />)}
       {!fresh.length && !isFetching && <div><Button onClick={() => setOpen(true)}>Connect a printer</Button></div>}
       {open && <ConnectPrinter start={open === true ? undefined : open} onClose={() => setOpen(undefined)} />}
     </section>

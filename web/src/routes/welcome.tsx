@@ -13,8 +13,8 @@ const inside = (to: string | undefined) => (to?.startsWith("/") && !/^\/[/\\]/.t
 /** The front door. The first visitor makes the owner's account; after that it only signs people in. */
 export const Route = createFileRoute("/welcome")({
   validateSearch: z.object({ to: z.string().optional() }),
-  beforeLoad: async ({ search }) => { const me = await getMe(); if (me.user) throw redirect({ href: inside(search.to) }); return { owned: me.owned }; },
-  loader: ({ context }) => ({ owned: context.owned }),
+  loaderDeps: ({ search }) => search,
+  loader: async ({ deps }) => { const me = await getMe(); if (me.user) throw redirect({ href: inside(deps.to) }); return { owned: me.owned }; },
   component: Welcome,
 });
 
@@ -23,7 +23,7 @@ function Welcome() {
   const { to } = Route.useSearch();
   const router = useRouter();
   const enter = async () => { await router.invalidate(); await router.navigate({ href: inside(to), replace: true }); };
-  const go = useAction(async (v: { name: string; email: string; password: string }) => { await (owned ? signIn(v) : signUp(v)); await enter(); });
+  const go = useAction(async (v: { name: string; email: string; password: string }) => { if (owned) { await signIn(v); return enter(); } await signUp(v); await router.navigate({ to: "/setup", replace: true }); });
   const pair = useAction(async (code: string) => { await finishPairing(code); await enter(); });
   // the QR code in Settings carries its code after #, which browsers never send to a server
   const once = useRef(false);
