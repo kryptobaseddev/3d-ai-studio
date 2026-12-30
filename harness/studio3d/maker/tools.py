@@ -11,7 +11,7 @@ import shutil
 import time
 
 from .. import kb, origin
-from ..easy import about, pipeline, settings
+from ..easy import about, colors, pipeline, settings
 from ..sandbox import run_script_text
 from ..spec import slugify
 from . import asks, engines, extras, keys, measure, meshy, shape, shop
@@ -123,6 +123,7 @@ TOOLS = [
           {"service": {"type": "string", "enum": ["meshy", "blender"]}, "tool": STR, "inputs": {"type": "object"}},
           ["service", "tool", "inputs"]),
     _tool("get_ready_to_print", "Turn the current model the best way up, add supports, pick settings and slice it. Never prints. "
+          "A model with several colors is printed in them, each from its own slot; `colors` and `color_cost` say which, and what they add. "
           "Models that fail the print check are refused unless the person says to carry on.",
           {"printer": {"type": "string", "enum": sorted(settings.PRINTERS)},
            "material": {"type": "string", "enum": sorted(settings.MATERIALS)},
@@ -131,6 +132,7 @@ TOOLS = [
            "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3,
                     "description": "direction of the main force on the model, if it carries load"},
            "fins": {"type": "boolean", "description": "false leaves out the snap-off supports"},
+           "one_color": {"type": "boolean", "description": "true prints a model with several colors in just one"},
            "changes": shop.CHANGES,
            "saved": {**STR, "description": "name of saved settings to start from; they bring their own goal and brand"}},
           ["printer", "material", "goal"]),
@@ -315,11 +317,16 @@ class Work:
         return [{**p, "value": p["default"]} for p in as_params(info["sliders"])]
 
     def _upload(self, info: dict) -> str:
-        """Hand the STL to the app's shared print screen."""
+        """Hand the model to the app's shared print screen, with its colors if it has several."""
         d = os.path.join(self.out, "_uploads")
         os.makedirs(d, exist_ok=True)
         name = f"{slugify(info['name']) or 'model'}-{self.chat[:6]}-v{info['version']}.stl"
-        shutil.copyfile(self.path(info), os.path.join(d, name))
+        colored = self.path(info, "color.3mf")
+        if info.get("colors", 1) > 1 and colors.several(colored):
+            name = name[:-3] + "3mf"
+            shutil.copyfile(colored, os.path.join(d, name))
+        else:
+            shutil.copyfile(self.path(info), os.path.join(d, name))
         if pipeline.is_laid_out(self.path(info)):
             pipeline.keep_as_laid(os.path.join(d, name))
         origin.note(os.path.join(d, name), origin.of_folder(os.path.dirname(self.path(info))))
@@ -654,13 +661,13 @@ class Work:
         self.emit(type="working", text=f"Working in {service.title()}")
         return extras.call(service, tool, inputs)
 
-    def _get_ready_to_print(self, printer, material, goal, pull=None, brand=None, fins=True, changes=None, saved=None):
+    def _get_ready_to_print(self, printer, material, goal, pull=None, brand=None, fins=True, changes=None, saved=None, one_color=False):
         now = self.info()
         c = self._fit_to_print(now, printer, material)
         self.emit(type="working", text="Getting it ready to print")
         with self.lock:
             plan = pipeline.prepare(self._copy(now), printer, material, goal, pull=pull, out=self.out,
-                                    brand=brand, fins=fins, changes=changes, saved=saved,
+                                    brand=brand, fins=fins, changes=changes, saved=saved, one_color=one_color,
                                     into=f"{slugify(now['name']) or 'model'}-{self.chat[:6]}")
         if not os.path.exists(os.path.join(plan["dir"], about.FILE)):      # a person's own name for it stays
             about.write(plan["dir"], now["name"])
@@ -673,7 +680,7 @@ class Work:
     def _made_ready(self, plan: dict, check: dict | None = None, **more) -> dict:
         self.emit(type="job", job=plan["job"], printer=plan["printer"], material=plan["material"], goal=plan["goal"], **more)
         return {**{k: plan[k] for k in ("job", "printer", "material", "goal", "changes", "size_mm", "notes", "issues", "warnings", "slice")},
-                **({"check": check} if check else {})}
+                **{k: plan[k] for k in ("colors", "color_cost") if plan.get(k)}, **({"check": check} if check else {})}
 
     def _fit_to_print(self, now: dict, printer: str, material: str) -> dict:
         c = shape.check(shape.load(self.path(now)), settings.PRINTERS[printer]["bed"], material, now["pieces"])

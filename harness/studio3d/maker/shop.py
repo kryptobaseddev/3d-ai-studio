@@ -87,9 +87,11 @@ TOOLS = [
         "new_shape": {"type": "boolean", "description": "true puts this chat's current model in it"},
         "name": {**STR, "description": "rename it. With nothing but name or note, it isn't remade"}, "note": {**STR, "description": "the person's own note, kept with the print. Replaces the old one"}}, ["job"]),
     _t("ask_to_print", "Put a job from get_ready_to_print in front of the person with a Print button. It never starts a print "
-       "itself. If it can't, it says why and what the person can do instead.",
+       "itself. If it can't, it says why. Tell them any `warning`.",
        {"job": STR, "printer": STR, "unit": {"type": "integer"},
-        "slot": {"type": "integer", "description": "with unit, when more than one slot fits"}}, ["job", "printer"]),
+        "slot": {"type": "integer", "description": "with unit, when more than one slot fits"},
+        "slots": {"type": "object", "description": 'for several colors, the slot of each: {"1": [32, 0], "2": [32, 1]}. Left out, the nearest loaded colors are used'}},
+       ["job", "printer"]),
 ]
 
 
@@ -174,8 +176,6 @@ def make(work, tool: str, params: dict, name: str | None = None, **more):
     mesh = shape.load(made)
     colors = len({p["color"] for p in r["parts"]})
     notes = [*r["notes"], *r["warnings"]]
-    if colors > 1:
-        notes.append("Prints made ready here use one color for now.")
     t = T.get(tool)
     sliders = [{"key": p.name, "label": p.label, "value": r["params"][p.name], "min": p.min, "max": p.max, "unit": p.unit or ""}
                for p in t.params if p.type in ("number", "integer") and not p.advanced and not p.show_if
@@ -279,16 +279,16 @@ def change_print(work, job, printer=None, material=None, goal=None, brand=None, 
     return work._made_ready(plan, check)
 
 
-def ask_to_print(work, job, printer, unit=None, slot=None):
+def ask_to_print(work, job, printer, unit=None, slot=None, slots=None):
     from ..spec import slugify
     folder = os.path.join(work.out, job)
     if slugify(job) != job or not os.path.isfile(os.path.join(folder, "plan.json")):
         raise ValueError(f"there is no job called {job!r}; my_prints lists them")
     if (unit is None) != (slot is None):
         raise ValueError("give unit and slot together")
-    r = _printer.request_start(printer, folder, None if slot is None else [unit, slot])
+    r = _printer.request_start(printer, folder, None if slot is None else [unit, slot], slots)
     work.emit(type="print", job=job, ticket=r["ticket"], printer=printer, filament=r["filament"])
-    return {"filament": r["filament"], "status": "The person now sees a Print button. Nothing starts until they press it."}
+    return {**{k: r[k] for k in ("filament", "filaments", "warning") if r.get(k)}, "status": "The person now sees a Print button. Nothing starts until they press it."}
 
 
 # ---- filament

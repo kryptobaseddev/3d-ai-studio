@@ -84,18 +84,18 @@ function Line({ item, over, models, chat, pick }: { item: Item; over: boolean; m
         {item.answer === undefined ? <div className="row"><Button kind="main" busy={answer.busy} onClick={() => void answer.run(true)}>Yes, go ahead</Button><Button disabled={answer.busy} onClick={() => void answer.run(false)}>No</Button></div>
           : <p className="soft">You said {item.answer ? "yes" : "no"}.</p>}<ErrorNote>{answer.error}</ErrorNote></section>);
     case "job": return <div><Link className="btn" to="/prints/$job" params={{ job: item.job }}><Printer size={20} />See how it will print</Link></div>;
-    case "print": return <Go job={item.job} ticket={item.ticket} />;
+    case "print": return <Go job={item.job} last={chat.items.findLast((i) => i.type === "print" && i.job === item.job) === item} />;
     case "picture": return <img className="picture" src={item.url} alt={item.text} title={item.text} />;
     case "error": return <ErrorNote>{item.text}</ErrorNote>;
   }
 }
 
 /** Claude can only ask. The print starts from this card, and only for a signed-in person. */
-function Go({ job, ticket }: { job: string; ticket: string }) {
+function Go({ job, last }: { job: string; last: boolean }) {
   const { data, refetch } = useQuery(jobs);
   const j = data?.jobs.find((x) => x.job === job);
   if (!data) return null;
-  if (j?.waiting?.ticket === ticket) return <ApprovePrint job={j} ask={j.waiting} done={() => void refetch()} />;
+  if (last && j?.waiting) return <ApprovePrint job={j} ask={j.waiting} done={() => void refetch()} />;
   return <p className="soft">That print request is answered or too old. <Link to="/prints/$job" params={{ job }}>Open the job</Link></p>;
 }
 

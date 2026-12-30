@@ -667,3 +667,20 @@ def test_it_knows_who_it_is_and_never_sends_people_elsewhere():
     assert prompt.system_text().startswith(f"You are {BRAND['name']}.") and "Never send them to Bambu Studio" in prompt.SYSTEM
     assert "Bambu Studio" not in json.dumps(shop.TOOLS)
     assert shop._plain({"slots": [{"uuid": "x", "color": "#fff"}]}) == {"slots": [{"color": "#fff"}]}
+
+
+def test_a_design_with_colors_is_printed_in_them(world, monkeypatch):
+    from studio3d.easy import printer
+    cid = new(world)
+    use(world, cid, "use_design", id="name_keychain", settings={"text": "Bo", "base_color": "#ffffff", "ink_color": "#042f56"})
+    ready = json.loads(use(world, cid, "get_ready_to_print", printer="h3c", material="PETG", goal="everyday")[-1]["content"][0]["text"])
+    assert [c["color"].lower() for c in ready["colors"]] == ["#ffffff", "#042f56"] and {c["material"] for c in ready["colors"]} == {"PETG"}
+    again = json.loads(use(world, cid, "change_print", job=ready["job"], goal="strong")[-1]["content"][0]["text"])
+    assert len(again["colors"]) == 2 and again["goal"] == "strong"
+    asked = []
+    monkeypatch.setattr(printer, "request_start", lambda *a: asked.append(a) or {"ticket": "t", "filament": {}, "filaments": [1, 2], "warning": "Load navy."})
+    r = use(world, cid, "ask_to_print", job=ready["job"], printer="My H3C", slots={"1": [32, 0], "2": [32, 1]})[-1]
+    assert asked, r
+    assert asked[0][2:] == (None, {"1": [32, 0], "2": [32, 1]}) and "Load navy." in r["content"][0]["text"]
+    plain = json.loads(use(world, cid, "get_ready_to_print", printer="h3c", material="PLA", goal="everyday", one_color=True)[-1]["content"][0]["text"])
+    assert "colors" not in plain
