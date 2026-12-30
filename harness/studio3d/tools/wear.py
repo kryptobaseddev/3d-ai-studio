@@ -58,7 +58,7 @@ def party_glasses(p):
 
 
 @tool("space_sword", "Space sword", "wear", "A sword with a blade that slides out of the handle.",
-      [num("segment", "Length of each blade section", 110, 50, 200), whole("sections", "Blade sections", 5, 3, 8), num("wall", "Blade wall", 1, .8, 2.4, step=.1), num("gap", "Sliding gap", .45, .3, .8, step=.05, advanced=True), pick("grip", "Handle", "ribs", ["ribs", "rings", "smooth"]), color("base_color", "Handle colour", "#adb5bd"), color("ink_color", "Blade colour", "#00f5d4")],
+      [num("segment", "Length of each blade section", 110, 50, 200), whole("sections", "Blade sections", 5, 3, 8), num("wall", "Blade wall", 1, .8, 2.4, step=.1), num("gap", "Sliding gap", .45, .3, .8, step=.05, advanced=True), pick("grip", "Handle", "ribs", ["ribs", "rings", "smooth"]), color("base_color", "Handle color", "#adb5bd"), color("ink_color", "Blade color", "#00f5d4")],
       "lightsaber laser collapsible toy costume cosplay hilt", ("Lightsaber Maker",))
 def space_sword(p):
     L, w, c, over = p.segment, p.wall, p.gap, 14
@@ -92,7 +92,7 @@ def space_sword(p):
 
 
 @tool("space_helmet", "Space helmet", "wear", "An original sci-fi helmet sized to your head, split to fit the printer.",
-      [num("head", "Head, measured around", 580, 450, 660), num("room", "Extra room for padding", 14, 4, 40), num("wall", "Wall", 3, 2, 6, step=.2), num("visor", "Visor height", 62, 30, 100), yes("crest", "Crest on top", True), yes("ears", "Round side pods", True), pick("split", "Pieces", "2", [("1", "One piece"), ("2", "Front and back"), ("4", "Quarters")]), color("base_color", "Helmet colour", "#e0e1dd"), color("ink_color", "Pod and crest colour", "#ee6c4d")],
+      [num("head", "Head, measured around", 580, 450, 660), num("room", "Extra room for padding", 14, 4, 40), num("wall", "Wall", 3, 2, 6, step=.2), num("visor", "Visor height", 62, 30, 100), yes("crest", "Crest on top", True), yes("ears", "Round side pods", True), pick("split", "Pieces", "2", [("1", "One piece"), ("2", "Front and back"), ("4", "Quarters")]), color("base_color", "Helmet color", "#e0e1dd"), color("ink_color", "Pod and crest color", "#ee6c4d")],
       "cosplay costume armor mask mandalorian astronaut", ("Mandalorian Forge",))
 def space_helmet(p):
     # heads are longer than wide by about 1.27 to 1
@@ -139,7 +139,7 @@ def space_helmet(p):
 
 
 @tool("armor_cuff", "Armour cuff", "wear", "Forearm or shin armour fitted to your measurements.",
-      [num("top", "Around the wide end", 290, 120, 600), num("bottom", "Around the narrow end", 190, 100, 500), num("length", "Length", 200, 60, 320), num("room", "Room for clothes", 6, 0, 30), num("wall", "Wall", 3, 1.6, 6, step=.2), pick("style", "Detail", "ridge", [("ridge", "Centre ridge"), ("plates", "Stacked plates"), ("plain", "Plain")]), yes("both", "Front and back halves", True), color("base_color", "Colour", "#6c757d")],
+      [num("top", "Around the wide end", 290, 120, 600), num("bottom", "Around the narrow end", 190, 100, 500), num("length", "Length", 200, 60, 320), num("room", "Room for clothes", 6, 0, 30), num("wall", "Wall", 3, 1.6, 6, step=.2), pick("style", "Detail", "ridge", [("ridge", "Center ridge"), ("plates", "Stacked plates"), ("plain", "Plain")]), yes("both", "Front and back halves", True), color("base_color", "Color", "#6c757d")],
       "cosplay bracer greave gauntlet arm leg fit costume", ("MyFit",))
 def armor_cuff(p):
     if p.bottom > p.top:

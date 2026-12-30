@@ -36,6 +36,7 @@ MAX_FILE, MAX_ALL, MAX_IN_FILE = 60 << 20, 150 << 20, 200
 _ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _FILE = re.compile(r"files/[a-z0-9][a-z0-9._-]{0,80}")
 _write = threading.RLock()
+SHAPE = "any_model"
 WORDS = {"name": 60, "blurb": 160, "keywords": 300, "author": 60, "licence": 80}
 
 
@@ -310,7 +311,7 @@ def small_picture(src, dst: str) -> None:
         raise ValueError("that picture is too big")
     im = im.convert("RGBA")
     a = np.asarray(im).astype(int)
-    paper = (abs(a[..., :3] - 246).sum(2) <= 12) | (a[..., 3] < 8)      # the flat grey behind our own previews
+    paper = (abs(a[..., :3] - 246).sum(2) <= 12) | (a[..., 3] < 8)      # the flat gray behind our own previews
     if paper[0, 0] and not paper.all():
         ys, xs = np.where(~paper)
         im.putalpha(Image.fromarray(np.where(paper, 0, a[..., 3]).astype("uint8")))
@@ -378,6 +379,17 @@ def save(name: str, base: str | None = None, values: dict | None = None, ask: li
     return details(tid)
 
 
+def is_shape(tid: str) -> bool:
+    """A finished 3D file kept as a template: it can be resized, but it has no settings of its own."""
+    if tid == SHAPE:
+        return True
+    at = folder(tid)
+    if not at:
+        return False
+    with open(os.path.join(at[0], "template.json"), encoding="utf-8") as f:
+        return json.load(f).get("base") == SHAPE
+
+
 def details(tid: str) -> dict:
     """What the manage screen and agents see."""
     at = folder(tid)
@@ -390,8 +402,8 @@ def details(tid: str) -> dict:
             "settings": len(d.get("params", [])) or len(d.get("ask") or [])}
 
 
-def edit(tid: str, **new) -> dict:
-    """Change the words on one of your own."""
+def edit(tid: str, ask: list | None = None, **new) -> dict:
+    """Change the words on one of your own, or (``ask``) which settings show at the top."""
     from ..tools.core import GROUPS
     at = folder(tid)
     if not at or at[1] != "mine":
@@ -407,6 +419,10 @@ def edit(tid: str, **new) -> dict:
             raise ValueError("give the template a name")
         if new.get("group") in GROUPS:
             d["group"] = new["group"]
+        if ask is not None and "base" in d:
+            d["ask"] = [q.name for q in tool(tid).params if q.name in ask]
+        elif ask is not None:
+            d["params"] = [{**q, "advanced": q["name"] not in ask} for q in d.get("params", [])]
         with open(p + ".new", "w", encoding="utf-8") as f:
             json.dump(d, f, indent=1, ensure_ascii=False)
         os.replace(p + ".new", p)
@@ -549,4 +565,4 @@ def bring_in(body: bytes) -> dict:
 
 def from_model(path: str, name: str, source: str | None = None) -> dict:
     """An STL or 3MF as a template that asks only for the size and how many."""
-    return save(name, base="any_model", values={"model": path}, ask=["tall", "copies"], source=source)
+    return save(name, base=SHAPE, values={"model": path}, ask=["tall", "copies"], source=source)

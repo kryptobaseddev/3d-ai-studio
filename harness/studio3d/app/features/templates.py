@@ -45,7 +45,8 @@ def _share(req: Request) -> Response:
 
 def _edit(req: Request) -> dict:
     d = req.json()
-    return X.edit(str(d.get("id")), **{k: d.get(k) for k in ("name", "blurb", "group", "keywords")})
+    ask = d.get("ask")
+    return X.edit(str(d.get("id")), ask=[str(x) for x in ask] if isinstance(ask, list) else None, **{k: d.get(k) for k in ("name", "blurb", "group", "keywords")})
 
 
 def _mark(req: Request) -> dict:
@@ -94,7 +95,7 @@ FEATURE = Feature("templates", {
          "something they can reuse.", _t_save,
          {"name": text(), "blurb": text("one plain sentence"), "group": one_of(core.GROUPS), "keywords": text(),
           "params": {"type": "array", "items": {"type": "object"}}, "recipe": {"type": "object"}, "base": text(), "values": {"type": "object"},
-          "ask": {"type": "array", "items": text(), "description": "with base: settings to show first"},
+          "ask": {"type": "array", "items": text(), "description": "with base: settings to show at the top of its form; the rest fold under More choices"},
           "change": text("id of the person's own template to replace")}, ("name",)),
     Tool("template_delete", "Delete one of the person's own templates for good. Only the one they said to delete.",
          lambda call, id: X.delete(id) or {"deleted": id}, {"id": text()}, ("id",), "careful"),

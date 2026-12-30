@@ -59,7 +59,7 @@
   {
    "name": "color",
    "type": "color",
-   "label": "Colour",
+   "label": "Color",
    "default": "#ee6c4d"
   }
  ],
@@ -168,9 +168,14 @@
   ],
   "sums": {
    "low": "reach*0.55+screw+12",
-   "least": "ceil(low+screw*2+18)"
+   "least": "ceil(low+screw*2+18)",
+   "thickest": "floor(reach*0.75-3)"
   },
   "checks": [
+   {
+    "if": "wall > thickest",
+    "say": "That is too thick for a hook this short. Use {thickest} mm or less, or make it stick out more."
+   },
    {
     "if": "height < least",
     "say": "The back is too short for two screws. Make it at least {least} mm tall."

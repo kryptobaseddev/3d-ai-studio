@@ -15,7 +15,7 @@ There are two ways to make one.
     {"name": "width", "type": "number", "label": "Width", "default": 80, "min": 30, "max": 200, "unit": "mm"},
     {"name": "height", "type": "number", "label": "Height", "default": 95, "min": 30, "max": 200, "unit": "mm"},
     {"name": "text", "type": "text", "label": "Words", "default": "Ada", "max": 20},
-    {"name": "color", "type": "color", "label": "Colour", "default": "#3a86ff"}
+    {"name": "color", "type": "color", "label": "Color", "default": "#3a86ff"}
   ],
   "recipe": {
     "sums": {"inside": "width - 5"},
@@ -45,18 +45,18 @@ and `min max abs round floor ceil sqrt sin cos tan`. Words can hold settings in 
 
 ## Shapes
 
-Every shape stands on z = 0 and is centred in x and y.
+Every shape stands on z = 0 and is centered in x and y.
 
 | op | needs | may have |
 |---|---|---|
 | box | size [x, y, z] | corner, edge |
 | cylinder | width, height | top (width at the top) |
 | tube | width, hole, height | |
-| ball | width | centred on 0 in z too |
+| ball | width | centered on 0 in z too |
 | prism | sides, width, height | |
 | plate | width, height | kind (rounded, circle, heart, star, hexagon, shield, flower, cloud, cat, ...), depth, edge |
-| text | text, size, height | font (bold, rounded, script, serif, chunky, plain, typewriter), max_width, max_height |
-| outline | points [[x, y], ...], height | round, edge. Not centred |
+| text | text, size, height | font (bold, rounded, script, serif, chunky, plain, typewriter, bubble, chewy, comic, retro, groovy, poster, elegant, fancy, roman, brush, marker, space, pixel, army, stencil, western, spooky, gothic), max_width, max_height |
+| outline | points [[x, y], ...], height | round, edge. Not centered |
 | turned | points [[distance from the middle, z], ...] | |
 | thread | width, pitch, height | |
 | join, hull, overlap | of [shapes] | |

@@ -36,7 +36,7 @@
   {
    "name": "color",
    "type": "color",
-   "label": "Colour",
+   "label": "Color",
    "default": "#457b9d"
   }
  ],

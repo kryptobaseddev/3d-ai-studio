@@ -48,7 +48,7 @@
   {
    "name": "color",
    "type": "color",
-   "label": "Colour",
+   "label": "Color",
    "default": "#cdb4db"
   }
  ],
