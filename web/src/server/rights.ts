@@ -26,7 +26,7 @@ const RULES: [method: "GET" | "POST" | "*", path: string, right: Right | null][]
   ["POST", "/api/find/connect", "admin"],
   // these open a window on the computer running the app
   ["POST", "/api/open", "admin"], ["POST", "/api/open-connect", "admin"],
-  ["*", "/api/storage*", "admin"],
+  ["*", "/api/storage*", "admin"], ["*", "/api/shelf/folder", "admin"],
 ];
 
 export function needed(method: string, path: string): Right | null {

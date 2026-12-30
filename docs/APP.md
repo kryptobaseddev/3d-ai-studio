@@ -54,8 +54,8 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - A person can always design, and use templates and search. An admin turns the rest on for each of them: `prints` (printers, camera,
   filament, saved settings), `chat` (Claude, on the app's key) and `credits` (Meshy). Admins have it all, and only they can change
   printers, keys, storage and people.
-- **Private to each person:** chats, what Bambuly remembers, prints, uploads, designs, plates, their own templates and their agents.
-  **Shared:** printers, filament, saved print settings, and the first account's templates, which only that account can change.
+- **Private to each person:** chats, what Bambuly remembers, prints, uploads, designs, plates and their agents, and their models and templates until they share
+  them ("The Library"). **Shared:** printers, filament and saved print settings.
 - The first account's folder is the app's own `out`. Everyone else has the same layout in `out/_people/<home>`. `req.app` and
   `call.app` are already the right person's: stick to `app.out`, `app.uploads`, `job_dir()` and `upload_path()` and one person can't
   reach another's things. `app.user` is their account id, `app.name` what they are called, and `app.main` the shared workspace.
@@ -73,6 +73,33 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - Changes need the `X-App: 1` header, which another website can't send. `web/src/lib/api.ts` adds it.
 - Requests must name an IP address, a plain machine name, a `.local` name, the one in `STUDIO3D_URL` or one in `STUDIO3D_HOSTS`.
 - Accounts are in `accounts.db`, chats in `chats.db`, keys in `maker.json`, all in the config folder and readable only by its owner.
+
+## The Library
+
+Models and templates, in one page (`web/src/features/library`). Templates are designs with settings (docs/TOOLS.md); everything with a
+finished shape is under Models.
+
+| Whose | Where | Who sees it |
+|---|---|---|
+| Bambuly's | in the code: `templates/shipped`, `tools/` | everyone; nobody can change it, only star, hide or save their own version |
+| A person's | `<config>/library/<id>/v<n>/`, listed in `library.db` | its owner, and everyone once the owner shares it |
+
+- `shelf/store.py` is the only module that opens `library.db`, tests included. `shelf/__init__.py` checks and draws what comes in,
+  `shelf/carry.py` moved the templates from before there was a library, and `app/features/shelf.py` has the routes and tools.
+- An id is random and for good. Names may repeat and change, and nothing on disk is named by a person or a file. `owner` may pass to
+  someone else, `maker` and the `creator` name never do, and `copy_of` says what a copy came from.
+- Someone else's private item answers "not in the library", for an admin too. An admin can stop sharing or delete what is shared.
+- Sharing changes one field. It is refused for chat scripts and for licenses that forbid passing the file on. Only a person can share:
+  agents and the chat can stop it, never start it.
+- A changed template is a new version. The old files stay, and a shared template that is deleted keeps its files unseen, so
+  `templates.fitting()` can still open what people made with it.
+- When an account is removed, what it shared passes to the admin who removed it, under its maker's name. The rest is deleted.
+- Folders of the NAS are only a place to bring things in from (`features/library.py`). An admin only, one file per request, never a path
+  outside the folder.
+
+**For a hosted version:** each version is one folder that never changes under a random name, which is what a storage bucket wants;
+`visibility` can take more values than `private` and `shared`; every call already names a person. Not built: sharing with chosen people,
+a community, sync.
 
 ## Print settings
 

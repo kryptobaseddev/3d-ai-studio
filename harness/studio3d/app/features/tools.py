@@ -26,7 +26,10 @@ def _catalog(req: Request) -> dict:
     m = templates.marks()
     for t in c["tools"]:
         at = templates.folder(t["id"])
-        t["mine"] = bool(at and at[1] == "mine")
+        t["mine"], t["from"] = bool(at and at[1] == "mine"), at[1] if at and at[1] != "shipped" else "app"
+        if t["from"] != "app":
+            d = templates._item(t["id"])
+            t["shared"], t["creator"], t["collection"] = d["visibility"] == "shared", d["creator"], d["collection"]
         t["star"], t["hide"] = t["id"] in m["star"], t["id"] in m["hide"]
         t["adjustable"] = not templates.is_shape(t["id"])
         t["seen"] = int(os.stat(os.path.join(at[0], "template.json")).st_mtime) if at else 0

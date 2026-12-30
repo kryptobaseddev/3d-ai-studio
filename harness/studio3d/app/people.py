@@ -21,8 +21,8 @@ _HOME = re.compile(r"[A-Za-z0-9]{8,64}")
 NO = {"admin": "only an admin can do that", "prints": "an admin hasn't given you the printers yet",
       "chat": "an admin hasn't given you the chat yet", "credits": "an admin hasn't let you spend Meshy credits yet"}
 
-# where this call's own templates are kept. None is the shared folder, which belongs to the first account
-own_templates: contextvars.ContextVar[str | None] = contextvars.ContextVar("own_templates", default=None)
+# who this call is for: the account's id and the name others see. None on the command line, which acts for the first account
+person: contextvars.ContextVar[tuple[str, str] | None] = contextvars.ContextVar("person", default=None)
 
 
 def rights(header: str | None) -> frozenset[str]:
@@ -51,7 +51,10 @@ def forget(out: str, home: str) -> None:
 
 
 def enter(app) -> None:
-    """Make this thread see the templates of the person it works for. Threads started later need copy_context()."""
-    if app.home == NOBODY:
+    """Make this thread work for this person, so it sees their library. Threads started later need copy_context()."""
+    if app.home == NOBODY or not app.user:
+        person.set((NOBODY, "") if app.home != MAIN else None)
         return
-    own_templates.set(None if app.home == MAIN else os.path.join(app.out, "_templates"))
+    from ..shelf import carry
+    person.set((app.user, app.name))
+    carry.arrive(app.user, app.name, app.home, app.out)

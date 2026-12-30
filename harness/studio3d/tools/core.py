@@ -225,6 +225,15 @@ def get(tool_id: str) -> Tool:
     return TOOLS[tool_id]
 
 
+def made_with(tool_id: str, params: dict | None) -> Tool:
+    """The tool for settings that were saved earlier. A template may have changed since, or been deleted by whoever shared it."""
+    if tool_id not in TOOLS:
+        from .. import templates
+        if t := templates.fitting(tool_id, params):
+            return t
+    return get(tool_id)
+
+
 def read_params(t: Tool, given: dict | None) -> dict:
     given = dict(given or {})
     known = {p.name for p in t.params}
@@ -252,7 +261,7 @@ class Settings(dict):
 
 def build(tool_id: str, params: dict | None = None) -> tuple[Tool, dict, Build]:
     """Run a tool in memory. Used by make() and by tests."""
-    t = get(tool_id)
+    t = made_with(tool_id, params)
     p = read_params(t, params)
     b = t.fn(Settings(p))
     if t.makes == "model":

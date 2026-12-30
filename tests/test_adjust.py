@@ -135,13 +135,14 @@ def test_a_chat_model_becomes_a_template(room, tmp_path):
     c = room.new()
     run(c, "build_model", name="hook", script=HOOK, sliders=SET)
     saved = run(c, "save_template", name="My hook", ask=["width"])["saved"]
-    assert saved["id"] == "my-hook" and saved["shareable"] is False and X.picture("my-hook")
-    t = T.get("my-hook")
+    hook = saved["id"]
+    assert saved["name"] == "My hook" and saved["shareable"] is False and X.picture(hook)
+    t = T.get(hook)
     assert [(p.name, p.type, p.advanced) for p in t.params] == [("width", "number", False), ("lip", "bool", True)]
-    r = T.make("my-hook", {"width": 35}, out=str(tmp_path / "t"))
+    r = T.make(hook, {"width": 35}, out=str(tmp_path / "t"))
     assert r["size_mm"][0] == 35
-    assert room.new().open("template:my-hook", {"width": 12})["size_mm"][0] == 12
-    assert X.save("Wide hook", base="my-hook", values={"width": 38})["id"] == "wide-hook" and T.get("wide-hook").params[0].default == 38
+    assert room.new().open(f"template:{hook}", {"width": 12})["size_mm"][0] == 12
+    assert T.get(X.save("Wide hook", base=hook, values={"width": 38})["id"]).params[0].default == 38
 
 
 def test_scripts_never_travel_in_template_files(room):

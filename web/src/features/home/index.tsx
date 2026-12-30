@@ -46,7 +46,7 @@ export function Home({ start }: { start?: string }) {
       </section>}
       <section className="ways" aria-label="Other ways to start">
         <Link to="/find" className="way"><MagnifyingGlass size={28} aria-hidden /><span><b>Find a model</b></span><CaretRight size={20} aria-hidden /></Link>
-        <Link to="/tools" className="way"><Shapes size={28} aria-hidden /><span><b>Use a template</b></span><CaretRight size={20} aria-hidden /></Link>
+        <Link to="/library" search={{ tab: "templates" }} className="way"><Shapes size={28} aria-hidden /><span><b>Use a template</b></span><CaretRight size={20} aria-hidden /></Link>
         <label className="way"><UploadSimple size={28} aria-hidden /><span><b>{up.busy ? "Opening it" : "Open a file"}</b></span><CaretRight size={20} aria-hidden />
           <input type="file" accept={FILES} disabled={up.busy} onChange={(e) => void up.run(e.target.files?.[0])} /></label>
       </section>

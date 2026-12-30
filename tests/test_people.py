@@ -92,16 +92,43 @@ def test_everyone_has_their_own_things(site):
     ok(site("/api/jobs/delete", {"jobs": ["secret"]}, ben))
     assert site("/files/secret/print.stl", cookie=me)[0] == 200
 
-    # templates: the first account's are for everyone, anyone else's are their own
-    def mine(who):
-        return {t["id"]: t["mine"] for t in ok(site("/api/tools", cookie=who))["tools"] if t["id"].endswith("-foot")}
-    ok(site("/api/templates/save", {"tool": "spacer", "name": "Ada foot", "params": {}}, me))
+    # templates: everyone's are their own until they share them
+    def seen(who):
+        return {t["name"]: (t["from"], t["creator"]) for t in ok(site("/api/tools", cookie=who))["tools"] if t["name"].endswith(" foot")}
+    ada = ok(site("/api/templates/save", {"tool": "spacer", "name": "Ada foot", "params": {}}, me))["id"]
     ok(site("/api/templates/save", {"tool": "spacer", "name": "Ben foot", "params": {}}, ben))
-    assert mine(me) == {"ada-foot": True} and mine(ben) == {"ada-foot": False, "ben-foot": True}
-    assert site("/api/templates/delete", {"id": "ada-foot"}, ben)[0] == 400
-    ok(site("/api/templates/mark", {"id": "ada-foot", "hide": True}, ben))
-    assert not next(t for t in ok(site("/api/tools", cookie=me))["tools"] if t["id"] == "ada-foot")["hide"]
-    ok(site("/api/tools/make", {"tool": "ada-foot", "params": {}}, ben))
+    assert seen(me) == {"Ada foot": ("mine", "Ada")} and seen(ben) == {"Ben foot": ("mine", "Ben")}
+    assert site("/api/tools/make", {"tool": ada, "params": {}}, ben)[0] == 400 and site(f"/api/templates/share?ids={ada}", cookie=ben)[0] == 400
+    assert site("/api/shelf/share", {"id": ada, "on": True}, ben)[0] == 400
+    ok(site("/api/shelf/share", {"id": ada, "on": True}, me))
+    assert seen(ben) == {"Ada foot": ("shared", "Ada"), "Ben foot": ("mine", "Ben")}
+    for path in ("templates/delete", "shelf/delete", "shelf/share"):
+        assert site(f"/api/{path}", {"id": ada, "on": False}, ben)[0] in (400, 403), path
+    ok(site("/api/templates/mark", {"id": ada, "hide": True}, ben))
+    assert not next(t for t in ok(site("/api/tools", cookie=me))["tools"] if t["id"] == ada)["hide"]
+    ok(site("/api/tools/make", {"tool": ada, "params": {}}, ben))
+
+
+def test_models_are_shared_by_choice_and_outlive_an_account(site):
+    me = first(site)
+    uid, ben = add(site, me)
+    def send(who, name, path="/api/shelf/add"):
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", site.port)
+        c.request("POST", path, SOLID, {"Cookie": who, "X-App": "1", "X-File-Name": name, "X-User": "someone", "X-Name": "Mallory"})
+        r = c.getresponse()
+        assert r.status == 200
+        return json.loads(r.read())["added"][0]["id"]
+    names = lambda who: [(m["name"], m["mine"], m["creator"]) for m in ok(site("/api/shelf", cookie=who))["models"]]
+    a = send(ben, "Hook.stl")
+    assert names(ben) == [("Hook", True, "Ben")] and names(me) == []                        # an admin doesn't see it either
+    for path in ("file", "picture"):
+        assert site(f"/api/shelf/{path}?id={a}", cookie=me)[0] == 404
+    assert site("/api/shelf/folder", cookie=ben)[0] == 403 and site("/api/shelf/folder", {"place": "models", "path": "x.stl"}, ben)[0] == 403
+    ok(site("/api/shelf/share", {"id": a, "on": True}, ben))
+    assert names(me) == [("Hook", False, "Ben")]
+    ok(site("/api/auth/people/remove", {"id": uid}, me))
+    assert names(me) == [("Hook", True, "Ben")]
 
 
 def test_rights_are_given_and_taken_back(site):
@@ -204,7 +231,7 @@ def test_an_update_keeps_the_account_and_makes_it_the_admin(tmp_path, monkeypatc
     with serving(tmp_path) as go:
         who, = ok(go("/api/auth/people/list", cookie=me))["people"]              # still signed in
         assert who["first"] and who["admin"]
-        assert any(t["id"] == "old-foot" and t["mine"] for t in ok(go("/api/tools", cookie=me))["tools"])
+        assert any(t["name"] == "Old foot" and t["mine"] for t in ok(go("/api/tools", cookie=me))["tools"])
         assert go("/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, Authorization=f"Bearer {key}")[0] == 200
         assert go("/api/auth/sign-up/email", {**BEN, "password": "long enough"})[0] == 403
         env = {**os.environ, "PYTHONPATH": os.path.join(ROOT, "harness"), "STUDIO3D_CONFIG": str(tmp_path / "cfg")}
@@ -236,7 +263,7 @@ def test_nobody_becomes_admin_by_signing_up_with_the_admins_address(tmp_path, mo
 
 OPEN = """account/agent designs/use account/agent/allow account/agent/remove add/look add/done add/open fins/place fins/try find/add find/fetch find/use job/edit jobs/delete jobs/hide
     library/use plates/start plates/paint plates/save plates/change plates/upload plates/ready plates/delete
-    maker/* prepare print-settings print-settings/check print/refuse templates/bring templates/delete templates/edit templates/mark templates/save
+    maker/* prepare shelf/add shelf/copy shelf/delete shelf/edit shelf/keep shelf/mark shelf/share shelf/use print-settings print-settings/check print/refuse templates/bring templates/delete templates/edit templates/mark templates/save
     tools/make tools/piece tools/upload upload""".split()
 
 

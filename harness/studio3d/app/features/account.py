@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 
+from ...shelf import store
 from .. import auth
 from ..server import in_container, lan_ip
 from ..web import Feature, Request
@@ -43,6 +44,8 @@ def _gone(req: Request) -> dict:
     req.app.need("admin")
     with req.app.lock:
         req.app.main.forget(home)
+        if user := req.json().get("user"):
+            store.leave(user, req.app.user)
     auth.forget(home)
     return {"gone": True}
 
