@@ -181,12 +181,13 @@ def summary(p: dict) -> dict:
     cam = (p.get("ipcam") or {}).get("rtsp_url")
     light = next((x.get("mode") for x in p.get("lights_report") or [] if x.get("node") == "chamber_light"), None)
     probs = problems(p)
+    layer, total = _num(p.get("layer_num"), int), _num(p.get("total_layer_num"), int)
     s = {"state": raw or "UNKNOWN", "state_text": STATES.get(raw, "Unknown"), "busy": busy,
          "job": (p.get("subtask_name") or p.get("gcode_file") or None) if raw not in ("", "IDLE") else None,
          "progress_percent": _num(p.get("mc_percent"), int) if busy else None,
          "minutes_left": _num(p.get("mc_remaining_time"), int) if busy else None,
-         "layer": _num(p.get("layer_num"), int) if busy else None,
-         "layers": _num(p.get("total_layer_num"), int) if busy else None,
+         "layer": layer if busy and raw != "PREPARE" and not (layer and total and layer > total) else None,   # else the last job's
+         "layers": total if busy else None,
          "temps": _temps(p), "speed": SPEEDS.get(_num(p.get("spd_lvl"), int)), "light": light,
          "nozzle_mm": _num(p.get("nozzle_diameter")), "wifi": p.get("wifi_signal"),
          "developer_mode": developer_mode(p), "hotends": hotends(p),
@@ -203,7 +204,7 @@ def describe(s: dict) -> str:
     if s["busy"] and s["progress_percent"] is not None:
         left = s["minutes_left"]
         lines.append(f"{s['progress_percent']}% done" + (f", about {left // 60}h {left % 60}m left" if left else "")
-                     + (f", layer {s['layer']} of {s['layers']}" if s["layers"] else ""))
+                     + (f", layer {s['layer']} of {s['layers']}" if s["layers"] and s["layer"] is not None else ""))
     for k, (now, want) in s["temps"].items():
         lines.append(f"{k.capitalize()} {now:.0f}°C" + (f" (heading to {want:.0f}°C)" if want else ""))
     for x in s["problems"]:

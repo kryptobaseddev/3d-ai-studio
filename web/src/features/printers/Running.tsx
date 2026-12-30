@@ -14,7 +14,7 @@ const clock = (minutes: number) => new Date(Date.now() + minutes * 60_000).toLoc
 
 /** How far the print is. */
 export function Progress({ s }: { s: Live }) {
-  const facts = [s.minutes_left ? `${duration(s.minutes_left)} left` : "", s.minutes_left && s.state === "RUNNING" ? `done around ${clock(s.minutes_left)}` : "", s.layers ? `layer ${s.layer ?? 0} of ${s.layers}` : ""].filter(Boolean).join(", ");
+  const facts = [s.minutes_left ? `${duration(s.minutes_left)} left` : "", s.minutes_left && s.state === "RUNNING" ? `done around ${clock(s.minutes_left)}` : "", s.layers && s.layer != null ? `layer ${s.layer} of ${s.layers}` : ""].filter(Boolean).join(", ");
   return (
     <div className="stack">
       <div className="far"><b className="job">{s.job ? nice(s.job) : s.state_text}</b><strong>{s.progress_percent ?? 0}%</strong></div>
