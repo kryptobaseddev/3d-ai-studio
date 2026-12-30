@@ -9,6 +9,7 @@ import { home, jobs, type Job, type Saved, type Slot } from "../../lib/schemas";
 import { Button, ErrorNote, Field, Page, Sheet, Skeleton } from "../../ui";
 import { Menu } from "../../ui/Menu";
 import { useLive } from "../printers/live";
+import { ChangeModel } from "../tools/ChangeModel";
 import { ApprovePrint } from "./Approve";
 import { useTidy } from "./Tidy";
 import { count } from "./Tune";
@@ -79,7 +80,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
           </section>
           <section className="card">
             <dl className="chosen">{chosen.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-            <div className="row"><Link className="btn" to="/print" search={{ job: id }}><SlidersHorizontal size={20} aria-hidden /><span>Change print choices</span></Link></div>
+            <div className="row"><ChangeModel from={`print:${id}`} /><Link className="btn" to="/print" search={{ job: id }}><SlidersHorizontal size={20} aria-hidden /><span>Change print choices</span></Link></div>
           </section>
         </div>
       </div>

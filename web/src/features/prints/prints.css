@@ -25,4 +25,4 @@
 .chosen { display: grid; gap: 8px; margin: 0; } .chosen > div { display: flex; justify-content: space-between; gap: 16px; } .chosen dt { color: var(--soft); } .chosen dd { margin: 0; text-align: right; font-weight: 500; }
 .look { list-style: none; display: grid; gap: 6px; padding: 10px 14px; border-radius: var(--r); background: var(--accent-wash); }
 .found .kind { margin-left: auto; flex: none; } a.found { color: var(--ink); text-decoration: none; }
-@media (max-width: 767px) { .job-top .menu { margin-left: auto; flex: none; } .page-head > .job-top > .btn { flex: 0 1 auto; } }
+@media (max-width: 767px) { .page-head:has(> .job-top) { flex-flow: row nowrap; align-items: start; justify-content: space-between; } .page-head:has(> .job-top) h1 { overflow-wrap: anywhere; } .page-head > .job-top > .btn { flex: none; } }
