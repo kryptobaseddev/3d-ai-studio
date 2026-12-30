@@ -23,8 +23,8 @@
 .keep-list li > div { display: flex; flex: none; } .keep-list .btn { padding: 0; width: 44px; min-height: 44px; }
 .keep-list .off > a { opacity: .5; }
 @media (max-width: 599px) { .keep-list li:has(> div > :nth-child(3)) { flex-wrap: wrap; } .keep-list li:has(> div > :nth-child(3)) > a { flex-basis: 100%; padding-bottom: 0; } .keep-list li:has(> div > :nth-child(3)) > div { margin-left: 74px; } }
-.preview { display: grid; place-items: center; padding: 24px; border-radius: var(--r); background: var(--sunk); } .preview img { width: min(320px, 100%); height: auto; }
-@media (max-width: 899px) { .preview { padding: 8px; } .preview img { max-height: 24dvh; } }
+.tool-picture { display: grid; place-items: center; padding: 24px; border-radius: var(--r); background: var(--sunk); } .tool-picture img { width: min(320px, 100%); height: auto; }
+@media (max-width: 899px) { .tool-picture { padding: 8px; } .tool-picture img { max-height: 24dvh; } }
 .live { position: relative; } .live > .pill { animation: late .2s .5s both; } @keyframes late { from { opacity: 0; } } .live > .pill { position: absolute; z-index: 1; top: 12px; left: 12px; }
 @media (max-width: 899px) {                          /* the model and the tabs stay in view while the settings move under them */
   .live-page .tool-out, .live-page > .model-panel, .live-page form.card { display: contents; } .live-page form.card > *, .live-page > .model-panel > * { min-width: 0; }

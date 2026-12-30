@@ -169,3 +169,14 @@ def test_no_sign_in_for_agents_without_a_safe_address(tmp_path, monkeypatch):
         assert status == 401 and h["WWW-Authenticate"] == "Bearer"
         assert go("/.well-known/oauth-protected-resource/mcp")[0] == 404
         assert go("/api/auth/oauth2/authorize?client_id=x")[0] == 404
+
+
+@pytest.mark.parametrize("q", ["", "?q=", "?q=1", "?q=qAAAA", "?q=q" + "A" * 9000])
+def test_the_allow_page_without_a_request_says_so(site, q):
+    assert site(f"/connect{q}")[0] in (302, 307)                                                 # signed out: sign in first
+    me = cookies(site("/api/auth/sign-up/email", ME)[2])
+    status, page, h = site(f"/connect{q}", cookie=me)
+    if status == 307:                                                                            # the router drops what makes no sense
+        assert h["Location"].endswith("/connect")
+        status, page, _ = site("/connect", cookie=me)
+    assert status == 200 and b"Start again" in page

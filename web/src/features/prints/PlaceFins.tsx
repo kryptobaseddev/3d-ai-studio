@@ -85,7 +85,7 @@ function Part({ url, tap, seen }: { url: string; seen: (hangs: boolean) => void;
     const g = raw.clone();
     g.computeVertexNormals();
     const at = g.getAttribute("position"), n = g.getAttribute("normal"), paint = new Float32Array(at.count * 3);
-    const calm = new Color("#aab0ba"), hangs = new Color("#ff6b35");
+    const calm = new Color("#aab0ba"), hangs = new Color("#ff642b");
     for (let i = 0; i < at.count; i += 3) {
       const up = n.getZ(i) < FLAT && Math.max(at.getZ(i), at.getZ(i + 1), at.getZ(i + 2)) > 0.6, c = up ? hangs : calm;
       any ||= up;

@@ -1,6 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { brand } from "../lib/api";
 import { finishPairing, giveCode, join, signIn, signUp } from "../lib/auth";
@@ -17,6 +17,15 @@ export const Route = createFileRoute("/welcome")({
   loader: async ({ deps }) => { const me = await getMe(); if (me.user) throw redirect({ href: inside(deps.to) }); return { owned: me.owned, signups: me.signups }; },
   component: Welcome,
 });
+
+/** The frame of every sign-in page: name on top, and a picture beside it where there is room. */
+const Front = ({ title, children }: { title: string; children?: ReactNode }) => (
+  <main className="welcome"><div className="alone">
+    <div className="brand"><img src="/icon.svg" alt="" width={36} height={36} />{brand.name}</div>
+    <h1>{title}</h1>
+    {children}
+  </div></main>
+);
 
 function Welcome() {
   const { owned, signups } = Route.useLoaderData();
@@ -52,22 +61,18 @@ function Welcome() {
     void pair.run(code).finally(() => setJoining(false));
   });
   const form = useForm({ defaultValues: { name: "", email: "", password: "" }, onSubmit: ({ value }) => go.run({ ...value, name: value.name.trim() || "Me", email: value.email.trim() }) });
-  if (joining) return <main className="alone"><img src="/icon.svg" alt="" width={56} height={56} /><h1>Signing you in</h1></main>;
+  if (joining) return <Front title="Signing you in" />;
   if (link) return (
-    <main className="alone">
-      <img src="/icon.svg" alt="" width={56} height={56} />
-      <h1>Choose a password</h1>
+    <Front title="Choose a password">
       <form method="post" onSubmit={(e) => { e.preventDefault(); void choose.run(form.state.values.password); }}>
         <form.Field name="password">{(f) => <Field label="Password, 8 characters or more">{(id) => <input id={id} name="password" type="password" minLength={8} autoComplete="new-password" required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>
         <ErrorNote>{choose.error}</ErrorNote>
         <Button kind="main" type="submit" busy={choose.busy}>Save and sign in</Button>
       </form>
-    </main>
+    </Front>
   );
   if (second) return (
-    <main className="alone">
-      <img src="/icon.svg" alt="" width={56} height={56} />
-      <h1>Enter your code</h1>
+    <Front title="Enter your code">
       <form method="post" onSubmit={(e) => { e.preventDefault(); void check.run(); }}>
         <Field label="Code from your authenticator app" help="Lost your phone? Type one of your backup codes instead.">{(id, h) =>
           <input id={id} aria-describedby={h} autoFocus autoComplete="one-time-code" autoCapitalize="off" spellCheck={false} required value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
@@ -75,12 +80,10 @@ function Welcome() {
         <Button kind="main" type="submit" busy={check.busy}>Sign in</Button>
         <Button kind="quiet" onClick={() => { setSecond(false); setCode(""); }}>Back</Button>
       </form>
-    </main>
+    </Front>
   );
   return (
-    <main className="alone">
-      <img src="/icon.svg" alt="" width={56} height={56} />
-      <h1>{fresh ? `Welcome to ${brand.name}` : "Welcome back"}</h1>
+    <Front title={fresh ? `Welcome to ${brand.name}` : "Welcome back"}>
       <form method="post" onSubmit={(e) => { e.preventDefault(); void form.handleSubmit(); }}>
         {fresh && <form.Field name="name">{(f) => <Field label="Your name">{(id) => <input id={id} name="name" autoComplete="name" required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>}
         <form.Field name="email">{(f) => <Field label="Email">{(id, h) => <input id={id} aria-describedby={h} name="email" type="email" autoComplete="username" required value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>
@@ -89,6 +92,6 @@ function Welcome() {
         <Button kind="main" type="submit" busy={go.busy}>{fresh ? "Create my account" : "Sign in"}</Button>
         {owned && signups && <Button kind="quiet" onClick={() => setFresh(!fresh)}>{fresh ? "I have an account" : "Create an account"}</Button>}
       </form>
-    </main>
+    </Front>
   );
 }

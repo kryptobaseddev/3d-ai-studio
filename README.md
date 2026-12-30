@@ -1,16 +1,38 @@
-<img src="web/public/icon-192.png" alt="" width="72">
-
-# Bambuly
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/identity/lockup-on-dark.svg">
+    <img src="brand/identity/lockup-on-light.svg" alt="Bambuly" width="280">
+  </picture>
+</h1>
 
 Say it, see it, print it. Bambuly runs your Bambu Lab printers, print jobs, filament and 3D models from one app, on your own computer or NAS,
 and on your phone.
 
-![A template with its settings and a live preview](docs/template.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/chat.webp">
+  <img src="docs/pictures/tour.webp" alt="A slideshow of Bambuly: the chat, the templates, changing a template, the Library, the build plate, a running print and the filament page">
+</picture>
+
+## A look around
+
+Select a picture to see it in full.
+
+| Say what you want | Start from a template | One Library |
+|:---:|:---:|:---:|
+| [<img src="docs/pictures/chat.webp" width="270" alt="The chat with a headphone hook Claude made, sliders for its size and a choice of filament">](docs/pictures/chat.webp) | [<img src="docs/pictures/templates.webp" width="270" alt="The templates in the Library, such as signs, keychains and cake toppers">](docs/pictures/templates.webp) | [<img src="docs/pictures/library.webp" width="270" alt="The models in the Library, with your own and those shared with you">](docs/pictures/library.webp) |
+| **Change words, sizes and colors** | **Arrange, paint and cut** | **Know your filament** |
+| [<img src="docs/pictures/template.webp" width="270" alt="A name keychain template with its lettering choices and a live preview">](docs/pictures/template.webp) | [<img src="docs/pictures/plate.webp" width="270" alt="A build plate with name tags, a turtle and a die in several colors">](docs/pictures/plate.webp) | [<img src="docs/pictures/filament.webp" width="270" alt="The filament in each slot of the printer, with what is left">](docs/pictures/filament.webp) |
+
+It works the same on a phone, in light and dark.
+
+<img src="docs/pictures/phone.webp" alt="Five phone screens: the chat, the Library, a template, a running print and the build plate">
 
 ## What it does
 
 - **Get a model.** Say what you want to Claude, use a photo, pick one of about 95 design tools and 16 templates, search model sites, or bring
   your own STL, 3MF, OBJ, PLY or GLB file. Bambuly's own models stay editable: change the words, sizes and colors any time.
+- **Keep it in one Library.** Your models and templates sit in one place, next to the templates that come with Bambuly. Add whole folders at
+  once. Everything you add is private until you share it with the others on your Bambuly.
 - **Make it ready.** It turns the part to its strongest low-support direction, adds thin snap-off fins under overhangs, and slices with
   Bambu Studio's own slicer. All print settings are there with search, and you can arrange, paint and cut on the build plate.
 - **Print and watch.** Live status, camera, light, speed, pause and cancel, in several colors. Every print waits for your yes.
@@ -69,13 +91,15 @@ more of it, Python for the rest.
 | [docs/TOOLS.md](docs/TOOLS.md) | Design tools and templates |
 | [docs/ENGINE.md](docs/ENGINE.md) | The exact modeling engine |
 | [docs/FIND.md](docs/FIND.md) | Searching model sites |
+| [brand](brand/README.md) | Logo, colors and type |
 
 Tests: `PYTHONPATH=harness .venv/bin/python -m pytest tests -q`, after building `web/`. `python3 docker/check.py IMAGE` uses a finished image the
 way a person does.
 
 ## Credits and license
 
-Bambuly's code is [MIT](LICENSE). Snap-off fins are made by [support-fins](https://github.com/gittrahan/support-fins) (MIT). Filament data comes
+Bambuly's code is [MIT](LICENSE). The Bambuly name and logo are not part of that license; the logo, colors and fonts are in
+[brand](brand/README.md). Snap-off fins are made by [support-fins](https://github.com/gittrahan/support-fins) (MIT). Filament data comes
 from [Open Filament Database](https://openfilamentdatabase.org) and [SpoolmanDB](https://github.com/Donkie/SpoolmanDB) (MIT). The Docker image
 also contains [Bambu Studio 02.09.02.62](https://github.com/bambulab/BambuStudio/tree/v02.09.02.62), unchanged, as a separate program under its
 own license ([AGPL-3.0](docker/BAMBU-STUDIO-LICENSE)). Ideas, but no code, came from

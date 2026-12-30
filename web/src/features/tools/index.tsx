@@ -73,7 +73,7 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
     <ModelPage back={{ to: "/library", search: { tab }, label: "Library" }} name={tool.name} note={tool.from === "shared" ? `From ${tool.creator || "someone here"}` : undefined} actions={actions} fit view={
       <div className="live" aria-busy={live.busy}>
         {live.busy && <span className="pill"><CircleNotch className="spin" size={16} aria-hidden />Updating</span>}
-        {!made && tool.picture && <div className="preview"><Picture tool={tool} /></div>}
+        {!made && tool.picture && <div className="tool-picture"><Picture tool={tool} /></div>}
         {made?.files?.glb && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={url(made.files.glb)} glb /></Suspense></div>}
         {made?.files?.photo && <img className="tool-photo" src={url(made.files.photo)} alt="Your finished photo" />}
         {made?.result != null && <section className="card"><h2>Answer</h2>{typeof made.result === "string" ? <p>{made.result}</p>
