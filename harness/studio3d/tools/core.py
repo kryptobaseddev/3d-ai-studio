@@ -86,6 +86,9 @@ class Param:
             return str(v).lower()
         if self.type == "list":
             return S.numbers(v, self.label, self.min, self.max)
+        if self.type == "items":
+            from . import onto
+            return onto.read(v, self.label)
         if self.type in FILES:
             path = os.path.expanduser(str(v))
             if not path.lower().endswith(FILES[self.type]):
@@ -226,6 +229,18 @@ def read_params(t: Tool, given: dict | None) -> dict:
     if extra:
         raise ValueError(f"{t.name} has no setting called {', '.join(extra)}. It has: {', '.join(p.name for p in t.params)}")
     return {p.name: p.read(given.get(p.name)) for p in t.params}
+
+
+def with_paths(t: Tool, given: dict | None, find) -> dict:
+    """Settings as a page or an agent gave them, with every file's name swapped for the path that ``find`` returns."""
+    out = dict(given or {})
+    for p in t.params:
+        if p.type in FILES and out.get(p.name):
+            out[p.name] = find(str(out[p.name]))
+        elif p.type == "items" and isinstance(out.get(p.name), list):
+            from . import onto
+            out[p.name] = onto.files_of(out[p.name], find)
+    return out
 
 
 class Settings(dict):
