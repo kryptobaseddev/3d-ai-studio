@@ -117,7 +117,7 @@ def test_warnings(files):
 
 def test_the_editor_sees_every_item_even_when_one_is_wrong(files):
     r = onto.look(files("box.stl"), [{"text": "a"}, {"text": ""}, {"text": "b", "style": "cut", "side": "top"}])
-    assert "error" in r["items"][1] and set(r["shapes"]) == {"item-0", "model"}
+    assert "error" in r["items"][1] and set(r["shapes"]) == {"item-0", "item-2", "model"}
     assert np.allclose(r["items"][0]["at"], [0, -15, 20]) and len(r["items"][0]["outline"]) == 65
     r = onto.look(files("box.stl"), [{"text": "b", "style": "cut", "side": "top"}], moving=True)
     assert set(r["shapes"]) == {"item-0"}
@@ -197,7 +197,7 @@ def test_add_to_a_print_and_take_it_off_again(app):
     assert trimesh.Trimesh(*shapes["model"], process=False).is_watertight
     items = [{"text": "Mia", "size": 14, "depth": 2}, {"picture": "ring.png", "side": "back", "size": 20, "style": "cut"}]
     head, shapes = opened_pack(ask(app, "/api/add/look", {"base": now["base"], "items": items}).body)
-    assert set(shapes) == {"model", "item-0"} and len(head["items"]) == 2
+    assert set(shapes) == {"model", "item-0", "item-1"} and len(head["items"]) == 2
     r = ask(app, "/api/add/done", {"from": "print:mug", "base": now["base"], "items": items, "color": "#8ecae6"})
     assert r["job"] == "mug"
     plan = json.load(open(os.path.join(app.out, "mug", "plan.json")))
@@ -221,6 +221,15 @@ def test_a_file_becomes_a_new_file_and_the_first_one_stays(app):
     assert open(os.path.join(app.uploads, "mug.stl"), "rb").read() == was
     os.remove(os.path.join(app.uploads, "mug.stl"))                    # what was added to it doesn't need it any more
     assert ask(app, "/api/add/open", {"from": "file:mug-2.stl"})["items"][0]["text"] == "A"
+
+
+def test_the_plate_gets_a_new_file_with_every_color_and_the_print_stays(app):
+    base = ask(app, "/api/add/open", {"from": "print:mug"})["base"]
+    was = os.stat(os.path.join(app.out, "mug", "print.stl")).st_mtime_ns
+    r = ask(app, "/api/add/done", {"from": "print:mug", "base": base, "items": [{"text": "A", "color": "#023047"}], "color": "#8ecae6", "new_file": True})
+    assert "job" not in r and os.stat(os.path.join(app.out, "mug", "print.stl")).st_mtime_ns == was
+    parts = json.load(open(os.path.join(app.out, "_tools", r["made"], "design.json")))["parts"]
+    assert [p["color"] for p in parts] == ["#8ecae6", "#023047"]
 
 
 def test_settings_of_the_model_underneath_are_not_lost(app):

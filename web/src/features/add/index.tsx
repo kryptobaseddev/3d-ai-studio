@@ -19,19 +19,20 @@ import "./add.css";
 
 const Stage = lazy(() => import("./Stage"));
 const Start = z.object({ base: z.string(), name: z.string(), color: z.string(), size_mm: z.array(z.number()), notes: z.array(z.string()), items: z.array(z.record(z.string(), z.unknown())) });
-const Done = z.object({ upload: z.string(), job: z.string().optional(), warnings: z.array(z.string()) });
+const Done = z.object({ upload: z.string(), made: z.string().optional(), job: z.string().optional(), warnings: z.array(z.string()) });
 type Start = z.infer<typeof Start>;
 const PICTURES = ".png,.jpg,.jpeg,.webp,.bmp,.svg";
 const icon = { size: 20, "aria-hidden": true } as const;
 let n = 0;
 const newId = () => `i${++n}`;
 
-/** Words and pictures on a finished model. `from` is print:JOB, design:NAME or file:UPLOAD. */
-export function Add({ from }: { from?: string }) {
+/** Words and pictures on a finished model. `from` is print:JOB, design:NAME or file:UPLOAD.
+ * With `back`, plate:ID:OBJECT, Done goes to /plate?at=ID:OBJECT&upload=FILE&made=RESULT instead of remaking a print. */
+export function Add({ from, back }: { from?: string; back?: string }) {
   const { data, error } = useQuery({ queryKey: ["/api/add/open", from], enabled: !!from, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false, retry: false, queryFn: () => call(Start, "/api/add/open", { from }) });
   if (!from) return <Pick />;
   if (!data) return <Page title="Add text or an image">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
-  return <Editor from={from} start={data} />;
+  return <Editor from={from} start={data} plate={back?.slice(6)} />;
 }
 
 function Pick() {
@@ -45,7 +46,7 @@ function Pick() {
 const STYLE: Param = { name: "style", type: "choice", label: "Style", choices: [{ value: "raised", label: "Raised" }, { value: "cut", label: "Cut in" }] } as Param;
 const num = (name: string, label: string, min: number, max: number, unit: string, step: number) => ({ name, type: "number", label, min, max, unit, step }) as Param;
 
-function Editor({ from, start }: { from: string; start: Start }) {
+function Editor({ from, start, plate }: { from: string; start: Start; plate?: string }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const big = Math.max(...start.size_mm);
@@ -100,9 +101,10 @@ function Editor({ from, start }: { from: string; start: Start }) {
     change(now.id, { at: from.map((v, i) => v + (r.getComponent(i) * by[0] + u.getComponent(i) * by[1]) * k) as P3, out: told.frame[2], side: undefined, across: undefined, up: undefined });
   };
 
-  const finish = async () => call(Done, "/api/add/done", { from, base: start.base, items: plain(items), color: start.color });
+  const finish = async () => call(Done, "/api/add/done", { from, base: start.base, items: plain(items), color: start.color, new_file: !!plate });
   const done = useAction(async () => {
     const r = await finish();
+    if (plate) return navigate({ href: `/plate?${new URLSearchParams({ at: plate, upload: r.upload, ...(r.made && { made: r.made }) })}` });
     if (!r.job) return navigate({ to: "/print", search: { upload: r.upload } });
     await qc.invalidateQueries({ queryKey: jobs.queryKey });
     await navigate({ to: "/prints/$job", params: { job: r.job } });
@@ -116,24 +118,24 @@ function Editor({ from, start }: { from: string; start: Start }) {
     const photo = !now.picture?.toLowerCase().endsWith(".svg");
     return [style, ...(photo ? [{ name: "look", type: "choice", label: "Use", choices: [{ value: "dark", label: "Dark parts" }, { value: "shape", label: "Outline" }, { value: "relief", label: "Photo relief" }] } as Param, { name: "invert", type: "bool", label: "Swap dark and light" } as Param] : []), ...sizes, ...color];
   }, [now?.id, now?.style, now?.text != null, now?.depth, fonts, big]);      // eslint-disable-line react-hooks/exhaustive-deps
-  const back = from.startsWith("print:") ? { to: `/prints/${from.slice(6)}`, label: "Print" } : { to: "/prints", label: "My prints" };
+  const back = plate ? { to: "/plate", label: "Plate" } : from.startsWith("print:") ? { to: `/prints/${from.slice(6)}`, label: "Print" } : { to: "/prints", label: "My prints" };
   const wrong = told?.error ? [told.error] : told?.warnings ?? [];
   return (
     <ModelPage back={back} name={start.name} actions={[]} view={
       <div className="live"><div className="job-view"><div className="viewer add-stage" role="application" tabIndex={0} onKeyDown={nudge} aria-label="The model. Arrow keys move the picked item.">
         {base && <Suspense fallback={null}><Stage ref={stage} base={base} tint={start.color} items={items} drawn={drawn} picked={picked} onPick={setPicked} onChange={(id, c, done) => change(id, c, done)} /></Suspense>}
-      </div></div></div>}>
+      </div></div>
+      <div className="add-note" role="status">{wrong.map((w) => <p key={w}>{w[0].toUpperCase() + w.slice(1)}</p>)}</div></div>}>
       <form className="card add-panel" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
         <div className="add-items">
           <Button aria-label="Add text" icon={<TextT {...icon} />} disabled={!base} onClick={addWords}>Text</Button>
           <label className="btn"><Photo {...icon} /><span>{addPicture.busy ? "Loading" : "Image"}</span><input type="file" aria-label="Add an image" accept={PICTURES} disabled={!base || addPicture.busy} onChange={(e) => { void addPicture.run(e.target.files?.[0]); e.target.value = ""; }} /></label>
           {items.length > 1 && <ScrollRow label="On this model">{items.map((x) => <button key={x.id} type="button" aria-pressed={x.id === picked} onClick={() => setPicked(x.id)}>{x.text != null ? x.text.replace(/\|/g, " ") || "Text" : <><Photo size={16} aria-hidden />Image</>}</button>)}</ScrollRow>}
         </div>
-        {now && <div ref={words} key={now.id}><Controls params={params} value={now as unknown as Record<string, unknown>} onChange={(k, x) => {
+        {now && <div ref={words} key={now.id} className="add-set"><Controls params={params} value={now as unknown as Record<string, unknown>} onChange={(k, x) => {
           const v = params.find((p) => p.name === k)?.type === "number" ? Number(x) : x;
           change(now.id, { [k]: v }, true, k);
         }} /></div>}
-        {wrong.length > 0 && <ul className="look" role="status">{wrong.map((w) => <li key={w}>{w[0].toUpperCase() + w.slice(1)}</li>)}</ul>}
         <ErrorNote>{lost?.message ?? live.error ?? addPicture.error ?? done.error}</ErrorNote>
       </form>
       <div className="model-bar">

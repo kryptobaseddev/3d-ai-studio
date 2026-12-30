@@ -405,6 +405,8 @@ def look(path: str, items: list, moving: bool = False) -> dict:
         told.append({"at": q.at.round(3).tolist(), "frame": q.R.T.round(5).tolist(), "outline": q.outline.round(2).tolist(), "size_mm": [round(float(q.w), 1), round(float(q.h), 1)],
                      "warnings": q.warnings})
     shapes = {f"item-{q.index}": S.to_trimesh(q.solid) for q in laid if moving or q.item["style"] == "raised"}
+    if not moving:                                           # what a cut takes away, so its walls and floor can be shown darker
+        shapes |= {f"item-{q.index}": S.to_trimesh(q.solid ^ m.solid) for q in laid if q.item["style"] == "cut"}
     if not moving and any(q.item["style"] != "raised" for q in laid):
         left, pieces = _joined(m, laid)
         shapes["model"] = S.to_trimesh(left)

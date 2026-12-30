@@ -42,16 +42,16 @@ function Glb({ url }: { url: string }) {
     keeps the angle someone turned it to, and the camera moves only when the size is very different. */
 export function Fit({ of, children }: { of: string; children: ReactNode }) {
   const ref = useRef<Group>(null);
-  const last = useRef<{ r: number; w: number; h: number } | null>(null);
+  const last = useRef<{ r: number; w: number; h: number; c: unknown } | null>(null);
   const { camera, controls, size, invalidate } = useThree();
   useLayoutEffect(() => {
     const box = new Box3().setFromObject(ref.current!), s = box.getBoundingSphere(new Sphere());
     if (!(s.radius > 0) || !(camera instanceof PerspectiveCamera)) return;
-    const was = last.current, same = was?.w === size.width && was.h === size.height;
+    const was = last.current, same = was?.w === size.width && was.h === size.height && was.c === controls;
     if (was && same && s.radius / was.r > 0.8 && s.radius / was.r < 1.12) { invalidate(); return; }
     const c = controls as unknown as { target: Vector3; update: () => void } | null;
-    const way = was && c ? camera.position.clone().sub(c.target) : new Vector3(0.5, -0.75, 0.5);
-    last.current = { r: s.radius, w: size.width, h: size.height };
+    const way = was?.c && c ? camera.position.clone().sub(c.target) : new Vector3(0.5, -0.75, 0.5);
+    last.current = { r: s.radius, w: size.width, h: size.height, c: controls };
     way.normalize();
     const tall = Math.tan((camera.fov * Math.PI) / 360), wide = (tall * size.width) / size.height;
     const right = new Vector3().crossVectors(camera.up, way).normalize(), up = new Vector3().crossVectors(way, right);

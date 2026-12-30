@@ -138,8 +138,9 @@ def _look(req: Request) -> Response:
 
 def _done(req: Request) -> dict:
     d = req.json()
-    r = finish(req.app, str(d.get("from")), d.get("base"), d.get("items") or [], d.get("color"))
-    return {k: r[k] for k in ("upload", "job", "warnings") if k in r}
+    r = finish(req.app, str(d.get("from")), d.get("base"), d.get("items") or [], d.get("color"), not d.get("new_file"))
+    made = {"made": os.path.basename(r["dir"])} if r["dir"] else {}      # its folder in _tools, with every part and color
+    return {**{k: r[k] for k in ("upload", "job", "warnings") if k in r}, **made}
 
 
 # ---- for agents

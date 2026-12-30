@@ -1,8 +1,8 @@
 import { ArrowsClockwise } from "@phosphor-icons/react";
 import { Grid, Html, Line, OrbitControls } from "@react-three/drei";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useImperativeHandle, useMemo, useRef, type PointerEvent as Press, type Ref } from "react";
-import { Color, FrontSide, Matrix4, Mesh, MeshStandardMaterial, Raycaster, Vector2, Vector3, type BufferGeometry, type Camera } from "three";
+import { BackSide, Color, FrontSide, Matrix4, Mesh, MeshStandardMaterial, Raycaster, Vector2, Vector3, type BufferGeometry, type Camera } from "three";
 import { acceleratedRaycast, MeshBVH } from "three-mesh-bvh";
 import { Fit } from "../../ui/Viewer";
 import { moved, type Item, type P3, type Seen, type Told } from "./shape";
@@ -73,12 +73,15 @@ function Inside({ ref, base, tint, items, drawn, picked, onPick, onChange }: Pro
   const live = useRef({ now, picked, hit, over, onScreen, onPick, onChange });
   live.current = { now, picked, hit, over, onScreen, onPick, onChange };
   useEffect(() => {
-    const el = gl.domElement, c = controls as unknown as { enabled: boolean } | null;
+    // the frame, not the canvas, so a finger that lands on the handle can be half of a pinch
+    const el = gl.domElement.closest<HTMLElement>(".add-stage") ?? gl.domElement, c = controls as unknown as { enabled: boolean } | null;
     const down = new Map<number, Vector2>();
-    let drag: { id: string; off: Vector2; last?: Partial<Item> } | null = null, pinch: ReturnType<typeof grip> | null = null, tap: { at: Vector2; t: number } | null = null, frame = 0;
+    let drag: { id: string; off: Vector2; last?: Partial<Item> } | null = null, pinch: ReturnType<typeof grip> | null = null, tap: { at: Vector2; t: number } | null = null, frame = 0, knob = -1;
     const middle = (id: string) => { const n = live.current.now.find((q) => q.x.id === id); return n?.told?.at ? live.current.onScreen(new Vector3(...n.told.at).applyMatrix4(n.m)) : new Vector2(); };
     const press = (e: PointerEvent) => {
       if (e.button) return;
+      if (knob >= 0) { e.stopImmediatePropagation(); return; }
+      if (!down.size && (e.target as Element).closest(".add-grip")) { knob = e.pointerId; return; }
       down.set(e.pointerId, xy(e));
       const l = live.current;
       if (down.size === 2 && drag) {                                  // a second finger on the same item: size and turn
@@ -92,7 +95,7 @@ function Inside({ ref, base, tint, items, drawn, picked, onPick, onChange }: Pro
       if (!n) { tap = { at: xy(e), t: e.timeStamp }; return; }
       e.stopImmediatePropagation();                                   // the view stays still
       if (c) c.enabled = false;
-      el.setPointerCapture(e.pointerId);
+      gl.domElement.setPointerCapture(e.pointerId);
       drag = { id: n.x.id, off: xy(e).sub(middle(n.x.id)) };
       if (n.x.id !== l.picked) l.onPick(n.x.id);
     };
@@ -111,6 +114,7 @@ function Inside({ ref, base, tint, items, drawn, picked, onPick, onChange }: Pro
       if (drag) { e.stopImmediatePropagation(); frame ||= requestAnimationFrame(step); }
     };
     const up = (e: PointerEvent) => {
+      if (e.pointerId === knob) knob = -1;
       if (!down.delete(e.pointerId)) return;
       const l = live.current;
       if (drag && !down.size) {
@@ -139,9 +143,9 @@ function Inside({ ref, base, tint, items, drawn, picked, onPick, onChange }: Pro
   return <>
     <Fit of={base.uuid}><mesh geometry={cut ?? base} raycast={() => null}><meshStandardMaterial color={tint} roughness={0.65} metalness={0.02} flatShading /></mesh></Fit>
     {now.map(({ x, j, m, told }) => {
-      const g = drawn?.seen.shapes[`item-${j}`];
+      const g = drawn?.seen.shapes[`item-${j}`], hole = !!cut && x.style === "cut";
       return <group key={x.id} matrixAutoUpdate={false} matrix={m}>
-        {g && j >= 0 && <mesh geometry={g} raycast={() => null}><meshStandardMaterial color={x.style === "cut" ? dark : x.color} roughness={0.65} metalness={0.02} flatShading /></mesh>}
+        {g && j >= 0 && <mesh geometry={g} raycast={() => null}><meshStandardMaterial color={x.style === "cut" ? dark : x.color} roughness={0.65} metalness={0.02} flatShading key={String(hole)} side={hole ? BackSide : FrontSide} polygonOffset={hole} polygonOffsetFactor={-1} polygonOffsetUnits={-1} /></mesh>}
         {x.id === picked && told?.outline && <Around told={told} item={x} m={m} camera={camera} onScreen={onScreen} onChange={(c, done) => onChange(x.id, c, done)} />}
       </group>;
     })}
@@ -175,6 +179,16 @@ function within(p: Vector2, ring: Vector2[]) {
 function Around({ told, item, m, onScreen, onChange }: { told: Told; item: Item; m: Matrix4; camera: Camera; onScreen: (v: Vector3) => Vector2; onChange: (c: Partial<Item>, done: boolean) => void }) {
   const held = useRef<{ mid: Vector2; go: ReturnType<typeof grip>; last?: Partial<Item> } | null>(null);
   const ring = told.outline!;
+  const knob = useRef<HTMLButtonElement>(null);
+  const { gl } = useThree();
+  // just outside the corner so it never covers a small item, and always inside the frame
+  useFrame(() => {
+    if (!knob.current) return;
+    const b = gl.domElement.getBoundingClientRect(), corner = onScreen(new Vector3(...ring[24]).applyMatrix4(m)), mid = onScreen(new Vector3(...told.at!).applyMatrix4(m));
+    const to = corner.clone().add(corner.clone().sub(mid).setLength(20));
+    to.set(Math.min(b.right - 20, Math.max(b.left + 20, to.x)), Math.min(b.bottom - 20, Math.max(b.top + 20, to.y))).sub(corner);
+    knob.current.style.transform = `translate(${to.x.toFixed(1)}px, ${to.y.toFixed(1)}px)`;
+  });
   const press = (e: Press<HTMLButtonElement>) => {
     e.preventDefault(); e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -185,6 +199,6 @@ function Around({ told, item, m, onScreen, onChange }: { told: Told; item: Item;
   const up = () => { const h = held.current; held.current = null; if (h?.last) onChange(h.last, true); };
   return <>
     <Line points={[...ring, ring[0]]} color="#ff6b35" lineWidth={2} depthTest={false} transparent renderOrder={5} raycast={() => null} />
-    <Html position={ring[24]} zIndexRange={[5, 5]}><button type="button" className="add-grip" tabIndex={-1} aria-hidden onPointerDown={press} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><ArrowsClockwise size={16} weight="bold" /></button></Html>
+    <Html position={ring[24]} zIndexRange={[5, 5]}><button ref={knob} type="button" className="add-grip" tabIndex={-1} aria-hidden onPointerDown={press} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><ArrowsClockwise size={16} weight="bold" /></button></Html>
   </>;
 }
