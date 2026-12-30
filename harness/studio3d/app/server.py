@@ -1,6 +1,8 @@
 """The web server: screens, API and MCP endpoint on one port."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import importlib
 import ipaddress
 import json
@@ -24,6 +26,7 @@ from . import BRAND, auth, mcp_http
 from .web import Feature, Request, Response
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javascript", ".woff2": "font/woff2"}
 MAX_BODY = 200 * 1024 * 1024
 FRIENDLY = (ValueError, FileNotFoundError, PermissionError, RuntimeError, TimeoutError, KeyError)
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
@@ -48,6 +51,17 @@ def load_features() -> list[Feature]:
 
 def web_dir() -> str:
     return os.environ.get("STUDIO3D_WEB") or os.path.join(ROOT, "web", "dist")
+
+
+def in_container() -> bool:
+    return os.path.exists("/.dockerenv")
+
+
+def page_csp(html: bytes) -> str:
+    """The built page starts itself with small inline scripts. Allow exactly those, by their hash."""
+    marks = {base64.b64encode(hashlib.sha256(m).digest()).decode()
+             for m in re.findall(rb"<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>", html, re.S) if m}
+    return CSP.replace("script-src 'self'", " ".join(["script-src 'self'", *sorted(f"'sha256-{m}'" for m in marks)]))
 
 
 def lan_ip() -> str | None:
@@ -257,8 +271,9 @@ class Handler(BaseHTTPRequestHandler):
         with open(f, "rb") as fh:
             body = fh.read()
         cache = "public, max-age=31536000, immutable" if "/assets/" in f else "no-cache"
-        self._send(Response(body, mimetypes.guess_type(f)[0] or "application/octet-stream",
-                            headers={"Cache-Control": cache}))
+        extra = {"Content-Security-Policy": page_csp(body)} if f.endswith(".html") else {}
+        self._send(Response(body, TYPES.get(os.path.splitext(f)[1]) or mimetypes.guess_type(f)[0] or "application/octet-stream",
+                            headers={"Cache-Control": cache, **extra}))
 
 
 def certificate() -> tuple[str, str] | None:

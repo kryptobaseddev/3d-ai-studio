@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 from .. import auth
-from ..server import lan_ip
+from ..server import in_container as _in_container, lan_ip
 from ..web import Feature, Request
 
 
@@ -12,7 +12,7 @@ def _status(req: Request) -> dict:
     port = req.app.server_address[1]
     scheme = "https" if req.app.secure else "http"
     url = os.environ.get("STUDIO3D_URL")
-    in_container = os.path.exists("/.dockerenv")
+    in_container = _in_container()
     open_to_network = req.app.host not in ("127.0.0.1", "localhost", "::1")
     if not url and open_to_network and not in_container and (ip := lan_ip()):
         url = f"{scheme}://{ip}:{port}"
