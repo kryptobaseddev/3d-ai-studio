@@ -380,3 +380,8 @@ def test_letters_standing_on_a_plate_are_not_an_overhang(tmp_path):
     assert not plan["warnings"] and not any("overhang" in n for n in plan["notes"])
     apart = trimesh.util.concatenate([plate, a.copy().apply_translation([0, 0, 5])])
     assert fins.joined(apart).body_count == 2                     # a real gap stays one
+
+
+def test_a_slicer_stopped_for_memory_says_so():
+    from studio3d.slicer import _run
+    assert "too big for the memory" in _run(["sh", "-c", "kill -9 $$"], 10, dict(os.environ))["tail"]

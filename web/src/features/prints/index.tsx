@@ -54,7 +54,7 @@ export function Prints({ search }: { search: Search }) {
   const chosen = rows.filter((r) => picked?.has(r.key));
 
   return (
-    <Page title="My prints" action={<div className="row">{all.length > 0 && <Button aria-pressed={!!picked} disabled={!rows.length && !picked} onClick={() => setPicked(picked ? undefined : new Set())}>{picked ? "Done" : "Select"}</Button>}<label className="btn main"><Plus size={20} aria-hidden />{up.busy ? "Opening it" : "Open a file"}<input type="file" accept={FILES} disabled={up.busy} onChange={(e) => void up.run(e.target.files?.[0])} /></label></div>}>
+    <Page title="My prints" action={<div className="row"><Button onClick={() => void navigate({ to: "/plate" })}>Plates</Button>{all.length > 0 && <Button aria-pressed={!!picked} disabled={!rows.length && !picked} onClick={() => setPicked(picked ? undefined : new Set())}>{picked ? "Done" : "Select"}</Button>}<label className="btn main"><Plus size={20} aria-hidden />{up.busy ? "Opening it" : "Open a file"}<input type="file" accept={FILES} disabled={up.busy} onChange={(e) => void up.run(e.target.files?.[0])} /></label></div>}>
       <ErrorNote>{up.error ?? use.error ?? error?.message}</ErrorNote>
       {data?.jobs.filter((j) => j.waiting).map((j) => <ApprovePrint key={j.waiting!.ticket} job={j} ask={j.waiting!} done={() => void refetch()} />)}
       {all.length > 0 && <div className="p-tools">

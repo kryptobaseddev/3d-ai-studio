@@ -24,8 +24,11 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiChatsRouteImport } from './routes/api/chats'
+import { Route as ApiMemoryRouteImport } from './routes/api/memory'
 import { Route as FilesSplatRouteImport } from './routes/files.$'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat.$chatId'
+import { Route as AppPlateIndexRouteImport } from './routes/_app/plate.index'
+import { Route as AppPlateIdRouteImport } from './routes/_app/plate.$id'
 import { Route as AppPrintsIndexRouteImport } from './routes/_app/prints.index'
 import { Route as AppPrintsJobRouteImport } from './routes/_app/prints.$job'
 import { Route as AppSRefRouteImport } from './routes/_app/s.$ref'
@@ -112,6 +115,11 @@ const ApiChatsRoute = ApiChatsRouteImport.update({
   path: '/api/chats',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMemoryRoute = ApiMemoryRouteImport.update({
+  id: '/api/memory',
+  path: '/api/memory',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FilesSplatRoute = FilesSplatRouteImport.update({
   id: '/files/$',
   path: '/files/$',
@@ -120,6 +128,16 @@ const FilesSplatRoute = FilesSplatRouteImport.update({
 const AppChatChatIdRoute = AppChatChatIdRouteImport.update({
   id: '/chat/$chatId',
   path: '/chat/$chatId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPlateIndexRoute = AppPlateIndexRouteImport.update({
+  id: '/plate/',
+  path: '/plate/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPlateIdRoute = AppPlateIdRouteImport.update({
+  id: '/plate/$id',
+  path: '/plate/$id',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPrintsIndexRoute = AppPrintsIndexRouteImport.update({
@@ -193,8 +211,10 @@ export interface FileRoutesByFullPath {
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
+  '/api/memory': typeof ApiMemoryRoute
   '/files/$': typeof FilesSplatRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
+  '/plate/$id': typeof AppPlateIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
   '/s/$ref': typeof AppSRefRoute
   '/spools/$ref': typeof AppSpoolsRefRoute
@@ -203,6 +223,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/stop': typeof ApiChatStopRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
+  '/plate/': typeof AppPlateIndexRoute
   '/prints/': typeof AppPrintsIndexRoute
   '/spools/': typeof AppSpoolsIndexRoute
   '/tools/': typeof AppToolsIndexRoute
@@ -221,9 +242,11 @@ export interface FileRoutesByTo {
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
+  '/api/memory': typeof ApiMemoryRoute
   '/files/$': typeof FilesSplatRoute
   '/': typeof AppIndexRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
+  '/plate/$id': typeof AppPlateIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
   '/s/$ref': typeof AppSRefRoute
   '/spools/$ref': typeof AppSpoolsRefRoute
@@ -232,6 +255,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/stop': typeof ApiChatStopRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
+  '/plate': typeof AppPlateIndexRoute
   '/prints': typeof AppPrintsIndexRoute
   '/spools': typeof AppSpoolsIndexRoute
   '/tools': typeof AppToolsIndexRoute
@@ -252,9 +276,11 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
+  '/api/memory': typeof ApiMemoryRoute
   '/files/$': typeof FilesSplatRoute
   '/_app/': typeof AppIndexRoute
   '/_app/chat/$chatId': typeof AppChatChatIdRoute
+  '/_app/plate/$id': typeof AppPlateIdRoute
   '/_app/prints/$job': typeof AppPrintsJobRoute
   '/_app/s/$ref': typeof AppSRefRoute
   '/_app/spools/$ref': typeof AppSpoolsRefRoute
@@ -263,6 +289,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat_/stop': typeof ApiChatStopRoute
   '/mcp_/files/$': typeof McpFilesSplatRoute
+  '/_app/plate/': typeof AppPlateIndexRoute
   '/_app/prints/': typeof AppPrintsIndexRoute
   '/_app/spools/': typeof AppSpoolsIndexRoute
   '/_app/tools/': typeof AppToolsIndexRoute
@@ -284,8 +311,10 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
+    | '/api/memory'
     | '/files/$'
     | '/chat/$chatId'
+    | '/plate/$id'
     | '/prints/$job'
     | '/s/$ref'
     | '/spools/$ref'
@@ -294,6 +323,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/chat/stop'
     | '/mcp/files/$'
+    | '/plate/'
     | '/prints/'
     | '/spools/'
     | '/tools/'
@@ -312,9 +342,11 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
+    | '/api/memory'
     | '/files/$'
     | '/'
     | '/chat/$chatId'
+    | '/plate/$id'
     | '/prints/$job'
     | '/s/$ref'
     | '/spools/$ref'
@@ -323,6 +355,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/chat/stop'
     | '/mcp/files/$'
+    | '/plate'
     | '/prints'
     | '/spools'
     | '/tools'
@@ -342,9 +375,11 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
+    | '/api/memory'
     | '/files/$'
     | '/_app/'
     | '/_app/chat/$chatId'
+    | '/_app/plate/$id'
     | '/_app/prints/$job'
     | '/_app/s/$ref'
     | '/_app/spools/$ref'
@@ -353,6 +388,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/chat_/stop'
     | '/mcp_/files/$'
+    | '/_app/plate/'
     | '/_app/prints/'
     | '/_app/spools/'
     | '/_app/tools/'
@@ -367,6 +403,7 @@ export interface RootRouteChildren {
   ApiSplatRoute: typeof ApiSplatRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiChatsRoute: typeof ApiChatsRoute
+  ApiMemoryRoute: typeof ApiMemoryRoute
   FilesSplatRoute: typeof FilesSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiChatStopRoute: typeof ApiChatStopRoute
@@ -480,6 +517,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChatsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/memory': {
+      id: '/api/memory'
+      path: '/api/memory'
+      fullPath: '/api/memory'
+      preLoaderRoute: typeof ApiMemoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/files/$': {
       id: '/files/$'
       path: '/files/$'
@@ -492,6 +536,20 @@ declare module '@tanstack/react-router' {
       path: '/chat/$chatId'
       fullPath: '/chat/$chatId'
       preLoaderRoute: typeof AppChatChatIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/plate/': {
+      id: '/_app/plate/'
+      path: '/plate'
+      fullPath: '/plate/'
+      preLoaderRoute: typeof AppPlateIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/plate/$id': {
+      id: '/_app/plate/$id'
+      path: '/plate/$id'
+      fullPath: '/plate/$id'
+      preLoaderRoute: typeof AppPlateIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/prints/': {
@@ -583,11 +641,13 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppChatChatIdRoute: typeof AppChatChatIdRoute
+  AppPlateIdRoute: typeof AppPlateIdRoute
   AppPrintsJobRoute: typeof AppPrintsJobRoute
   AppSRefRoute: typeof AppSRefRoute
   AppSpoolsRefRoute: typeof AppSpoolsRefRoute
   AppToolsIdRoute: typeof AppToolsIdRoute
   AppToolsManageRoute: typeof AppToolsManageRoute
+  AppPlateIndexRoute: typeof AppPlateIndexRoute
   AppPrintsIndexRoute: typeof AppPrintsIndexRoute
   AppSpoolsIndexRoute: typeof AppSpoolsIndexRoute
   AppToolsIndexRoute: typeof AppToolsIndexRoute
@@ -602,11 +662,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
   AppChatChatIdRoute: AppChatChatIdRoute,
+  AppPlateIdRoute: AppPlateIdRoute,
   AppPrintsJobRoute: AppPrintsJobRoute,
   AppSRefRoute: AppSRefRoute,
   AppSpoolsRefRoute: AppSpoolsRefRoute,
   AppToolsIdRoute: AppToolsIdRoute,
   AppToolsManageRoute: AppToolsManageRoute,
+  AppPlateIndexRoute: AppPlateIndexRoute,
   AppPrintsIndexRoute: AppPrintsIndexRoute,
   AppSpoolsIndexRoute: AppSpoolsIndexRoute,
   AppToolsIndexRoute: AppToolsIndexRoute,
@@ -623,6 +685,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSplatRoute: ApiSplatRoute,
   ApiChatRoute: ApiChatRoute,
   ApiChatsRoute: ApiChatsRoute,
+  ApiMemoryRoute: ApiMemoryRoute,
   FilesSplatRoute: FilesSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiChatStopRoute: ApiChatStopRoute,

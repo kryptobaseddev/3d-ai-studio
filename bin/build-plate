@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Build harness/plate-core (Rust) into harness/studio3d/plate/core.wasm. Only needed after changing the Rust; the built file is kept in git.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT/harness/plate-core"
+cargo test --release --locked --quiet
+cargo build --release --locked --quiet --target wasm32-unknown-unknown       # once: rustup target add wasm32-unknown-unknown
+cp target/wasm32-unknown-unknown/release/plate_core.wasm "$ROOT/harness/studio3d/plate/core.wasm"

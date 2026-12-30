@@ -72,6 +72,18 @@ filaments)` prints one as it is laid out (`arrange=True` centers it); `prepare` 
 `colors`, `color_cost` and `tower` (the spot of the slicer's small tower). `printer.match` gives each color a loaded slot of its own, the nearest
 color first, and the approval card lets a person change it. Files we write name their colors in `Metadata/bambuly.config`.
 
+## The build plate
+
+`/plate/ID` is the editor: arrange, turn, size, cut and paint before a print. Open a model on it with `/plate?from=print:JOB`, `design:NAME` or
+`file:UPLOAD`. A plate is plain JSON in `<out>/_plates/ID` (its shape is at the top of `studio3d/plate/__init__.py`); shapes and paint are separate
+files that never change, so every change is one small save and undo is free. `plate.change(out, id, ops)` does every change for the server, the
+agents' `plate_change` and the chat; the page does the quick ones itself and saves the result, which `plate.put` checks. `plate.ready(app, id)`
+slices it with `prepare_plate`; it needs no page or person, and never prints.
+
+Painting, finding places and spotting overlaps are Rust in `harness/plate-core`, built once to `studio3d/plate/core.wasm` by `bin/build-plate` and
+used by both the browser and the engine (through Node). After changing it, run that script and commit the new `core.wasm`. The page's security
+rule allows `'wasm-unsafe-eval'` for it, which permits WebAssembly but still no `eval`. Paint is written the way Bambu Studio reads it.
+
 ## The Rust engine
 
 Python is being replaced by Rust one area at a time. `rust/engine` is a small server that `app/front.py` starts between the web

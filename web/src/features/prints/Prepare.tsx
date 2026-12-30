@@ -11,6 +11,7 @@ import { nice } from "../../lib/text";
 import { Button, ErrorNote, Field, Options, Page, Skeleton, Switch } from "../../ui";
 import { ModelPage } from "../../ui/ModelPage";
 import { useLive } from "../printers/live";
+import { Library } from "./Library";
 import { none, Tune } from "./Tune";
 import { FILES, useUpload } from "./upload";
 
@@ -42,6 +43,7 @@ function Pick({ downloads }: { downloads: { name: string }[] }) {
         <ErrorNote>{up.error}</ErrorNote>
         {downloads.length > 0 && <><h2>In your Downloads folder</h2><div className="row">{downloads.slice(0, 8).map((d) => <Button key={d.name} onClick={() => void navigate({ to: "/print", search: { download: d.name } })}>{d.name}</Button>)}</div></>}
       </div>
+      <Library />
     </Page>
   );
 }

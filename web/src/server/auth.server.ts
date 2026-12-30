@@ -6,8 +6,10 @@ import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { getMigrations } from "better-auth/db/migration";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { z } from "zod";
+import brand from "../../../harness/studio3d/app/brand.json";
 import { authSecret, configDir, secure } from "./env.server";
 
 const LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -40,13 +42,13 @@ function build(db: DatabaseSync) {
     trustedOrigins: (req) => { const h = req?.headers.get("host"); return h ? [`http://${h}`, `https://${h}`] : []; },
     emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
     session: { expiresIn: 60 * 60 * 24 * 180, updateAge: 60 * 60 * 24 },
-    rateLimit: { enabled: true, window: 60, max: 200, customRules: { "/sign-in/email": { window: 600, max: 10 }, "/sign-up/email": { window: 600, max: 5 } } },
+    rateLimit: { enabled: true, window: 60, max: 200, customRules: { "/sign-in/email": { window: 600, max: 10 }, "/sign-up/email": { window: 600, max: 5 }, "/two-factor/*": { window: 600, max: 20 } } },
     advanced: { useSecureCookies: secure(), cookiePrefix: "studio", ipAddress: { ipAddressHeaders: ["x-client-ip"] } },
     telemetry: { enabled: false },
     databaseHooks: { user: { create: { before: async () => {
       if (owned(db)) throw new APIError("FORBIDDEN", { message: "This app already has an owner. Sign in instead." });
     } } } },
-    plugins: [pairing, tanstackStartCookies()],
+    plugins: [pairing, twoFactor({ issuer: brand.name }), tanstackStartCookies()],
   });
 }
 type Auth = ReturnType<typeof build>;

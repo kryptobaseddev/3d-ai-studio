@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { hostOk } from "./env.server";
 
-const CSP = "default-src 'self'; script-src SCRIPTS; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const CSP = "default-src 'self'; script-src SCRIPTS 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const no = () => Response.json({ error: "not allowed" }, { status: 403 });
 
 /** Pages start themselves with small inline scripts. Allow exactly those, by their hash. */

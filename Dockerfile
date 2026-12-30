@@ -9,6 +9,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 COPY harness/studio3d/app/brand.json /app/harness/studio3d/app/brand.json
+COPY harness/studio3d/plate/ /app/harness/studio3d/plate/
 RUN npm run build
 # the built server carries its own packages, except the small one that listens
 RUN mkdir -p /out/node_modules && cp -rL node_modules/srvx /out/node_modules/ && cp -r dist serve.mjs package.json /out/
@@ -56,13 +57,15 @@ COPY . .
 RUN [ "$TARGETARCH" != amd64 ] || ln -s /app/docker/bambu-studio /usr/local/bin/bambu-studio
 COPY --from=web /out web/
 COPY --from=native /src/rust/target/release/studio3d-engine rust/target/release/
-RUN mkdir -p /data/config /data/work && chown -R ubuntu:ubuntu /data
+RUN mkdir -p /data/config /data/work /library/models /library/templates && chown -R ubuntu:ubuntu /data
 USER ubuntu
 ENV HOME=/home/ubuntu \
     XDG_CONFIG_HOME=/data/config \
     PATH=/app/bin:/usr/local/bin:/usr/bin:/bin \
     PYTHONUNBUFFERED=1 \
     STUDIO3D_APP_OUT=/data/work \
+    STUDIO3D_MODELS=/library/models \
+    STUDIO3D_TEMPLATES=/library/templates \
     BLENDER_HOST=host.docker.internal \
     STUDIO3D_BAMBU=/usr/local/bin/bambu-studio \
     STUDIO3D_BBL_PROFILES=/opt/bambustudio/resources/profiles/BBL

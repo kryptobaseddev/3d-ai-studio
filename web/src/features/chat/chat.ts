@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api";
 import type { Param as Setting } from "../tools/catalog";
+import { Show } from "./show";
 
 /** Older chats have only numbers, without a type. */
 export type Param = Partial<Setting> & { name: string; label: string; value?: unknown };
@@ -17,6 +18,8 @@ type Body =
   | { type: "picture"; url: string; text: string }
   | { type: "job"; job: string }
   | { type: "print"; job: string; ticket: string }
+  | { type: "show"; show: Show }
+  | { type: "learned"; text: string }
   | { type: "error"; text: string };
 export type Item = Body & { key: string };
 /** What a tool did, from the engine: see harness/studio3d/maker/room.py. `call` is the tool call it belongs to. */
@@ -41,6 +44,8 @@ function cards(news: News[]): Item[] {
   });
 }
 
+const inputs = (p: { input?: unknown; arguments: string }): unknown => { if (p.input !== undefined) return p.input; try { return JSON.parse(p.arguments); } catch { return undefined; } };
+
 /** The words and the cards, in the order they happened. */
 export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
   const calls = new Set(messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-call" ? [p.id] : []))));
@@ -50,6 +55,7 @@ export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
     if (e.call && calls.has(e.call)) at = e.call;
     after.set(at, [...(after.get(at) ?? []), e]);
   }
+  const said = new Map(messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-result" ? [[p.toolCallId, JSON.stringify(p.content)] as const] : []))));
   const out = messages.flatMap((m): Item[] => {
     if (m.role === "user") {
       const text = m.parts.flatMap((p) => (p.type === "text" && !p.content.startsWith("[App: ") ? [p.content] : [])).join("\n");
@@ -58,7 +64,10 @@ export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
     }
     return m.parts.flatMap((p, i): Item[] => {
       if (p.type === "text" && p.content.trim()) return [{ key: `${m.id}-${i}`, type: "text", text: p.content }];
-      return p.type === "tool-call" ? cards(after.get(p.id) ?? []) : [];
+      if (p.type !== "tool-call") return [];
+      if (p.name === "show") { const show = Show.safeParse(inputs(p)); return show.success ? [{ key: p.id, type: "show", show: show.data }] : []; }
+      if (p.name === "remember") return said.get(p.id)?.includes("kept") ? [{ key: p.id, type: "learned", text: String((inputs(p) as { text?: unknown })?.text ?? "") }] : [];
+      return cards(after.get(p.id) ?? []);
     });
   });
   return [...out, ...cards(after.get(null) ?? [])];
@@ -118,8 +127,12 @@ export function useChat(id: string, at?: string) {
     stop: () => api("/api/chat/stop", { chat: id }).catch((e) => setError(e.message)),
     answer: async (ask: string, yes: boolean) => { await api("/api/maker/answer", { ask, yes }); },
     adjust: async (params: Record<string, unknown>) => { await api("/api/maker/adjust", { chat: id, params }); await reload(); },
+    /** Go back to an earlier version. It becomes the newest one, so nothing is lost. */
+    goBack: async (version: number) => { await api("/api/maker/open", { chat: id, from: `version:${version}` }); await reload(); },
   };
 }
+
+export type Chat = ReturnType<typeof useChat>;
 
 /** Start a chat. Its page sends the first message as soon as it opens. */
 const waiting = new Map<string, { text: string; files: Attachment[]; at?: string }>();
