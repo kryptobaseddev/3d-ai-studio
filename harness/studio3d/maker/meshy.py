@@ -1,6 +1,6 @@
 """Meshy's v2 API: a photo or words -> an organic shape. Spends the person's Meshy credits.
 
-v2 because Meshy switches v1 off on 2027-03-15. Shape only, no textures: colour can't be
+v2 because Meshy switches v1 off on 2027-03-15. Shape only, no textures: color can't be
 printed from a texture, and it costs 10 credits more. https://docs.meshy.ai/en/api/v2/image-to-3d
 """
 from __future__ import annotations

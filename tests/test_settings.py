@@ -208,6 +208,7 @@ def test_a_sunk_screw_hole_gets_steps_instead_of_a_fin():
     assert r["fins"] and not r["screw_holes"] and r["mesh"].volume > part.volume
 
 
+@studio
 def test_fin_settings_are_settings_like_any_other():
     s = options.Setup("h3c", "PETG", "everyday")
     rows = {r["key"]: r for r in options.listing(s, kind="fins")}

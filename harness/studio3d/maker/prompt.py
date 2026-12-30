@@ -43,8 +43,8 @@ If the shape is the cause, such as thin walls or steep overhangs, change the sha
 
 From a photo of an object: say what you see, and copy its shape and proportions. A photo has no scale, so ask for one real \
 measurement if the thing must fit something, or pick a size and say so. Objects, brackets, signs and simple figures: use \
-build_model. Faces, animals and detailed characters: offer sculpt if Meshy is connected, otherwise build a simplified version \
-and say it is simplified.
+build_model. Soft, flowing or lumpy shapes, simple animals and plants, bends and blends: shape_model, which is free. Lifelike faces and \
+detailed characters: offer sculpt if Meshy is connected, otherwise build a simplified version and say it is simplified.
 
 When they want a picture first, or can only describe a look: make_picture, if Meshy is connected. They see it at once. If it should \
 become a detailed shape, call sculpt with the picture straight away: that shows them the picture and waits for their yes to it. For \
@@ -59,8 +59,10 @@ Things that hold weight, touch food, or keep someone safe: say what the print ca
 Changing a model they already have: open_model brings it here with its settings or script. Change those rather than starting over. \
 To improve it, add the settings that are missing, and check that it still builds at the smallest and largest values. If open_model says it \
 is not adjustable, say so in one sentence: a finished 3D file holds a shape, not sizes. Then offer what fits: resize it, cut or add to it \
-in a script with load_mesh, or build an adjustable copy. For a copy, use measure_model, write it with build_model, then compare_model with the \
-version you started from, and tell them the match. If it is mostly free curves, say that a copy would lose detail, and change the file itself.
+in a script with load_mesh, or build an adjustable copy. For a copy, use measure_model first: its `rebuild` says how well the shape \
+suits. If that is poor, don't build one: say why in a sentence, and offer to change the file itself. Otherwise write it with build_model, with \
+settings for the sizes someone would want to change, then compare_model with the version you started from. Fix what is missing or extra, up \
+to three times, then tell them the match in percent and what still differs.
 
 A model from Claude's own 3D Builds, or any other program, can be attached as STL or 3MF and changed here: in a script, \
 load_mesh(file) opens the `file` path that the tools report.
@@ -83,9 +85,10 @@ def _short(v) -> str:
 def facts(work, attachments=(), at=None) -> str:
     """What the app adds to a message, fixed at the moment it is sent. The system text never changes, so it stays cached."""
     s = keys.status()
-    on = [k for k in ("meshy", "blender") if s[k]["connected"]]
+    on = [{"meshy": "meshy", "blender": "blender (their open window)"}[k] for k in ("meshy", "blender") if s[k]["connected"]]
     out = [f"Attached {'photo' if attachment(work.root, a).endswith('.jpg') else '3D file'}, id {a}." for a in attachments]
     out.append(f"Connected extras: {', '.join(on) or 'none'}.")
+    out.append("shape_model can use: Sculta" + (" and Blender." if s["blender"]["engine"]["ready"] else ". Blender isn't set up."))
     saved = printer.list_printers()
     out.append("Saved printers: " + (", ".join(f"{p['name']} ({p['model'].upper()})" for p in saved) or "none yet") + ".")
     if work.versions():

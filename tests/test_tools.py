@@ -72,7 +72,7 @@ def example(t, fx):
 
 
 def solids(tool, **p):
-    """{piece name: solid}, each centred in x and y with its bottom at 0."""
+    """{piece name: solid}, each centered in x and y with its bottom at 0."""
     out = {}
     for x in T.build(tool, p)[2].parts:
         out[x.piece] = S.join(out[x.piece], x.solid) if x.piece in out else x.solid
@@ -280,7 +280,7 @@ def test_qr_sign_matches_the_code():
 
 @pytest.mark.parametrize("tool,params,says", [
     ("name_sign", {}, "needed"), ("name_sign", {"text": "Hi", "height": 9999}, "must be from"), ("name_sign", {"txt": "Hi"}, "no setting"),
-    ("name_sign", {"text": "Hi", "base_color": "red"}, "colour like"), ("nmae_sign", {}, "no tool called"),
+    ("name_sign", {"text": "Hi", "base_color": "red"}, "color like"), ("nmae_sign", {}, "no tool called"),
     ("magnet", {"image": "/etc/passwd"}, "use a"), ("magnet", {"image": "/nope/x.png"}, "not found"), ("name_sign", {"text": "Hi", "height": "nan"}, "number"),
     ("spacer", {"outside": 10, "hole": 10}, "smaller than the outside")])
 def test_mistakes_get_a_plain_answer(tool, params, says):
@@ -308,7 +308,7 @@ def test_make_then_change(tmp_path):
         T.make(None, {}, out=str(tmp_path), change="../" + r["name"])
 
 
-def test_colour_3mf_keeps_each_part_in_its_filament(tmp_path):
+def test_color_3mf_keeps_each_part_in_its_filament(tmp_path):
     r = T.make("name_keychain", {"text": "Mia"}, out=str(tmp_path))
     with zipfile.ZipFile(os.path.join(r["dir"], "model.3mf")) as z:
         cfg = z.read("Metadata/model_settings.config").decode()
@@ -395,3 +395,26 @@ def test_agents_use_the_tools_and_the_person_sees_the_result(app, tmp_path, monk
     assert [d["id"] for d in json.loads(app("/api/designs")[1])["designs"] if d["id"] == "foot"]
     assert app("/api/designs/picture?id=foot")[1][:4] == b"\x89PNG"
     assert json.loads(app("/api/designs/use", {"id": "foot"})[1]) == {"upload": "foot.stl"}
+
+
+def test_a_look_writes_only_the_model_to_show(app, tmp_path):
+    r = json.loads(app("/api/tools/make", {"tool": "lidded_box", "params": {"width": 50}, "look": True})[1])
+    assert "upload" not in r and set(r["files"]) == {"glb", "pieces"} and r["size_mm"]
+    assert app(f"/api/tools/file?name={r['name']}&file=model.glb")[0] == 200
+    full = json.loads(app("/api/tools/make", {"tool": "lidded_box", "params": {"width": 50}})[1])
+    assert full["size_mm"] == r["size_mm"] and full["files"]["pieces"] == r["files"]["pieces"] and full["upload"]
+
+
+def test_picture_tools_start_with_words_in_the_app_but_never_by_themselves():
+    p = next(x for x in T.get("charm").public()["params"] if x["name"] == "text")
+    assert p["example"] and not p["default"]
+    with pytest.raises(ValueError, match="add a picture"):
+        T.build("charm", {})
+
+
+@pytest.mark.parametrize("font", sorted(S.FONTS))
+def test_every_lettering_is_shipped_and_prints(font, app):
+    code, body = app(f"/api/tools/font?id={font}")
+    assert code == 200 and body[:4] in (b"\0\1\0\0", b"OTTO")
+    assert S.text("Zoë & Leo 2026!", 20, font).area() > 50
+    assert app("/api/tools/font?id=../../sky")[0] == 404

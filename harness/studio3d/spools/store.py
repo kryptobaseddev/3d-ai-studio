@@ -103,16 +103,16 @@ def _grams(v, what: str, zero_ok: bool = True) -> float:
 def _color(v) -> str:
     v = str(v or "").strip().lstrip("#").upper()
     if not re.fullmatch(r"[0-9A-F]{6}", v):
-        raise ValueError("colour must look like #1A2B3C")
+        raise ValueError("color must look like #1A2B3C")
     return "#" + v
 
 
 def _more_colors(v) -> str | None:
-    """Extra colours of a two-tone or rainbow spool, as "#112233,#445566"."""
+    """Extra colors of a two-tone or rainbow spool, as "#112233,#445566"."""
     v = v.split(",") if isinstance(v, str) else list(v or [])
     v = [_color(x) for x in v if str(x).strip()]
     if len(v) > 5:
-        raise ValueError("at most 6 colours on one spool")
+        raise ValueError("at most 6 colors on one spool")
     return ",".join(v) or None
 
 
@@ -257,7 +257,7 @@ def _log(c, spool_id, kind, grams=None, job=None, note=None):
 
 
 def _known(d: dict) -> dict:
-    """Fill the gaps in what was said from the code on the box, or from the catalog by brand, type and colour name."""
+    """Fill the gaps in what was said from the code on the box, or from the catalog by brand, type and color name."""
     d = {k: v for k, v in d.items() if v not in (None, "")}
     look = find(d["code"]) if d.get("code") else {}
     hits = look["found"] if look.get("sure") else []        # "probably" is for a person to confirm
@@ -266,7 +266,7 @@ def _known(d: dict) -> dict:
     hit = hit or catalog.named(d.get("brand"), d.get("line"), d.get("name"))
     if not hit and (L := catalog.line(d.get("brand"), d.get("line"))):
         hit = {"material": L["material"], "finish": L["finish"]}
-    if hit and "color" in d:                    # their colour, so not the catalog's second one
+    if hit and "color" in d:                    # their color, so not the catalog's second one
         hit = {k: v for k, v in hit.items() if k != "more_colors"}
     return {**(hit or {}), **d}
 
@@ -564,7 +564,7 @@ def adopt(printer: str, slot: str, d: dict | None = None) -> dict:
 
 @either
 def sync(printer: str, report: dict) -> dict:
-    """Take in a printer's report: recognise Bambu tags, count them down, notice swaps."""
+    """Take in a printer's report: recognize Bambu tags, count them down, notice swaps."""
     view = ams.slots(report)
     new, check = [], []
     with db() as c:

@@ -121,7 +121,7 @@ def _turn(a, b):
 
 
 @tool("tic_tac_toe", "Tic-tac-toe", "play", "A board with pieces, in classic X and O or two shapes you choose.",
-      [num("size", "Board size", 120, 60, 250), pick("piece_a", "First pieces", "x", ["x"] + list(S.SHAPES)), pick("piece_b", "Second pieces", "o", ["o"] + list(S.SHAPES)), color("base_color", "Board colour", "#264653"), color("a_color", "First colour", "#e76f51"), color("b_color", "Second colour", "#e9c46a")],
+      [num("size", "Board size", 120, 60, 250), pick("piece_a", "First pieces", "x", ["x"] + list(S.SHAPES)), pick("piece_b", "Second pieces", "o", ["o"] + list(S.SHAPES)), color("base_color", "Board color", "#264653"), color("a_color", "First color", "#e76f51"), color("b_color", "Second color", "#e9c46a")],
       "noughts crosses board game travel kids", ("Tic Tac Toe Builder",))
 def tic_tac_toe(p):
     s = p.size
@@ -143,7 +143,7 @@ def tic_tac_toe(p):
 
 
 @tool("jigsaw", "Jigsaw puzzle", "play", "A picture or name cut into jigsaw pieces with a tray.",
-      [*ART[:2], num("width", "Width", 140, 50, 280), whole("columns", "Pieces across", 4, 2, 12), whole("rows", "Pieces down", 3, 2, 12), num("thickness", "Thickness", 3.2, 2, 10, step=.2), num("gap", "Gap between pieces", .25, .1, .8, step=.05, advanced=True), whole("colors", "Picture colours", 4, 2, 8), yes("tray", "Tray", True),
+      [*ART[:2], num("width", "Width", 140, 50, 280), whole("columns", "Pieces across", 4, 2, 12), whole("rows", "Pieces down", 3, 2, 12), num("thickness", "Thickness", 3.2, 2, 10, step=.2), num("gap", "Gap between pieces", .25, .1, .8, step=.05, advanced=True), whole("colors", "Picture colors", 4, 2, 8), yes("tray", "Tray", True),
        whole("seed", "Cut pattern", 1, 0, 9999, advanced=True), *colors("#ffffff", "#1d3557"), FONT],
       "photo kids name puzzle gift", ("Make It A Puzzle",))
 def jigsaw(p):
@@ -183,7 +183,7 @@ def jigsaw(p):
         c = grow(c, -p.gap / 2)
         nm = f"piece {j + 1}-{i + 1}"
         parts.append(Part(nm, ext(c, p.thickness), p.base_color, "puzzle"))
-        parts += [Part(f"{nm} colour {n + 1}", ext(c ^ a, .8, p.thickness), col, "puzzle") for n, (col, a) in enumerate(areas)]
+        parts += [Part(f"{nm} color {n + 1}", ext(c ^ a, .8, p.thickness), col, "puzzle") for n, (col, a) in enumerate(areas)]
     if p.tray:
         tr = S.box(w + 12, h + 12, p.thickness + 3, 4) - S.box(w + 1, h + 1, 99, .3, 1.6)
         parts.append(Part("tray", tr, p.ink_color, "tray"))
@@ -274,7 +274,7 @@ def maze_box(p):
 
 
 @tool("marble_run", "Marble run", "play", "Track pieces and posts that plug together into a marble run.",
-      [num("marble", "Marble width", 16, 8, 30, step=.1), num("length", "Straight length", 120, 50, 240), whole("straights", "Straight pieces", 2, 0, 8), whole("curves", "Curves", 2, 0, 8), whole("funnels", "Funnels", 1, 0, 4), whole("posts", "Posts", 4, 0, 16), num("post_height", "Post height", 60, 20, 200), color("base_color", "Track colour", "#4cc9f0"), color("ink_color", "Post colour", "#f72585")],
+      [num("marble", "Marble width", 16, 8, 30, step=.1), num("length", "Straight length", 120, 50, 240), whole("straights", "Straight pieces", 2, 0, 8), whole("curves", "Curves", 2, 0, 8), whole("funnels", "Funnels", 1, 0, 4), whole("posts", "Posts", 4, 0, 16), num("post_height", "Post height", 60, 20, 200), color("base_color", "Track color", "#4cc9f0"), color("ink_color", "Post color", "#f72585")],
       "track machine tower ball kids", ("Marble Machine",))
 def marble_run(p):
     m = p.marble
@@ -405,7 +405,7 @@ def _segmented(solid, p, x0, x1, face=None, keep=None, height=None):
         # clear a slot right across, then rebuild a round-headed tongue in a round socket
         slot = S.box(gapw, 9999, T * 3, z=-T).translate((x, 0, 0))
         neck = r * .8
-        sx = x + gapw / 2 + r * .9                      # socket centre, inside the right-hand piece
+        sx = x + gapw / 2 + r * .9                      # socket center, inside the right-hand piece
         head = _spindle(r, T)
         sock = _spindle(r + g, T, g)
         tongue = join(head.translate((sx, y, 0)), S.box(sx - (x - gapw / 2) + 1.2, neck, T * .5, z=T * .25).translate(((sx + x - gapw / 2) / 2 - .6, y, 0)))
@@ -441,7 +441,7 @@ def _spindle(r, T, g=0.0):
 
 
 @tool("turtle", "Name turtle", "play", "A round little turtle with a name, number or picture word on its shell.",
-      [words("text", "Name or number", "7", 12), pick("pattern", "Shell", "hexagons", ["plain", "hexagons", "ball_seams"]), num("size", "Length", 80, 35, 200), FONT, color("base_color", "Body colour", "#7cb518"), color("shell_color", "Shell colour", "#386641"), color("ink_color", "Lettering colour", "#ffffff")],
+      [words("text", "Name or number", "7", 12), pick("pattern", "Shell", "hexagons", ["plain", "hexagons", "ball_seams"]), num("size", "Length", 80, 35, 200), FONT, color("base_color", "Body color", "#7cb518"), color("shell_color", "Shell color", "#386641"), color("ink_color", "Lettering color", "#ffffff")],
       "sports tortoise animal pet mascot cute", ("Sports Turtles", "Shelf Sitter Maker"))
 def turtle(p):
     k = p.size / 80
@@ -482,7 +482,7 @@ def turtle(p):
 
 
 @tool("potion_bottle", "Potion bottle", "play", "A hollow fantasy bottle with a stopper and a label.",
-      [pick("style", "Shape", "round", [("round", "Round flask"), ("cone", "Cone flask"), ("tall", "Tall vial"), ("faceted", "Cut crystal")]), num("height", "Height", 95, 40, 200), words("text", "Label", "Mana", 20), num("wall", "Wall", 1.6, .8, 4, step=.2), FONT, *colors("#7b2cbf", "#ffd60a"), color("cork_color", "Stopper colour", "#9c6644")],
+      [pick("style", "Shape", "round", [("round", "Round flask"), ("cone", "Cone flask"), ("tall", "Tall vial"), ("faceted", "Cut crystal")]), num("height", "Height", 95, 40, 200), words("text", "Label", "Mana", 20), num("wall", "Wall", 1.6, .8, 4, step=.2), FONT, *colors("#7b2cbf", "#ffd60a"), color("cork_color", "Stopper color", "#9c6644")],
       "magic fantasy cosplay dnd wizard prop", ("Potion Set Builder", "Make It a Potion"))
 def potion_bottle(p):
     H, t = p.height, p.wall
@@ -529,7 +529,7 @@ def potion_bottle(p):
 
 
 @tool("terrain", "Terrain tile", "play", "Landscape tiles for tabletop games that match up edge to edge.",
-      [pick("land", "Land", "hills", ["hills", "mountains", "islands", "canyon", "dunes"]), pick("shape", "Tile", "hexagon", ["hexagon", "square"]), num("size", "Size", 80, 30, 250), num("relief", "Height of the land", 18, 3, 90), num("base", "Base thickness", 4, 2, 15), whole("seed", "Land number", 1, 0, 99999), yes("grid", "Flat spots for figures"), yes("magnets", "Magnet holes in the edges (6 x 2 mm)"), color("base_color", "Land colour", "#588157"), color("ink_color", "Water or stone colour", "#48cae4")],
+      [pick("land", "Land", "hills", ["hills", "mountains", "islands", "canyon", "dunes"]), pick("shape", "Tile", "hexagon", ["hexagon", "square"]), num("size", "Size", 80, 30, 250), num("relief", "Height of the land", 18, 3, 90), num("base", "Base thickness", 4, 2, 15), whole("seed", "Land number", 1, 0, 99999), yes("grid", "Flat spots for figures"), yes("magnets", "Magnet holes in the edges (6 x 2 mm)"), color("base_color", "Land color", "#588157"), color("ink_color", "Water or stone color", "#48cae4")],
       "tabletop dnd wargame map hex tile landscape warhammer", ("Terrain Factory",))
 def terrain(p):
     from scipy import ndimage
@@ -551,7 +551,7 @@ def terrain(p):
     elif p.land == "islands":
         z = np.clip(z * 1.8 - .75, 0, 1)
     z = (z - z.min()) / max(np.ptp(z), 1e-6)
-    # every tile meets its neighbours at the same edge height
+    # every tile meets its neighbors at the same edge height
     tile = S.shape(p.shape, p.size)
     r = np.maximum(np.abs(x), np.abs(y)) if p.shape == "square" else np.maximum(np.abs(y) / .866, np.abs(x) + np.abs(y) / 1.732)
     fade = np.clip((1 - r) / .22, 0, 1)

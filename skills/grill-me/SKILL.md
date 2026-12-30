@@ -87,7 +87,7 @@ studio3d plan brief <slug>.design.json         # grounded brief (proportions by 
    ```
    Read the views; score silhouette / proportion / feature / style (each 0–100) vs the
    reference + images. Revise the script and regenerate (same `--plan`) until it matches,
-   or delegate a blind judgement to the **design-critic** subagent. See the **model3d**
+   or delegate a blind judgment to the **design-critic** subagent. See the **model3d**
    skill for the full loop.
 
 ## Tweaks edit the plan, then regenerate in place

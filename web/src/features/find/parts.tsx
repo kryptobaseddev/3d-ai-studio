@@ -18,10 +18,10 @@ const size = (n: number | null | undefined) => (n ? n > 1e6 ? `${(n / 1e6).toFix
 
 /** Short on a card, spelled out on a model. `undefined` is still loading, `null` is not known. */
 export function LicenceNote({ l, full }: { l: Licence | null | undefined; full?: boolean }) {
-  if (l === undefined) return <span className="lic">Checking the licence</span>;
+  if (l === undefined) return <span className="lic">Checking the license</span>;
   if (full) return <div className="lic-full"><Scales size={22} aria-hidden /><div><b>What you may do with it</b>
-    <p>{l ? l.plain : "The licence isn't known. Read it on the model's page before you sell or share anything."}</p>{l && <small>{l.name}</small>}</div></div>;
-  return <span className="lic">{!l ? "Licence: see its page" : l.sell ? "Free to print and sell" : l.sell === false ? "For yourself, not for selling" : l.name}</span>;
+    <p>{l ? l.plain : "The license isn't known. Read it on the model's page before you sell or share anything."}</p>{l && <small>{l.name}</small>}</div></div>;
+  return <span className="lic">{!l ? "License: see its page" : l.sell ? "Free to print and sell" : l.sell === false ? "For yourself, not for selling" : l.name}</span>;
 }
 
 export function ResultCard({ r, licence, open }: { r: Result; licence: Licence | null | undefined; open: () => void }) {
@@ -104,7 +104,7 @@ export function DownloadCard({ d, fresh }: { d: Download; fresh: boolean }) {
       <span>
         <b>{d.title}</b>
         <small>{[fresh ? "Just arrived" : ago(d.modified), d.creator && `by ${d.creator}`, d.site && SITE[d.site], many && `${d.inside.length} models in a zip`].filter(Boolean).join(", ")}</small>
-        {d.licence ? <LicenceNote l={d.licence} /> : <small>{d.page ? <>Licence: <a href={d.page} target="_blank" rel="noopener noreferrer">see its page</a></> : "No creator or licence in this file"}</small>}
+        {d.licence ? <LicenceNote l={d.licence} /> : <small>{d.page ? <>License: <a href={d.page} target="_blank" rel="noopener noreferrer">see its page</a></> : "No creator or license in this file"}</small>}
         <ErrorNote>{!choose && use.error}</ErrorNote>
       </span>
       <Button kind={fresh ? "main" : "plain"} busy={use.busy} onClick={() => (many ? setChoose(true) : void use.run())}>{many ? "Choose" : "Print this"}</Button>

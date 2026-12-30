@@ -1,2 +1,11 @@
-.slide { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 14px; align-items: center; }
+.rebuild { display: grid; gap: 4px; padding: 14px; border-radius: var(--r); background: var(--sunk); }
+.settings { display: grid; gap: 12px; align-content: start; min-width: 0; } .settings.of-colors { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: var(--r); background: var(--sunk); }
+.tabs button { flex: 1 1 auto; min-height: 44px; padding: 0 8px; border: 0; border-radius: calc(var(--r) - 3px); background: none; color: var(--soft); font: inherit; font-weight: 500; cursor: pointer; }
+.tabs button[aria-selected=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.size { display: grid; grid-template-columns: minmax(96px, 34%) minmax(0, 1fr) 92px; gap: 4px 12px; align-items: center; min-height: 44px; } .size > .help { grid-column: 1 / -1; }
+.size label { font-weight: 500; line-height: 1.25; } .size input[type=number] { width: 100%; padding-right: 32px; }
+.amount { position: relative; } .amount small { position: absolute; right: 10px; top: 50%; translate: 0 -50%; color: var(--soft); pointer-events: none; }
+.amount input::-webkit-inner-spin-button { display: none; } .amount input { appearance: textfield; }
+.fonts { display: grid; gap: 4px; min-width: 0; } .fonts b { font-weight: 500; } .fonts .scroll-in > button { font-size: 1.25rem; font-weight: 400; }
 .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); font-size: .9375rem; }

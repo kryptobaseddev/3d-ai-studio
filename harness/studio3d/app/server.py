@@ -152,7 +152,7 @@ class Handler(BaseHTTPRequestHandler):
         if not secrets.compare_digest(self.headers.get("X-Engine-Secret") or "", self.server.secret):
             return self._json({"error": "not allowed"}, 403)
         if path == "/mcp":
-            return self._mcp()
+            return self._mcp("tools=all" in u.query)
         if path.startswith("/mcp/files/"):
             return self._agent_file(path.removeprefix("/mcp/files/"))
         person, private = self.headers.get("X-Person") or "", self.headers.get("X-Private") == "1"
@@ -179,7 +179,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": f"Something went wrong ({type(e).__name__})."}, 500)
         self._send(r) if isinstance(r, Response) else self._json(r)
 
-    def _mcp(self):
+    def _mcp(self, every: bool):
         who = auth.agent(self.headers.get("Authorization"))
         if not who:
             return self._json({"error": "a valid agent key is needed"}, 401, {"WWW-Authenticate": "Bearer"})
@@ -188,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body(agents.MAX_MESSAGE)
         if body is None:
             return
-        status, reply = self.server.agents.http(body, self.headers, who)
+        status, reply = self.server.agents.http(body, self.headers, who, every)
         self._send(Response(b"" if reply is None else json.dumps(reply).encode(), "application/json", status))
 
     def _agent_file(self, ticket: str):

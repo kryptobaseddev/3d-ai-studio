@@ -7,7 +7,7 @@ The Find screen (`/find`) searches model sites, takes a pasted link, and picks u
 
 | Site | In the app | Why |
 | --- | --- | --- |
-| Thingiverse | Search, pictures, licence, one-tap import | [Official API](https://www.thingiverse.com/developers/getting-started). Needs a free App Token. 300 requests per 5 minutes |
+| Thingiverse | Search, pictures, license, one-tap import | [Official API](https://www.thingiverse.com/developers/getting-started). Needs a free App Token. 300 requests per 5 minutes |
 | MakerWorld | Opens the site, then picks up the download | No public API. [Its terms](https://makerworld.com/en/user-agreement) (section 9) forbid robots, scraping and AI services reading the site |
 | Printables | Opens the site, then picks up the download | No public API. The only official door is [Prusa MCP](https://www.prusa3d.com/p/prusa-mcp/), a beta for AI assistants that needs a Prusa account |
 | STLBuddy | Opens the site, then picks up the download | No API found. It is a set of generators, not a library, and some downloads are paid |
@@ -33,7 +33,7 @@ The app looks in the Downloads folder of the computer it runs on, every 3 second
 `STUDIO3D_DOWNLOADS` for another folder (Docker needs one mounted). Zips are opened and the person picks a model. From a phone, use
 Add a file or drop one on the page. If the app runs on a server or NAS, that is the usual way.
 
-Credit is read, never guessed: title, creator and licence from the 3MF's own notes, which MakerWorld writes; the site and page from
+Credit is read, never guessed: title, creator and license from the 3MF's own notes, which MakerWorld writes; the site and page from
 the address the browser stores with a download on a Mac or Linux. An STL often carries neither, and the screen says so. What is known
 is kept per model: `GET /api/find/source?upload=<name>`.
 

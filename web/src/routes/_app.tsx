@@ -5,6 +5,7 @@ import { brand } from "../lib/api";
 import { Dock } from "../features/chat/Dock";
 import { LivePill } from "../features/printers/LivePill";
 import { nav } from "../nav";
+import { moveOn, useNewest } from "../lib/updated";
 import { getMe } from "../server/me";
 
 /** Everything except signing in lives below this route. The server checks who is asking before any of it loads. */
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/_app")({
   ssr: "data-only",
   beforeLoad: async ({ location }) => {
     const me = await getMe();
+    if (moveOn(me.build)) throw redirect({ href: location.href, reloadDocument: true });
     if (!me.user) throw redirect({ to: "/welcome", search: location.href === "/" ? {} : { to: location.href } });
     return { me: { ...me.user, session: me.session } };
   },
@@ -26,6 +28,7 @@ function Shell() {
     addEventListener("signed-out", out);
     return () => removeEventListener("signed-out", out);
   }, [router]);
+  useNewest(path);
   const on = (t: (typeof nav)[number]) => [t.to!, ...(t.also ?? [])].some((b) => path === b || (b !== "/" && path.startsWith(`${b}/`)));
   const here = nav.find(on);
   useEffect(() => { const t = path === "/printing" ? "Printing" : here && here.to !== "/" ? here.title : ""; document.title = t ? `${t} - ${brand.name}` : brand.name; }, [here, path]);

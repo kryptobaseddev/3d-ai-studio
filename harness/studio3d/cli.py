@@ -697,7 +697,7 @@ def cmd_mcp(args) -> int:
     from .easy import printer
     out, sys.stdout = sys.stdout, sys.stderr
     try:
-        return Workspace(args.out or os.environ.get("STUDIO3D_APP_OUT") or os.path.join(ROOT, "output", "easy")).agents.stdio(out=out)
+        return Workspace(args.out or os.environ.get("STUDIO3D_APP_OUT") or os.path.join(ROOT, "output", "easy")).agents.stdio(out=out, every=args.all_tools)
     finally:
         printer.close_all()
 
@@ -1059,6 +1059,7 @@ def build_parser() -> argparse.ArgumentParser:
     fd.set_defaults(func=cmd_find)
     mc = sub.add_parser("mcp", help="the app's tools for agents, over stdio")
     mc.add_argument("--out", help="the running app's output folder (default: $STUDIO3D_APP_OUT, or output/easy here)")
+    mc.add_argument("--all-tools", action="store_true", help="list every tool at once, instead of the daily ones and find_tools")
     mc.set_defaults(func=cmd_mcp)
 
     ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
@@ -1093,7 +1094,7 @@ def build_parser() -> argparse.ArgumentParser:
     ez.add_argument("--out", default="output/easy")
     ez.set_defaults(func=cmd_easy)
 
-    mk = sub.add_parser("maker", help="chat and photo modelling tools (inputs as JSON on stdin)")
+    mk = sub.add_parser("maker", help="chat and photo modeling tools (inputs as JSON on stdin)")
     mk.add_argument("action", choices=["status", "tools", "attach", "use"])
     mk.add_argument("target", nargs="?", help="tool name, or the file to attach")
     mk.add_argument("--project", default="shared", help="keeps versions of one model together")

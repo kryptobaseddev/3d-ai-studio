@@ -146,7 +146,7 @@ def test_swap_is_noticed_and_never_charged_to_the_old_spool():
     store.add({"material": "PETG", "color": "#000080"})
     r = store.sync("H3C", h3c({0: tray(0, "PETG", "FFFFFFFF")}))
     assert r["which_spool_is_in"] == ["Slot 1"]
-    assert store.overview()["printers"][0]["slots"][0]["maybe"] == [1, 2]       # nearest colour first
+    assert store.overview()["printers"][0]["slots"][0]["maybe"] == [1, 2]       # nearest color first
     assert "warning" not in store.place(1, "H3C", "Slot 1")
     assert store.sync("H3C", h3c({0: tray(0, "PETG", "FFFFFFFF")}))["which_spool_is_in"] == []
     assert store.sync("H3C", h3c({0: tray(0, "PETG", "000080FF")}))["which_spool_is_in"] == ["Slot 1"]

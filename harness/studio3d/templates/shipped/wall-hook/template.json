@@ -59,7 +59,7 @@
   {
    "name": "color",
    "type": "color",
-   "label": "Colour",
+   "label": "Color",
    "default": "#ee6c4d"
   }
  ],

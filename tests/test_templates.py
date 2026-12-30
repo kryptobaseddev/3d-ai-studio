@@ -2,7 +2,6 @@
 import io
 import json
 import os
-import subprocess
 import sys
 import threading
 import urllib.error
@@ -17,7 +16,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 
 from studio3d import templates as X, tools as T  # noqa: E402
-from studio3d.app.server import App  # noqa: E402
+from studio3d.app.agents import Call  # noqa: E402
+from studio3d.app.server import App, Workspace  # noqa: E402
 from studio3d.easy import settings  # noqa: E402
 from studio3d.templates import recipe as R  # noqa: E402
 from studio3d.tools import core, shapes as S  # noqa: E402
@@ -274,14 +274,33 @@ def test_app_saves_shares_and_brings_in(app, cat, tmp_path):
     assert app("/api/templates/save", {"tool": "charm", "params": {"image": "../../etc/x.png"}, "name": "x"})[0] == 400
 
 
-def test_agents_can_add_a_template():
-    call = lambda i, n, a: {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": n, "arguments": a}}
-    msgs = [call(1, "template_guide", {}), call(2, "template_save", {"name": "Cup", "recipe": CUP, "params": CUP_PARAMS}), call(3, "template_save", {"name": "Bad", "recipe": {}})]
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py")], input="\n".join(map(json.dumps, msgs)), capture_output=True, text=True, timeout=90)
-    guide, saved, bad = sorted(map(json.loads, r.stdout.splitlines()), key=lambda x: x["id"])        # answered as they finish
-    assert "Shapes" in guide["result"]["content"][0]["text"]
-    assert [c["type"] for c in saved["result"]["content"]] == ["text", "image"] and X.folder("cup")
-    assert bad["result"]["isError"] and "part" in bad["result"]["content"][0]["text"]
+def test_agents_can_add_and_manage_templates(tmp_path):
+    ws = Workspace(str(tmp_path / "out"))
+    call = lambda tool, **d: ws.agents.call(tool, d, Call(ws, "test"))
+    first = lambda r: json.loads(r[0]["text"])
+    assert "Shapes" in call("template_guide")[0]["text"]
+    saved = call("template_save", name="Cup", recipe=CUP, params=CUP_PARAMS)
+    assert [c["type"] for c in saved] == ["text", "image"] and X.folder("cup")
+    with pytest.raises(ValueError, match="part"):
+        call("template_save", name="Bad", recipe={"parts": []})
+    call("template_edit", id="cup", name="Mug", star=True)
+    assert X.details("cup")["name"] == "Mug" and X.marks()["star"] == ["cup"]
+    ids = lambda show: [t["id"] for t in first(call("templates_list", show=show))["templates"]]
+    assert ids("mine") == ids("starred") == ["cup"]
+    call("template_edit", id="cup", hide=True)
+    assert ids("hidden") == ["cup"]
+    core.make("cup", {"width": 55}, str(tmp_path / "out" / "_designs"))
+    [made] = os.listdir(tmp_path / "out" / "_designs")
+    mine = first(call("template_save", name="Wide cup", design=made))["id"]
+    assert next(p.default for p in T.get(mine).params if p.name == "width") == 55
+    with pytest.raises(ValueError, match="one of"):
+        call("template_save", name="Nothing")
+    X.delete(mine)
+    assert first(call("template_share", ids=["cup"]))["link"]
+    [shared] = (tmp_path / "out" / "_shared").iterdir()
+    assert first(call("template_delete", id="cup"))["deleted"] == "cup" and not X.folder("cup")
+    shared.replace(os.path.join(ws.uploads, "cup.zip"))
+    assert first(call("template_bring", file="cup.zip"))["added"][0]["name"] == "Mug" and X.folder("cup")
 
 
 def test_the_guide_is_true():
@@ -291,3 +310,14 @@ def test_the_guide_is_true():
     assert X.save(**{k: d[k] for k in ("name", "blurb", "group", "keywords", "params", "recipe")})["id"] == "pen-cup"
     for op in R.OPS:
         assert op in text, op
+
+
+def test_which_settings_come_first_can_change_later():
+    a = X.save("Hook a", base="wall-hook", values={})["id"]                      # its own settings
+    b = X.save("Tag b", base="name_keychain", values={"text": "Mia"})["id"]      # a built-in design's
+    for tid in (a, b):
+        name = X.tool(tid).params[-1].name
+        X.edit(tid, ask=[name, "nothing"])
+        assert [p.name for p in X.tool(tid).params if not p.advanced] == [name]
+        X.edit(tid, name="New name")
+        assert [p.name for p in X.tool(tid).params if not p.advanced] == [name]

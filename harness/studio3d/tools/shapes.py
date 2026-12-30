@@ -73,7 +73,7 @@ def size(s) -> tuple:
 
 
 def center(s):
-    """Centre on X and Y, bottom on z=0 (solids) or centre on the origin (2D)."""
+    """Center on X and Y, bottom on z=0 (solids) or center on the origin (2D)."""
     b = s.bounding_box() if isinstance(s, M) else s.bounds()
     if isinstance(s, M):
         return s.translate((-(b[0] + b[3]) / 2, -(b[1] + b[4]) / 2, -b[2]))
@@ -244,31 +244,26 @@ def shape(kind: str, w: float, h: float | None = None, stretch=None) -> C:
 
 # ---------------------------------------------------------------- text
 
-FONT_CHOICES = [("bold", "Bold"), ("rounded", "Rounded"), ("script", "Handwritten"), ("serif", "Classic"),
-                ("chunky", "Chunky"), ("plain", "Plain"), ("typewriter", "Typewriter")]
-_FONTS = {  # first installed family wins; matplotlib always ships DejaVu
-    "bold": ["Arial Rounded MT Bold", "Poppins", "Montserrat", "Inter", "Helvetica Neue", "DejaVu Sans"],
-    "rounded": ["Fredoka", "Baloo 2", "Nunito", "Arial Rounded MT Bold", "Quicksand", "Comfortaa", "Varela Round", "DejaVu Sans"],
-    "script": ["Pacifico", "Lobster", "Snell Roundhand", "Brush Script MT", "Dancing Script", "Great Vibes", "Z003", "URW Chancery L", "DejaVu Serif"],
-    "serif": ["Playfair Display", "Georgia", "Times New Roman", "Liberation Serif", "DejaVu Serif"],
-    "chunky": ["Luckiest Guy", "Bangers", "Lilita One", "Impact", "Titan One", "Anton", "DejaVu Sans"],
-    "plain": ["Inter", "Helvetica Neue", "Arial", "Liberation Sans", "DejaVu Sans"],
-    "typewriter": ["American Typewriter", "Courier New", "JetBrains Mono", "Liberation Mono", "DejaVu Sans Mono"],
-}
-_HEAVY = {"bold", "rounded", "chunky"}
+# Each is data/fonts/<id>.ttf, shipped so that a design looks the same on every computer. Licenses are beside them.
+FONT_CHOICES = [
+    ("bold", "Bold"), ("rounded", "Rounded"), ("script", "Handwritten"), ("serif", "Classic"), ("chunky", "Chunky"), ("plain", "Plain"),
+    ("typewriter", "Typewriter"), ("bubble", "Bubble"), ("chewy", "Chewy"), ("comic", "Comic"), ("retro", "Retro"), ("groovy", "Groovy"),
+    ("poster", "Poster"), ("elegant", "Elegant"), ("fancy", "Fancy"), ("roman", "Roman"), ("brush", "Brush"), ("marker", "Marker"),
+    ("space", "Space"), ("pixel", "Pixel"), ("army", "Army"), ("stencil", "Stencil"), ("western", "Western"), ("spooky", "Spooky"),
+    ("gothic", "Gothic")]
+FONTS = {k for k, _ in FONT_CHOICES}
+
+
+def font_file(kind: str) -> str:
+    if kind not in FONTS:
+        raise ValueError(f"unknown lettering {kind!r}")
+    return os.path.join(os.path.dirname(__file__), "data", "fonts", f"{kind}.ttf")
 
 
 @functools.lru_cache(maxsize=32)
 def _font(kind: str):
     from matplotlib import font_manager as fm
-    have = {f.name for f in fm.fontManager.ttflist}
-    family = next((f for f in _FONTS[kind] if f in have), "DejaVu Sans")
-    slant = "italic" if kind == "script" and family.startswith("DejaVu") else "normal"
-    return fm.FontProperties(family=family, weight="bold" if kind in _HEAVY else "normal", style=slant)
-
-
-def script_fallback() -> bool:
-    return _font("script").get_name().startswith("DejaVu")
+    return fm.FontProperties(fname=font_file(kind))
 
 
 def _line(s: str, font: str) -> C:
@@ -292,7 +287,7 @@ def _cap(font: str) -> float:
 
 def text(s: str, height: float, font: str = "bold", spacing: float = 1.45, max_w: float | None = None,
          max_h: float | None = None, align: str = "center") -> C:
-    """Lettering with capitals ``height`` tall, shrunk to fit max_w x max_h. Several lines allowed. Centred."""
+    """Lettering with capitals ``height`` tall, shrunk to fit max_w x max_h. Several lines allowed. Centered."""
     lines = [x.strip() for x in s.replace("\\n", "\n").replace("|", "\n").split("\n")]
     out = []
     for i, ln in enumerate(lines):
@@ -357,7 +352,7 @@ def ring(outer: float, inner: float, h: float) -> M:
 
 
 def bore(d: float, length: float, axis: str = "x") -> M:
-    """Sideways hole with a pointed roof, so it prints without support. Centred on the origin."""
+    """Sideways hole with a pointed roof, so it prints without support. Centered on the origin."""
     r = d / 2
     c = join(circle(d, 48), poly([(-r * .7071, r * .7071), (r * .7071, r * .7071), (0, r * 1.4142)]))
     s = ext(c, length).translate((0, 0, -length / 2)).rotate((90, 0, 0))

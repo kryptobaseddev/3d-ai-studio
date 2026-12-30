@@ -8,6 +8,7 @@ import { useAction } from "../../lib/hooks";
 import { jobs, Uploaded, type Job } from "../../lib/schemas";
 import { ago } from "../../lib/text";
 import { Button, Empty, ErrorNote, Page, Skeleton } from "../../ui";
+import { Kind, KIND } from "../../ui/Kind";
 import { ApprovePrint } from "./Approve";
 import { Tidy } from "./Tidy";
 import { FILES, useUpload } from "./upload";
@@ -18,7 +19,7 @@ const designs = load("/api/designs", z.object({ designs: z.array(Design) }));
 
 /** Search and filters live in the address, so Back returns to the same list. */
 export const PrintsSearch = z.object({
-  q: z.string().optional(), printer: z.string().optional(), material: z.string().optional(), show: z.enum(["ready", "designs", "hidden"]).optional(), sort: z.enum(["name", "quick"]).optional(),
+  q: z.string().optional(), printer: z.string().optional(), material: z.string().optional(), show: z.enum(["ready", "designs", "hidden"]).optional(), sort: z.enum(["name", "quick"]).optional(), kind: z.enum(["fixed", "custom"]).optional(),
 }).catch({});
 type Search = z.infer<typeof PrintsSearch>;
 type Row = { key: string; name: string; made: number; hidden: boolean; job?: Job; design?: z.infer<typeof Design> };
@@ -43,11 +44,12 @@ export function Prints({ search }: { search: Search }) {
   const rows = all.filter((r) => r.hidden === (search.show === "hidden")
     && (search.show !== "ready" || r.job?.slice.sliced) && (search.show !== "designs" || r.design)
     && (!search.printer || r.job?.printer === search.printer) && (!search.material || r.job?.material === search.material)
+    && (!search.kind || (r.job && (search.kind === "custom") === !!r.job.adjustable))
     && words.every((w) => `${r.name} ${r.job?.note ?? ""} ${r.job?.material ?? ""} ${r.job?.printer ?? ""}`.toLowerCase().includes(w)))
     .sort((a, b) => (search.sort === "name" ? a.name.localeCompare(b.name) : search.sort === "quick" ? minutes(a.job?.slice.print_time) - minutes(b.job?.slice.print_time) || b.made - a.made : b.made - a.made));
-  const narrowed = !!(search.q || search.printer || search.material || search.show);
+  const narrowed = !!(search.q || search.printer || search.material || search.show || search.kind);
   const flip = (k: string) => setPicked((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n; });
-  const pick = (label: string, k: "printer" | "material" | "show" | "sort", any: string, options: [string, string][]) => (
+  const pick = (label: string, k: "printer" | "material" | "show" | "sort" | "kind", any: string, options: [string, string][]) => (
     <select aria-label={label} value={search[k] ?? ""} onChange={(e) => set({ [k]: e.target.value || undefined })}><option value="">{any}</option>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>);
   const chosen = rows.filter((r) => picked?.has(r.key));
 
@@ -59,6 +61,7 @@ export function Prints({ search }: { search: Search }) {
         <label className="p-search"><MagnifyingGlass size={20} aria-hidden /><input type="search" aria-label="Search my prints" placeholder="Search" value={search.q ?? ""} onChange={(e) => set({ q: e.target.value })} /></label>
         <div className="p-filters">
           {pick("Show", "show", "All prints", [["ready", "Ready to print"], ["designs", "Made by agents"], ["hidden", "Hidden"]])}
+          {pick("Kind", "kind", "Any kind", [["fixed", KIND.fixed], ["custom", KIND.adjustable]])}
           {of("printer").length > 1 && pick("Printer", "printer", "Any printer", of("printer").map((x) => [x, x]))}
           {of("material").length > 1 && pick("Filament", "material", "Any filament", of("material").map((x) => [x, x]))}
           {pick("Order", "sort", "Newest first", [["name", "By name"], ["quick", "Quickest first"]])}
@@ -85,6 +88,7 @@ function Tile({ r, on, flip, use, busy }: { r: Row; on?: boolean; flip?: () => v
     <b>{r.name}</b>
     <span>{j ? `${j.material}, ${j.printer}` : d!.ready ? "Made by an agent" : d!.issues[0] ?? "Check before printing"}</span>
     <span>{j ? j.slice.sliced ? j.slice.print_time ?? "Ready to print" : "Finish in Bambu Studio" : ago(r.made)}</span>
+    {j && <Kind adjustable={j.adjustable} />}
   </>;
   if (flip) return <button type="button" className={on ? "tile picked" : "tile"} aria-pressed={!!on} onClick={flip}>{on ? <CheckCircle className="tick" size={28} weight="fill" aria-hidden /> : <Circle className="tick" size={28} aria-hidden />}{inside}</button>;
   return j ? <Link to="/prints/$job" params={{ job: j.job }} className="tile">{inside}</Link> : <button type="button" className="tile" disabled={busy} onClick={use}>{inside}</button>;

@@ -2,7 +2,8 @@
 
 A finished STL is only a shape. What it came from is one of:
     {"design": {"tool", "params"}}                 a ready-made design or template, with its settings
-    {"script": "...", "sliders": [...], "pieces"}  a script from the chat, with its settings
+    {"script": "...", "sliders": [...], "pieces"}  a script from the chat, with its settings. With "engine" it is a
+                                                   Sculta or Blender script, and "start" is the shape it worked on
 Anything else is a plain file. `of` returns None for it, and `why` says what that means for the person.
 """
 from __future__ import annotations
@@ -13,7 +14,7 @@ import os
 
 END = ".origin"
 PLAIN = ("This is a plain 3D file: only the finished shape, with no sizes to change. You can resize, cut or add to it, "
-         "or ask for an adjustable copy.")
+         "or ask for a copy with settings.")
 SCULPTED = "This shape was sculpted, so it has no sizes to change. You can resize, cut or add to it."
 RESIZED = "Resizing or changing it as a whole left a plain shape. Open the version before it to change its settings."
 FIXED = "This model has no settings yet. Ask for the ones you want."
@@ -67,7 +68,12 @@ def of_folder(d: str) -> dict | None:
         if info.get("design"):
             return {"name": info["name"], "design": info["design"]}
         with open(os.path.join(d, "script.py"), encoding="utf-8") as f:
-            return {"name": info["name"], "script": f.read(), "sliders": info["sliders"], "pieces": info["pieces"]}
+            made = {"name": info["name"], "script": f.read(), "sliders": info["sliders"], "pieces": info["pieces"]}
+        if info.get("engine"):
+            made["engine"] = info["engine"]
+            if os.path.exists(start := os.path.join(os.path.abspath(d), "start.stl")):
+                made["start"] = start                      # the shape that script worked on
+        return made
     except (OSError, ValueError, KeyError):
         return None
 
@@ -77,9 +83,23 @@ def why_not(made: dict | None, how: str = "file") -> str | None:
     if made and made.get("design"):
         from .tools import core
         return None if made["design"]["tool"] in core.every() else GONE
-    if made and made.get("script"):
+    if made and made.get("script") and os.path.exists(made.get("start") or "."):
         return None if made.get("sliders") else FIXED
     return {"meshy": SCULPTED, "resized": RESIZED}.get(how, PLAIN)
+
+
+def adjustable(made: dict | None) -> bool:
+    """The mark on a model. A finished shape kept as a template can only be resized, so it still counts as fixed."""
+    from . import templates
+    return why_not(made) is None and not (made.get("design") and templates.is_shape(made["design"]["tool"]))
+
+
+def of_print(d: str) -> dict | None:
+    try:
+        with open(os.path.join(d, "origin.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
 
 
 def locate(out: str, ref: str) -> tuple[dict | None, str, str]:
@@ -109,11 +129,7 @@ def locate(out: str, ref: str) -> tuple[dict | None, str, str]:
         except (OSError, ValueError):
             raise FileNotFoundError("that print is gone") from None
         title = os.path.splitext(plan["source"])[0]
-        try:
-            with open(os.path.join(d, "origin.json"), encoding="utf-8") as f:
-                made = json.load(f)
-        except (OSError, ValueError):
-            made = None
+        made = of_print(d)
         for p in (*(os.path.join(d, n) for n in sorted(os.listdir(d)) if n.startswith("source.") and n.count(".") == 1),
                   os.path.join(out, "_uploads", plan["source"]), os.path.join(d, "print.stl")):
             if os.path.isfile(p):
