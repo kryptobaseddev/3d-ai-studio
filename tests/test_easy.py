@@ -295,30 +295,20 @@ def test_agent_key_opens_mcp_and_nothing_else(page, me):
     ask = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     assert page("/mcp", ask)[0] == 401
     assert page("/mcp", ask, me)[0] == 401                                               # being signed in is not a key
-    key = json.loads(page("/api/account/agent", {"on": True}, me)[1])["key"]
-    h = {"Authorization": f"Bearer {key}"}
+    a = json.loads(page("/api/account/agent", {"name": "Mine"}, me)[1])
+    h = {"Authorization": f"Bearer {a['key']}"}
     code, body = page("/mcp", ask, headers=h)
     names = {t["name"] for t in json.loads(body)["result"]["tools"]}
-    assert code == 200 and "easy_prepare" in names
-    assert not any(w in n for n in names for w in ("approve", "start_print"))
+    assert code == 200 and "print_prepare" in names
+    assert not any(w in n for n in names for w in ("approve", "allow", "key"))
     assert page("/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=h)[0] == 202
-    for p in ("/api/print/approve", "/api/printer/save"):
+    for p in ("/api/print/approve", "/api/printer/save", "/api/account/agent/allow", "/api/account/agent"):
         assert page(p, {}, headers=h)[0] == 401
-    hello = {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"clientInfo": {"name": "claude-code"}}}
-    assert page("/mcp", hello, headers=h)[0] == 200
-    seen = json.loads(page("/api/account", person=me)[1])["agent_seen"]
-    assert seen["name"] == "claude-code" and seen["at"]
-    page("/api/account/agent", {"on": False}, me)
+        assert page(p, {}, headers={**h, "X-Private": "1"})[0] == 404
+    seen = json.loads(page("/api/account", person=me)[1])["agents"]
+    assert seen[0]["name"] == "Mine" and seen[0]["seen"] and not seen[0]["prints"] and not seen[0]["credits"] and "hash" not in seen[0]
+    page("/api/account/agent/remove", {"id": a["id"]}, me)
     assert page("/mcp", ask, headers=h)[0] == 401
-
-
-def test_agent_cannot_choose_where_files_go(monkeypatch):
-    from studio3d.app import mcp_http
-    seen = {}
-    monkeypatch.setattr(mcp_http._load(), "call_tool", lambda name, args: seen.update(args) or "ok")
-    mcp_http.answer(json.dumps({"id": 1, "method": "tools/call", "params": {
-        "name": "easy_printer", "arguments": {"name": "A", "save": "/etc/x", "out": "/etc"}}}).encode())
-    assert seen == {"name": "A"}
 
 
 def test_a_print_an_agent_asked_for_waits_until_answered(tmp_path):
@@ -339,9 +329,9 @@ def test_mcp_lists_easy_tools_and_none_of_them_starts_a_print():
             {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "find_models", "arguments": {"query": "hook"}}}]
     r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py")], input="\n".join(map(json.dumps, msgs)),
                        capture_output=True, text=True, timeout=90)
-    a, b = [json.loads(x) for x in r.stdout.splitlines()]
+    a, b = sorted((json.loads(x) for x in r.stdout.splitlines()), key=lambda x: x["id"])
     names = {t["name"] for t in a["result"]["tools"]}
-    assert {"easy_prepare", "find_models", "find_import", "easy_open", "easy_printer"} <= names
-    actions = next(t for t in a["result"]["tools"] if t["name"] == "easy_printer")["inputSchema"]["properties"]["action"]["enum"]
+    assert {"print_prepare", "find_models", "find_import", "print_open", "printer_status"} <= names
+    actions = next(t for t in a["result"]["tools"] if t["name"] == "printer_control")["inputSchema"]["properties"]["action"]["enum"]
     assert not {"approve", "start", "request-print"} & set(actions)
     assert "makerworld.com" in b["result"]["content"][0]["text"]

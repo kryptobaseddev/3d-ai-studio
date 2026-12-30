@@ -518,9 +518,9 @@ def test_page_streams_status_and_camera(fake, tmp_path):
 
 def test_agents_can_read_but_only_request_prints(fake):
     msgs = [{"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
-            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "easy_printer", "arguments": {"name": "Small"}}}]
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "printer_status", "arguments": {"printer": "Small"}}}]
     r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py")], input="\n".join(map(json.dumps, msgs)),
                        capture_output=True, text=True, timeout=90)
-    a, b = [json.loads(x) for x in r.stdout.splitlines()]
+    a, b = sorted((json.loads(x) for x in r.stdout.splitlines()), key=lambda x: x["id"])      # answered as they finish
     assert not any("approve" in t["name"] for t in a["result"]["tools"])
     assert "Ready" in b["result"]["content"][0]["text"] and CODE not in r.stdout

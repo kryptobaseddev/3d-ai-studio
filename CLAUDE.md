@@ -38,8 +38,8 @@ benchmark. A static React + three.js app previews results.
   - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job), `sources`, `printer` (saved printers, controls,
-    print tickets). Screens and API are in `app/`. `printer.approve` may only be called
-    from the page: never expose it, or `start`, to the CLI or MCP. Tests: `tests/test_easy.py`.
+    print tickets). Screens and API are in `app/`. `printer.approve` and `start` may only be called
+    from the page, and in the `print_request` tool behind `call.may("prints")`, a switch only a signed-in person can flip. Never from the CLI or the chat. Tests: `tests/test_easy.py`.
   - `bambu/` — our own printer link: `state` (reports → one dict), `video` (H family camera), `link` (MQTT, FTPS, camera, certificate
     pinning), `discover`. Other code gets the live connection with `easy.printer.link(name)`: `.raw` is the merged
     `print` report, `.summary()` the tidy one, `.wait_change(version)` blocks until news. Never open a second
@@ -53,11 +53,9 @@ benchmark. A static React + three.js app previews results.
     cad-authoring, 3d-modeling-foundations, printer-setup) + specialist agents
     (spec-analyst, cad-author, mesh-validator, design-critic). These are NOT loaded
     natively; they are served **on demand** by the MCP server.
-  - `mcp/server.py` + `.mcp.json` — the `3d-studio-registry` MCP server (zero-dep stdlib,
-    auto-started via `${CLAUDE_PLUGIN_ROOT}`). Tools: `list_skills`/`load_skill`,
-    `list_agents`/`load_agent`, `studio3d_reference`/`styles`/`subjects`. The entry-point
-    skills tell the agent to `load_skill`/`load_agent` from here. Smoke-test:
-    `python3 ~/.claude/skills/plugin-creator/scripts/smoke_test_mcp.py … python3 mcp/server.py`.
+  - `mcp/server.py` + `.mcp.json` only start `studio3d mcp`: the app's tools over stdio. The running app serves the same list at
+    `/mcp`. Tools are declared per feature in `harness/studio3d/app/features/` (`Feature(tools=[…])`); the protocol is in
+    `app/agents.py`. Every new feature adds its own. Read `docs/MCP.md`. Tests: `tests/test_mcp.py`.
 - `harness/studio3d/app/` — the app's private engine: API and `/mcp`, one module per area in `features/`. Only the web server
   can reach it. Contract and rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
 - `web/` — the public server and screens: TanStack Start, Router, Query and AI, Better Auth, React 19, three.js. Screens in

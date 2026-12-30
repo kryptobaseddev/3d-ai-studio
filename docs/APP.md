@@ -32,7 +32,8 @@ method to take every method. A ValueError's message is shown to the person. No c
 **A private route:** `Feature(…, private={…})`, for the web server's own use: the chat's tools, or a saved key. Browsers can't
 reach these. Call them with `engine(path, {body})` from `web/src/server/engine.server.ts`, leaving `person` out.
 
-**MCP tools:** `mcp/server.py`. The same list is served over stdio and at `/mcp`.
+**MCP tools:** every feature gives agents what it gives people, in the same file: `Feature(…, tools=[Tool(…)])`, see
+[MCP.md](MCP.md). Leave `mcp/server.py` alone; it only starts the stdio version.
 
 **Files:** a browser sends a file to `POST /api/upload` (raw body, `X-File-Name`) and gets `{upload: name}`. Turn that name into a
 path with `req.app.upload_path(name)`. Never accept a path from a browser.
@@ -49,8 +50,9 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - A route in `routes` needs a signed-in person. The web server passes their id on; `X-Person` or `X-Private` sent by a browser
   is thrown away.
 - Whatever a model steers uses private routes only. So anything a person must decide (approve a print, spend money, save an
-  access code or a key) belongs in `routes`, and must never become a private route or an MCP tool.
-- An agent outside the app uses a key made in Settings, which opens `/mcp` only.
+  access code or a key) belongs in `routes`, and must never become a private route.
+- An agent outside the app uses its own key, made in Settings, which opens `/mcp` only. Two switches on each key, off at first,
+  let that agent start prints or spend Meshy credits without asking. Only a signed-in person can flip them.
 - Changes need the `X-App: 1` header, which another website can't send. `web/src/lib/api.ts` adds it.
 - Requests must name an IP address, a plain machine name, a `.local` name, the one in `STUDIO3D_URL` or one in `STUDIO3D_HOSTS`.
 - Accounts are in `accounts.db`, chats in `chats.db`, keys in `maker.json`, all in the config folder and readable only by its owner.

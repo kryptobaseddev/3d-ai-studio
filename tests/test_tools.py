@@ -377,19 +377,21 @@ def test_app_prints_one_piece_and_answers_sums(app):
 
 
 def test_agents_use_the_tools_and_the_person_sees_the_result(app, tmp_path, monkeypatch):
-    from studio3d.app import mcp_http
-    srv = mcp_http._load()
-    monkeypatch.setattr(srv, "APP_OUT", str(tmp_path / "out"))
-    names = {t["name"] for t in srv.TOOLS}
-    assert {"design_tools", "design_tool_details", "design_make"} <= names
-    assert "bolt" in srv.call_tool("design_tools", {"query": "nut and bolt"})
-    assert '"length"' in srv.call_tool("design_tool_details", {"id": "bolt"})
-    text, pic = srv.call_tool("design_make", {"tool": "spacer", "params": {"outside": 30}, "name": "foot"})
+    from studio3d.app.agents import Call
+    from studio3d.app.server import Workspace
+    ws = Workspace(str(tmp_path / "out"))
+    def use(_name, **inputs):
+        return ws.agents.call(_name, inputs, Call(ws, "test"))
+    assert "bolt" in use("design_tools", query="nut and bolt")[0]["text"]
+    assert '"length"' in use("design_tool_details", id="bolt")[0]["text"]
+    text, pic = use("design_make", tool="spacer", params={"outside": 30}, name="foot")
     assert json.loads(text["text"])["size_mm"][0] == 30 and pic["mimeType"] == "image/png"
-    again = srv.call_tool("design_make", {"change": "foot", "params": {"height": 5}})[0]
+    again = use("design_make", change="foot", params={"height": 5})[0]
     assert json.loads(again["text"])["size_mm"] == [30, 30, 5]
-    with pytest.raises(RuntimeError, match="smaller"):
-        srv.call_tool("design_make", {"tool": "spacer", "params": {"hole": 20}})
+    with pytest.raises(ValueError, match="smaller"):
+        use("design_make", tool="spacer", params={"hole": 20})
+    with pytest.raises(ValueError, match="not a path"):
+        use("design_make", tool="charm", params={"image": "/etc/x.png"})
     assert [d["id"] for d in json.loads(app("/api/designs")[1])["designs"] if d["id"] == "foot"]
     assert app("/api/designs/picture?id=foot")[1][:4] == b"\x89PNG"
     assert json.loads(app("/api/designs/use", {"id": "foot"})[1]) == {"upload": "foot.stl"}

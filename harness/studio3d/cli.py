@@ -687,6 +687,17 @@ def _app_open(args) -> int:
     return _emit({"ok": True, "url": base})
 
 
+def cmd_mcp(args) -> int:
+    """Every tool the app gives agents, over stdio. Only protocol messages may reach stdout."""
+    from .app.server import ROOT, Workspace
+    from .easy import printer
+    out, sys.stdout = sys.stdout, sys.stderr
+    try:
+        return Workspace(args.out or os.environ.get("STUDIO3D_APP_OUT") or os.path.join(ROOT, "output", "easy")).agents.stdio(out=out)
+    finally:
+        printer.close_all()
+
+
 def _changes(given: list[str] | None) -> dict:
     """--set outer_wall_speed=60 --set nozzle_temperature=225: each name belongs to the print or to the filament."""
     from .easy import options
@@ -1042,6 +1053,10 @@ def build_parser() -> argparse.ArgumentParser:
     fd.add_argument("--json", default="{}", help='e.g. {"query": "phone stand"}, {"model": "123", "file": "456"} or {"download": "a.3mf"}')
     fd.add_argument("--out", default="output/easy")
     fd.set_defaults(func=cmd_find)
+    mc = sub.add_parser("mcp", help="the app's tools for agents, over stdio")
+    mc.add_argument("--out", help="the running app's output folder (default: $STUDIO3D_APP_OUT, or output/easy here)")
+    mc.set_defaults(func=cmd_mcp)
+
     ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
     ap.add_argument("action", choices=["serve", "open", "reset"])
     ap.add_argument("--port", type=int, default=8765)

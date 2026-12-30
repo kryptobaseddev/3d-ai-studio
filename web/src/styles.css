@@ -43,7 +43,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .top { position: sticky; top: 0; z-index: var(--z-nav); height: var(--top); display: flex; align-items: center; gap: 24px; padding: 0 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 1.125rem; letter-spacing: -.01em; color: var(--ink); text-decoration: none; white-space: nowrap; }
 .nav { display: flex; gap: 4px; margin: 0 auto; }
-.nav a, .gear { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: var(--r); color: var(--soft); text-decoration: none; font-weight: 500; transition: background .2s, color .2s; }
+.nav a, .gear { white-space: nowrap; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: var(--r); color: var(--soft); text-decoration: none; font-weight: 500; transition: background .2s, color .2s; }
 .nav a:hover, .gear:hover { background: var(--sunk); color: var(--ink); }
 .nav a[aria-current], .gear[aria-current] { color: var(--ink); background: var(--sunk); }
 .nav a[aria-current] svg { color: var(--accent-ink); }
@@ -145,6 +145,7 @@ details[open] > summary::after { transform: translateY(4px) rotate(225deg); }
 @media (min-width: 900px) {
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 }
+@media (min-width: 768px) and (max-width: 1023px) { .nav a svg { display: none; } .top { gap: 12px; } }
 @media (max-width: 767px) {
   .nav .wide-only { display: none; }
   :root { --top: 56px; --tabs: calc(66px + env(safe-area-inset-bottom)); }
@@ -193,3 +194,4 @@ progress::-moz-progress-bar { background: var(--accent); }
 .options.tight > div:not(.help) { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
 .setup { max-width: 520px; align-content: start; padding-top: clamp(32px, 9dvh, 96px); } .setup > .btn { justify-self: stretch; }
 hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
+.agent { display: grid; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } .agent .between { display: flex; justify-content: space-between; align-items: center; } .agent .between span { display: grid; }

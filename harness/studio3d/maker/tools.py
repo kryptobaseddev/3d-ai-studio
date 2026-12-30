@@ -70,9 +70,8 @@ TOOLS = [
            "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3,
                     "description": "direction of the main force on the model, if it carries load"},
            "fins": {"type": "boolean", "description": "false leaves out the snap-off supports"},
-           "tweaks": {"type": "object", "additionalProperties": False, "description":
-                      "only to fix a fault seen in a print, or when asked. Change one or two at a time",
-                      "properties": {k: {"type": "boolean"} if k == "slicer_supports" else NUM for k in settings.TWEAKS}}},
+           "changes": shop.CHANGES,
+           "saved": {**STR, "description": "name of saved settings to start from; they bring their own goal and brand"}},
           ["printer", "material", "goal"]),
     *shop.TOOLS,
 ]
@@ -132,7 +131,7 @@ class Work:
     """One chat's folder of versions, and the tools that act on it."""
 
     def __init__(self, root: str, chat: str, out: str, emit=lambda **e: None, stopped=lambda: False,
-                 lock=None, wait_for_yes: bool = True):
+                 lock=None, wait_for_yes: bool = True, may_spend=lambda: False):
         import contextlib
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", chat or ""):
             raise ValueError("unknown chat")
@@ -140,6 +139,7 @@ class Work:
         self.dir = os.path.join(self.root, chat)
         self.emit, self.stopped, self.wait = emit, stopped, wait_for_yes
         self.lock = lock or contextlib.nullcontext()
+        self.may_spend, self.spent = may_spend, []       # an agent the person lets spend credits without asking each time
         os.makedirs(self.dir, exist_ok=True)
 
     # ---- versions
@@ -217,6 +217,9 @@ class Work:
 
     def _yes(self, text: str, what: str, cost: str | None = None, once: bool = True) -> None:
         """Return only when the person said yes. In a chat this waits; over MCP it raises NeedsYes."""
+        if cost and self.may_spend():
+            self.spent.append(cost)
+            return
         while True:
             try:
                 asks.raise_or_use(self.root, self.chat, text, what, cost, once)
@@ -378,7 +381,7 @@ class Work:
         self.emit(type="working", text=f"Working in {service.title()}")
         return extras.call(service, tool, inputs)
 
-    def _get_ready_to_print(self, printer, material, goal, pull=None, brand=None, fins=True, tweaks=None):
+    def _get_ready_to_print(self, printer, material, goal, pull=None, brand=None, fins=True, changes=None, saved=None):
         now = self.info()
         c = shape.check(shape.load(self.path(now)), settings.PRINTERS[printer]["bed"], material, now["pieces"])
         if not c["ready"]:
@@ -389,7 +392,7 @@ class Work:
         self.emit(type="working", text="Getting it ready to print")
         with self.lock:
             plan = pipeline.prepare(self.path(now), printer, material, goal, pull=pull, out=self.out,
-                                    brand=brand, fins=fins, tweaks=tweaks,
+                                    brand=brand, fins=fins, changes=changes, saved=saved,
                                     name=f"{slugify(now['name']) or 'model'}-{self.chat[:6]}")
         plan["check"] = c
         self.emit(type="job", job=plan["job"], version=now["version"], upload=self._upload(now), printer=printer,

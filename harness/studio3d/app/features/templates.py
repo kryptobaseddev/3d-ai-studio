@@ -7,7 +7,8 @@ from urllib.parse import unquote
 
 from ... import templates as X, tools as T
 from ...tools import core
-from ..web import Feature, Request, Response
+from ..agents import Call, picture, words
+from ..web import Feature, Request, Response, Tool, one_of, text
 
 
 def _save(req: Request) -> dict:
@@ -58,6 +59,25 @@ def _delete(req: Request) -> dict:
     return {"ok": True}
 
 
+# ---- for agents
+
+def _guide(call: Call) -> str:
+    with open(os.path.join(os.path.dirname(X.__file__), "GUIDE.md"), encoding="utf-8") as f:
+        return f.read()
+
+
+def _t_save(call: Call, name: str, values: dict | None = None, base: str | None = None, **d) -> list:
+    values = dict(values or {})
+    if base:
+        for p in T.get(base).params:
+            if p.type in core.FILES and values.get(p.name):
+                values[p.name] = call.file(str(values[p.name]))
+    with call.app.lock:
+        r = X.save(name, base=base, values=values, **d)
+    pic = X.picture(r["id"])
+    return [words(r), *([picture(pic)] if pic else [])]
+
+
 FEATURE = Feature("templates", {
     "POST /api/templates/save": _save,
     "POST /api/templates/bring": _bring,
@@ -65,4 +85,17 @@ FEATURE = Feature("templates", {
     "POST /api/templates/edit": _edit,
     "POST /api/templates/mark": _mark,
     "POST /api/templates/delete": _delete,
-})
+}, tools=[
+    Tool("template_guide", "How to write a template: a design with a short form, as JSON shapes and sums. Read this before template_save "
+         "with a recipe.", _guide, kind="read"),
+    Tool("template_save", "Add a template to the person's own, for them to reuse in the app. Either a new shape (recipe and params, see "
+         "template_guide) or saved choices for an existing design (base and values, from design_tools). The app checks it and returns a "
+         "picture: look at it, and fix it with `change` if it is wrong. Then make it with design_make. Only when the person wants "
+         "something they can reuse.", _t_save,
+         {"name": text(), "blurb": text("one plain sentence"), "group": one_of(core.GROUPS), "keywords": text(),
+          "params": {"type": "array", "items": {"type": "object"}}, "recipe": {"type": "object"}, "base": text(), "values": {"type": "object"},
+          "ask": {"type": "array", "items": text(), "description": "with base: settings to show first"},
+          "change": text("id of the person's own template to replace")}, ("name",)),
+    Tool("template_delete", "Delete one of the person's own templates for good. Only the one they said to delete.",
+         lambda call, id: X.delete(id) or {"deleted": id}, {"id": text()}, ("id",), "careful"),
+])

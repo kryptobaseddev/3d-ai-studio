@@ -275,13 +275,13 @@ def test_app_saves_shares_and_brings_in(app, cat, tmp_path):
 
 
 def test_agents_can_add_a_template():
-    call = lambda n, a: {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": n, "arguments": a}}
-    msgs = [call("template_guide", {}), call("template_save", {"name": "Cup", "recipe": CUP, "params": CUP_PARAMS}), call("template_save", {"name": "Bad", "recipe": {}})]
+    call = lambda i, n, a: {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": n, "arguments": a}}
+    msgs = [call(1, "template_guide", {}), call(2, "template_save", {"name": "Cup", "recipe": CUP, "params": CUP_PARAMS}), call(3, "template_save", {"name": "Bad", "recipe": {}})]
     r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py")], input="\n".join(map(json.dumps, msgs)), capture_output=True, text=True, timeout=90)
-    guide, saved, bad = [json.loads(x) for x in r.stdout.splitlines()]
+    guide, saved, bad = sorted(map(json.loads, r.stdout.splitlines()), key=lambda x: x["id"])        # answered as they finish
     assert "Shapes" in guide["result"]["content"][0]["text"]
     assert [c["type"] for c in saved["result"]["content"]] == ["text", "image"] and X.folder("cup")
-    assert "part" in bad["error"]["message"]
+    assert bad["result"]["isError"] and "part" in bad["result"]["content"][0]["text"]
 
 
 def test_the_guide_is_true():
