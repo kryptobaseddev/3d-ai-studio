@@ -463,3 +463,13 @@ def test_a_list_made_before_the_catalog_is_carried_over():
     b, a, m = store.overview()["spools"]
     assert (a["line"], a["name"]) == ("PLA Basic", "Black")
     assert (b["finish"], b["name"], b["line"]) == ("clear", "Ocean", None) and m["finish"] == "split"
+
+
+def test_getting_ready_uses_nothing():
+    """A real H3C still named the last job's slot, and said 55%, before the first layer."""
+    s = white_petg()
+    run("PREPARE", "tag", 55), run("RUNNING", "tag", 60, ("32:2",)), run("FINISH", "tag", 100, ())
+    assert track.questions() == [] and store.get(s)["left_g"] == 1000
+    track.expect("H3C", "hook", "32:0", 40)
+    run("PREPARE", pct=55), run("FAILED", pct=55)
+    assert store.get(s)["left_g"] == 1000

@@ -42,7 +42,8 @@ Phones only install the full app, with offline start and its own window, from an
 it still works in the browser. Two good ways:
 
 - **Tailscale** (simplest, also works away from home, nothing is open to the internet): install it on the NAS and your phone, then
-  run `tailscale serve --bg 8765` on the NAS. Set `STUDIO3D_URL=https://<nas-name>.<tailnet>.ts.net` and restart.
+  run `tailscale serve --bg 8765` on the NAS. Set `STUDIO3D_URL=https://<nas-name>.<tailnet>.ts.net` and restart. The same works
+  on a Mac with the app left on `127.0.0.1`: then nothing else on your home network can open it, only your own devices.
 - **Your own domain** with a reverse proxy on the NAS that passes the original `Host` header on. Set `STUDIO3D_URL` to that address.
 
 `STUDIO3D_HTTPS=1` makes a certificate by itself, but phones don't trust it and won't install from it.

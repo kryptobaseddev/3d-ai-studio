@@ -7,7 +7,10 @@ import { join } from "node:path";
 export const engineUrl = () => process.env.ENGINE_URL ?? "http://127.0.0.1:8766";
 export const engineSecret = () => process.env.ENGINE_SECRET ?? "";
 export const configDir = () => { const d = process.env.APP_CONFIG ?? join(homedir(), ".config", "studio3d"); mkdirSync(d, { recursive: true }); return d; };
-export const secure = () => !!process.env.APP_TLS_CERT || !!process.env.STUDIO3D_URL?.startsWith("https:");
+const local = () => ["", "127.0.0.1", "localhost", "::1"].includes(process.env.APP_HOST ?? "");
+/** Cookies only for https. An app that answers this computer alone may have an https address in front of it (Tailscale), and is
+ * still opened as http://localhost here, where Safari drops such cookies. Nothing else can reach it unencrypted, so plain ones are safe. */
+export const secure = () => !!process.env.APP_TLS_CERT || (!!process.env.STUDIO3D_URL?.startsWith("https:") && !local());
 
 /** Signs the login cookies. Made once and kept beside the accounts. */
 export function authSecret() {

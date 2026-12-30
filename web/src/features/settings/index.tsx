@@ -56,7 +56,7 @@ function Phone({ account }: { account: Account }) {
         <ErrorNote>{add.error}</ErrorNote>
         <div><Button kind="main" icon={<DeviceMobile size={20} />} busy={add.busy} onClick={() => void add.run()}>Show the code</Button></div>
       </> : <>
-        {base ? <><Qr text={`${base}/welcome#code=${code}`} /><p className="soft">Scan with the phone's camera, on the same network. Works once, for ten minutes.</p></>
+        {base ? <><Qr text={`${base}/welcome#code=${code}`} /><p className="soft">Scan with the phone's camera. Works once, for ten minutes.</p></>
           : <p className="soft">{account.container
             ? "Phones can't reach the app yet. Set APP_BIND=0.0.0.0 and STUDIO3D_URL to this computer's address in the .env file, then restart it."
             : "Phones can't reach the app yet. Start it with --host 0.0.0.0 to open it to your home network."}</p>}
