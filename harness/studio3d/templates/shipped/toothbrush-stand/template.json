@@ -1,0 +1,211 @@
+{
+ "format": 1,
+ "id": "toothbrush-stand",
+ "name": "Toothbrush stand",
+ "blurb": "Holds toothbrushes and a tube, and lets water drain. Two parts that push together.",
+ "group": "home",
+ "keywords": "bathroom tooth brush paste holder cup",
+ "params": [
+  {
+   "name": "brushes",
+   "type": "integer",
+   "label": "Toothbrushes",
+   "default": 3,
+   "min": 1,
+   "max": 8,
+   "step": 1
+  },
+  {
+   "name": "hole",
+   "type": "number",
+   "label": "Brush hole",
+   "default": 16,
+   "min": 8,
+   "max": 40,
+   "unit": "mm",
+   "step": 0.5,
+   "help": "Electric brushes need about 30."
+  },
+  {
+   "name": "tube",
+   "type": "bool",
+   "label": "Slot for toothpaste",
+   "default": true
+  },
+  {
+   "name": "height",
+   "type": "number",
+   "label": "Height",
+   "default": 85,
+   "min": 50,
+   "max": 140,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "fit",
+   "type": "number",
+   "label": "Peg gap",
+   "default": 0.3,
+   "min": 0.1,
+   "max": 1,
+   "unit": "mm",
+   "step": 0.05,
+   "advanced": true
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#8ecae6"
+  },
+  {
+   "name": "base_color",
+   "type": "color",
+   "label": "Base colour",
+   "default": "#023047"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "top",
+    "color": "{color}",
+    "shape": {
+     "op": "cut",
+     "from": {
+      "op": "join",
+      "of": [
+       {
+        "op": "box",
+        "size": [
+         "w",
+         "d",
+         4
+        ],
+        "corner": 8
+       },
+       {
+        "op": "join",
+        "repeat": 4,
+        "at": [
+         "(i%2-0.5)*2*(w/2-9)",
+         "(floor(i/2)-0.5)*2*(d/2-9)",
+         0
+        ],
+        "of": [
+         {
+          "op": "cylinder",
+          "width": 9,
+          "height": "height-9"
+         },
+         {
+          "op": "cylinder",
+          "width": 6,
+          "height": "height-3"
+         }
+        ]
+       }
+      ]
+     },
+     "take": [
+      {
+       "op": "cylinder",
+       "width": "hole",
+       "height": 9,
+       "repeat": "brushes",
+       "at": [
+        "x0+i*(hole+7)",
+        0,
+        -1
+       ]
+      },
+      {
+       "op": "box",
+       "if": "tube",
+       "size": [
+        40,
+        14,
+        9
+       ],
+       "corner": 6,
+       "at": [
+        "w/2-32",
+        0,
+        -1
+       ]
+      }
+     ]
+    },
+    "piece": "top"
+   },
+   {
+    "name": "base",
+    "color": "{base_color}",
+    "shape": {
+     "op": "cut",
+     "from": {
+      "op": "box",
+      "size": [
+       "w",
+       "d",
+       7
+      ],
+      "corner": 8,
+      "edge": 1.2
+     },
+     "take": [
+      {
+       "op": "cylinder",
+       "width": "6+2*fit",
+       "height": 9,
+       "repeat": 4,
+       "at": [
+        "(i%2-0.5)*2*(w/2-9)",
+        "(floor(i/2)-0.5)*2*(d/2-9)",
+        1.5
+       ]
+      },
+      {
+       "op": "cylinder",
+       "width": "hole+3",
+       "height": 9,
+       "repeat": "brushes",
+       "at": [
+        "x0+i*(hole+7)",
+        0,
+        3.5
+       ]
+      },
+      {
+       "op": "cylinder",
+       "width": 5,
+       "height": 20,
+       "repeat": "brushes",
+       "at": [
+        "x0+i*(hole+7)",
+        0,
+        -2
+       ]
+      }
+     ]
+    },
+    "piece": "base"
+   }
+  ],
+  "sums": {
+   "w": "brushes*(hole+7)+(46 if tube else 0)+24",
+   "d": "max(hole+26, 44)",
+   "x0": "-w/2+15.5+hole/2"
+  },
+  "checks": [
+   {
+    "if": "w > 250",
+    "say": "Too wide for the plate. Use fewer brushes."
+   }
+  ],
+  "notes": [
+   "Turn the top over and push its pegs into the base."
+  ]
+ }
+}

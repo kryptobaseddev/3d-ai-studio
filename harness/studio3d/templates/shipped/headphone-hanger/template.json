@@ -1,0 +1,176 @@
+{
+ "format": 1,
+ "id": "headphone-hanger",
+ "name": "Headphone hanger",
+ "blurb": "Hangs headphones under a desk or shelf.",
+ "group": "home",
+ "keywords": "headset gaming desk under mount hook",
+ "params": [
+  {
+   "name": "width",
+   "type": "number",
+   "label": "Headband width",
+   "default": 45,
+   "min": 20,
+   "max": 80,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "drop",
+   "type": "number",
+   "label": "Space above the band",
+   "default": 32,
+   "min": 20,
+   "max": 70,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "depth",
+   "type": "number",
+   "label": "Depth",
+   "default": 26,
+   "min": 15,
+   "max": 60,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "wall",
+   "type": "number",
+   "label": "Thickness",
+   "default": 6,
+   "min": 4,
+   "max": 12,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "screw",
+   "type": "number",
+   "label": "Screw width",
+   "default": 4.5,
+   "min": 2,
+   "max": 10,
+   "unit": "mm",
+   "step": 0.1
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#8338ec"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "part",
+    "color": "{color}",
+    "shape": {
+     "op": "cut",
+     "from": {
+      "op": "outline",
+      "height": "depth",
+      "edge": 0.8,
+      "round": 1.4,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        "width+wall",
+        0
+       ],
+       [
+        "width+wall",
+        "14"
+       ],
+       [
+        "width",
+        14
+       ],
+       [
+        "width-3",
+        "wall"
+       ],
+       [
+        "wall",
+        "wall"
+       ],
+       [
+        "wall",
+        "drop+wall"
+       ],
+       [
+        "wall+34",
+        "drop+wall"
+       ],
+       [
+        "wall+34",
+        "drop+2*wall"
+       ],
+       [
+        0,
+        "drop+2*wall"
+       ]
+      ]
+     },
+     "take": [
+      {
+       "op": "join",
+       "of": [
+        {
+         "op": "cylinder",
+         "width": "screw",
+         "height": "wall+4",
+         "at": [
+          0,
+          0,
+          -2
+         ]
+        },
+        {
+         "op": "cylinder",
+         "width": "screw*2+1",
+         "height": "screw/2+0.6",
+         "top": "screw",
+         "at": [
+          0,
+          0,
+          -0.01
+         ]
+        },
+        {
+         "op": "cylinder",
+         "width": "screw*2+1",
+         "height": 300,
+         "at": [
+          0,
+          0,
+          -300
+         ]
+        }
+       ],
+       "at": [
+        "wall+20",
+        "drop+wall",
+        "depth/2"
+       ],
+       "turn": [
+        -90,
+        0,
+        0
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "notes": [
+   "Print it on its side, as it comes. The hole in the bottom arm lets the screwdriver through."
+  ]
+ }
+}

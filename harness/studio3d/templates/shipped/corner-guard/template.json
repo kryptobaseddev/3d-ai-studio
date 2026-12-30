@@ -1,0 +1,101 @@
+{
+ "format": 1,
+ "id": "corner-guard",
+ "name": "Corner guard",
+ "blurb": "Covers a sharp table corner.",
+ "group": "home",
+ "keywords": "child baby safety edge bumper protector",
+ "params": [
+  {
+   "name": "arm",
+   "type": "number",
+   "label": "Arm length",
+   "default": 35,
+   "min": 15,
+   "max": 90,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "height",
+   "type": "number",
+   "label": "Table edge",
+   "default": 20,
+   "min": 6,
+   "max": 60,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "wall",
+   "type": "number",
+   "label": "Thickness",
+   "default": 5,
+   "min": 2.5,
+   "max": 12,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "count",
+   "type": "integer",
+   "label": "How many",
+   "default": 4,
+   "min": 1,
+   "max": 8,
+   "step": 1
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#cdb4db"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "guard",
+    "color": "{color}",
+    "shape": {
+     "op": "cut",
+     "from": {
+      "op": "box",
+      "size": [
+       "arm+wall",
+       "arm+wall",
+       "height+wall"
+      ],
+      "corner": "wall*1.6",
+      "edge": "min(wall*0.6,3)",
+      "at": [
+       "(arm+wall)/2",
+       "(arm+wall)/2",
+       0
+      ]
+     },
+     "take": [
+      {
+       "op": "box",
+       "size": [
+        "arm*2",
+        "arm*2",
+        "height*2"
+       ],
+       "at": [
+        "arm+wall",
+        "arm+wall",
+        -0.01
+       ]
+      }
+     ]
+    },
+    "piece": "guard",
+    "repeat": "count"
+   }
+  ],
+  "notes": [
+   "Print it in TPU if you have it, because soft plastic cushions a knock. Stick it on with double-sided tape."
+  ]
+ }
+}
