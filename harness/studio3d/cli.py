@@ -700,8 +700,6 @@ def cmd_easy(args) -> int:
             return _emit(pipeline.prepare(args.target, args.printer, args.material, args.goal, pull=pull,
                                           fins=not args.no_fins, orient=not args.no_orient, out=args.out,
                                           name=args.name, do_slice=not args.no_slice, brand=args.brand))
-        if a == "links":
-            return _emit({"links": sources.search_links(args.target)})
         if a == "downloads":
             return _emit({"downloads": sources.recent_downloads(args.target)})
         if a == "open":
@@ -739,6 +737,15 @@ def cmd_spools(args) -> int:
                 raise ValueError(f"write {pair!r} as name=value")
             d[k] = json.loads(v) if v[:1] == "{" else v
         return _emit(api.run(args.action, d))
+    except Exception as e:
+        return _emit({"error": str(e) or type(e).__name__}, ok=False)
+
+
+def cmd_find(args) -> int:
+    """Find models on other sites and bring them in, for agents (the MCP server uses this)."""
+    from .find import api
+    try:
+        return _emit(api.run(args.action, json.loads(args.json), args.out))
     except Exception as e:
         return _emit({"error": str(e) or type(e).__name__}, ok=False)
 
@@ -978,6 +985,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("values", nargs="*", help="name=value, e.g. material=PETG color=#ffffff brand=SUNLU count=6")
     sp.add_argument("--json", help="the same values as one JSON object")
     sp.set_defaults(func=cmd_spools)
+    fd = sub.add_parser("find", help="search model sites and bring a model in")
+    fd.add_argument("action", choices=["search", "show", "downloads", "import"])
+    fd.add_argument("--json", default="{}", help='e.g. {"query": "phone stand"}, {"model": "123", "file": "456"} or {"download": "a.3mf"}')
+    fd.add_argument("--out", default="output/easy")
+    fd.set_defaults(func=cmd_find)
     ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
     ap.add_argument("action", choices=["serve", "open", "reset"])
     ap.add_argument("--port", type=int, default=8765)
@@ -986,7 +998,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.set_defaults(func=cmd_app)
 
     ez = sub.add_parser("easy", help="easy Bambu printing: orient, snap-off fins, tuned settings, printer link")
-    ez.add_argument("action", choices=["prepare", "serve", "links", "downloads", "open", "printers", "status",
+    ez.add_argument("action", choices=["prepare", "serve", "downloads", "open", "printers", "status",
                                        "filaments", "camera", "pause", "resume", "cancel", "speed", "light", "dry", "discover",
                                        "set-filament", "request-print"])
     ez.add_argument("target", nargs="?", help="model file, search words, job folder or printer name")

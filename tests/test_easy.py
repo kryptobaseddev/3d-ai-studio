@@ -175,8 +175,7 @@ def test_prepare_writes_a_complete_job_and_clears_old_slices(tmp_path, monkeypat
         assert len(z.namelist()) == 2
 
 
-def test_links_are_escaped_and_downloads_are_filtered(tmp_path):
-    assert all(" " not in x["url"] for x in sources.search_links("phone stand & clip"))
+def test_downloads_are_filtered(tmp_path):
     for n in ("a.stl", "b.txt", "c.gcode.3mf"):
         (tmp_path / n).write_text("x")
     assert [x["name"] for x in sources.recent_downloads(str(tmp_path))] == ["a.stl"]
@@ -297,12 +296,12 @@ def test_a_print_an_agent_asked_for_waits_until_answered(tmp_path):
 def test_mcp_lists_easy_tools_and_none_of_them_starts_a_print():
     import subprocess
     msgs = [{"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
-            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "easy_find_models", "arguments": {"query": "hook"}}}]
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "find_models", "arguments": {"query": "hook"}}}]
     r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py")], input="\n".join(map(json.dumps, msgs)),
                        capture_output=True, text=True, timeout=90)
     a, b = [json.loads(x) for x in r.stdout.splitlines()]
     names = {t["name"] for t in a["result"]["tools"]}
-    assert {"easy_prepare", "easy_find_models", "easy_open", "easy_printer"} <= names
+    assert {"easy_prepare", "find_models", "find_import", "easy_open", "easy_printer"} <= names
     actions = next(t for t in a["result"]["tools"] if t["name"] == "easy_printer")["inputSchema"]["properties"]["action"]["enum"]
     assert not {"approve", "start", "request-print"} & set(actions)
     assert "makerworld.com" in b["result"]["content"][0]["text"]

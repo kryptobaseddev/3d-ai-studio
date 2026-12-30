@@ -44,6 +44,7 @@ benchmark. A static React + three.js app previews results.
     `print` report, `.summary()` the tidy one, `.wait_change(version)` blocks until news. Never open a second
     connection. Bambuddy, bambu-printer-mcp and Bambu Studio are GPL/AGPL: use facts, never code.
     Tests: `tests/test_bambu.py` (simulated printer).
+  - `find/`: search model sites and bring a model in with its creator and licence (docs/FIND.md)
 - **Loading model (hybrid, optimized for ~0 always-on cost):**
   - `skills/` — ONLY the native user-invocable entry points: `model3d`, `grill-me`.
     (Skills live at repo root, NOT in `.claude-plugin/` — only plugin.json/marketplace.json go there.)
@@ -86,7 +87,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
 `gen` · `gen-script` (`--params`/`--no-slice`) · `run-script` · `validate` (`--slice`/`--parts`) ·
 `slice` · `slicer {status,install,profiles}` · `step` · `tweak` · `orient` · `certify` · `kb` ·
 `muse` · `render` · `manifest` · `printers` · `profile {list,show,use,add}` · `import` · `history` · `examples` · `doctor` ·
-`tools {list,show,make}` · `easy {prepare,serve,open,links,downloads,printers,status,filaments,camera,discover,pause,resume,cancel,speed,light,dry,set-filament,request-print}`
+`tools {list,show,make}` · `easy {prepare,serve,open,downloads,printers,status,filaments,camera,discover,pause,resume,cancel,speed,light,dry,set-filament,request-print}`
 
 ## v0.4 modules (the "beat Meshy" moat — see docs/V3-COMPETE-WITH-MESHY.md)
 - `slicer.py` — real headless slice for D2 (Orca/Bambu/Prusa/Super/Cura; native/AppImage/.app/flatpak),

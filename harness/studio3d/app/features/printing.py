@@ -102,7 +102,6 @@ def _refuse(req: Request) -> dict:
 FEATURE = Feature("printing", {
     "GET /api/home": _home,
     "GET /api/jobs": _jobs,
-    "GET /api/links": lambda r: {"links": sources.search_links(r.query.get("q", ""))},
     "GET /files/*": _file,
     "POST /api/upload": _upload,
     "GET /api/upload": _view,

@@ -10,6 +10,7 @@ import { useAction } from "../../lib/hooks";
 import { waiting } from "../../lib/install";
 import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
+import { FindSettings } from "../find/Connect";
 
 const Account = z.object({
   agent: z.boolean(), phone_url: z.string().nullable(), container: z.boolean(),
@@ -26,6 +27,7 @@ export function Settings() {
         <div className="split">
           <div className="stack">
             <Connect />
+            <FindSettings />
             <Agent on={data.agent} reload={reload} />
           </div>
           <div className="stack"><Phone account={data} /><Install /><Me /><Devices /></div>
