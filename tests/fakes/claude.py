@@ -15,6 +15,14 @@ def text(t):
     return {"type": "text", "text": t}
 
 
+def pages(*found):
+    """What a web search brings back: (address, title) pairs, or an error's name."""
+    content = {"type": "web_search_tool_result_error", "error_code": found[0]} if isinstance(found[0], str) else [
+        {"type": "web_search_result", "url": u, "title": t, "encrypted_content": "x", "page_age": None} for u, t in found]
+    return [{"type": "server_tool_use", "id": "s1", "name": "web_search", "input": {"query": "x"}},
+            {"type": "web_search_tool_result", "tool_use_id": "s1", "content": content}, text("done")]
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -47,6 +55,15 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(b)
             return
         blocks = f.script.pop(0)
+        if not body.get("stream"):
+            b = json.dumps({"id": "msg_1", "type": "message", "role": "assistant", "model": body["model"], "content": blocks, "stop_reason": "end_turn",
+                            "stop_sequence": None, "usage": {"input_tokens": 1000, "output_tokens": 5}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
         stop = blocks.pop() if isinstance(blocks[-1], str) else "tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn"
         ev = [("message_start", {"message": {"id": f"msg_{len(f.seen)}", "type": "message", "role": "assistant", "model": body["model"],
                                              "content": [], "stop_reason": None, "stop_sequence": None,

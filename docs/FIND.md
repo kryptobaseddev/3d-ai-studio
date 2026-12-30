@@ -1,7 +1,7 @@
 # Finding models
 
-The Find screen (`/find`) searches model sites, takes a pasted link, and picks up downloads. Agents get the same through
-`find_models` and `find_import`. Code: `rust/find`, with its Python twin in
+The Find screen (`/find`) searches model sites, takes a pasted link to a model's page or to a file, and picks up downloads. Agents get
+the same through `find_models` and `find_import`, and the chat's Claude also has `search_model_sites`. Code: `rust/find`, with its Python twin in
 `harness/studio3d/find/` (change both, see docs/APP.md), `app/features/find.py`, `web/src/features/find/`.
 
 ## What each site allows (checked 2026-12-30)
@@ -9,16 +9,39 @@ The Find screen (`/find`) searches model sites, takes a pasted link, and picks u
 | Site | In the app | Why |
 | --- | --- | --- |
 | Thingiverse | Search, pictures, license, one-tap import | [Official API](https://www.thingiverse.com/developers/getting-started). Needs a free App Token. 300 requests per 5 minutes |
-| MakerWorld | Opens the site, then picks up the download | No public API. [Its terms](https://makerworld.com/en/user-agreement) (section 9) forbid robots, scraping and AI services reading the site |
-| Printables | Opens the site, then picks up the download | No public API. The only official door is [Prusa MCP](https://www.prusa3d.com/p/prusa-mcp/), a beta for AI assistants that needs a Prusa account |
-| STLBuddy | Opens the site, then picks up the download | No API found. It is a set of generators, not a library, and some downloads are paid |
+| MakerWorld | Lists models, opens the page, takes the file the person downloaded | No public API. [Its terms](https://makerworld.com/en/user-agreement) (section 9) forbid robots, scraping and AI services reading the site |
+| Printables | The same | No public API. The only official door is [Prusa MCP](https://www.prusa3d.com/p/prusa-mcp/), a beta for AI assistants that needs a Prusa account |
+| Cults | The same | Its [API](https://cults3d.com/en/pages/graphql) gives titles and pictures, never the 3D files |
+| MyMiniFactory | The same | [Official API](https://github.com/MyMiniFactory/api-documentation). Downloads need each person to sign in there through an app registered with them. Not built |
+| STLBuddy | Opens the site, takes the file | No API found. It is a set of generators, not a library, and some downloads are paid |
 
-Rules for this code: never fetch a MakerWorld, Printables or STLBuddy page, never use a site's private endpoints, never reuse
+Rules for this code: never fetch a page or file from MakerWorld, Printables, Cults, MyMiniFactory or STLBuddy (`link.py` refuses their file servers too), never use a site's private endpoints, never reuse
 the person's sign-in there. The Thingiverse API terms page could not be read when this was written (it sits
 behind a robot check); read it before publishing the
 app to other people (Thingiverse limits an unapproved app to 10 users).
 
 An AI assistant that also has Prusa's connector can search Printables with it: add `https://mcp.prusa3d.com/mcp` to the assistant.
+
+## Results from sites without a search for apps
+
+`web/src/server/find.server.ts` asks Claude's web search for model pages on those sites and shows the titles and links. It is a search
+engine's index: neither the app nor Claude opens the pages. It uses the Claude key from Settings and the newest Opus, needs the
+chat right, and costs $0.01 a search plus the tokens Claude reads. The same words within a day are not paid for again. Without a Claude key
+the screen shows only the buttons that open each site. Outside agents use their own web search.
+
+Opening a result gives two steps: open the page and download, then choose the file. The page is kept as the model's credit.
+
+## A file's own address
+
+`link.py` (Python only) fetches an STL, 3MF, OBJ, PLY, GLB or zip from any https address, up to 200 MB; GitHub's file pages work. The app
+sits in a home network, so names that lead to a private address are refused and each redirect is checked again. It connects
+directly, so a server that reaches the internet only through a proxy can't use it.
+
+## Unused files
+
+`tidy.py`. Zips and files that came in but were never picked are deleted after `STUDIO3D_KEEP_DAYS` days (`KEEP_DAYS` in Docker, 30, 0 for
+never). Models that were picked stay until a person presses Clear under Settings, Unused files, or an agent calls `find_clear`;
+that deletes only what no print, plate, design or chat note names, and nothing from the last day. The Library keeps its own copies.
 
 ## Connecting Thingiverse
 

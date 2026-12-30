@@ -1,7 +1,7 @@
 """The model sites: what each one allows, its search address, and how to read a link to it.
 
-`inside` sites have a public API and show results in the app. The others publish none, and MakerWorld's
-terms forbid automatic reading, so a person opens those and the app picks up what they download.
+`inside` sites have a public API that lets the app fetch the file. The others don't, and MakerWorld's terms forbid
+automatic reading, so the app never opens those: a person downloads there and adds the file.
 """
 from __future__ import annotations
 
@@ -23,14 +23,20 @@ SITES = {
                     "search": "https://www.thingiverse.com/search?q={q}&type=things",
                     "about": "The oldest and biggest library.", "inside": True,
                     "tip": "On the model's page, press Download all files."},
+    "cults3d": {"name": "Cults", "home": "https://cults3d.com/en", "search": "https://cults3d.com/en/search?q={q}",
+                "about": "Free and paid models from independent designers.",
+                "tip": "On the model's page, sign in and press Download. Some models cost money."},
+    "myminifactory": {"name": "MyMiniFactory", "home": "https://www.myminifactory.com", "search": "https://www.myminifactory.com/search/?query={q}",
+                      "about": "Figures, props and useful parts. Some cost money.",
+                      "tip": "On the model's page, sign in and press Download."},
     "stlbuddy": {"name": "STLBuddy", "home": "https://stlbuddy.com", "search": None,
                  "about": "Not a library: you type sizes or words and it makes the part. Some downloads cost money.",
                  "tip": "Set your sizes there, then download the STL or 3MF."},
 }
 _HOSTS = {"makerworld.com": "makerworld", "printables.com": "printables", "thingiverse.com": "thingiverse",
-          "stlbuddy.com": "stlbuddy"}
+          "cults3d.com": "cults3d", "myminifactory.com": "myminifactory", "stlbuddy.com": "stlbuddy"}
 _MODEL = {"makerworld": r"/(?:[a-z]{2}(?:-[a-z]{2})?/)?models/(\d+)", "printables": r"/(?:[a-z]{2}/)?model/(\d+)",
-          "thingiverse": r"/thing:(\d+)"}
+          "thingiverse": r"/thing:(\d+)", "cults3d": r"/[a-z]{2}/3d-model/[\w-]+/([\w-]+)", "myminifactory": r"/object/[\w-]*?(\d+)/?$"}
 
 
 def site_of(url: str) -> str | None:
@@ -51,8 +57,8 @@ def read_link(url: str) -> dict:
         url = "https://" + url
     site = site_of(url)
     if not site:
-        raise ValueError("That link isn't from MakerWorld, Printables, Thingiverse or STLBuddy. "
-                         "Download the file there and add it here.")
+        raise ValueError("That isn't a model site the app knows. Paste the address of the file itself, "
+                         "or download it and add it here.")
     path = urlsplit(url).path
     m = re.match(_MODEL[site], path) if site in _MODEL else None
     return {"site": site, "name": SITES[site]["name"], "id": m and m[1],
@@ -62,7 +68,7 @@ def read_link(url: str) -> dict:
 @either
 def looks_like_link(text: str) -> bool:
     t = text.strip()
-    return bool(re.match(r"(https?://\S+|(www\.)?(makerworld|printables|thingiverse|stlbuddy)\.com\b\S*)$", t, re.I))
+    return bool(re.match(r"(https?://\S+|(www\.)?(makerworld|printables|thingiverse|cults3d|myminifactory|stlbuddy)\.com\b\S*)$", t, re.I))
 
 
 @either
