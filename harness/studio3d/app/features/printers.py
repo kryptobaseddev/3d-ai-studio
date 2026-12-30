@@ -74,6 +74,8 @@ def _filament(req: Request) -> dict:
 
 
 FEATURE = Feature("printers", {
+    "GET /api/printers": lambda r: {"printers": printer.list_printers(), "materials": sorted(printer.FILAMENT_IDS)},
+    "POST /api/printer/remove": lambda r: printer.remove_printer(r.json()["name"]),
     "GET /api/printer/live": _live,
     "GET /api/printer/camera.mjpg": _video,
     "POST /api/printer/save": _save,

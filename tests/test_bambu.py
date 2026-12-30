@@ -261,6 +261,27 @@ def test_status_filaments_and_updates(fake):
     assert CODE not in json.dumps(s) and printer.link("Small") is l
 
 
+def test_a_silent_printer_does_not_hold_up_another(fake):
+    with socket.create_server(("127.0.0.1", 0)) as silent:          # accepts, then says nothing
+        save(fake, "Off")
+        cfg = printer.load_config()
+        cfg["printers"]["Off"]["ports"] = {str(MQTT): silent.getsockname()[1]}
+        printer._write(cfg)
+
+        def try_it():
+            try:
+                printer.link("Off")
+            except PrinterError:
+                pass
+        t = threading.Thread(target=try_it, daemon=True)
+        t.start()
+        time.sleep(0.3)
+        began = time.monotonic()
+        printer.read("Small", "status")
+        assert time.monotonic() - began < 3 and t.is_alive()
+    t.join(15)
+
+
 def test_wrong_code_and_wrong_serial_are_explained(fake):
     save(fake, "Bad", code="nope")
     with pytest.raises(PrinterError, match="access code"):
@@ -431,6 +452,9 @@ def test_page_streams_status_and_camera(fake, tmp_path):
             assert json.loads(r.readline()[6:])["state_text"] == "Ready"
         with urllib.request.urlopen(urllib.request.Request(base + "camera.mjpg?name=Small", headers=cookie), timeout=10) as r:
             assert r.headers["Content-Type"].startswith("multipart/") and b"\xff\xd8" in r.read(400)
+        gone = urllib.request.Request(base + "remove", b'{"name": "Small"}', {**cookie, "X-App": "1"})
+        urllib.request.urlopen(gone, timeout=10).close()
+        assert printer.list_printers() == []
     finally:
         s.shutdown()
         s.server_close()

@@ -51,6 +51,18 @@ def save_printer(name: str, model: str, host: str, serial: str, access_code: str
     return {"saved": name}
 
 
+def remove_printer(name: str) -> dict:
+    _get(name)
+    cfg = load_config()
+    del cfg["printers"][name]
+    _write(cfg)
+    with _lock:
+        old = _links.pop(name, None)
+    if old:
+        old[1].close()
+    return {"removed": name}
+
+
 def list_printers() -> list[dict]:
     """Never includes the access code."""
     return [{"name": n, "model": p["model"], "allow_start": p.get("allow_start", False)}
@@ -67,7 +79,8 @@ def _get(name: str) -> dict:
 # ---- talking to the printer
 
 _links: dict[str, tuple] = {}
-_lock = threading.Lock()
+_lock = threading.Lock()                       # for the tables; never held while waiting on a printer
+_opening: dict[str, threading.Lock] = {}       # so one switched-off printer never holds up another
 
 
 def link(name: str) -> Link:
@@ -75,15 +88,19 @@ def link(name: str) -> Link:
     p = _get(name)
     key = (p["host"], p["serial"], p["access_code"])
     with _lock:
-        old = _links.get(name)
-        if old and old[0] == key and old[1].online:
-            return old[1]
+        mine = _opening.setdefault(name, threading.Lock())
+    with mine:
+        with _lock:
+            old = _links.get(name)
+            if old and old[0] == key and old[1].online:
+                return old[1]
+            _links.pop(name, None)
         if old:
             old[1].close()
-            del _links[name]
         new = Link(*key, Identity(p["serial"], p.get("pins"), lambda pins: _save_pins(name, p["serial"], pins)),
                    ports={int(k): v for k, v in p.get("ports", {}).items()}).open()
-        _links[name] = (key, new)
+        with _lock:
+            _links[name] = (key, new)
         return new
 
 
@@ -95,10 +112,11 @@ def close_all() -> None:
 
 
 def _save_pins(name: str, serial: str, pins: dict) -> None:
-    cfg = load_config()
-    if cfg["printers"].get(name, {}).get("serial") == serial:
-        cfg["printers"][name]["pins"] = pins
-        _write(cfg)
+    with _lock:
+        cfg = load_config()
+        if cfg["printers"].get(name, {}).get("serial") == serial:
+            cfg["printers"][name]["pins"] = pins
+            _write(cfg)
 
 
 def read(name: str, what: str, save_path: str | None = None) -> dict:
