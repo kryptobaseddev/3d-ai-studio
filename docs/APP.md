@@ -12,7 +12,8 @@ cd web && npm ci && npm run build && cd ..     # once, and after changing screen
 ./bin/studio3d app serve                       # this computer only
 ./bin/studio3d app serve --host 0.0.0.0        # phones on your network too
 ./bin/studio3d app open                        # open it, starting it first if needed
-./bin/studio3d app reset                       # forget the account and every login; printers and designs stay
+./bin/studio3d app password                    # a link, good for an hour, to choose a new password for the first account
+./bin/studio3d app reset                       # forget every account and login; printers and designs stay
 ```
 
 The displayed name is in `harness/studio3d/app/brand.json` and nowhere else. Don't write it in code, folders or commands.
@@ -30,7 +31,8 @@ takes a `Request` and returns JSON data or a `Response`. End a route with `/*` t
 method to take every method. A ValueError's message is shown to the person. No change is needed in `web/`.
 
 **A private route:** `Feature(…, private={…})`, for the web server's own use: the chat's tools, or a saved key. Browsers can't
-reach these. Call them with `engine(path, {body})` from `web/src/server/engine.server.ts`, leaving `person` out.
+reach these. Call them with `engine(path, {for: person, body})` from `web/src/server/engine.server.ts`, or
+`for: "nobody"` when it touches nobody's things. `{person}` is for a button that person pressed.
 
 **MCP tools:** every feature gives agents what it gives people, in the same file: `Feature(…, tools=[Tool(…)])`, see
 [MCP.md](MCP.md). Leave `mcp/server.py` alone; it only starts the stdio version.
@@ -45,13 +47,28 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 
 ## Who can do what
 
-- The first person to open the app makes the one account. After that, sign-up is closed. A phone can join by scanning a QR code
-  from Settings, which works once, for ten minutes.
-- A route in `routes` needs a signed-in person. The web server passes their id on; `X-Person` or `X-Private` sent by a browser
-  is thrown away.
+- The first person to open the app makes the first account, which is an admin and can't be blocked, demoted or removed. After that,
+  sign-up is closed until an admin turns it on (Settings, People). An admin can also add people: they get a link to choose a password,
+  once, within a week. With `STUDIO3D_ADMIN` set to an email address, only that address can make the first account, it is always an
+  admin, and nobody can sign up with it later. A phone can join by scanning a QR code from Settings, once, within ten minutes.
+- A person can always design, and use templates and search. An admin turns the rest on for each of them: `prints` (printers, camera,
+  filament, saved settings), `chat` (Claude, on the app's key) and `credits` (Meshy). Admins have it all, and only they can change
+  printers, keys, storage and people.
+- **Private to each person:** chats, what Bambuly remembers, prints, uploads, designs, plates, their own templates and their agents.
+  **Shared:** printers, filament, saved print settings, and the first account's templates, which only that account can change.
+- The first account's folder is the app's own `out`. Everyone else has the same layout in `out/_people/<home>`. `req.app` and
+  `call.app` are already the right person's: stick to `app.out`, `app.uploads`, `job_dir()` and `upload_path()` and one person can't
+  reach another's things. `app.user` is their account id, `app.name` what they are called, and `app.main` the shared workspace.
+- Removing a person deletes all of theirs. A feature that keeps something elsewhere clears it in `_gone` in `features/account.py`.
+- **A new route that changes something** goes in `RULES` in `web/src/server/rights.ts` when it needs a right, or in `OPEN` in
+  `tests/test_people.py` when anyone signed in may use it. That list is in the web server because parts of the engine are Rust. Give the
+  same feature's tools `needs="prints"` or `needs="admin"`, and the chat's tools an entry in `NEEDS` in `maker/shop.py`.
+- A route in `routes` needs a signed-in person. The web server tells the engine who with `X-User`, `X-Name`, `X-Home` and `X-May`, and
+  the engine refuses a call without a home. The same headers sent by a browser are thrown away.
 - Whatever a model steers uses private routes only. So anything a person must decide (approve a print, spend money, save an
   access code or a key) belongs in `routes`, and must never become a private route.
-- An agent outside the app uses its own key, made in Settings, which opens `/mcp` only. Two switches on each key, off at first,
+- An agent outside the app uses its own key, made in Settings, which opens `/mcp` only, as the person who made it: it can never do
+  more than they can, and stops when they are blocked or removed. Two switches on each key, off at first,
   let that agent start prints or spend Meshy credits without asking. Only a signed-in person can flip them.
 - Changes need the `X-App: 1` header, which another website can't send. `web/src/lib/api.ts` adds it.
 - Requests must name an IP address, a plain machine name, a `.local` name, the one in `STUDIO3D_URL` or one in `STUDIO3D_HOSTS`.

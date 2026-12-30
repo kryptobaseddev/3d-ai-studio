@@ -20,6 +20,7 @@ The DXP4800 Pro and DXP8800 Ultra are Intel, so they run everything, slicing inc
 | Setting | What it is |
 |---|---|
 | `STUDIO3D_URL` | The address people use, such as `https://bambuly.example.com` |
+| `STUDIO3D_ADMIN` | Your email address. Only it can make the first account, and it is always an admin. Set it when strangers can reach the address |
 | `STUDIO3D_LAN_IP` | This NAS's own address at home, used to look for printers |
 | `STUDIO3D_PROXIES` | The network the proxy is in, from `docker network inspect npm_default`. Only from there is the visitor's address believed |
 | `PROXY_NETWORK` | The proxy's Docker network, if it isn't `npm_default` |
@@ -70,7 +71,8 @@ a few GB for a minute. Put `data` on an SSD volume if you have one.
    ```
 3. Make the data folder writable for the app, which runs as user 1000: `mkdir data && sudo chown 1000:1000 data`
 4. Start it: `docker compose up -d --build`. The first build downloads about 1 GB and needs about 4 GB of space.
-5. Open the address and make your account **straight away**: the first person to open it becomes the owner.
+5. Open the address and make your account **straight away**: the first person to open it becomes the admin. Or set
+   `STUDIO3D_ADMIN` to your email address first. Add others under Settings, People.
 
 Everything you make, your printers and your keys are in `data`. Include it in your backups, and keep it private.
 

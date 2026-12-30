@@ -4,6 +4,8 @@ Settings, Agents (MCP): pick Claude Code, Claude Desktop, Cursor or Other, press
 key, so one can be removed without touching the others. The app must be reachable from where the agent runs: `localhost` on the same
 computer, the app's network address otherwise. claude.ai on the web can't reach an app at home.
 
+A key belongs to the person who made it. The agent sees their things only, and can do what an admin lets that person do.
+
 Agents get everything a person can do in the app: printers, print jobs, all print and filament settings, spools, files, finding
 models, the design tools, and building models from scripts. Ask one for `overview` to see it work.
 
@@ -41,6 +43,7 @@ FEATURE = Feature("things", {…}, tools=[
   yourself. `call.link(path)` gives an address (or, over stdio, the path) to fetch a file from. `call.page("/prints")` is a screen to send the person to.
 - Return JSON data, or a list of content blocks to include `picture(path)`.
 - The last argument is `"read"`, `"change"` or `"careful"` (can't be undone). Agents' apps use it to decide what to confirm.
+- Add `needs="prints"` for a tool that touches printers or filament, and `needs="admin"` for one that changes the app itself.
 - Before starting a print check `call.may("prints")`, and before spending check `call.may("credits")`; otherwise leave a question for the person.
   Say what was done with `call.did("…")`, which shows beside the agent in Settings.
 - Raise `ValueError` with a sentence that tells the agent what to do instead.

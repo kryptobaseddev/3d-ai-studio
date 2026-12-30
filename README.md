@@ -30,7 +30,7 @@ git clone https://github.com/kryptobaseddev/bambuly && cd bambuly
 docker compose up -d --build
 ```
 
-Open http://localhost:8765 and make your account straight away: the first person to open it becomes the owner. Bambuly then looks for your
+Open http://localhost:8765 and make your account straight away: the first person to open it becomes the admin, who can add others. Bambuly then looks for your
 printers. An Apple silicon Mac runs the image through Rosetta, which OrbStack does by itself and Docker Desktop has a switch for.
 
 **On a NAS, behind a reverse proxy, or on your phone:** [docs/NAS.md](docs/NAS.md). It has the settings for Nginx Proxy Manager, Tailscale

@@ -64,6 +64,8 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     `app/agents.py`. Every new feature adds its own. Read `docs/MCP.md`. Tests: `tests/test_mcp.py`.
 - `harness/studio3d/app/` — the app's private engine: API and `/mcp`, one module per area in `features/`. Only the web server
   can reach it. Contract and rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
+  Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or
+  tool must say which right it needs. Tests: `tests/test_people.py`.
 - `web/` — the public server and screens: TanStack Start, Router, Query and AI, Better Auth, React 19, three.js. Screens in
   `src/features/`, addresses in `src/routes/`, server code in `src/server/` (`*.server.ts` never reaches the browser). Versions are
   pinned & coupled: fiber@9 needs react ≥19 <19.3. Tests of the running app: `tests/test_app.py`, `tests/test_chat.py` (build first).

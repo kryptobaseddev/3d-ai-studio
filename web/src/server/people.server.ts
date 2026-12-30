@@ -54,7 +54,10 @@ export function newcomer(db: DatabaseSync, user: { email: string }, path: string
     return { role: "admin", home: MAIN };
   }
   if (path?.startsWith("/sign-up") && !signupsOpen(db)) throw new APIError("FORBIDDEN", { message: "Sign-up is closed. Ask an admin for an account." });
-  return { role: adminEmail() && user.email.toLowerCase() === adminEmail() ? "admin" : "user" };
+  const chief = !!adminEmail() && user.email.toLowerCase() === adminEmail();
+  // nobody checks that an address is really theirs, so signing up with the admin's must not make anyone an admin
+  if (chief && path?.startsWith("/sign-up")) throw new APIError("FORBIDDEN", { message: "Ask an admin for an account with that address." });
+  return { role: chief ? "admin" : "user" };
 }
 
 // ---- what admins do with people

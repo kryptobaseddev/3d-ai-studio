@@ -224,6 +224,16 @@ def test_the_admins_address_can_be_set(tmp_path, monkeypatch):
         assert go("/api/auth/sign-up/email", {**ME, "email": "boss@example.com"})[0] == 200
 
 
+def test_nobody_becomes_admin_by_signing_up_with_the_admins_address(tmp_path, monkeypatch):
+    with serving(tmp_path) as go:
+        me = cookies(go("/api/auth/sign-up/email", ME)[2])
+        assert go("/api/auth/people/signups", {"on": True}, me)[0] == 200
+    monkeypatch.setenv("STUDIO3D_ADMIN", "boss@example.com")
+    with serving(tmp_path) as go:
+        assert go("/api/auth/sign-up/email", {**ME, "email": "BOSS@example.com"})[0] == 403
+        assert go("/api/auth/sign-up/email", {**ME, "email": "someone@example.com"})[0] == 200
+
+
 OPEN = """account/agent designs/use account/agent/allow account/agent/remove add/look add/done add/open fins/place fins/try find/add find/fetch find/use job/edit jobs/delete jobs/hide
     library/use plates/start plates/paint plates/save plates/change plates/upload plates/ready plates/delete
     maker/* prepare print-settings print-settings/check print/refuse templates/bring templates/delete templates/edit templates/mark templates/save
