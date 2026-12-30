@@ -6,10 +6,11 @@ import { lazy, Suspense, useState } from "react";
 import type { z } from "zod";
 import { call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
-import { home, Job, jobs, type PrintSearch, type Slot } from "../../lib/schemas";
+import { home, Job, jobs, type Changes, type PrintSearch, type Slot } from "../../lib/schemas";
 import { nice } from "../../lib/text";
 import { Button, ErrorNote, Field, Options, Page, Skeleton, Switch } from "../../ui";
 import { useLive } from "../printers/live";
+import { none, Tune } from "./Tune";
 import { FILES, useUpload } from "./upload";
 
 const Viewer = lazy(() => import("../../ui/Viewer"));
@@ -22,9 +23,10 @@ const slotId = (s: Slot) => `${s.unit}-${s.slot}`;
 
 export function Prepare({ search }: { search: Search }) {
   const { data, error } = useQuery(home);
+  const before = useQuery({ ...jobs, enabled: !!search.from });
   if (!search.upload && !search.download) return <Pick downloads={data?.downloads ?? []} />;
-  if (!data) return <Page title="Get it ready">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
-  return <Choose key={search.upload ?? search.download} search={search} home={data} />;
+  if (!data || (search.from && before.isPending)) return <Page title="Get it ready">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
+  return <Choose key={search.upload ?? search.download} search={search} home={data} had={before.data?.jobs.find((j) => j.job === search.from)?.changes} />;
 }
 
 function Pick({ downloads }: { downloads: { name: string }[] }) {
@@ -41,19 +43,21 @@ function Pick({ downloads }: { downloads: { name: string }[] }) {
   );
 }
 
-function Choose({ search, home: h }: { search: Search; home: NonNullable<Awaited<ReturnType<NonNullable<typeof home.queryFn>>>> }) {
+function Choose({ search, home: h, had }: { had?: Changes; search: Search; home: NonNullable<Awaited<ReturnType<NonNullable<typeof home.queryFn>>>> }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const old = last();
   // your own printers by name; before any is connected, the models this app knows
   const places = h.printers.length ? h.printers.map((p) => ({ id: p.name, model: p.model.toUpperCase(), saved: true })) : h.models.map((m) => ({ id: m, model: m, saved: false }));
   const first = places.find((p) => search.printer && p.model === search.printer.toUpperCase()) ?? places.find((p) => p.id === old.on) ?? places[0];
+  const [changes, setChanges] = useState(had ?? none);
+  const brandOf = (b: string, s?: Slot) => b || h.brands.find((x) => s?.name?.toUpperCase().includes(x.toUpperCase())) || null;
   const make = useAction(async (v: typeof form.state.values) => {
     const slot = loaded.find((s) => slotId(s) === v.spool);
     const material = slot ? slot.material!.toUpperCase() : v.material;
-    const brand = v.brand || h.brands.find((b) => slot?.name?.toUpperCase().includes(b.toUpperCase())) || null;
+    const brand = brandOf(v.brand, slot);
     localStorage.setItem(KEY, JSON.stringify({ goal: v.goal, on: v.on, material }));
-    const j = await call(Job.pick({ job: true }), "/api/prepare", { upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null });
+    const j = await call(Job.pick({ job: true }), "/api/prepare", { upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, changes, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null });
     await qc.invalidateQueries({ queryKey: jobs.queryKey });
     await navigate({ to: "/prints/$job", params: { job: j.job }, search: { slot: slot ? slotId(slot) : undefined }, replace: true });
   });
@@ -71,6 +75,13 @@ function Choose({ search, home: h }: { search: Search; home: NonNullable<Awaited
   const spool = showLoaded ? loaded.find((s) => slotId(s) === v.spool) ?? loaded.find((s) => s.material?.toUpperCase() === v.material) ?? loaded[0] : undefined;
   // several slots with the same filament are one choice
   const same = [...loaded.reduce((m, s) => { const k = `${s.material} ${s.name} ${s.color}`; return m.set(k, [...(m.get(k) ?? []), s]); }, new Map<string, Slot[]>()).values()];
+  const setup = { printer: at.model, material: spool?.material?.toUpperCase() ?? v.material, goal: v.goal, brand: brandOf(v.brand, spool) };
+  // what suits one filament or printer can harm another, so those changes go when it changes
+  const [was, setWas] = useState(setup);
+  if (was.printer !== setup.printer || was.material !== setup.material) {
+    setWas(setup);
+    setChanges((c) => was.printer !== setup.printer ? none : { ...c, filament: {} });
+  }
   const file = search.upload ?? search.download ?? "";
   const seen = search.upload && /\.(stl|glb|3mf)$/i.test(file);
   return (
@@ -86,6 +97,7 @@ function Choose({ search, home: h }: { search: Search; home: NonNullable<Awaited
             <div><Button kind="quiet" onClick={() => setOther(true)}>Use another filament</Button></div></div>
             : <form.Field name="material">{(f) => <Options tight label="Which filament?" value={f.state.value} onChange={f.handleChange} options={h.materials.map((m) => ({ value: m, label: m, about: ABOUT[m] }))} />}</form.Field>}
           <form.Field name="goal">{(f) => <Options tight label="What matters most?" value={f.state.value} onChange={f.handleChange} options={Object.entries(h.goals).map(([value, g]) => ({ value, ...g }))} />}</form.Field>
+          <Tune setup={setup} changes={changes} onChange={(c, from) => { setChanges(c); if (from) { form.setFieldValue("goal", from.goal); form.setFieldValue("brand", from.brand ?? ""); } }} />
           <details>
             <summary>More options</summary>
             <div className="stack">

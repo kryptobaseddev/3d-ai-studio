@@ -28,11 +28,14 @@ export type Found = z.infer<typeof Found>["printers"][number];
 
 const Ask = z.object({ ticket: z.string(), printer: z.string(), filament: z.object({ label: z.string().nullish(), material: z.string().nullish(), color: z.string().nullish() }).nullish() });
 export type Ask = z.infer<typeof Ask>;
+/** Settings a person changed, on top of the usual ones. */
+export const Changes = z.object({ process: z.record(z.string(), z.string()).default({}), filament: z.record(z.string(), z.string()).default({}) });
+export type Changes = z.infer<typeof Changes>;
 export const Job = z.object({
   job: z.string(), source: z.string(), printer: z.string(), material: z.string(), goal: z.string(), made: z.number(), size_mm: z.array(z.number()),
   slice: z.object({ sliced: z.boolean(), reason: z.string().nullish(), print_time: z.string().nullish(), filament_g: z.number().nullish() }),
   files: z.object({ preview: z.string().nullish() }), settings: z.object({ process: z.string(), filament: z.string() }),
-  notes: z.array(z.string()), issues: z.array(z.string()), waiting: Ask.nullish(), hidden: z.boolean(),
+  changes: Changes.optional(), notes: z.array(z.string()), issues: z.array(z.string()), waiting: Ask.nullish(), hidden: z.boolean(),
 });
 export type Job = z.infer<typeof Job>;
 export const jobs = load("/api/jobs", z.object({ jobs: z.array(Job) }));
@@ -44,5 +47,6 @@ export const home = load("/api/home", z.object({
 
 export const PrintSearch = z.object({
   upload: z.string().optional(), download: z.string().optional(), printer: z.string().optional(), material: z.string().optional(), goal: z.string().optional(),
+  from: z.string().optional(),          // a print whose own settings to start with
 });
 export const Uploaded = z.object({ upload: z.string() });
