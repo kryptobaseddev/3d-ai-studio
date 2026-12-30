@@ -730,6 +730,26 @@ def cmd_maker(args) -> int:
         return _emit({"error": (str(e) or type(e).__name__)[-3000:]}, ok=False)
 
 
+def cmd_tools(args) -> int:
+    """The design tools: search them, read one's settings, make a design."""
+    from . import tools as T
+    from .tools import core
+    try:
+        if args.action == "list":
+            return _emit({"tools": T.find(args.target or "", args.group), "groups": core.GROUPS})
+        t = T.get(args.target or "") if args.target or not args.change else None
+        if args.action == "show":
+            return _emit(t.public())
+        params = json.loads(sys.stdin.read() if args.params == "-" else args.params)
+        for p in core.TOOLS[t.id].params if t else ():        # a bare name is a file sent to the app
+            v = params.get(p.name)
+            if p.type in core.FILES and v and os.path.basename(v) == v and not os.path.exists(v):
+                params[p.name] = os.path.join(args.uploads or "", v)
+        return _emit(T.make(t.id if t else None, params, out=args.out, name=args.name, change=args.change))
+    except Exception as e:
+        return _emit({"error": (str(e) or type(e).__name__)[-2000:]}, ok=False)
+
+
 def _read_script(args) -> str:
     if getattr(args, "script", None) and args.script != "-":
         with open(args.script) as f:
@@ -958,6 +978,17 @@ def build_parser() -> argparse.ArgumentParser:
     mk.add_argument("--project", default="shared", help="keeps versions of one model together")
     mk.add_argument("--out", default="output/easy")
     mk.set_defaults(func=cmd_maker)
+
+    dt = sub.add_parser("tools", help="93 ready-made design tools: name signs, boxes, charms, threads, jigsaws and more")
+    dt.add_argument("action", choices=["list", "show", "make"])
+    dt.add_argument("target", nargs="?", help="words to search for, or a tool id")
+    dt.add_argument("--group", help="only one kind of tool")
+    dt.add_argument("--params", default="{}", help="settings as JSON, or - to read them from stdin")
+    dt.add_argument("--name", help="name of the design")
+    dt.add_argument("--change", help="name of an earlier design to adjust; give only the settings that change")
+    dt.add_argument("--out", default="output/tools")
+    dt.add_argument("--uploads", help="folder that bare file names are looked up in")
+    dt.set_defaults(func=cmd_tools)
 
     return p
 
