@@ -559,11 +559,12 @@ def test_nothing_starts_while_the_app_is_replaced(fake, tmp_path):
         printer.hold(False)
     assert fake.got == [] and printer.unfinished() is None
     printer.read("Small", "status")
-    fake.push({"command": "push_status", "gcode_state": "RUNNING"})
-    printer.link("Small").wait_change(1, 5)
-    assert printer.unfinished() == "the print on Small"
-    fake.push({"command": "push_status", "gcode_state": "IDLE"})
-    printer.link("Small").wait_change(2, 5)
+    l = printer.link("Small")
+    for state_, busy in (("RUNNING", True), ("IDLE", False)):
+        seen = l.version
+        fake.push({"command": "push_status", "gcode_state": state_})
+        l.wait_change(seen, 5)
+        assert l.summary()["busy"] is busy and printer.unfinished() is None            # a print that runs goes on without us
     printer.approve(j, printer.request_start("Small", j)["ticket"])
     printer.start(j)
     assert printer.unfinished() == "a print that is being sent"            # until the printer itself says that it prints

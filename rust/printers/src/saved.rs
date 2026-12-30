@@ -112,7 +112,7 @@ impl Printers {
                 hold(&self.table).held = truthy(get("on"));
                 Ok(Value::Null)
             }
-            "unfinished" => tickets::unfinished(self),
+            "unfinished" => Ok(tickets::unfinished(self)),
             "recover" => {
                 tickets::recover(self);
                 controls::recover(self);

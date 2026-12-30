@@ -115,21 +115,18 @@ impl Drop for Sending<'_> {
     }
 }
 
-/// What would go wrong if the app stopped now, in words that follow "Waiting for".
-pub fn unfinished(me: &Arc<Printers>) -> Res {
-    {
-        let t = hold(&me.table);
-        // the printer takes a moment to say that it prints
-        if t.sending > 0 || t.sent.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
-            return Ok("a print that is being sent".into());
-        }
-        if !t.cooling.is_empty() {
-            return Ok("the heating to go off".into()); // we are the ones who switch it off
-        }
+/// What would go wrong if the app stopped now, in words that follow "Waiting for". A print that runs isn't: the printer
+/// does that by itself, and the filament records pick it up again.
+pub fn unfinished(me: &Printers) -> Value {
+    let t = hold(&me.table);
+    // the printer takes a moment to say that it prints
+    if t.sending > 0 || t.sent.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+        return "a print that is being sent".into();
     }
-    let all = me.now()?;
-    let busy = list(&all).iter().find(|p| truthy(&p["busy"]));
-    Ok(json!(busy.map(|p| format!("the print on {}", text(&p["name"])))))
+    if !t.cooling.is_empty() {
+        return "the heating to go off".into(); // we are the ones who switch it off
+    }
+    Value::Null
 }
 
 // ---- after a restart
