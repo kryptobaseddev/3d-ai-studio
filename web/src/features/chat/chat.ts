@@ -17,6 +17,7 @@ type Body =
   | { type: "ask"; ask: string; text: string; cost?: string | null; picture?: string; answer?: boolean }
   | { type: "picture"; url: string; text: string }
   | { type: "job"; job: string }
+  | { type: "plate"; plate: string; name: string; url: string }
   | { type: "print"; job: string; ticket: string }
   | { type: "show"; show: Show }
   | { type: "learned"; text: string }
@@ -37,6 +38,7 @@ function cards(news: News[]): Item[] {
         return [{ key, type: "model", model: e as unknown as Model }];
       case "ask": return [{ key, type: "ask", ask: e.ask, text: e.text, cost: e.cost, picture: e.picture, answer: news.find((x) => x.type === "answered" && x.ask === e.ask)?.yes }];
       case "picture": return [{ key, type: "picture", url: e.url, text: e.text }];
+      case "plate": return [{ key, type: "plate", plate: e.plate, name: e.name, url: e.picture }];
       case "job": return [{ key, type: "job", job: e.job }];
       case "print": return [{ key, type: "print", job: e.job, ticket: e.ticket }];
       default: return [];
@@ -92,7 +94,7 @@ export function useChat(id: string, at?: string) {
       const e = data as News;
       if (type === "working") setWorking(e.text);
       else if (type === "note") setNote(e.text);
-      else if (["model", "ask", "answered", "picture", "job", "print"].includes(type)) {
+      else if (["model", "ask", "answered", "picture", "plate", "job", "print"].includes(type)) {
         setNews((o) => (o.some((x) => x.at === e.at && x.type === e.type && x.call === e.call) ? o : [...o, e]));      // a rejoined answer starts over
         if (type === "print" || type === "job") void queries.invalidateQueries({ queryKey: ["/api/jobs"] });
       }

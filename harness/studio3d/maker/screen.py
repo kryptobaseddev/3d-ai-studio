@@ -1,6 +1,6 @@
 """What the person has open while they talk, told to Claude in a line or two.
 
-The page names it: print:JOB, file:UPLOAD, design:ID, spool:ID, or the name of a screen. It only ever becomes words here;
+The page names it: print:JOB, plate:ID, file:UPLOAD, design:ID, spool:ID, or the name of a screen. It only ever becomes words here;
 the tools look things up again for themselves.
 """
 from __future__ import annotations
@@ -12,9 +12,9 @@ import re
 from ..easy import about
 
 SCREENS = {"prints": "My prints, the list of every print made ready", "printers": "the Printers screen", "printing": "the Printing screen, with what "
-           "every printer is doing now", "spools": "the Filament screen, with every spool and printer slot", "designs": "the list of ready-made designs",
+           "every printer is doing now", "plates": "the list of build plates", "spools": "the Filament screen, with every spool and printer slot", "designs": "the list of ready-made designs",
            "find": "the search for models on other sites", "settings": "Settings"}
-ITEM = re.compile(r"(print|file|design|spool):([^\x00-\x1f\[\]]{1,160})")
+ITEM = re.compile(r"(print|plate|file|design|spool):([^\x00-\x1f\[\]]{1,160})")
 
 
 def plan(out: str, job: str) -> dict:
@@ -50,6 +50,13 @@ def looking(out: str, at) -> str | None:
             what = _print(out, ref)
         except (OSError, ValueError, KeyError):
             return None
+    elif kind == "plate":
+        from .. import plate as plates
+        try:
+            p = plates.read(out, ref)
+        except (OSError, ValueError, KeyError):
+            return None
+        what = f"the build plate {json.dumps(p['name'])}, id {p['id']}, for the {p['printer']['model']}, holding " + json.dumps([o["name"] for o in p["objects"]][:20])
     elif kind == "design":
         from .. import tools
         try:

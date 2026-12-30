@@ -15,7 +15,7 @@ const SMALL = "(max-width: 767px)";
 /** The chat beside every page. It knows what the page shows, and the page follows what it changes. */
 export function Dock() {
   const place = useRouterState({ select: (s) => s.location });
-  const { open, busy, say } = useDock();
+  const { open, busy, say, carry } = useDock();
   const [id, setId] = useState<string | null>(null);
   const [used, setUsed] = useState(false);
   const [text, setText] = useState("");
@@ -27,6 +27,7 @@ export function Dock() {
   const close = () => { setDock({ open: false }); requestAnimationFrame(() => button.current?.focus()); };
 
   useEffect(() => { setId(localStorage.getItem(KEY)); }, []);
+  useEffect(() => { if (carry) { pick(carry); setDock({ carry: "" }); } }, [carry]);      // the talk goes along to the page it led to
   useEffect(() => { if (say) { setText(say); setDock({ say: "" }); } }, [say]);
   useEffect(() => { if (matchMedia(SMALL).matches) setDock({ open: false }); }, [place.pathname]);        // a link in the chat leads to a page behind it
   useEffect(() => {
@@ -70,7 +71,7 @@ function Talk({ id, seen, box, open, gone }: { id: string; seen: Seen | null; bo
   useEffect(() => { if (chat.gone) gone(); }, [chat.gone]);
   const view = <Preview chat={chat} picked={picked} unpick={() => setPicked(null)} more={!big && <Change open={() => setBig(true)} />} />;
   return <>
-    {now && open && !big && <div className="dock-view">{view}</div>}
+    {now && open && !big && !seen?.at.startsWith("plate:") && <div className="dock-view">{view}</div>}
     <Lines chat={chat} pick={(v) => setPicked(v === now?.version ? null : v)} />
     <Sees seen={seen} />
     <Composer {...box} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />

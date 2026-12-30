@@ -1,5 +1,5 @@
 import { TextPart } from "@tanstack/ai-react/ui";
-import { CircleNotch, Cube, NotePencil, Printer, SlidersHorizontal } from "@phosphor-icons/react";
+import { CircleNotch, Cube, NotePencil, PaintBrush, Printer, SlidersHorizontal } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +16,7 @@ import { Composer } from "./Composer";
 import { Using } from "./Connect";
 import { modelsOf, Preview } from "./Preview";
 import { Learned, ShowCard } from "./ShowCard";
+import { setDock } from "./dockState";
 import { useDials } from "./useDials";
 
 export function Conversation({ id }: { id: string }) {
@@ -83,6 +84,8 @@ function Line({ item, over, models, chat, pick }: { item: Item; over: boolean; m
       <section className="card ask">{item.picture && <img src={item.picture} alt="The picture this is about" />}<p>{item.text}</p>{item.cost && <p className="soft">Cost: {item.cost}</p>}
         {item.answer === undefined ? <div className="row"><Button kind="main" busy={answer.busy} onClick={() => void answer.run(true)}>Yes, go ahead</Button><Button disabled={answer.busy} onClick={() => void answer.run(false)}>No</Button></div>
           : <p className="soft">You said {item.answer ? "yes" : "no"}.</p>}<ErrorNote>{answer.error}</ErrorNote></section>);
+    case "plate": return (
+      <Link className="model-line" to="/plate/$id" params={{ id: item.plate }} onClick={() => setDock({ carry: chat.id })}><img src={item.url} alt="" /><span><b>{item.name}</b><small>Open the plate</small></span></Link>);
     case "job": return <div><Link className="btn" to="/prints/$job" params={{ job: item.job }}><Printer size={20} />See how it will print</Link></div>;
     case "print": return <Go job={item.job} last={chat.items.findLast((i) => i.type === "print" && i.job === item.job) === item} />;
     case "picture": return <img className="picture" src={item.url} alt={item.text} title={item.text} />;
@@ -106,6 +109,7 @@ export function Options({ m, chat }: { m: Model; chat: Chat }) {
     {!!m.checks?.length && <ul className="notes">{m.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
     <div className="row">
       {m.upload && <Link className="btn main" to="/print" search={{ upload: m.upload }}><Printer size={20} />Print this</Link>}
+      {m.stl && <Link className="btn" to="/plate" search={{ from: `design:${chat.id}` }} onClick={() => setDock({ carry: chat.id })}><PaintBrush size={20} />Paint and arrange</Link>}
       {(m.color_3mf ?? m.stl) && <a className="btn" href={m.color_3mf ?? m.stl} download>Save the file</a>}
     </div>
   </>;
