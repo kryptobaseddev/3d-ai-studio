@@ -1,10 +1,12 @@
 """Any model file, a plain goal, a print-ready job, and a person's yes before it prints."""
 from __future__ import annotations
 
+import glob
 import json
 import mimetypes
 import os
 import shutil
+import time
 from urllib.parse import unquote
 
 from ...easy import pipeline, printer, settings, sources
@@ -31,10 +33,76 @@ def _jobs(req: Request) -> dict:
                     p = json.load(f)
                 p.pop("dir", None)
                 p["waiting"] = printer.waiting(e.path)
-                jobs.append({**p, "made": os.stat(f.name).st_mtime})
+                made = os.stat(f.name).st_mtime
+                jobs.append({**p, "made": made, "hidden": is_hidden(e.path, made)})
             except (OSError, ValueError):
                 continue
-    return {"jobs": sorted(jobs, key=lambda j: -j["made"])[:60]}
+    return {"jobs": sorted(jobs, key=lambda j: -j["made"])}
+
+
+def is_hidden(folder: str, made: float) -> bool:
+    """Hidden by a person. Making it again brings it back."""
+    try:
+        return os.stat(os.path.join(folder, ".hidden")).st_mtime >= made
+    except OSError:
+        return False
+
+
+def _picked(req: Request) -> tuple[list[str], list[str]]:
+    """The folders a person picked: jobs, and designs made by agents. All must exist, or nothing is touched."""
+    from . import designs
+    d = req.json()
+    jobs = [req.app.job_dir(j) for j in d.get("jobs") or []]
+    if not all(os.path.isfile(os.path.join(j, "plan.json")) for j in jobs):
+        raise FileNotFoundError("that print is gone")
+    return jobs, [designs.find(req.app, x) for x in d.get("designs") or []]
+
+
+def _hide(req: Request) -> dict:
+    jobs, made = _picked(req)
+    for folder in jobs + made:
+        p = os.path.join(folder, ".hidden")
+        if req.json().get("on") is True:
+            with open(p, "w"):
+                os.utime(p, (time.time() + 1,) * 2)
+        elif os.path.exists(p):
+            os.remove(p)
+    return {"changed": len(jobs + made)}
+
+
+def _delete(req: Request) -> dict:
+    """Removes the files for good. Only the page can ask for this; there is no agent tool for it."""
+    from . import designs
+    jobs, made = _picked(req)
+    if not all(designs.removable(req.app, m) for m in made):
+        raise ValueError("one of these was made outside the app, so the app won't delete it. Hide it instead")
+    if not req.app.lock.acquire(timeout=5):
+        raise ValueError("the app is getting a print ready. Try again when it is done")
+    try:
+        sources_ = set()
+        for j in jobs:
+            with open(os.path.join(j, "plan.json"), encoding="utf-8") as f:
+                sources_.add(json.load(f).get("source"))
+        for folder in jobs + made:
+            shutil.rmtree(folder)
+        for name in sources_ - {None} - {x.get("source") for x in _jobs(req)["jobs"]}:
+            _drop_upload(req.app, name)
+    finally:
+        req.app.lock.release()
+    return {"deleted": len(jobs + made)}
+
+
+def _drop_upload(app, name: str) -> None:
+    """The app's own copy of the model, once no print uses it. One a chat made stays, because the chat still offers it."""
+    word = json.dumps(name)
+    for log in glob.glob(os.path.join(glob.escape(app.out), "_maker", "*", "events.jsonl")):
+        with open(log, encoding="utf-8") as f:
+            if word in f.read():
+                return
+    base = os.path.basename(name)
+    for p in (os.path.join(app.uploads, base), os.path.join(app.uploads, base + ".as-is"), os.path.join(app.out, "_find", "sources", base + ".json")):
+        if os.path.isfile(p):
+            os.remove(p)
 
 
 def _file(req: Request) -> Response:
@@ -102,6 +170,8 @@ def _refuse(req: Request) -> dict:
 FEATURE = Feature("printing", {
     "GET /api/home": _home,
     "GET /api/jobs": _jobs,
+    "POST /api/jobs/hide": _hide,
+    "POST /api/jobs/delete": _delete,
     "GET /files/*": _file,
     "POST /api/upload": _upload,
     "GET /api/upload": _view,

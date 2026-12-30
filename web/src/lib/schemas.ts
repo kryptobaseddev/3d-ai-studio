@@ -32,7 +32,7 @@ export const Job = z.object({
   job: z.string(), source: z.string(), printer: z.string(), material: z.string(), goal: z.string(), made: z.number(), size_mm: z.array(z.number()),
   slice: z.object({ sliced: z.boolean(), reason: z.string().nullish(), print_time: z.string().nullish(), filament_g: z.number().nullish() }),
   files: z.object({ preview: z.string().nullish() }), settings: z.object({ process: z.string(), filament: z.string() }),
-  notes: z.array(z.string()), issues: z.array(z.string()), waiting: Ask.nullish(),
+  notes: z.array(z.string()), issues: z.array(z.string()), waiting: Ask.nullish(), hidden: z.boolean(),
 });
 export type Job = z.infer<typeof Job>;
 export const jobs = load("/api/jobs", z.object({ jobs: z.array(Job) }));

@@ -112,7 +112,7 @@ function Start({ p, s }: { p: Saved; s: Live }) {
     await api("/api/printer/allow", { name: p.name, on });
     await Promise.all([qc.invalidateQueries({ queryKey: printers.queryKey }), qc.invalidateQueries({ queryKey: ["/api/home"] })]);
   });
-  if (s.developer_mode) return <><Switch label="Start prints from this app" help="It asks you every time before anything prints." checked={p.allow_start} onChange={(v) => void set.run(v)} /><ErrorNote>{set.error}</ErrorNote></>;
+  if (s.developer_mode) return <><Switch label="Start prints from this app" help="It still asks you before each print." checked={p.allow_start} onChange={(v) => void set.run(v)} /><ErrorNote>{set.error}</ErrorNote></>;
   if (s.developer_mode === null) return null;
   return (
     <details><summary>Control it from here too</summary>
@@ -131,7 +131,7 @@ export function Printers() {
     <Page title="Printers" action={data?.printers.length ? add : undefined}>
       <ErrorNote>{error?.message}</ErrorNote>
       {!data && !error && <Skeleton rows={2} height={200} />}
-      {data && !data.printers.length && <Empty icon={<Printer />} title="Connect your first printer" action={add}>The app looks for it on your network. Then you can see what it is printing, what filament is loaded and how long is left.</Empty>}
+      {data && !data.printers.length && <Empty icon={<Printer />} title="Connect your first printer" action={add} />}
       <div className="p-list">{data?.printers.map((p) => <Card key={p.name} printer={p} materials={data.materials} />)}</div>
       {adding && <ConnectPrinter onClose={() => setAdding(false)} />}
     </Page>
