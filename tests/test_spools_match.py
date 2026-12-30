@@ -199,7 +199,7 @@ def test_the_persons_own_catalog_is_read_and_a_broken_one_is_named(both, tmp_pat
         assert kind == "no" and "filament-catalog.json is not valid JSON" in why
 
 
-def test_colour_codes_from_bambu_studio(both, tmp_path, monkeypatch):
+def test_color_codes_from_bambu_studio(both, tmp_path, monkeypatch):
     f = tmp_path / "BBL" / "filament"
     f.mkdir(parents=True)
     (f / "filaments_color_codes.json").write_text(json.dumps({"data": [

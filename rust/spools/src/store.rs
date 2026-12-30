@@ -204,7 +204,7 @@ pub fn grams(v: &Value, what: &str, zero_ok: bool) -> Res<f64> {
 fn color(v: &Value) -> Res<String> {
     let s = or_text(v).trim().trim_start_matches('#').to_uppercase();
     if s.len() != 6 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return no("colour must look like #1A2B3C");
+        return no("color must look like #1A2B3C");
     }
     Ok(format!("#{s}"))
 }
@@ -215,7 +215,7 @@ fn more_colors(v: &Value) -> Res<Value> {
         Value::String(s) => s.split(',').map(|x| json!(x)).collect(),
         Value::Array(a) => a.clone(),
         v if !truthy(v) => vec![],
-        _ => return no("colour must look like #1A2B3C"),
+        _ => return no("color must look like #1A2B3C"),
     };
     let v = v
         .iter()
@@ -223,7 +223,7 @@ fn more_colors(v: &Value) -> Res<Value> {
         .map(color)
         .collect::<Res<Vec<_>>>()?;
     if v.len() > 5 {
-        return no("at most 6 colours on one spool");
+        return no("at most 6 colors on one spool");
     }
     Ok(if v.is_empty() { Value::Null } else { json!(v.join(",")) })
 }
@@ -1140,7 +1140,7 @@ pub fn adopt(ctx: &Ctx, printer: &Value, slot_name: &Value, d: &Obj) -> Res {
     get(ctx, &json!(id))
 }
 
-/// Take in a printer's report: recognise Bambu tags, count them down, notice swaps.
+/// Take in a printer's report: recognize Bambu tags, count them down, notice swaps.
 pub fn sync(ctx: &Ctx, printer: &Value, report: &Obj) -> Res {
     let view = ams::slots(report)?;
     let cat = catalog::open(ctx)?;
