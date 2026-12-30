@@ -6,25 +6,10 @@ import { useAction } from "../../lib/hooks";
 import { printers, type Live, type Saved, type Slot } from "../../lib/schemas";
 import { duration } from "../../lib/text";
 import { Button, Choices, Empty, ErrorNote, Field, Page, Sheet, Skeleton, Switch } from "../../ui";
+import { CameraView } from "./CameraView";
 import { ConnectPrinter } from "./Connect";
 import { useLive } from "./live";
 import "./printers.css";
-
-const q = encodeURIComponent;
-
-function CameraView({ name }: { name: string }) {
-  const [src] = useState(() => `/api/printer/camera.mjpg?name=${q(name)}&t=${Date.now()}`);
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string>();
-  // a broken <img> can't say why, so ask for one picture to get the reason
-  const why = () => void api("/api/printer/read", { name, what: "camera" })
-    .then(() => setError("The camera stopped. Hide it and open it again."), (e: Error) => setError(e.message));
-  if (error) return <ErrorNote>{error}</ErrorNote>;
-  return <>
-    {!ready && <div className="skeleton cam" role="status" aria-label="Loading the camera" />}
-    <img className="cam" hidden={!ready} src={src} alt={`Live view from ${name}`} onLoad={() => setReady(true)} onError={why} />
-  </>;
-}
 
 function SetSlot({ printer, slot, materials, onClose }: { printer: string; slot: Slot; materials: string[]; onClose: () => void }) {
   const [material, setMaterial] = useState(materials.includes(slot.material ?? "") ? slot.material! : materials[0]);
