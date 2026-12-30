@@ -8,7 +8,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
 
 import pytest
 
@@ -17,7 +16,8 @@ from studio3d.bambu import state  # noqa: E402
 from studio3d.bambu.discover import parse  # noqa: E402
 from studio3d.bambu.link import CAM, FTPS, MQTT, PrinterError  # noqa: E402
 from studio3d.easy import printer  # noqa: E402
-from studio3d.easy.server import Studio  # noqa: E402
+from studio3d.app.features.printers import FEATURE  # noqa: E402
+from studio3d.app.web import Request  # noqa: E402
 
 SERIAL, CODE = "039TESTSERIAL01", "s3cretcode"
 JPEG = b"\xff\xd8" + b"picture" * 900 + b"\xff\xd9"
@@ -420,18 +420,20 @@ def test_drying_protects_other_filament(fake):
 
 # ---- through the page and the agent tools
 
-def test_page_streams_status_and_camera(fake, tmp_path):
-    s = Studio(0, str(tmp_path / "out"), str(tmp_path))
-    threading.Thread(target=s.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{s.server_address[1]}/api/printer/"
-    try:
-        with urllib.request.urlopen(base + "live?name=Small", timeout=10) as r:
-            assert json.loads(r.readline()[6:])["state_text"] == "Ready"
-        with urllib.request.urlopen(base + "camera.mjpg?name=Small", timeout=10) as r:
-            assert r.headers["Content-Type"].startswith("multipart/") and b"\xff\xd8" in r.read(400)
-    finally:
-        s.shutdown()
-        s.server_close()
+def ask(route, query=None, **body):
+    method, path = route.split()
+    return FEATURE.find(method, path)(Request(method, path, query or {}, {}, json.dumps(body).encode(), None))
+
+
+def test_screen_gets_live_status_and_camera(fake):
+    a = ask("GET /api/printers/live", {"name": "Small"})
+    assert a["state_text"] == "Ready"
+    threading.Timer(0.2, fake.push, [{"command": "push_status", "mc_percent": 9, "gcode_state": "RUNNING"}]).start()
+    b = ask("GET /api/printers/live", {"name": "Small", "after": str(a["version"])})
+    assert b["progress_percent"] == 9 and b["version"] > a["version"]
+    assert ask("GET /api/printers/camera", {"name": "Small"}).body == JPEG
+    ask("POST /api/printers/remove", name="Small")
+    assert ask("GET /api/printers")["printers"] == []
 
 
 def test_agents_can_read_but_only_request_prints(fake):

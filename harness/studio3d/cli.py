@@ -643,14 +643,24 @@ def cmd_plan(args) -> int:
     return _emit({"error": f"unknown plan action {args.action!r}"}, ok=False)
 
 
+def cmd_app(args) -> int:
+    """The web app: `serve` runs it, `pair` prints a sign-in code for a phone or browser."""
+    from .app import auth
+    if args.action == "pair":
+        return _emit({"code": auth.new_code(10), "good_for_minutes": 10})
+    from .app.server import serve
+    serve(args.port, args.out, args.host)
+    return 0
+
+
 def cmd_easy(args) -> int:
     """Easy printing: any model + a plain goal -> ready for Bambu Studio."""
     from .easy import pipeline, printer, sources
     a = args.action
     try:
         if a == "serve":
-            from .easy.server import serve
-            serve(args.port, args.out)
+            from .app.server import serve
+            serve(args.port, args.out, args.host)
             return 0
         if a == "prepare":
             pull = [float(x) for x in args.pull.split(",")] if args.pull else None
@@ -872,6 +882,13 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--out", help="output path for 'new'")
     pl.set_defaults(func=cmd_plan)
 
+    ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
+    ap.add_argument("action", choices=["serve", "pair"])
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets phones on your network reach it")
+    ap.add_argument("--out", default="output/easy")
+    ap.set_defaults(func=cmd_app)
+
     ez = sub.add_parser("easy", help="easy Bambu printing: orient, snap-off fins, tuned settings, printer link")
     ez.add_argument("action", choices=["prepare", "serve", "links", "downloads", "open", "printers", "status",
                                        "filaments", "camera", "pause", "resume", "cancel", "speed", "light", "dry", "discover",
@@ -890,6 +907,7 @@ def build_parser() -> argparse.ArgumentParser:
     ez.add_argument("--name")
     ez.add_argument("--save", help="where to save a camera picture")
     ez.add_argument("--port", type=int, default=8765)
+    ez.add_argument("--host", default="127.0.0.1")
     ez.add_argument("--out", default="output/easy")
     ez.set_defaults(func=cmd_easy)
 

@@ -135,11 +135,26 @@ def draw_preview(mesh: trimesh.Trimesh, path: str, width: int = 720) -> None:
     Image.fromarray(img).filter(ImageFilter.MedianFilter(5)).save(path)   # fills missed pixels
 
 
+def bambu_exe() -> str | None:
+    """Bambu Studio on this computer, or the copy inside the container (STUDIO3D_BAMBU)."""
+    from ..slicer import _macos_app_path
+    exe = os.environ.get("STUDIO3D_BAMBU") or _macos_app_path("bambustudio")
+    return exe if exe and os.path.exists(exe) and settings.profiles_dir() else None
+
+
+def slicer_status() -> dict:
+    return {"ready": bool(bambu_exe()), "where": "container" if os.path.exists("/.dockerenv") else "computer"}
+
+
+def can_open() -> bool:
+    return bool(shutil.which("open") and bambu_exe())
+
+
 def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dict:
     """Slice with the installed Bambu Studio, keeping OUR orientation."""
-    from ..slicer import _macos_app_path, _parse_gcode_text, _read_gcode_from_3mf, _run
-    exe = os.environ.get("STUDIO3D_BAMBU") or _macos_app_path("bambustudio")
-    if not exe or not os.path.exists(exe) or not settings.profiles_dir():
+    from ..slicer import _parse_gcode_text, _read_gcode_from_3mf, _run
+    exe = bambu_exe()
+    if not exe:
         return {"sliced": False, "reason": "Bambu Studio was not found on this computer."}
     job = os.path.abspath(job)
     prof = settings.write_slicer_profiles(printer, preset, job)

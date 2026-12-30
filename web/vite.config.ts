@@ -1,36 +1,28 @@
-import { defineConfig, type Plugin } from "vite";
+import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
-import { createReadStream, existsSync, statSync } from "node:fs";
-import { resolve, extname } from "node:path";
+import { defineConfig, type Plugin } from "vite";
 
-// Dev-only: serve the harness output/ folder directly at /output/* so the agent
-// can regenerate models and the user sees them LIVE (the app polls manifest.json)
-// with no copy/sync step. The production build uses the synced public/output.
-function serveOutput(): Plugin {
-  const root = resolve(__dirname, "../output");
-  const mime: Record<string, string> = {
-    ".json": "application/json", ".png": "image/png", ".stl": "model/stl",
-    ".glb": "model/gltf-binary", ".3mf": "model/3mf",
-  };
+// The app's name lives in one file, shared with the server.
+const brand = JSON.parse(readFileSync(new URL("../harness/studio3d/app/brand.json", import.meta.url), "utf8")) as { name: string; tagline: string };
+
+function branding(): Plugin {
+  const manifest = JSON.stringify({
+    name: brand.name, short_name: brand.name, description: brand.tagline, start_url: "/", display: "standalone",
+    background_color: "#121417", theme_color: "#121417",
+    icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+  });
   return {
-    name: "studio3d-serve-output",
-    apply: "serve",
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        const url = (req.url || "").split("?")[0];
-        if (!url.startsWith("/output/")) return next();
-        const file = resolve(root, decodeURIComponent(url.slice("/output/".length)));
-        if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) return next();
-        res.setHeader("Content-Type", mime[extname(file)] || "application/octet-stream");
-        res.setHeader("Cache-Control", "no-store"); // always fresh for live updates
-        createReadStream(file).pipe(res);
-      });
-    },
+    name: "branding",
+    transformIndexHtml: (html) => html.replace("%APP_NAME%", brand.name).replace("%APP_TAGLINE%", brand.tagline),
+    generateBundle() { this.emitFile({ type: "asset", fileName: "app.webmanifest", source: manifest }); },
+    configureServer(s) { s.middlewares.use("/app.webmanifest", (_q, r) => r.end(manifest)); },
   };
 }
 
+const target = process.env.APP_SERVER ?? "http://127.0.0.1:8765";
 export default defineConfig({
-  plugins: [react(), serveOutput()],
-  base: "./",
-  server: { port: 5173 },
+  plugins: [react(), branding()],
+  define: { __BRAND__: JSON.stringify(brand) },
+  server: { port: 5173, proxy: { "/api": target, "/files": target } },
+  build: { chunkSizeWarningLimit: 1100 },
 });

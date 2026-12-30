@@ -32,7 +32,7 @@ benchmark. A static React + three.js app previews results.
   - `spec.py` — `ModelSpec` + `PRINTER_PROFILES`
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job), `sources`, `printer` (saved printers, controls,
-    print tickets), `server` + `page.html` (loopback page). `printer.approve` may only be called
+    print tickets). Screens and API are in `app/`. `printer.approve` may only be called
     from the page: never expose it, or `start`, to the CLI or MCP. Tests: `tests/test_easy.py`.
   - `bambu/` — our own printer link: `state` (reports → one dict), `link` (MQTT, FTPS, camera, certificate
     pinning), `discover`. Other code gets the live connection with `easy.printer.link(name)`: `.raw` is the merged

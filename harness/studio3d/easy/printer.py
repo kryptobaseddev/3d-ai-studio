@@ -51,6 +51,18 @@ def save_printer(name: str, model: str, host: str, serial: str, access_code: str
     return {"saved": name}
 
 
+def remove_printer(name: str) -> dict:
+    _get(name)
+    cfg = load_config()
+    del cfg["printers"][name]
+    _write(cfg)
+    with _lock:
+        old = _links.pop(name, None)
+    if old:
+        old[1].close()
+    return {"removed": name}
+
+
 def list_printers() -> list[dict]:
     """Never includes the access code."""
     return [{"name": n, "model": p["model"], "allow_start": p.get("allow_start", False)}
