@@ -16,6 +16,7 @@ import threading
 import time
 from urllib.parse import urlparse
 
+from .. import keep
 from ..profiles import config_dir
 
 _lock = threading.RLock()
@@ -45,10 +46,7 @@ def _edit():
             fcntl.flock(lk, fcntl.LOCK_EX)
         d = _read()
         yield d
-        tmp = _path() + ".tmp"
-        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-            json.dump(d, f)
-        os.replace(tmp, _path())
+        keep.write_json(_path(), d, 0o600)
 
 
 MAIN = "main"                          # the first account, which every key made before there were others belongs to

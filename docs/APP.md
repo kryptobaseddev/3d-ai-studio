@@ -208,6 +208,54 @@ joined until Done, which makes the file again and remakes the print with its own
   apart with its own color, and `design.json` lists them.
 - Models over 600,000 triangles are refused, the same limit the other model tools have.
 
+## Restarts, crashes and being away
+
+The app may stop at any moment: an update, a crash, a power cut. The rule: **what can be finished is finished, and what may already have
+happened is never done again by itself.** Files are written with `keep.write` / `keep.write_json` (a new file, flushed, then put in place), so
+none is ever half written. Tests: `tests/test_restart.py` kills the real app; `tests/test_bambu.py` for printers.
+
+| What was going on | After a restart |
+|---|---|
+| A print on the printer | Carries on without us. The next reports pick it up, filament counting too |
+| A print being sent | Never sent again. Home and Printing say whether it did not start or may have |
+| Nozzle or bed left on | Still goes off at its time |
+| A model being made ready | Done again, once. The page finds it by the id it made up |
+| A chat answer | Written again from the last whole step, twice at most and within an hour. Later, a person presses "Finish it" |
+| A chat tool | Never run again by itself. Claude gets its result, or is told that it is unclear and to look first |
+| A Meshy job | Picked up by its number, so it is paid once |
+
+**For the printer code, in Python and Rust alike.** Two files in the settings folder, both 0600. Only the running app acts on them, once at its
+start (`printer.recover`), never the command line or an agent's own process:
+
+- `cooling.json`: `{printer: {"nozzle" | "bed": unix time}}`. Written when heat is set, removed when it is set to 0 or was turned off. At the
+  start each gets its timer back (at least 1 s, at most `HEAT_MINUTES`). When the time comes and the printer is busy, it is left alone. When it is
+  out of reach, again every 60 s, 30 times.
+- `sending.json`: `{printer: {printer, job, title, at, step}}`. `step` is `file` while the file goes over, then `start` just before the start
+  command. Removed however sending ends, so one that is still there was cut off by a restart: `file` means it did not start, `start` means nobody
+  knows. It goes away when the printer is seen printing that title, or when a person presses "Got it".
+- One approval is one attempt: the ticket loses its yes before the file is sent.
+- `track.expect` comes before the start command. When the printer clearly refuses it is taken back (`expect(name, "", [])`); after "did not confirm"
+  it stays. An error in it never stops the print.
+
+**Work with an id** (`app/work.py`): the page sends `work` (8 to 40 of a-z, 0-9) with `POST /api/prepare`, and can ask `GET /api/prepare?work=`. The
+same id twice is done once.
+
+**Chat.** `chats.db` has the messages up to the last whole step and a `doing` mark while an answer is written. The page asks `POST
+/api/chat/continue`. A message sent again with `Last-Event-ID` is a dropped connection, never a new message.
+
+**The server watches itself.** `app serve` starts the web server again when it stops or no longer answers; `docker/health.py` stops an app that has
+not answered for three minutes, so that Docker starts it afresh.
+
+**The page** (`web/src/lib/reach.ts`) asks `/health` every 30 seconds and whenever a request fails. While the server is away a bar says why (this
+device is offline, updating, starting, or unknown), what was loaded stays with its time, and nothing that changes something is sent, not even
+later. When it is back everything is asked for again, and a newer version is loaded unless the person has begun something. Give `Button` its
+`busy`, so it rests while the server is away.
+
+**Opening without the server.** `web/shell.mjs` writes the page and the list of files into `sw.js` at the end of a build. `lib/kept.ts` keeps who is
+signed in and the lists named in it, for the browser only, until they sign out. Add a list there when a screen should show without the
+server; never anything secret. Unsent text is kept by `lib/draft.ts`. Printers can't be reached from a browser, so controls, slicing and the chat need
+the server.
+
 ## Tests
 
 `python -m pytest tests`. `tests/test_app.py` and `tests/test_chat.py` run the real built server, so build `web/` first.

@@ -3,7 +3,9 @@ import { fetchServerSentEvents, useChat as useTanStackChat, type UIMessage } fro
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
-import { api, ApiError } from "../../lib/api";
+import { api, ApiError, brand } from "../../lib/api";
+import { draft, saveDraft } from "../../lib/draft";
+import { look, reach, useBack } from "../../lib/reach";
 import type { Licence } from "../find/types";
 import type { Param as Setting } from "../tools/catalog";
 import { Show } from "./show";
@@ -32,9 +34,32 @@ export type Item = Body & { key: string };
 type News = { type: string; at: number; call: string | null } & Record<string, any>;
 
 /** A model carries its name after the #, for the card in the talk. */
-const link = (f: Attachment) => `/api/maker/file?attachment=${f.id}${f.photo ? "" : `#${encodeURIComponent(f.name.slice(0, 80))}`}`;
+export const link = (f: Attachment) => `/api/maker/file?attachment=${f.id}${f.photo ? "" : `#${encodeURIComponent(f.name.slice(0, 80))}`}`;
 const named = (u: string) => { try { return decodeURIComponent(u.split("#")[1] ?? "") || "3D file"; } catch { return "3D file"; } };
-const connection = fetchServerSentEvents("/api/chat", { headers: { "X-App": "1" } });
+
+/** A chat's line to the server. `lost`: it broke, so the chat has to be opened again. `cut`: a restart cut the last answer off, and it won't
+ * carry on by itself. An answer that was cut off a moment ago does, here, before the page shows the chat. */
+function line(lost: () => void, cut: (yes: boolean) => void) {
+  const get = async (url: RequestInfo | URL, init?: RequestInit) => {
+    let r: Response;
+    try { r = await fetch(url, init); } catch (e) { if (!init?.signal?.aborted) lost(); throw e; }
+    if ([410, 502, 503, 504].includes(r.status)) lost();
+    const chat = new URL(String(url), location.href).searchParams.get("threadId");
+    if (!chat || !r.ok) return r;
+    let d = await r.json();
+    if (d.cutOff?.again) {
+      const runId = await carryOn(chat).catch(() => undefined);
+      if (runId) d = { ...d, activeRun: { runId }, cutOff: null };
+      else if (runId === null) d = await fetch(url, init).then((x) => x.json());         // it had just finished
+    }
+    cut(!!d.cutOff);
+    return Response.json(d);
+  };
+  const base = fetchServerSentEvents("/api/chat", { headers: { "X-App": "1" }, fetchClient: get as typeof fetch });
+  const heard = async function* <T,>(from: AsyncIterable<T>, signal?: AbortSignal) { try { yield* from; } catch (e) { if (!signal?.aborted && !("status" in (e as object))) lost(); throw e; } };
+  return { ...base, connect: (...a: Parameters<typeof base.connect>) => heard(base.connect(...a), a[2]), joinRun: (...a: Parameters<typeof base.joinRun>) => heard(base.joinRun(...a), a[1]) };
+}
+const carryOn = (chat: string) => api<{ runId: string | null }>("/api/chat/continue", { chat }).then((r) => r.runId);
 
 /** One tool's news as cards. An answered question stays one card. */
 function cards(news: News[]): Item[] {
@@ -98,15 +123,32 @@ export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
   return [...out, ...cards(after.get(null) ?? [])];
 }
 
-/** One conversation. The server keeps it, so it can be opened on any device, even while Claude is still working.
+/** What was sent last, until the server is known to have it. If it never arrived it goes back into the box. */
+const sentKey = (id: string) => `sent-${id}`;
+type Sent = { text: string; files: Attachment[] };
+
+/** One conversation. The server keeps it, so it can be opened on any device, even while Claude is still working. `again` opens it anew.
  * `at` is what the person has on screen, when that is more than the chat. */
-export function useChat(id: string, at?: string) {
+export function useChat(id: string, again: () => void, box: string, at?: string) {
   const [news, setNews] = useState<News[]>([]);
   const [working, setWorking] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cut, setCut] = useState(false);
   const queries = useQueryClient();
+  const broken = useRef(false), left = useRef(false);
+  // the server was away, or the line broke while it was up. A moment's rest, so a line that keeps breaking doesn't spin
+  const mend = useCallback(async () => {
+    while (!left.current && broken.current && !(await look())) {
+      if (reach().away) return;                   // told again when it is back
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+    setTimeout(() => { if (!left.current && broken.current) again(); }, 1500);
+  }, [again]);
+  useBack(() => void mend());
+  useEffect(() => { left.current = false; return () => { left.current = true; }; }, []);
+  const [connection] = useState(() => line(() => { broken.current = true; void mend(); }, setCut));
 
   const reload = useCallback(() => api<{ events: News[] }>(`/api/maker/made?chat=${encodeURIComponent(id)}`)
     .then((r) => setNews(r.events), (e) => { if (e instanceof ApiError && [400, 404].includes(e.status)) setGone(true); else setError((e as Error).message); }), [id]);
@@ -133,10 +175,23 @@ export function useChat(id: string, at?: string) {
 
   const items = useMemo(() => [...lines(chat.messages, news), ...(note ? [{ key: "note", type: "error" as const, text: note }] : [])], [chat.messages, news, note]);
   const send = async (text: string, files: Attachment[], on = at) => {
-    setNote(null); setError(null);
+    if (reach().away) throw new ApiError(`Can't reach ${brand.name} right now. What you wrote is kept.`, 0);
+    setNote(null); setError(null); setCut(false);
+    saveDraft(sentKey(id), { text, files } satisfies Sent);
     const content: ContentPart[] = [...files.map((f) => ({ type: f.photo ? "image" : "document", source: { type: "url", value: link(f) } }) as ContentPart), ...(text ? [{ type: "text", content: text } as ContentPart] : [])];
     void chat.sendMessage({ content }, on ? { body: { at: on } } : undefined);
   };
+
+  // did the last message arrive? Only the server's own copy of the chat can tell
+  useEffect(() => {
+    if (chat.isHydrating || chat.isLoading || chat.error) return;
+    const sent = draft<Sent | null>(sentKey(id), null);
+    if (!sent) return;
+    saveDraft(sentKey(id), "");
+    const last = chat.messages.findLast((m) => m.role === "user");
+    const there = last?.parts.some((p) => p.type === "text" && p.content === sent.text) || (!sent.text && !!last);
+    if (!there && !draft(box, "")) { saveDraft(box, sent.text); saveDraft(`${box}-files`, sent.files); }
+  }, [id, box, chat.isHydrating, chat.isLoading, chat.error, chat.messages]);
 
   const opened = useRef(false);
   useEffect(() => {
@@ -148,7 +203,9 @@ export function useChat(id: string, at?: string) {
   });
 
   return {
-    id, items, busy, ready: !chat.isHydrating, gone, working, error: error ?? chat.error?.message ?? null, send,
+    id, items, busy, cut: cut && !busy, ready: !chat.isHydrating, gone, working, error: broken.current ? null : error ?? chat.error?.message ?? null, send,
+    /** Finish an answer that a restart cut off. */
+    carryOn: async () => { await carryOn(id); again(); },
     stop: () => api("/api/chat/stop", { chat: id }).catch((e) => setError(e.message)),
     answer: async (ask: string, yes: boolean) => { await api("/api/maker/answer", { ask, yes }); },
     adjust: async (params: Record<string, unknown>) => { await api("/api/maker/adjust", { chat: id, params }); await reload(); },

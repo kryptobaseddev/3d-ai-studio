@@ -5,6 +5,7 @@ import { jobs, now, type Glance } from "../../lib/schemas";
 import { duration, nice } from "../../lib/text";
 import { Empty, ErrorNote, Page, Skeleton } from "../../ui";
 import { ApprovePrint } from "../prints/Approve";
+import { CutOff } from "./CutOff";
 import { Running } from "./Running";
 import "../home/home.css";
 
@@ -23,6 +24,7 @@ export function Printing() {
     <Page title="Printing">
       <ErrorNote>{!data && error?.message}</ErrorNote>
       {!data && !error && <Skeleton rows={1} height={300} />}
+      <CutOff />
       {waiting.map((j) => <ApprovePrint key={j.waiting!.ticket} job={j} ask={j.waiting!} done={() => void refetch()} />)}
       {busy.map((p) => <Running key={p.name} name={p.name} watch />)}
       {data && !busy.length && !waiting.length && <Empty icon={<Cube />} title={data.printers.length ? "Nothing is printing" : "No printer connected"}

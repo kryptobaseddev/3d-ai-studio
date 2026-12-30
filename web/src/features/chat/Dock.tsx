@@ -1,7 +1,8 @@
 import { ArrowsOutSimple, ChatCircleDots, CircleNotch, NotePencil, X } from "@phosphor-icons/react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { brand } from "../../lib/api";
+import { saveDraft } from "../../lib/draft";
 import { Sheet } from "../../ui";
 import { Change, Lines, Options } from ".";
 import { begin, useChat, type Attachment } from "./chat";
@@ -18,7 +19,6 @@ export function Dock() {
   const { open, busy, say, carry } = useDock();
   const [id, setId] = useState<string | null>(null);
   const [used, setUsed] = useState(false);
-  const [text, setText] = useState("");
   const panel = useRef<HTMLElement>(null), button = useRef<HTMLButtonElement>(null);
   const away = place.pathname === "/" || place.pathname.startsWith("/chat/");      // the chat is the page there
   const shown = open && !away;
@@ -28,7 +28,7 @@ export function Dock() {
 
   useEffect(() => { setId(localStorage.getItem(KEY)); }, []);
   useEffect(() => { if (carry) { pick(carry); setDock({ carry: "" }); } }, [carry]);      // the talk goes along to the page it led to
-  useEffect(() => { if (say) { setText(say); setDock({ say: "" }); } }, [say]);
+  useEffect(() => { if (say) { saveDraft(id ?? "new", say); setDock({ say: "" }); } }, [say]);
   useEffect(() => { if (matchMedia(SMALL).matches) setDock({ open: false }); }, [place.pathname]);        // a link in the chat leads to a page behind it
   useEffect(() => {
     if (!shown) return;
@@ -42,8 +42,9 @@ export function Dock() {
   }, [shown]);
 
   if (away) return null;
+  const [n, again] = useReducer((x: number) => x + 1, 0);
   const start = async (t: string, files: Attachment[]) => pick(await begin(t, files, seen?.at));
-  const box = { label: `Ask ${brand.name}`, placeholder: "Ask or tell me what to change", text, setText };
+  const box = { label: `Ask ${brand.name}`, placeholder: "Ask or tell me what to change", draft: id ?? "new" };
   return <>
     {!open && <button ref={button} type="button" className="dock-open" aria-label={busy ? `${brand.name} is working. Open the chat` : `Ask ${brand.name}`} onClick={() => setDock({ open: true })}>
       {busy ? <CircleNotch className="spin" size={26} aria-hidden /> : <ChatCircleDots size={28} weight="fill" aria-hidden />}</button>}
@@ -52,7 +53,7 @@ export function Dock() {
         {id && <button type="button" className="shut" aria-label="New chat" title="New chat" onClick={() => pick(null)}><NotePencil size={22} aria-hidden /></button>}
         {id && <Link to="/chat/$chatId" params={{ chatId: id }} className="shut" aria-label="Open as a page" title="Open as a page"><ArrowsOutSimple size={22} aria-hidden /></Link>}
         <button type="button" className="shut" aria-label="Close" onClick={close}><X size={22} aria-hidden /></button></header>
-      {id ? <Talk key={id} id={id} seen={seen} box={box} open={open} gone={() => pick(null)} />
+      {id ? <Talk key={`${id} ${n}`} again={again} id={id} seen={seen} box={box} open={open} gone={() => pick(null)} />
         : <><div className="lines"><Ideas seen={seen} pick={(t) => void start(t, [])} /></div><Sees seen={seen} /><Composer {...box} send={start} /></>}
     </aside>}
   </>;
@@ -62,8 +63,8 @@ const Sees = ({ seen }: { seen: Seen | null }) => (seen?.label ? <p className="s
 const Ideas = ({ seen, pick }: { seen: Seen | null; pick: (t: string) => void }) => (
   <ul className="ideas">{(seen?.ideas ?? []).map((t) => <li key={t}><button type="button" onClick={() => pick(t)}>{t}</button></li>)}</ul>);
 
-function Talk({ id, seen, box, open, gone }: { id: string; seen: Seen | null; box: { label: string; placeholder: string; text: string; setText: (s: string) => void }; open: boolean; gone: () => void }) {
-  const chat = useChat(id, seen?.at);
+function Talk({ id, again, seen, box, open, gone }: { id: string; again: () => void; seen: Seen | null; box: { label: string; placeholder: string; draft: string }; open: boolean; gone: () => void }) {
+  const chat = useChat(id, again, id, seen?.at);
   const [big, setBig] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const now = modelsOf(chat.items).at(-1);

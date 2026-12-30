@@ -14,6 +14,8 @@ import secrets
 import threading
 import time
 
+from .. import keep
+
 TTL = 30 * 60
 _lock = threading.Lock()
 
@@ -41,10 +43,7 @@ def _path(root: str, aid: str) -> str:
 
 
 def _write(root: str, a: dict) -> None:
-    tmp = _path(root, a["id"]) + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(a, f)
-    os.replace(tmp, _path(root, a["id"]))
+    keep.write_json(_path(root, a["id"]), a)
 
 
 def _all(root: str) -> list[dict]:

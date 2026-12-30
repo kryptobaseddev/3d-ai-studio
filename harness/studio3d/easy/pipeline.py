@@ -13,7 +13,7 @@ from urllib.parse import quote
 import numpy as np
 import trimesh
 
-from .. import native, origin
+from .. import keep, native, origin
 from ..spec import slugify
 from ..validate import heal, validate
 from . import about, colors, settings, strength
@@ -240,8 +240,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
             "notes": notes + preset["notes"], "issues": rep.issues, "warnings": rep.warnings + fin_info.get("warnings", [])}
     if os.path.dirname(os.path.abspath(path)) != plan["dir"]:       # a remake from the job's own copy keeps what it has
         origin.keep(job, origin.of(path))
-    with open(os.path.join(job, "plan.json"), "w", encoding="utf-8") as f:
-        json.dump(plan, f, indent=2)
+    keep.write_json(os.path.join(job, "plan.json"), plan, indent=2)
     return plan
 
 
@@ -354,8 +353,7 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
             "notes": [*notes, *_notes_by_color(used, presets)], "issues": rep.issues, "warnings": rep.warnings}
     if os.path.dirname(os.path.abspath(path)) != plan["dir"]:
         origin.keep(job, origin.of(path))
-    with open(os.path.join(job, "plan.json"), "w", encoding="utf-8") as f:
-        json.dump(plan, f, indent=2)
+    keep.write_json(os.path.join(job, "plan.json"), plan, indent=2)
     return plan
 
 

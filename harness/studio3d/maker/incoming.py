@@ -11,6 +11,7 @@ import re
 import secrets
 import zipfile
 
+from .. import keep
 from ..find import api as find
 from ..find import sites
 
@@ -26,8 +27,7 @@ def _out(root: str) -> str:
 def _point(root: str, d: dict) -> dict:
     folder, aid = os.path.join(root, "_attached"), secrets.token_hex(6)
     os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, aid + ".json"), "w", encoding="utf-8") as f:
-        json.dump(d, f)
+    keep.write_json(os.path.join(folder, aid + ".json"), d)
     return {"attachment": aid, "kind": "zip" if d.get("inside") else "model", "name": d["name"]}
 
 

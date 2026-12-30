@@ -10,6 +10,7 @@ from urllib.parse import unquote
 
 from ... import origin, rust
 from ...easy import about, brands, fins, pipeline, printer, settings, sources
+from .. import work
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, number, one_of, text, whole, yes
 
@@ -158,22 +159,29 @@ def _view(req: Request) -> Response:
 
 
 def _prepare(req: Request) -> dict:
-    # the page names a file; only uploads, downloads and finished jobs are ever read
     d = req.json()
+    wid = d.pop("work", None)
+    if d.get("download") and not d.get("job") and not d.get("upload"):
+        hit = [x for x in sources.recent_downloads(req.app.downloads) if x["name"] == d["download"]]
+        if not hit:
+            raise ValueError("pick a model first")
+        d["upload"] = os.path.basename(shutil.copy(hit[0]["path"], req.app.uploads))     # kept, so settings can be changed later
+    return work.do(req.app, wid, d, _make_ready)
+
+
+def _make_ready(app, d: dict) -> dict:
+    # the page names a file; only uploads and finished jobs are ever read
     into = None
     if d.get("job"):
         into = d["job"]
-        path = pipeline.source_of(req.app.job_dir(into), req.app.uploads)
+        path = pipeline.source_of(app.job_dir(into), app.uploads)
     elif d.get("upload"):
-        path = req.app.upload_path(d["upload"])
+        path = app.upload_path(d["upload"])
     else:
-        hit = [x for x in sources.recent_downloads(req.app.downloads) if x["name"] == d.get("download")]
-        if not hit:
-            raise ValueError("pick a model first")
-        path = shutil.copy(hit[0]["path"], req.app.uploads)     # kept, so settings can be changed later
-    with req.app.lock:
+        raise ValueError("pick a model first")
+    with app.lock:
         return pipeline.prepare(path, d["printer"], d["material"], d["goal"], pull=d.get("pull"),
-                                fins=bool(d.get("fins", True)), out=req.app.out, brand=d.get("brand"),
+                                fins=bool(d.get("fins", True)), out=app.out, brand=d.get("brand"),
                                 changes=d.get("changes"), saved=d.get("saved"), into=into, own_fins=d.get("own_fins"), one_color=bool(d.get("one_color")))
 
 
@@ -341,6 +349,7 @@ FEATURE = Feature("printing", {
     "POST /api/upload": _upload,
     "GET /api/upload": _view,
     "POST /api/prepare": _prepare,
+    "GET /api/prepare": lambda r: work.how(r.app.out, r.query.get("work", "")),
     "POST /api/fins/try": lambda r: _try_fins(r.app, r.json()),
     "POST /api/fins/place": lambda r: _place_fins(r.app, r.json()),
     "POST /api/open": lambda r: pipeline.open_in_studio(r.app.job_dir(r.json()["job"])),
@@ -348,7 +357,7 @@ FEATURE = Feature("printing", {
     "POST /api/print/request": _request,
     "POST /api/print/approve": _approve,
     "POST /api/print/refuse": _refuse,
-}, tools=[
+}, start=lambda app: work.recover(app, _make_ready), tools=[
     Tool("overview", "Start here: printers and what they are doing, recent print jobs, what waits for the person's yes, connected "
          "services, and every choice print_prepare takes.", _t_overview, kind="read"),
     Tool("print_prepare", "Get a model ready to print: turns it the strongest low-support way up, adds snap-off support fins, picks "

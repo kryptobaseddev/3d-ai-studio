@@ -1,7 +1,8 @@
 import { CaretRight, MagnifyingGlass, Shapes, UploadSimple, X } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { saveDraft } from "../../lib/draft";
 import { useMay } from "../../lib/hooks";
 import { jobs, now, type Found } from "../../lib/schemas";
 import { ModelInput } from "../../lib/upload";
@@ -11,6 +12,7 @@ import { begin as startChat, type Attachment } from "../chat/chat";
 import { Composer } from "../chat/Composer";
 import { Connect, status } from "../chat/Connect";
 import { ConnectPrinter, FoundRow, nearby } from "../printers/Connect";
+import { CutOff } from "../printers/CutOff";
 import { PrinterRow } from "../printers/Printing";
 import { Running } from "../printers/Running";
 import { ApprovePrint } from "../prints/Approve";
@@ -25,7 +27,7 @@ export function Home({ start }: { start?: string }) {
   const { data: live } = useQuery(now);
   const { data: maker } = useQuery(status);
   const { data: work, refetch } = useQuery({ ...jobs, refetchInterval: 15_000 });
-  const [text, setText] = useState(start ?? "");
+  useEffect(() => { if (start) saveDraft("new", start); }, [start]);
   const [held, setHeld] = useState<{ text: string; files: Attachment[] }>();
   const up = useUpload();
   const begin = async (t: string, files: Attachment[]) => navigate({ to: "/chat/$chatId", params: { chatId: await startChat(t, files) } });
@@ -38,12 +40,13 @@ export function Home({ start }: { start?: string }) {
   return (
     <div className="page home">
       <h1>What do you want to print?</h1>
+      <CutOff />
       {work?.jobs.filter((j) => j.waiting).map((j) => <ApprovePrint key={j.waiting!.ticket} job={j} ask={j.waiting!} done={() => void refetch()} />)}
       {live?.printers.filter((p) => p.busy).map((p) => <Running key={p.name} name={p.name} />)}
       <Asks />
       {may("chat") && <section className="stack" aria-label="Describe it">
-        <Composer label="Describe what you want" placeholder="Describe it, or add a photo of it" text={text} setText={setText} send={send} />
-        <ul className="ideas">{IDEAS.map((i) => <li key={i}><button type="button" onClick={() => setText(i)}>{i}</button></li>)}</ul>
+        <Composer label="Describe what you want" placeholder="Describe it, or add a photo of it" draft="new" send={send} />
+        <ul className="ideas">{IDEAS.map((i) => <li key={i}><button type="button" onClick={() => saveDraft("new", i)}>{i}</button></li>)}</ul>
       </section>}
       <section className="ways" aria-label="Other ways to start">
         <Link to="/find" className="way"><MagnifyingGlass size={28} aria-hidden /><span><b>Find a model</b></span><CaretRight size={20} aria-hidden /></Link>

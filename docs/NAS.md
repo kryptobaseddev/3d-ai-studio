@@ -108,3 +108,16 @@ it still works in the browser. Two good ways:
 `STUDIO3D_HTTPS=1` makes a certificate by itself, but phones don't trust it and won't install from it.
 
 Don't forward the port from your router to the internet.
+
+## At home when the internet is down
+
+Bambuly on the NAS keeps running and controls the printers without internet. Only the chat, Meshy, model search and updates need it. What usually
+breaks is the address: your phone asks the internet where `bambuly.example.com` is. Let your home network answer that itself:
+
+1. In the router, or in a DNS server on the NAS such as AdGuard Home or Pi-hole, add a local DNS record: your Bambuly address, pointing to the
+   NAS's own address.
+2. Let the router hand out only that DNS server. With a second one such as `1.1.1.1`, devices ask that one now and then and leave the house again.
+3. Test it: unplug the internet, then open Bambuly on Wi-Fi. The address, sign-in and certificate are the same, so the installed app just works.
+
+A phone with "Private DNS" or iCloud Private Relay switched on goes around this. Turn that off for your home Wi-Fi. The certificate still needs the
+internet to renew, a few times a year.

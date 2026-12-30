@@ -1,5 +1,5 @@
 /* fills the screen between the bars; only the panel scrolls */
-.plate-page { height: calc(100dvh - var(--top) - var(--tabs)); display: grid; grid-template: auto minmax(0, 1fr) / 84px minmax(0, 1fr) 340px; grid-template-areas: "head head head" "tools view panel"; }
+.plate-page { height: calc(100dvh - var(--top) - var(--away) - var(--tabs)); display: grid; grid-template: auto minmax(0, 1fr) / 84px minmax(0, 1fr) 340px; grid-template-areas: "head head head" "tools view panel"; }
 .plate-page > header { grid-area: head; display: flex; align-items: center; gap: 4px; padding: 8px 16px 8px 8px; }
 .plate-page > header > div { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; } .plate-page h1 { font-size: 1.25rem; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .plate-page > header small { color: var(--soft); white-space: nowrap; }
 .plate-page > header .btn { min-height: 44px; } .plate-page > header .quiet { width: 44px; padding: 0; } .plate-page > header .main { margin-left: 8px; }
@@ -36,6 +36,6 @@ main:has(.plate-page) + .dock-open { bottom: 20px; }
   .plate-panel { gap: 10px; padding: 12px 12px 10px; height: 228px; } .acts:not(.brushes) { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .act { min-height: 52px; font-size: .75rem; padding: 4px 0; }
   .num { min-height: 42px; } .plate-panel .choices > div { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .palette { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .plate-panel .switch, .plate-panel .switch > label { min-height: 40px; }
-  body:has(.plate-page) .dock-open { inset: auto auto calc(100dvh - var(--top) - 116px) 10px; width: 44px; height: 44px; }
+  body:has(.plate-page) .dock-open { inset: auto auto calc(100dvh - var(--top) - var(--away) - 116px) 10px; width: 44px; height: 44px; }
 }
 .plate-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center; gap: 4px; } .plate-row .btn { padding: 0; }

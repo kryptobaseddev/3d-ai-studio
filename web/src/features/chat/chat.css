@@ -12,7 +12,7 @@
 .attached li { position: relative; } .attached img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--r); } .attached span { display: flex; align-items: center; gap: 8px; max-width: 260px; overflow-wrap: anywhere; padding: 10px 40px 10px 12px; background: var(--sunk); border-radius: var(--r); }
 .attached button { position: absolute; top: -10px; right: -10px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--surface); background: var(--ink); color: var(--bg); cursor: pointer; }
 
-.make { width: 100%; height: calc(100dvh - var(--top) - var(--tabs)); display: grid; grid-template-columns: minmax(0, 760px); justify-content: center; }
+.make { width: 100%; height: calc(100dvh - var(--top) - var(--away) - var(--tabs)); display: grid; grid-template-columns: minmax(0, 760px); justify-content: center; }
 .make.with-model { grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr); justify-content: stretch; }
 .talk { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; padding: 8px 24px 20px; }
 .talk-top { display: flex; align-items: center; justify-content: space-between; margin-left: -18px; }
@@ -55,7 +55,7 @@
 .picture, .ask > img { border-radius: var(--R); max-width: min(360px, 100%); max-height: 40dvh; width: auto; height: auto; }
 .dock-open { position: fixed; right: 20px; bottom: calc(var(--tabs) + 20px); z-index: calc(var(--z-nav) - 1); width: 56px; height: 56px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow); cursor: pointer; transition: transform .15s var(--ease); }
 .dock-open:active { transform: scale(.94); }
-.dock { position: fixed; inset: var(--top) 0 0 auto; z-index: calc(var(--z-nav) - 1); width: 420px; display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; background: var(--bg); border-left: 1px solid var(--line); }
+.dock { position: fixed; inset: calc(var(--top) + var(--away)) 0 0 auto; z-index: calc(var(--z-nav) - 1); width: 420px; display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; background: var(--bg); border-left: 1px solid var(--line); }
 .dock[hidden] { display: none; }
 .dock > header { display: flex; align-items: center; gap: 2px; margin-right: -8px; padding-top: 6px; } .dock > header h2 { flex: 1; } .dock > header a { color: inherit; }
 .dock > .lines { flex: 1; min-height: 0; } .dock > .composer { flex: none; }

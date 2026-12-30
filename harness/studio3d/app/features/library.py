@@ -10,6 +10,7 @@ import shutil
 import threading
 import time
 
+from ... import keep
 from ...easy.pipeline import EXTS
 from ...find import inbox
 from ...profiles import config_dir
@@ -101,9 +102,7 @@ def took(kind: str, path: str, why: str | None) -> None:
     s = os.stat(inside(kind, path))
     with _taking:
         d = {**_taken(), f"{kind}/{path}": {"file": _key(s), "why": why}}
-        with open(_brought() + ".new", "w", encoding="utf-8") as f:
-            json.dump(d, f)
-        os.replace(_brought() + ".new", _brought())
+        keep.write_json(_brought(), d)
 
 
 def waiting() -> dict:

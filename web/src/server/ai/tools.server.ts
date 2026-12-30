@@ -17,17 +17,34 @@ export async function toolbox(chat: string, who: Person): Promise<{ system: stri
   return {
     system: box.system,
     tools: box.tools.map((t) => toolDefinition({ name: t.name, description: t.description, inputSchema: t.input_schema }).server(async (inputs, ctx) => {
-      const r = await engineRaw("/api/maker/tool", { for: who, body: { chat, call: ctx?.toolCallId, tool: t.name, inputs }, signal: ctx?.abortSignal });
-      for await (const e of lines<News>(r)) {
-        if (e.type !== "result") { if (e.type !== "waiting") ctx?.emitCustomEvent(e.type, e); continue; }
-        const { content, error } = e as Answer;
-        const parts = content.map((c): ContentPart => (c.type === "text" ? { type: "text", content: c.text } : { type: "image", source: { type: "url", value: c.url } }));
-        if (error) throw new Error(parts.map((p) => (p.type === "text" ? p.content : "")).join("\n"));
-        return parts;
-      }
-      throw new Error("The engine stopped before this finished.");
+      const { parts, error } = await ask(who, { chat, call: ctx?.toolCallId, tool: t.name, inputs }, ctx?.abortSignal, (e) => ctx?.emitCustomEvent(e.type, e));
+      if (error) throw new Error(parts.map((p) => (p.type === "text" ? p.content : "")).join("\n"));
+      return parts;
     })),
   };
+}
+
+async function ask(who: Person, body: object, signal?: AbortSignal, on?: (e: News) => void): Promise<{ parts: ContentPart[]; error: boolean }> {
+  const r = await engineRaw("/api/maker/tool", { for: who, body, signal });
+  for await (const e of lines<News>(r)) {
+    if (e.type !== "result") { if (e.type !== "waiting") on?.(e); continue; }
+    const { content, error } = e as Answer;
+    return { error, parts: content.map((c): ContentPart => (c.type === "text" ? { type: "text", content: c.text } : { type: "image", source: { type: "url", value: c.url } })) };
+  }
+  throw new Error("The engine stopped before this finished.");
+}
+
+/** The tool calls at the end of a chat that have no answer, because the app stopped while they ran. */
+export function open(messages: readonly ModelMessage[]) {
+  const at = messages.findLastIndex((m) => m.role === "assistant");
+  const said = new Set(messages.slice(at + 1).map((m) => m.toolCallId));
+  return at < 0 ? [] : (messages[at]!.toolCalls ?? []).filter((c) => !said.has(c.id));
+}
+/** The same chat with each of those answered: what the tool made if it had finished, or else that nobody can be sure. Nothing is run again. */
+export async function settled(messages: readonly ModelMessage[], chat: string, who: Person, signal?: AbortSignal): Promise<ModelMessage[]> {
+  const answers: ModelMessage[] = [];
+  for (const c of open(messages)) answers.push({ role: "tool", toolCallId: c.id, content: (await ask(who, { chat, call: c.id, again: true }, signal)).parts });
+  return [...messages, ...answers];
 }
 
 /** The last thing in an answer: it puts controls in the chat, and what they pick arrives as their next message. */
