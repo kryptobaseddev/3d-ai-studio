@@ -90,7 +90,7 @@ def test_a_real_client_makes_and_prepares_a_model_through_the_whole_app(site, mo
 
 def test_every_feature_loaded_and_tools_are_well_formed(engine):
     names = [t["name"] for t in engine.app.agents.listing()]
-    assert {f.id for f in engine.app.features} >= {"account", "designs", "files", "find", "knowledge", "maker", "printers", "printing", "spools", "tools"}
+    assert {f.id for f in engine.app.features} >= {"account", "designs", "files", "find", "knowledge", "maker", "print-settings", "printers", "printing", "spools", "tools"}
     assert len(names) == len(set(names)) and all(re.fullmatch(r"[a-z_]{3,40}", n) for n in names)
 
 
@@ -169,6 +169,18 @@ def test_file_addresses_work_once_and_only_for_their_file(engine):
     assert hit(up, b"solid") == 200 and hit(up, b"again") == 404
     assert hit(engine.base + "/mcp/files/guess") == 400
     assert os.listdir(engine.app.uploads).count("p.stl") == 1
+
+
+def test_settings_reach_agents(engine, monkeypatch):
+    from studio3d.easy import settings
+    monkeypatch.setattr(settings, "profiles_dir", lambda: None)
+
+    async def go(c):
+        assert "Bambu Studio" in data(await c.call_tool("settings_list", {"printer": "h3c", "material": "PETG"}), error=True)
+        assert data(await c.call_tool("settings_saved", {})) == {"saved": []}
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+        assert set(tools["printer_control"].input_schema["properties"]["action"]["enum"]) == set(printer.CONTROLS)
+    engine(go)
 
 
 # ---- what a person lets an agent do

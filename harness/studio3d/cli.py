@@ -698,6 +698,19 @@ def cmd_mcp(args) -> int:
         printer.close_all()
 
 
+def _changes(given: list[str] | None) -> dict:
+    """--set outer_wall_speed=60 --set nozzle_temperature=225: each name belongs to the print or to the filament."""
+    from .easy import options
+    out: dict = {k: {} for k in options.KINDS}
+    for pair in given or []:
+        key, eq, value = pair.partition("=")
+        kind = next((k for k in options.KINDS if key in options.catalog()[k]), None)
+        if not eq or not kind:
+            raise ValueError(f"{pair!r}: use name=value, with a name from `easy settings`")
+        out[kind][key] = value
+    return out
+
+
 def cmd_easy(args) -> int:
     """Easy printing: any model + a plain goal -> ready for Bambu Studio."""
     from .easy import pipeline, printer, sources
@@ -710,7 +723,13 @@ def cmd_easy(args) -> int:
             pull = [float(x) for x in args.pull.split(",")] if args.pull else None
             return _emit(pipeline.prepare(args.target, args.printer, args.material, args.goal, pull=pull,
                                           fins=not args.no_fins, orient=not args.no_orient, out=args.out,
-                                          name=args.name, do_slice=not args.no_slice, brand=args.brand))
+                                          name=args.name, do_slice=not args.no_slice, brand=args.brand,
+                                          changes=_changes(args.set), saved=args.saved))
+        if a == "settings":
+            from .easy import options
+            s = options.Setup(args.printer, args.material, args.goal, args.brand)
+            changes = _changes(args.set)
+            return _emit({**options.check(s, changes), "settings": options.listing(s, changes, args.every, args.target or "")})
         if a == "downloads":
             return _emit({"downloads": sources.recent_downloads(args.target)})
         if a == "open":
@@ -1013,7 +1032,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.set_defaults(func=cmd_app)
 
     ez = sub.add_parser("easy", help="easy Bambu printing: orient, snap-off fins, tuned settings, printer link")
-    ez.add_argument("action", choices=["prepare", "serve", "downloads", "open", "printers", "status",
+    ez.add_argument("action", choices=["prepare", "settings", "serve", "downloads", "open", "printers", "status",
                                        "filaments", "camera", "pause", "resume", "cancel", "speed", "light", "dry", "discover",
                                        "set-filament", "request-print"])
     ez.add_argument("target", nargs="?", help="model file, search words, job folder or printer name")
@@ -1022,6 +1041,9 @@ def build_parser() -> argparse.ArgumentParser:
     ez.add_argument("--brand", help="filament brand; SUNLU PETG has its own settings")
     ez.add_argument("--goal", default="everyday", choices=["everyday", "strong", "fast", "pretty"])
     ez.add_argument("--pull", help="direction of the main force on the model as loaded, e.g. 1,0,0")
+    ez.add_argument("--set", action="append", metavar="NAME=VALUE", help="change one print or filament setting; repeat for more")
+    ez.add_argument("--saved", help="use settings saved under this name")
+    ez.add_argument("--every", action="store_true", help="settings: list all of them, not only the everyday ones")
     ez.add_argument("--no-fins", action="store_true")
     ez.add_argument("--no-orient", action="store_true")
     ez.add_argument("--no-slice", action="store_true")

@@ -16,7 +16,7 @@ import trimesh
 from ..spec import slugify
 from ..validate import heal, validate
 from . import settings, strength
-from .fins import FinSpec, add_fins
+from .fins import best_fins
 
 EXTS = (".stl", ".3mf", ".obj", ".ply", ".glb")
 
@@ -61,10 +61,18 @@ def _digest(path: str) -> str:
 def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = "everyday",
             pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
             name: str | None = None, do_slice: bool = True,
-            brand: str | None = None, tweaks: dict | None = None) -> dict:
+            brand: str | None = None, tweaks: dict | None = None, changes: dict | None = None,
+            saved: str | None = None) -> dict:
     """Build a job folder and return its plan. Nothing is ever sent to a printer here."""
+    if saved:                                             # settings kept under a name; anything given here goes on top
+        from . import options
+        kept = options.recall(saved)
+        if kept["printer"].lower() != settings.printer(printer)["tag"].lower() or kept["material"] != material.upper():
+            raise ValueError(f"{saved!r} was saved for {kept['material']} on the {kept['printer']}")
+        goal, brand = kept["goal"], brand or kept["brand"]
+        changes = {k: {**kept["changes"].get(k, {}), **(changes or {}).get(k, {})} for k in options.KINDS}
     p = settings.printer(printer)
-    preset = settings.build(printer, material, goal, brand, tweaks)
+    preset = settings.build(printer, material, goal, brand, tweaks, changes)
     mesh, notes = load(path)
     if is_laid_out(path):
         orient = fins = False
@@ -102,8 +110,12 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     model = mesh
     if fins:
         try:
-            fin_info = add_fins(mesh, FinSpec(layer=preset["layer_mm"]))
+            fin_info = best_fins(mesh, preset["layer_mm"], preset["material"])
             model = fin_info.pop("mesh")
+            if fin_info["covered"] < 0.5 and "enable_support" not in preset["process"]:
+                model, fin_info = mesh, {**fin_info, "fins": 0, "teeth": 0}
+                preset["process"]["enable_support"] = "1"
+                fin_info["warnings"] = ["Fins can't hold most of this overhang, so Bambu's own supports are on. Pull them off after printing."]
             if fin_info["fins"]:
                 notes.append(f"Added {fin_info['fins']} snap-off fins covering {fin_info['covered']:.0%} of the overhang. "
                              "Leave slicer supports off unless a warning says otherwise.")
@@ -129,10 +141,10 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
     plan = {"job": slug, "dir": os.path.abspath(job), "source": os.path.basename(path), "printer": p["tag"],
-            "material": material.upper(), "goal": goal, "tweaks": tweaks or {}, "size_mm": [round(float(x), 1) for x in mesh.extents],
+            "material": material.upper(), "goal": goal, "tweaks": tweaks or {}, "changes": preset.get("changed") or {}, "size_mm": [round(float(x), 1) for x in mesh.extents],
             "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
             "settings": {"process": preset["process"]["name"], "filament": preset["filament"]["name"]},
-            "notes": notes + preset["notes"], "issues": rep.issues, "warnings": rep.warnings}
+            "notes": notes + preset["notes"], "issues": rep.issues, "warnings": rep.warnings + fin_info.get("warnings", [])}
     with open(os.path.join(job, "plan.json"), "w", encoding="utf-8") as f:
         json.dump(plan, f, indent=2)
     return plan
@@ -196,7 +208,22 @@ def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dic
         if os.path.exists(out):
             os.remove(out)
         return {"sliced": False, "reason": (res.get("tail") or "Bambu Studio made no print file.")[-500:]}
+    _name_printer(out, settings.model_id(printer))
     return {"sliced": True, **_parse_gcode_text(text, preset["material"])}
+
+
+def _name_printer(path: str, code: str | None) -> None:
+    """Bambu Studio's command line leaves the printer model blank in the file; its window fills it in. So do we."""
+    import zipfile
+    info, blank = "Metadata/slice_info.config", b'key="printer_model_id" value=""'
+    with zipfile.ZipFile(path) as z:
+        if not code or info not in z.namelist() or blank not in z.read(info):
+            return
+        with zipfile.ZipFile(path + ".new", "w", zipfile.ZIP_DEFLATED) as new:
+            for i in z.infolist():
+                data = z.read(i)
+                new.writestr(i, data.replace(blank, blank[:-1] + code.encode() + b'"') if i.filename == info else data)
+    os.replace(path + ".new", path)
 
 
 def can_connect() -> bool:

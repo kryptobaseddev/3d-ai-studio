@@ -147,6 +147,11 @@ def stop(name: str, action: str) -> dict:
     return control(name, action)
 
 
+# what control() takes, with what each one's value is. The agents' tool is made from this, so a new control only goes here
+CONTROLS = {"pause": "", "resume": "", "cancel": "", "speed": "/".join(SPEEDS.values()), "light": "on/off",
+            "dry": "PETG (H3C drying bay, 65 C for 12 h)/stop"}
+
+
 def control(name: str, action: str, value=None) -> dict:
     """Everyday controls. Heating, moving and raw G-code are left out on purpose: they can hurt
     someone or damage the machine, and nobody is standing in front of it."""

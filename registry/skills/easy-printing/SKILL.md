@@ -8,16 +8,16 @@ description: Take a person from "I want this thing" to a print on a Bambu H3C or
 The person should not have to know slicer words. Ask at most two things: what it is for,
 and, if it carries load, which way it gets pulled. Choose the rest.
 
-1. **Get a model.** Existing one: `easy_find_models`, they download, it appears under downloads.
-   New one: author it with the CSG DSL (`load_skill` cad-authoring) with dimensions in `P`, so it can be
-   changed later with `studio3d tweak`.
-2. **Prepare it.** `easy_prepare` with printer, material and goal
+1. **Get a model.** Existing one: `find_models`, then `find_import` for the one they picked.
+   New one: `design_tools` for a common object, or `build_model` with a script (`load_skill` cad-authoring first),
+   with its sizes as sliders so they can be changed later.
+2. **Prepare it.** `print_prepare` with printer, material and goal
    (`everyday`, `strong`, `fast`, `pretty`). Pass `pull` when load matters.
-3. **Say what happened.** Relay `notes`, `issues` and `fins.warnings` plainly. Look at `preview.png`.
+3. **Say what happened.** Relay `notes`, `issues` and `fins.warnings` plainly. Look at the picture.
    If `uncovered_mm2` is large, say which area still droops, and redesign or use the slicer's supports there.
-4. **Hand it over.** `easy_open`. The person checks the slicer preview and presses Print.
-   Agents cannot approve a print; that button is only on the local page.
-5. **Watch it.** `easy_printer` with `status` or `camera`. Pause if it is clearly failing. Cancel, resume, speed, light
+4. **Hand it over.** `print_request` when the printer allows it, else `print_open`, where the person presses Print.
+   A request waits for the person's yes in the app unless they let this agent start prints. Never pass `plate_is_clear` on a guess.
+5. **Watch it.** `printer_status` and `printer_camera`. Pause if it is clearly failing. Cancel, resume, speed, light
    and dry only when asked. If it says Developer Mode is needed, use Bambu Studio; do not push the person to turn it on.
 
 ## Joints and strength

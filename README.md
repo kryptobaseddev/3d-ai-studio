@@ -37,7 +37,7 @@ cd web && npm ci && npm run build && cd ..
 ```
 
 Don't put the app on the open internet; for use away from home, reach it through a private network such as Tailscale. **Agents:**
-Settings has a button that makes a key and the command to connect over MCP. How the app is put together: [docs/APP.md](docs/APP.md).
+Agents such as Claude Code can use everything in the app over MCP: Settings gives each its own key and the setup to copy ([docs/MCP.md](docs/MCP.md)). How the app is put together: [docs/APP.md](docs/APP.md).
 How finding models works: [docs/FIND.md](docs/FIND.md).
 
 Pick a model, pick what matters (everyday, strong, fast, good looking), press one button. It turns the part to its
@@ -193,7 +193,7 @@ validation/repair gate.
 skills/                        NATIVE entry points (always-on, user-invocable):
   model3d/                     interactive design-session orchestration + fidelity loop
   grill-me/                    interactive Q&A → validated design plan
-mcp/server.py + .mcp.json      3d-studio-registry MCP server — serves the registry ON DEMAND
+mcp/server.py + .mcp.json      the app's tools for agents, over stdio (docs/MCP.md)
                                (~0 always-on cost): list_skills/load_skill, list_agents/
                                load_agent, studio3d_reference/styles/subjects
 registry/skills/               on-demand reference knowledge:

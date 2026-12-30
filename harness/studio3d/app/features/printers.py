@@ -171,8 +171,8 @@ FEATURE = Feature("printers", {
          _t_camera, {"printer": text()}, ("printer",), "read"),
     Tool("printer_control", "Pause, resume or cancel the print, change speed or light, or dry filament. Pause freely if a print is "
          "clearly failing. The rest only when the person asked. Done only if the result says the printer confirmed it.", _t_control,
-         {"printer": text(), "action": one_of(("pause", "resume", "cancel", "speed", "light", "dry")),
-          "value": text("speed: silent, standard, sport, ludicrous. light: on, off. dry: PETG (H3C drying bay, 65 C for 12 h), stop")},
+         {"printer": text(), "action": one_of(printer.CONTROLS),
+          "value": text(". ".join(f"{k}: {v}" for k, v in printer.CONTROLS.items() if v))},
          ("printer", "action"), "careful"),
     Tool("printer_set_slot", "Tell a printer which generic filament and colour is in a slot. Only when the person said what is in it.",
          _t_slot, {"printer": text(), "unit": whole("from printer_status filaments"), "slot": whole(),

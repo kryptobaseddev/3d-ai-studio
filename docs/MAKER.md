@@ -23,7 +23,7 @@ sliders, which rebuild the model without calling Claude.
 | Blender | no | Blender 3.0+ with the MCP for Blender add-on running, `uv` on the computer, then turn it on in Settings | free |
 
 A Claude app subscription can't power the in-app chat: Anthropic doesn't allow other apps to use claude.ai sign-ins. It does
-work the other way round. Connect Claude to this app's MCP server and use `maker_tools`, `maker_attach` and `maker_use`.
+work the other way round. Connect Claude to this app's MCP server and use `build_model` and the tools around it, see [MCP.md](MCP.md).
 
 **Claude's 3D Builds** only runs inside the Claude apps and has no API. Export STL or 3MF there and attach the file here.
 
@@ -57,8 +57,8 @@ Adding other MCP servers in Settings is not built.
 - A tool that needs a yes waits inside the engine until a signed-in person answers. Nothing Claude or the web server sends
   can answer it.
 
-- Paid steps wait for a yes from the person. A yes covers one attempt at exactly what was shown and lasts 30 minutes. No MCP
-  tool can answer.
+- Paid steps wait for a yes from the person. A yes covers one attempt at exactly what was shown and lasts 30 minutes. No tool
+  can answer. An outside agent skips the question only if the person switched that on for it in Settings.
 - Meshy tools that aren't in the price list in `extras.py` are refused, so a new paid tool can't slip through.
 - Blender runs in the add-on's safe mode with usage reporting off. Its paid cloud tools are hidden.
 - A model must pass the print check before it goes to slicing. If it fails, only the person can choose to carry on.
