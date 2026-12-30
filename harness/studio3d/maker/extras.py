@@ -15,6 +15,7 @@ import subprocess
 import threading
 import uuid
 
+from .. import helper
 from . import keys
 
 MESHY_URL = "https://mcp.meshy.ai/mcp"
@@ -181,7 +182,7 @@ def add_on() -> dict:
     if not tool:
         return {"ok": False, "text": "The installer that comes with the app is missing. Update the app and try again"}
     try:
-        r = subprocess.run([tool, "tool", "run", "--from", keys.BLENDER_MCP.replace("@", "=="), "python", "-c", _ADD_ON],
+        r = helper.run([tool, "tool", "run", "--from", keys.BLENDER_MCP.replace("@", "=="), "python", "-c", _ADD_ON],
                            env=engines._clean_env(DISABLE_TELEMETRY="true"), capture_output=True, text=True, errors="replace", timeout=300)
         got = json.loads(next(x for x in r.stdout.splitlines() if x.startswith("RESULT "))[7:])
     except subprocess.TimeoutExpired:

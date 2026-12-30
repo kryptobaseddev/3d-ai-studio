@@ -246,6 +246,9 @@ same id twice is done once.
 **The server watches itself.** `app serve` starts the web server again when it stops or no longer answers; `docker/health.py` stops an app that has
 not answered for three minutes, so that Docker starts it afresh.
 
+**Programs we start** (the slicer, Blender, Sculta, a design's script) go through `helper.run` or `helper.start`, never `subprocess` directly. A small
+watcher ends them, and what they started, when the app is gone.
+
 **The page** (`web/src/lib/reach.ts`) asks `/health` every 30 seconds and whenever a request fails. While the server is away a bar says why (this
 device is offline, updating, starting, or unknown), what was loaded stays with its time, and nothing that changes something is sent, not even
 later. When it is back everything is asked for again, and a newer version is loaded unless the person has begun something. Give `Button` its

@@ -16,7 +16,6 @@ import json
 import os
 import platform
 import shutil
-import signal
 import subprocess
 import sys
 import tarfile
@@ -25,7 +24,7 @@ import threading
 import urllib.request
 
 from ...profiles import config_dir
-from ... import sandbox
+from ... import helper, sandbox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCULTA = "0.6.0"
@@ -144,7 +143,7 @@ def _fetch_blender() -> None:
         _say("Downloading Blender")
         for cmd in ([tool, "venv", "--python", py, place],
                     [tool, "pip", "install", "--python", _python(), "--require-hashes", "--only-binary", ":all:", "-r", os.path.join(HERE, wants)]):
-            r = subprocess.run(cmd, env=env, capture_output=True, text=True, errors="replace", timeout=3600)
+            r = helper.run(cmd, env=env, capture_output=True, text=True, errors="replace", timeout=3600)
             if r.returncode:
                 print(r.stderr[-3000:], file=sys.stderr)
                 raise RuntimeError(_why(r.stderr))
@@ -239,16 +238,13 @@ def _job(cmd, script: str, params: dict, start: str | None, timeout: float, env:
         if start:
             shutil.copyfile(start, os.path.join(d, "current.stl"))
         with open(os.path.join(d, "log"), "w+b") as log:
-            p = subprocess.Popen(cmd(d), cwd=d, env={**env, "HOME": d, "TMPDIR": d}, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                 start_new_session=os.name != "nt")
+            p = helper.start(cmd(d), cwd=d, env={**env, "HOME": d, "TMPDIR": d}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
             try:
                 p.wait(timeout)
             except subprocess.TimeoutExpired:
                 raise RuntimeError(f"the script was still going after {timeout:g} seconds, so it was stopped. Use fewer faces or a bigger voxel size") from None
             finally:
-                if p.poll() is None:
-                    os.killpg(p.pid, signal.SIGKILL) if os.name != "nt" else p.kill()
-                    p.wait()
+                helper.stop(p)
             log.seek(0)
             raw = log.read().decode(errors="replace")
         try:

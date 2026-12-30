@@ -23,6 +23,8 @@ import subprocess
 import tempfile
 import zipfile
 
+from . import helper
+
 _DENSITY = {"PLA": 1.24, "PETG": 1.27, "ABS": 1.04, "ASA": 1.07, "TPU": 1.21,
             "NYLON": 1.14, "RESIN": 1.10}
 
@@ -307,7 +309,7 @@ def slice_model(model_path: str, material: str = "PLA", timeout: float = 240.0) 
 
 def _run(argv: list, timeout: float, env: dict, cwd: str | None = None) -> dict:
     try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env, cwd=cwd)
+        p = helper.run(argv, capture_output=True, text=True, timeout=timeout, env=env, cwd=cwd)
         # NOTE: Bambu/Orca always print a non-fatal GLFW/OpenGL error in headless mode;
         # success is judged by the OUTPUT artifact, not the return code or that message.
         if p.returncode in (-9, 137):             # stopped by the system, which it does when memory runs out

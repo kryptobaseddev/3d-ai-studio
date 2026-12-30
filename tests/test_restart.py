@@ -54,13 +54,37 @@ class Home:
         return (self.tmp / "log").read_text()
 
     def kill(self):
+        started = family(self.p.pid)
         self.p.send_signal(signal.SIGKILL)
         self.p.wait()
-        until(lambda: not port_open(self.port), 10)                  # nothing of it stays behind and holds the address
+        gone(started)                                                # nothing of it stays behind, at work or holding the address
+        until(lambda: not port_open(self.port), 10)
 
     def again(self):
         self.kill()
         self.start()
+
+
+def processes():
+    out = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,stat=,args="], capture_output=True, text=True).stdout
+    return [(int(a), int(b), s, c) for a, b, s, c in (x.split(None, 3) for x in out.splitlines() if len(x.split(None, 3)) == 4) if s[0] != "Z"]
+
+
+def family(pid):
+    """{pid: command} of everything this process started, and what those started."""
+    all_, got, more = processes(), {}, [pid]
+    while more:
+        more = [p for p, parent, _, _ in all_ if parent in more]
+        got |= {p: c for p, _, _, c in all_ if p in more}
+    return got
+
+
+def gone(started, seconds=5):
+    left = lambda: {p: c for p, _, _, c in processes() if started.get(p) == c}  # noqa: E731
+    try:
+        until(lambda: not left(), seconds)
+    except AssertionError:
+        raise AssertionError(f"still running: {left()}") from None
 
 
 def port_open(port):
@@ -220,8 +244,7 @@ def test_a_tool_is_not_called_failed_when_the_engine_goes_first(home):
 
 def test_a_lost_line_to_the_engine_is_picked_up_again(home, tmp_path):
     """Only the way to the engine breaks (the Rust front started again). The tool goes on, runs once, and its result still arrives."""
-    fronts = [int(p) for p in subprocess.run(["pgrep", "-P", str(home.p.pid)], capture_output=True, text=True).stdout.split()
-              if "node" not in Path(f"/proc/{p}/comm").read_text()]
+    fronts = [p for p, parent, _, c in processes() if parent == home.p.pid and "node" not in c and "python" not in c.lower()]
     if not fronts:
         pytest.skip("the Rust front is not built")
     me, chat = home.me, home.me.new()
@@ -286,6 +309,43 @@ def test_the_web_server_is_started_again_without_the_engine(home):
     os.kill(was, signal.SIGKILL)
     until(lambda: web() not in (None, was) and home.up(), 20, home.said)
     assert home.p.poll() is None and home.me.ask("/api/jobs")[0] == 200
+
+
+def test_a_script_at_work_ends_with_the_app(home):
+    me, chat = home.me, home.me.new()
+    home.fake.script = [[tool("t1", "build_model", name="Slow", script=SLOW)]]
+    begin(me, chat, "a box", lambda e: e["type"] == "CUSTOM" and e["name"] == "working")
+    until(lambda: any("setrlimit" in c for c in family(home.p.pid).values()))
+    home.kill()                                                      # looks for itself that nothing is left
+    home.start()
+
+
+def test_helpers_never_outlive_us(tmp_path):
+    """Whatever we start, such as the slicer or Blender, and what those start themselves. Also when it takes too long."""
+    def mine():
+        return {p: c for p, _, _, c in processes() if "sleep 98" in c}
+    code = "import sys; from studio3d import helper; helper.run(['sh', '-c', 'sleep 987 & sleep 986'], timeout=float(sys.argv[1]))"
+    env = {**os.environ, "PYTHONPATH": os.path.join(ROOT, "harness")}
+    p = subprocess.Popen([sys.executable, "-c", code, "60"], env=env)
+    until(lambda: len(mine()) >= 3)
+    started = family(p.pid)
+    assert len(started) >= 4                                         # the shell, two sleeps and the watcher
+    p.kill()
+    p.wait()
+    gone(started)
+    r = subprocess.run([sys.executable, "-c", code, "0.5"], env=env, capture_output=True, text=True, timeout=20)
+    assert "TimeoutExpired" in r.stderr
+    until(lambda: not mine(), 5)
+
+
+def test_a_watcher_that_is_gone_is_replaced(tmp_path):
+    from studio3d import helper
+    assert helper.run(["cat"], input="hello", capture_output=True, text=True).stdout == "hello"
+    old = helper._watcher
+    old.kill()
+    old.wait()
+    assert helper.run(["cat"], input="again", capture_output=True, text=True, timeout=5).stdout == "again"
+    assert helper._watcher is not old and helper._watcher.poll() is None and not helper._going
 
 
 def test_a_web_server_that_hangs_is_replaced(tmp_path):
