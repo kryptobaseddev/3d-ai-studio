@@ -9,6 +9,7 @@ import { refusal, type Person } from "../rights";
 import { addCost, listChats, loadChat, saveChat, startChat } from "./store.server";
 import { forget, forgetAll, memories, memoryTools, recall } from "./memory.server";
 import { endedWithShow, showTool, toolbox } from "./tools.server";
+import { siteSearchTool } from "../find.server";
 
 /** The engine names the newest Opus for each message. This one shapes the request, and steps in if a new one refuses it. */
 const KNOWN = { id: "claude-opus-5-6", name: "Claude Opus 5.6" } as const;
@@ -171,7 +172,7 @@ export const send = answer(async (request, who) => {
     let shown = false;
     const stream = chat({
       adapter: claude(key, use, who), messages: [...old.messages, message], threadId: id, runId: p.runId, abortController: abort,
-      systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who.id, id)], reasoning: { level: EFFORT, summary: false },
+      systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who.id, id), siteSearchTool()], reasoning: { level: EFFORT, summary: false },
       // the adapter sends `fallbacks` for this model but its types do not list it yet
       modelOptions: { max_tokens: 64_000, ...({ fallbacks: "default" } as object) }, promptCache: "short",
       agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, use, known.told)],

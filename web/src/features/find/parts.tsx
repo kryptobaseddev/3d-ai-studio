@@ -1,4 +1,4 @@
-import { ArrowSquareOut, Cube, Cursor, FileZip, Scales } from "@phosphor-icons/react";
+import { ArrowSquareOut, Cube, Cursor, FileZip, Scales, UploadSimple } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link as To, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -7,7 +7,7 @@ import { useAction } from "../../lib/hooks";
 import { Uploaded } from "../../lib/schemas";
 import { ago } from "../../lib/text";
 import { Button, ErrorNote, Sheet, Skeleton } from "../../ui";
-import { Model, SITE, picture, type Download, type Licence, type Link, type Result, type Site } from "./types";
+import { Download as Card, Fetched, Model, SITE, picture, type Download, type Licence, type Link, type Result, type Site } from "./types";
 
 /** Bring a model in, then get it ready like any other file. */
 function useBring() {
@@ -70,10 +70,57 @@ export function LinkView({ l }: { l: Link }) {
   return (
     <section className="card">
       <h2>{l.id ? `A model on ${l.name}` : `A page on ${l.name}`}</h2>
-      <p>{l.site === "thingiverse" ? "Connect Thingiverse in Settings and the app can fetch this for you. Until then, download it there." : `${l.name} only lets people download, not apps. It takes two steps:`}</p>
-      <ol className="steps"><li>Open the page. {l.tip}</li><li>Come back here. It shows up under Your downloads.</li></ol>
-      <div className="row"><a className="btn main" href={l.page} target="_blank" rel="noopener noreferrer"><ArrowSquareOut size={20} aria-hidden /><span>Open {l.name}</span></a>
-        {l.site === "thingiverse" && <To to="/settings" className="btn">Go to Settings</To>}</div>
+      <GetIt site={l.name} page={l.page} tip={l.tip} />
+      {l.site === "thingiverse" && <div className="row"><To to="/settings" className="btn">Connect Thingiverse to skip this</To></div>}
+    </section>
+  );
+}
+
+/** Two steps for a site that only lets people download: open it, then hand over the file. The page is kept as its credit. */
+export function GetIt({ site, page, tip }: { site: string; page: string; tip: string }) {
+  const bring = useBring();
+  const [zip, setZip] = useState<Download | null>(null);
+  const add = useAction(async (f?: File) => {
+    if (!f) return;
+    const d = await call(Card, "/api/find/add", f);
+    if (d.inside.length > 1) setZip(d);
+    else await bring.run("/api/find/use", { where: "added", file: d.file, page });
+  });
+  const busy = add.busy || bring.busy;
+  return (
+    <div className="stack">
+      <ol className="steps">
+        <li>{tip}<a className="btn main" href={page} target="_blank" rel="noopener noreferrer"><ArrowSquareOut size={20} aria-hidden /><span>Open {site}</span></a></li>
+        <li>Come back and choose the file. On a phone it is in Downloads.<label className="btn"><UploadSimple size={20} aria-hidden />{busy ? "Adding" : "Choose the file"}
+          <input type="file" disabled={busy} onChange={(e) => { void add.run(e.target.files?.[0]); e.target.value = ""; }} /></label></li>
+      </ol>
+      <ErrorNote>{add.error ?? bring.error}</ErrorNote>
+      {zip && <Inside d={zip} busy={bring.busy} pick={(inside) => void bring.run("/api/find/use", { where: "added", file: zip.file, inside, page })} />}
+    </div>
+  );
+}
+
+function Inside({ d, busy, pick }: { d: Download; busy: boolean; pick: (name: string) => void }) {
+  return <ul className="find-files">{d.inside.map((n) => <li key={n}><span className="blank"><Cube size={22} aria-hidden /></span><span><b>{n.split("/").pop()}</b></span><Button disabled={busy} onClick={() => pick(n)}>Print this</Button></li>)}</ul>;
+}
+
+/** The address of a file somewhere on the web. */
+export function DirectLink({ url }: { url: string }) {
+  const navigate = useNavigate();
+  const bring = useBring();
+  const [zip, setZip] = useState<Download | null>(null);
+  const get = useAction(async () => {
+    const r = await call(Fetched, "/api/find/link", { link: url });
+    if ("choose" in r) setZip(r.choose);
+    else await navigate({ to: "/print", search: { upload: r.upload } });
+  });
+  return (
+    <section className="card">
+      <h2>{zip ? "Which one?" : "Get the file at this address"}</h2>
+      <p className="soft find-address">{url}</p>
+      <ErrorNote>{get.error ?? bring.error}</ErrorNote>
+      {zip ? <Inside d={zip} busy={bring.busy} pick={(inside) => void bring.run("/api/find/use", { where: "added", file: zip.file, inside })} />
+        : <div className="row"><Button kind="main" busy={get.busy} onClick={() => void get.run()}>{get.busy ? "Getting it" : "Get this model"}</Button></div>}
     </section>
   );
 }
@@ -110,7 +157,7 @@ export function DownloadCard({ d, fresh }: { d: Download; fresh: boolean }) {
       <Button kind={fresh ? "main" : "plain"} busy={use.busy} onClick={() => (many ? setChoose(true) : void use.run())}>{many ? "Choose" : "Print this"}</Button>
       {choose && <Sheet title="Which one?" onClose={() => setChoose(false)}>
         <ErrorNote>{use.error}</ErrorNote>
-        <ul className="find-files">{d.inside.map((n) => <li key={n}><span className="blank"><Cube size={22} aria-hidden /></span><span><b>{n.split("/").pop()}</b></span><Button disabled={use.busy} onClick={() => void use.run(n)}>Print this</Button></li>)}</ul>
+        <Inside d={d} busy={use.busy} pick={(n) => void use.run(n)} />
       </Sheet>}
     </li>
   );

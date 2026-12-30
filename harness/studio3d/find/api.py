@@ -6,7 +6,7 @@ import os
 
 from ..maker import keys
 from ..rust import either
-from . import inbox, sites, thingiverse
+from . import inbox, link, sites, thingiverse
 
 STEPS = "https://www.thingiverse.com/apps/create"
 
@@ -84,9 +84,14 @@ def fetch(place: Place, model, file) -> dict:
 
 
 @either
-def use(place: Place, where: str, file: str, inside: str | None = None) -> dict:
+def use(place: Place, where: str, file: str, inside: str | None = None, page: str | None = None) -> dict:
+    """`page` is the model's page the person downloaded it from. It fills in what the file itself doesn't say."""
     path = inbox.locate(where, file, place.downloads, place.added)
     source = inbox.describe(path, where) or {}
+    if page and not source.get("page"):
+        there = sites.read_link(page)
+        if there["id"]:
+            source = {**source, "site": there["site"], "page": there["page"]}
     upload = inbox.bring_in(path, inside, place.uploads)
     place.remember(upload, source)
     return {"upload": upload, "source": place.source(upload)}
@@ -104,12 +109,47 @@ def add(place: Place, name: str, body: bytes) -> dict:
     return card
 
 
+def grab(place: Place, address: str) -> dict:
+    """Fetch the file at a web address. -> {upload, source}, or {choose: card} when a zip holds several models."""
+    name = link.fetch(address, place.added)
+    path = os.path.join(place.added, name)
+    card = inbox.describe(path, "added")
+    if not card:
+        os.remove(path)
+        raise ValueError("There is no model in that file.")
+    if len(card["inside"]) > 1:
+        return {"choose": card}
+    upload = inbox.bring_in(path, None, place.uploads)
+    os.remove(path)
+    place.remember(upload, {**card, "page": address.strip()})
+    return {"upload": upload, "source": place.source(upload)}
+
+
+def bring(place: Place, address: str) -> dict:
+    """The same for any address an agent was given: a model's page on a site that allows it, or a file."""
+    try:
+        there = sites.read_link(address)
+    except ValueError:
+        return grab(place, address)
+    if there["site"] != "thingiverse" or not there["id"]:
+        raise ValueError(f"{there['name']} only lets people download, not apps. Give the person {there['page']} to open. "
+                         f"{there['tip']} Then they add the file here.")
+    files = thingiverse.model(there["id"])["files"]
+    if not files:
+        raise ValueError("That model has no file this app can print.")
+    if len(files) > 1:
+        return {"choose": {"model": there["id"], "files": files}}
+    return fetch(place, there["id"], files[0]["id"])
+
+
 def run(action: str, d: dict, out: str) -> dict:
-    """For agents. It has no way to save a token."""
+    """For agents. It has no way to save a token.
+
+    `import` takes one of: model and file, download, link. A link to several models answers {choose} instead of a file."""
     place = Place(out, d.get("downloads"))
     if action == "search":
         if sites.looks_like_link(d.get("query") or ""):
-            return show(d["query"])
+            return run("show", {"link": d["query"]}, out)
         r = search(d.get("query", ""), int(d.get("page") or 1), d.get("sort") or "relevant")
         if r["results"]:
             lic = thingiverse.licences_for([x["id"] for x in r["results"]])
@@ -117,10 +157,19 @@ def run(action: str, d: dict, out: str) -> dict:
                 x["licence"] = lic.get(x["id"])
         return {**r, "downloads": inbox.recent(place.downloads)}
     if action == "show":
-        return show(d["link"])
+        try:
+            r = show(d["link"])
+        except ValueError:
+            return {"site": None, "page": d["link"], "model": None, "can_import": True, "next": "import it as a link; it must be the address of a file"}
+        return {**r, "can_import": bool(r["model"])}
     if action == "downloads":
         return inbox.recent(place.downloads)
     if action == "import":
-        r = fetch(place, d["model"], d["file"]) if d.get("model") else use(place, "downloads", d["download"], d.get("inside"))
+        if d.get("link"):
+            r = bring(place, d["link"])
+            if "choose" in r:
+                return r
+        else:
+            r = fetch(place, d["model"], d["file"]) if d.get("model") else use(place, "downloads", d["download"], d.get("inside"))
         return {**r, "path": os.path.abspath(os.path.join(place.uploads, r["upload"]))}
     raise ValueError("choose search, show, downloads or import")
