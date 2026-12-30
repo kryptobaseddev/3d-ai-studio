@@ -1,8 +1,10 @@
 //! Getting a model ready to print, one part at a time. What is still Python: docs/APP.md.
 
 pub mod colors;
+pub mod hull;
 pub mod plate;
 mod sources;
+pub mod strength;
 
 use serde_json::{Value, json};
 use std::path::Path;

@@ -7,6 +7,8 @@ publish.workspace = true
 description = "Getting a model ready to print: its colors and places on the plate."
 
 [dependencies]
+parry3d-f64 = "0.31"
+rayon = "1.12"
 roxmltree = "0.21"
 serde_json = { version = "1", features = ["preserve_order"] }
 studio3d-spools = { path = "../spools" }

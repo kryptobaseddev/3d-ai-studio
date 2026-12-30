@@ -57,6 +57,7 @@ def same(a, b):
 @needs_rust
 @pytest.mark.parametrize("model", MODELS)
 def test_print_direction_is_the_same(monkeypatch, model):
+    monkeypatch.setenv("STUDIO3D_RUST", "0")          # only the sums; tests/test_ready_match.py compares all of it
     m = model()
     a, b = both(monkeypatch, lambda: strength.choose(m, bed=(500, 500, 500)))
     assert same(a, b), (a, b)

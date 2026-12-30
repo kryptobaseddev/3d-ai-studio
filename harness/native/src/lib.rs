@@ -7,12 +7,14 @@ mod printer;
 mod raster;
 mod recipe;
 mod records;
+mod strength;
 
 use numpy::{
     IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods,
 };
 use pyo3::{exceptions::PyValueError, prelude::*};
 use rayon::prelude::*;
+use studio3d_ready::strength as ready;
 
 fn rows<'a, T: numpy::Element>(a: &'a PyReadonlyArray2<'_, T>, what: &str) -> PyResult<&'a [[T; 3]]> {
     let flat = a
@@ -106,7 +108,7 @@ fn score_turns(
         rotations
             .par_iter()
             .map(|r| {
-                let t = mesh::turned(v, f, n, a, r, limit_deg);
+                let t = ready::turned(v, f, n, a, r, limit_deg);
                 (t.lo, t.hi, t.overhang, t.contact)
             })
             .collect()
@@ -176,6 +178,7 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(draw, m)?)?;
     m.add_function(wrap_pyfunction!(score_turns, m)?)?;
     m.add_function(wrap_pyfunction!(broken_edges, m)?)?;
+    m.add_function(wrap_pyfunction!(strength::choose, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_xml, m)?)?;
     m.add_function(wrap_pyfunction!(recipe::recipe, m)?)?;
     m.add_function(wrap_pyfunction!(recipe::recipe_step, m)?)?;

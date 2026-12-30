@@ -184,3 +184,62 @@ def test_random_colored_files(both, tmp_path):
         except AssertionError as e:
             raise AssertionError(f"seed {seed}: {e}") from e
     assert read > SEEDS * .6
+
+
+# ---- the print direction
+
+def shapes(r):
+    import trimesh
+    box, tall = trimesh.creation.box((r.uniform(10, 90), r.uniform(10, 60), r.uniform(2, 30))), trimesh.creation.cylinder(r.uniform(3, 20), r.uniform(5, 90), sections=24)
+    foot = trimesh.creation.box((r.uniform(30, 60), 25, 4))
+    foot.apply_translation([10, 3, -14])
+    ball = trimesh.creation.icosphere(subdivisions=2, radius=12)
+    ball.apply_scale([1, r.uniform(1, 3), .8])
+    return [box, tall, trimesh.util.concatenate([box, foot]), ball]
+
+
+def test_the_print_direction(both):
+    import trimesh
+    from studio3d.easy import strength
+    tried = off = 0
+    for seed in range(max(10, SEEDS // 10)):
+        r = random.Random(seed)
+        for n, m in enumerate(shapes(r)):
+            if r.random() < .6:
+                m.apply_transform(trimesh.transformations.random_rotation_matrix(np.array([r.random() for _ in range(3)])))
+            pull, goal = r.choice([None, None, [r.uniform(-1, 1) for _ in range(3)], [0, 0, 0]]), r.choice(["strong", "everyday", "pretty"])
+            bed = r.choice([(256, 256, 256), (330, 320, 325), (70, 60, 50)])
+            a, b = both(lambda: strength.choose(m.copy(), bed=bed, pull=pull, goal=goal))
+            assert a[0] == b[0], (seed, n, a[1], b[1])
+            if a[0] == "no":
+                assert a[1] == b[1]
+                continue
+            a, b = a[1], b[1]
+            assert set(a) == set(b), (seed, n)
+            if n == 3 and not pull:
+                assert strength.guess_pull(m) is None or b["pull"] is not None
+                continue                                         # an egg has no exact long side: both guess, a few degrees apart
+            assert a["pull_source"] == b["pull_source"] and a["before"]["score"] == pytest.approx(b["before"]["score"], abs=2e-3), (seed, n)
+            if pull:
+                assert a["pull"] == b["pull"]
+            tried += 1
+            # equal flats can come in another order, and only the largest are tried, so a round shape may end up on another one
+            off += abs(a["score"] - b["score"]) > 2e-3
+            assert n == 1 or b["score"] <= a["score"] * 1.15 + .02, (seed, n, a["score"], b["score"])
+            # it must be a turn that brings the part onto the middle of the plate
+            t = b["transform"]
+            assert np.allclose(t[:3, :3] @ t[:3, :3].T, np.eye(3), atol=1e-9) and np.linalg.det(t[:3, :3]) == pytest.approx(1)
+            m.apply_transform(t)
+            assert np.allclose([*(m.bounds.mean(0)[:2]), m.bounds[0][2]], 0, atol=1e-6)
+    assert off <= tried * .05
+
+
+def test_flat_and_empty_shapes_are_no_trouble(monkeypatch):
+    from types import SimpleNamespace
+    from studio3d.easy import strength
+    monkeypatch.setenv("STUDIO3D_RUST", "1")
+    for v, f in (([[0, 0, 0], [9, 0, 0], [0, 9, 0]], [[0, 1, 2]]), ([[1, 1, 1]] * 3, [[0, 1, 2]]), ([[0, 0, 0], [9, 0, 0], [5, 0, 0]], [[0, 1, 2]])):
+        assert strength.choose(SimpleNamespace(vertices=v, faces=f))["tried"] >= 6
+    for v, f in (([], []), ([[0, 0, float("nan")]] * 3, [[0, 1, 2]]), ([[0, 0, 0]], [[0, 1, 2]])):
+        with pytest.raises(ValueError):
+            strength.choose(SimpleNamespace(vertices=np.array(v, float).reshape(-1, 3), faces=np.array(f, int).reshape(-1, 3)))
