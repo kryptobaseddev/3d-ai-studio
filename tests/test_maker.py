@@ -377,7 +377,7 @@ def test_blender_asks_once_exports_and_hides_paid_tools(world, monkeypatch):
     keys.set_blender(True)
     w = tools.Work(maker.room(world.studio).root, "blend", world.studio.out, wait_for_yes=False)
     names = [t["name"] for t in json.loads(w.run("extra_tools", {"service": "blender"})[0]["text"])["tools"]]
-    assert names == ["execute_blender_code"]
+    assert names == ["execute_blender_code", "get_addon_status"]
     with pytest.raises(ValueError):
         w.run("use_extra", {"service": "blender", "tool": "generate_3d", "inputs": {"prompt": "x"}})
     run = {"service": "blender", "tool": "execute_blender_code",
@@ -389,6 +389,8 @@ def test_blender_asks_once_exports_and_hides_paid_tools(world, monkeypatch):
     w.run("use_extra", run)
     r = json.loads(w.run("use_file", {"file": "part.stl"})[0]["text"])
     assert sorted(r["check"]["size_mm"]) == [5, 10, 20]
+    how = json.loads(w.run("extra_tools", {"service": "blender"})[0]["text"])["how"]
+    assert "current-model.stl" in how and os.path.getsize(os.path.join(w.dir, "blender", "current-model.stl"))
     with pytest.raises(ValueError):
         w.run("use_file", {"file": "../../../etc/passwd"})
 
@@ -459,6 +461,31 @@ def test_keys_are_private_and_never_shown(world):
     p = keys._path()
     assert os.stat(p).st_mode & 0o777 == 0o600
     assert not call(world, "/api/maker/keys", {"service": "meshy", "key": ""})[1]["meshy"]["connected"]
+
+
+def test_connected_is_only_said_after_asking_the_service(world, monkeypatch):
+    test = lambda s: call(world, "/api/maker/test", {"service": s})[1]
+    assert test("meshy") == {"ok": False, "text": "No key yet"}
+    keys.save("meshy", MESHY_KEY)
+    assert test("meshy") == {"ok": True, "text": "Connected, 100 credits left"}
+    keys.save("meshy", "msy_typo")                     # revoked since it was saved
+    r = test("meshy")
+    assert not r["ok"] and "didn't accept" in r["text"] and "msy_typo" not in json.dumps(r)
+    monkeypatch.setenv("STUDIO3D_MESHY_URL", "http://127.0.0.1:9")
+    code, _ = call(world, "/api/maker/keys", {"service": "meshy", "key": MESHY_KEY})
+    assert code == 200 and test("meshy") == {"ok": False, "text": "Can't reach Meshy. Check the internet connection"}
+
+
+def test_blender_is_connected_only_when_it_answers(monkeypatch):
+    import socket
+    monkeypatch.setenv("STUDIO3D_BLENDER_MCP", json.dumps([sys.executable, os.path.join(HERE, "fakes", "blender_mcp.py")]))
+    monkeypatch.setenv("BLENDER_HOST", "127.0.0.1")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        monkeypatch.setenv("BLENDER_PORT", str(s.getsockname()[1]))
+        assert not keys.test("blender")["ok"]          # nothing is listening
+        s.listen()
+        assert keys.test("blender") == {"ok": True, "text": "Connected, Blender 5.1.0"}
 
 
 def test_scripts_cannot_see_keys(monkeypatch):

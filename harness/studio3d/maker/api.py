@@ -7,9 +7,10 @@ GET  /api/maker/status | asks | previews | made?chat= | file?chat=&name= | file?
 POST /api/maker/new {} -> {chat}          /api/maker/attach (raw file, X-File-Name)
      /api/maker/answer {ask, yes}         /api/maker/adjust {chat, params}
      /api/maker/stop {chat}               /api/maker/keys {service, key}      /api/maker/blender {on}
+      /api/maker/test {service} -> {ok, text}
 
 Private, for the conversation in the web server:
-GET  /api/maker/tools -> {system, tools}     /api/maker/claude-key -> {key}
+GET  /api/maker/tools -> {system, tools}     /api/maker/claude-key -> {key, model}
 POST /api/maker/facts {chat, attachments} -> {text}
      /api/maker/tool {chat, call, tool, inputs} -> one JSON object per line, see room.Chat.run
 """
@@ -79,9 +80,14 @@ def post(room: Room, path: str, d: dict) -> dict:
         return {"stopped": True}
     if what == "keys":
         key = (d.get("key") or "").strip()
-        if key.isascii() and key.startswith(keys.PREFIX.get(d["service"], "")):
-            keys.check(d["service"], key)
+        if key and d["service"] in ("claude", "meshy") and key.isascii() and key.startswith(keys.PREFIX[d["service"]]):
+            keys.test(d["service"], key)              # a key the service refuses is not saved
         return keys.save(d["service"], key)
+    if what == "test":
+        try:
+            return keys.test(d["service"])
+        except keys.Refused as e:
+            return {"ok": False, "text": str(e)}
     if what == "blender":
         return keys.set_blender(d.get("on") is True)
     raise FileNotFoundError("not found")

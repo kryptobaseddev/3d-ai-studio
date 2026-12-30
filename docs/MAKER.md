@@ -18,7 +18,7 @@ sliders, which rebuild the model without calling Claude.
 
 | | Needed? | What to set up | Cost (checked 2026-12-30) |
 |---|---|---|---|
-| Claude | yes, for the chat | a Claude API key, pasted in Settings | Opus 5.6: $4 in / $20 out per million tokens. Each reply reports its own cost |
+| Claude | yes, for the chat | a Claude API key, pasted in Settings | Opus 5.6: $4 in / $20 out per million tokens |
 | Meshy | no | a Meshy API key, pasted in Settings. Needs their Pro plan, $20 a month | 20 credits a shape, asked every time |
 | Blender | no | Blender 3.0+ with the MCP for Blender add-on running, `uv` on the computer, then turn it on in Settings | free |
 
@@ -32,6 +32,16 @@ from its hosted MCP server, `https://mcp.meshy.ai/mcp`; its npm server stops on 
 
 **Blender in Docker:** set `BLENDER_HOST=host.docker.internal`, and set `STUDIO3D_BLENDER_SHARED` to the path, on the computer
 running Blender, of the folder that holds the chats (`<output>/_maker`).
+
+**Which Claude:** always the newest Opus. The engine reads Claude's model list once an hour (`keys.model`) and picks the
+newest active model in the Opus line. If the list can't be read, or a new model refuses the request, Opus 5.6 answers. The
+chat and Settings show which one is in use. Costs are only added up for models whose price is in `chat.server.ts`.
+
+**"Connected"** is only said after asking the service (`POST /api/maker/test`), which is free: Claude's model list, Meshy's
+credit balance, and the Blender add-on's status. A key the service refuses is not saved.
+
+**Meshy and Blender together:** don't put the Meshy key in the Blender add-on, because agents could then spend credits there
+without a yes. The app makes the Meshy shape and hands Blender the file, `current-model.stl` in the chat's exchange folder.
 
 ## What it can do
 

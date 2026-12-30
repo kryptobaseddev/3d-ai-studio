@@ -6,7 +6,9 @@ only the tools listed here can be reached: its cloud render and generation tools
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import socket
 import threading
 
 from . import keys
@@ -56,6 +58,35 @@ def _run(service: str, fn):
         msg = str(e) or type(e).__name__
         key = keys.get("meshy")
         raise RuntimeError(f"{service.title()} didn't answer: {msg.replace(key, '[key]') if key else msg}"[:600]) from None
+
+
+def test_blender() -> dict:
+    """Is Blender open, with the add-on listening? Changes nothing in it."""
+    from ..render import _blender_bin
+    if not keys.blender_command():
+        return {"ok": False, "text": "Install uv on this computer first"}
+    host, port = os.environ.get("BLENDER_HOST", "localhost"), int(os.environ.get("BLENDER_PORT") or 9876)
+    try:
+        socket.create_connection((host, port), timeout=3).close()
+    except OSError:
+        here = host in ("localhost", "127.0.0.1", "::1")
+        if here and not _blender_bin():
+            return {"ok": False, "text": "Blender isn't installed on the computer running this app"}
+        return {"ok": False, "text": "Blender isn't answering. Open it and press Connect to MCP server in the add-on" + ("" if here else f" on {host}")}
+    if not _one.acquire(blocking=False):
+        return {"ok": True, "text": "Connected, working now"}
+    try:
+        async def go(c):
+            return await c.call_tool("get_addon_status", {})
+        said = "".join(b.text for b in asyncio.run(asyncio.wait_for(_with("blender", go), 60)).content if b.type == "text")
+        info = json.JSONDecoder().raw_decode(said)[0]
+        v = info.get("blender_version")
+        v = ".".join(map(str, v)) if isinstance(v, list) else v
+        return {"ok": True, "text": f"Connected, Blender {v}" if v else "Connected"}
+    except Exception:
+        return {"ok": False, "text": "Something is listening, but the Blender add-on didn't answer. Restart Blender"}
+    finally:
+        _one.release()
 
 
 def list_tools(service: str) -> list[dict]:

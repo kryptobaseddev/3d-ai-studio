@@ -268,6 +268,10 @@ def test_agent_key_opens_mcp_and_nothing_else(page, me):
     assert page("/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=h)[0] == 202
     for p in ("/api/print/approve", "/api/printer/save"):
         assert page(p, {}, headers=h)[0] == 401
+    hello = {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"clientInfo": {"name": "claude-code"}}}
+    assert page("/mcp", hello, headers=h)[0] == 200
+    seen = json.loads(page("/api/account", person=me)[1])["agent_seen"]
+    assert seen["name"] == "claude-code" and seen["at"]
     page("/api/account/agent", {"on": False}, me)
     assert page("/mcp", ask, headers=h)[0] == 401
 
