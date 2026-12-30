@@ -7,6 +7,7 @@ import re
 import shutil
 
 from ...tools import core as design
+from .printing import is_hidden
 from ..web import Feature, Request, Response
 
 
@@ -15,13 +16,18 @@ def _roots(app) -> list[str]:
     return [os.path.join(app.out, "_builds"), os.path.join(app.out, "_designs"), os.path.join(ROOT, "output")]
 
 
-def _find(app, name: str) -> str:
+def find(app, name: str) -> str:
     if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name or ""):
         for r in _roots(app):
             d = os.path.join(r, name)
             if any(os.path.isfile(os.path.join(d, n)) for n in ("report.json", "design.json")):
                 return d
     raise FileNotFoundError("that design is gone")
+
+
+def removable(app, folder: str) -> bool:
+    """The app deletes only what is in its own work folder, never the repository's output."""
+    return os.path.dirname(folder) in _roots(app)[:2]
 
 
 def _report(d: str) -> dict:
@@ -49,19 +55,20 @@ def _list(req: Request) -> dict:
                 made = os.stat(os.path.join(d, "model.stl")).st_mtime
             except (OSError, ValueError):
                 continue
-            out.setdefault(name, {"id": name, "ready": bool(rep.get("print_ready")), "issues": rep.get("issues", []),
+            out.setdefault(name, {"hidden": is_hidden(d, made), "removable": removable(req.app, d),
+                                  "id": name, "ready": bool(rep.get("print_ready")), "issues": rep.get("issues", []),
                                   "made": made, "picture": bool(_thumb(d))})
-    return {"designs": sorted(out.values(), key=lambda x: -x["made"])[:60]}
+    return {"designs": sorted(out.values(), key=lambda x: -x["made"])}
 
 
 def _picture(req: Request) -> Response:
-    with open(_thumb(_find(req.app, req.query.get("id", ""))), "rb") as f:
+    with open(_thumb(find(req.app, req.query.get("id", ""))), "rb") as f:
         return Response(f.read(), "image/png")
 
 
 def _use(req: Request) -> dict:
     name = req.json()["id"]
-    d = _find(req.app, name)
+    d = find(req.app, name)
     if os.path.isfile(os.path.join(d, "design.json")):
         return {"upload": design.hand_over(d, req.app.uploads)}
     shutil.copy(os.path.join(d, "model.stl"), os.path.join(req.app.uploads, f"{name}.stl"))

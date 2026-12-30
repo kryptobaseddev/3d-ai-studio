@@ -21,18 +21,17 @@ function SlotCard({ p, x, d, pick }: { p: PrinterView; x: Slot; d: Data; pick: (
     <button type="button" className={s ? "slot" : "slot ask"} onClick={() => (s ? void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }) : pick())} aria-label={`${p.name}, ${x.label}: ${s ? `${titleOf(s)}, ${grams(s.left_g)} left` : "which spool is this?"}`}>
       <span className="slot-head"><span>{x.label}</span><Reel of={s ?? x} size={32} /></span>
       <b>{s ? titleOf(s) : x.material ?? "Unknown"}</b>
-      {s ? <><span className={s.low ? "low" : "soft"}>{grams(s.left_g)} left</span><Left s={s} /></> : <span className="which">Which spool is this?</span>}
+      {s ? <><span className={s.low ? "low" : "soft"}>{grams(s.left_g)} left</span><Left s={s} /></> : <span className="which">Choose spool</span>}
     </button>
   );
 }
 
 function PrinterSlots({ p, d, pick }: { p: PrinterView; d: Data; pick: (x: Slot) => void }) {
   const wet = [...new Set(p.slots.map((x) => x.humidity).filter((h) => h !== null))];
-  const dry = p.slots.filter((x) => x.can_dry).map((x) => x.label.replace("Slot ", ""));
   return (
     <section className="stack"><h2>{p.name}</h2>
       <div className="slots">{p.slots.map((x) => <SlotCard key={x.slot} p={p} x={x} d={d} pick={() => pick(x)} />)}</div>
-      <p className="help">Checked {ago(p.seen)}.{wet.length > 0 && ` Humidity ${wet.join("% and ")}%.`}{dry.length > 0 && ` Slots ${dry.join(" and ")} can dry filament.`}</p>
+      {wet.length > 0 && <p className="soft">Humidity {wet.join("% and ")}%</p>}
     </section>
   );
 }
@@ -59,7 +58,7 @@ function Ask({ q, d, act }: { q: Question; d: Data; act: (a: string, b: Record<s
   const send = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); void save.run(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>); };
   return (
     <form className="card" onSubmit={send}>
-      <div><h3>How much filament did "{q.title}" use?</h3><p className="soft">It {q.done < 1 ? `stopped at ${Math.round(q.done * 100)}%` : "finished"} on {q.printer} {ago(q.at)}. Bambu Studio shows the grams after slicing.</p></div>
+      <div><h3>How much filament did "{q.title}" use?</h3><p className="soft">It {q.done < 1 ? `stopped at ${Math.round(q.done * 100)}%` : "finished"} on {q.printer} {ago(q.at)}.</p></div>
       {q.spools.map((id) => { const s = d.spools.find((o) => o.id === id); return s && <label key={id} className="ask-row"><Reel of={s} size={32} /><span>{titleOf(s)}, no. {id}</span>
         <input name={String(id)} type="number" inputMode="decimal" min={0} max={20000} step="any" required placeholder="Grams" /></label>; })}
       <ErrorNote>{save.error}</ErrorNote>
@@ -70,7 +69,7 @@ function Ask({ q, d, act }: { q: Question; d: Data; act: (a: string, b: Record<s
 
 function Labels({ d, reload }: { d: Data; reload: () => Promise<unknown> }) {
   return (
-    <Page title="Spool labels" intro="Print these, cut them out and tape one to each spool. Scanning one opens that spool." action={d.address ? <Button kind="main" onClick={() => print()}>Print</Button> : undefined}>
+    <Page title="Spool labels" action={d.address ? <Button kind="main" onClick={() => print()}>Print</Button> : undefined}>
       {d.address ? <div className="labels">{d.spools.map((s) => <div key={s.id}><img src={qr(`${d.address}/s/${s.key}`)} alt="" /><div><b>No. {s.id}</b><span>{titleOf(s)}</span></div><Reel of={s} size={22} /></div>)}</div> : <Address onSaved={reload} />}
     </Page>
   );
@@ -105,7 +104,7 @@ export function Spools({ spool: ref }: { spool?: string }) {
     if (r.problems.length) throw new Error(r.problems.map((x) => `${x.printer}: ${x.problem}.`).join(" "));
     say(!r.refreshed.length ? "Add a printer first, on the Printers screen." : n ? `${n} ${n > 1 ? "slots need" : "slot needs"} you to say which spool is in.` : "Every slot is accounted for.");
   });
-  if (!d) return <Page title="Filament" intro="Every spool you own, how much is left, and which printer it is in.">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
+  if (!d) return <Page title="Filament">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
   if (ref === "labels") return <Labels d={d} reload={reload} />;
 
   const materials = [...new Set(d.spools.map((s) => s.material))].sort();
@@ -114,13 +113,13 @@ export function Spools({ spool: ref }: { spool?: string }) {
   const live = slot && d.printers.find((p) => p.name === slot.p);
   const close = () => { say(""); void navigate({ to: "/spools", replace: true }); };
   return (
-    <Page title="Filament" intro="Every spool you own, how much is left, and which printer it is in." action={<span className="row"><Button onClick={() => void check.run()} busy={check.busy}>Refresh</Button><Button kind="main" icon={<Plus size={20} aria-hidden />} onClick={() => { say(""); setAdding(true); }}>Add spools</Button></span>}>
+    <Page title="Filament" action={<span className="row"><Button onClick={() => void check.run()} busy={check.busy}>Refresh</Button><Button kind="main" icon={<Plus size={20} aria-hidden />} onClick={() => { say(""); setAdding(true); }}>Add spools</Button></span>}>
       <ErrorNote>{check.error}</ErrorNote>
       {said && !open && <p className="note" role="status">{said}</p>}
       {d.questions.map((q) => <Ask key={q.print} q={q} d={d} act={act} />)}
       {d.printers.map((p) => <PrinterSlots key={p.name} p={p} d={d} pick={(x) => { say(""); setSlot({ p: p.name, x }); }} />)}
       {d.spools.length === 0
-        ? <Empty icon={<Disc />} title="No spools yet" action={<Button onClick={() => setAdding(true)}>Add spools</Button>}>Bambu spools with a tag add themselves when a printer sees them. Add the others here.</Empty>
+        ? <Empty icon={<Disc />} title="No spools yet" action={<Button onClick={() => setAdding(true)}>Add spools</Button>} />
         : <section className="stack"><div className="page-head"><h2>All spools</h2><Button kind="quiet" onClick={() => void navigate({ to: "/spools/$ref", params: { ref: "labels" } })}>Print labels</Button></div>
           {materials.length > 1 && <Choices label="Material" value={materials.includes(only) ? only : ""} onChange={setOnly} options={[{ value: "", label: "All" }, ...materials.map((m) => ({ value: m, label: m }))]} />}
           <div className="spools">{shown.map((s) => <SpoolRow key={s.id} s={s} d={d} onClick={() => { say(""); void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }); }} />)}</div></section>}

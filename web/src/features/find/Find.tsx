@@ -22,10 +22,10 @@ export function Find({ q = "", sort = "relevant" }: { q?: string; sort?: Sort })
   useEffect(() => setText(q), [q]);
   const offer = status && !status.thingiverse.connected && <Offer url={status.thingiverse.get_a_token} />;
   return (
-    <Page title="Find a model" intro="Search the big model sites, or paste a link to a model.">
+    <Page title="Find a model">
       <form className="find-bar" role="search" onSubmit={(e) => { e.preventDefault(); search(text.trim(), sort); }}>
         <MagnifyingGlass size={24} aria-hidden />
-        <input type="search" aria-label="What are you looking for?" value={text} onChange={(e) => setText(e.target.value)} placeholder="Phone stand" enterKeyHint="search" autoCapitalize="off" required />
+        <input type="search" aria-label="What are you looking for?" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search or paste link" enterKeyHint="search" autoCapitalize="off" required />
         <Button kind="main" type="submit">Search</Button>
       </form>
       <ErrorNote>{error?.message}</ErrorNote>
@@ -43,7 +43,7 @@ export function Find({ q = "", sort = "relevant" }: { q?: string; sort?: Sort })
 }
 
 function Offer({ url }: { url: string }) {
-  return <details className="card find-offer"><summary><span><b>See Thingiverse models right here</b><small>Free, and takes about two minutes, once.</small></span></summary><TokenForm url={url} /></details>;
+  return <details className="card find-offer"><summary>Show Thingiverse models here</summary><TokenForm url={url} /></details>;
 }
 
 function Results({ q, sort, setSort }: { q: string; sort: Sort; setSort: (s: Sort) => void }) {
@@ -71,7 +71,7 @@ function Results({ q, sort, setSort }: { q: string; sort: Sort; setSort: (s: Sor
         <section className="stack">
           <div className="find-head"><h2>From Thingiverse</h2>{items.length > 0 && <Choices label="Show first" value={sort} options={[...SORTS]} onChange={setSort} />}</div>
           <ErrorNote>{d.problem ?? found.error?.message}</ErrorNote>
-          {!d.problem && items.length === 0 && <p className="soft">Nothing there for "{q}". Try fewer or simpler words, or one of the sites below.</p>}
+          {!d.problem && items.length === 0 && <p className="soft">Nothing there for "{q}". </p>}
           <div className="grid">{items.map((r) => <ResultCard key={r.id} r={r} licence={licence(r)} open={() => setOpen(r)} />)}</div>
           {found.hasNextPage && <div className="row"><Button busy={found.isFetchingNextPage} onClick={() => void found.fetchNextPage()}>Show more</Button></div>}
         </section>
@@ -103,7 +103,7 @@ function Arrivals() {
   return (
     <section className={files.some(isNew) ? "stack has-new" : "stack"}>
       <div className="find-head">
-        <div><h2>Your downloads</h2><p className="soft">{data?.watching === false ? `${data.why} You can also drop it anywhere on this page.` : "Models you download on the computer running this app show up here by themselves. On another device, add the file or drop it anywhere on this page."}</p></div>
+        <div><h2>Your downloads</h2></div>
         <label className="btn"><UploadSimple size={20} aria-hidden />{add.busy ? "Adding" : "Add a file"}<input type="file" accept=".stl,.3mf,.obj,.ply,.glb,.zip" disabled={add.busy} onChange={(e) => { void add.run(e.target.files?.[0]); e.target.value = ""; }} /></label>
       </div>
       <ErrorNote>{add.error}</ErrorNote>

@@ -1,6 +1,6 @@
 import { DownloadSimple, FolderOpen, PaperPlaneTilt, Printer } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
 import { z } from "zod";
 import { api, call } from "../../lib/api";
@@ -10,6 +10,7 @@ import { nice } from "../../lib/text";
 import { Button, ErrorNote, Page, Sheet, Skeleton } from "../../ui";
 import { useLive } from "../printers/live";
 import { ApprovePrint } from "./Approve";
+import { Tidy } from "./Tidy";
 
 const Viewer = lazy(() => import("../../ui/Viewer"));
 const Opened = z.object({ opened: z.boolean(), reason: z.string().nullish() });
@@ -18,6 +19,7 @@ export function OneJob({ id, slot }: { id: string; slot?: string }) {
   const { data, error, refetch } = useQuery({ ...jobs, refetchInterval: 15_000 });
   const { data: h } = useQuery(home);
   const [said, say] = useState<string>();
+  const navigate = useNavigate();
   const open = useAction(async (to: "studio" | "connect") => {
     const r = await call(Opened, to === "studio" ? "/api/open" : "/api/open-connect", { job: id });
     if (!r.opened) throw new Error(r.reason || "It did not open.");
@@ -43,7 +45,7 @@ export function OneJob({ id, slot }: { id: string; slot?: string }) {
               {j.slice.filament_g != null && <div><dt>Uses</dt><dd>{Math.round(j.slice.filament_g)} g</dd></div>}
               <div><dt>Size</dt><dd>{j.size_mm.map((n) => Math.round(n)).join(" x ")} mm</dd></div>
             </dl>
-            {!j.slice.sliced && <p className="soft">{j.slice.reason} Open the settings file in Bambu Studio once, then choose "{j.settings.process}" and "{j.settings.filament}".</p>}
+            {!j.slice.sliced && <p>{j.slice.reason}</p>}
             <ErrorNote>{open.error}</ErrorNote>
             {said && <p role="status">{said}</p>}
             {direct && mine.map((p) => <PrintOn key={p.name} job={j} p={p} want={slot} done={() => void refetch()} />)}
@@ -52,10 +54,12 @@ export function OneJob({ id, slot }: { id: string; slot?: string }) {
               {h?.can_open_connect && j.slice.sliced && <Button icon={<PaperPlaneTilt size={20} />} busy={open.busy} onClick={() => void open.run("connect")}>Send with Bambu Connect</Button>}
               {h && !h.can_open_studio && <a className={`btn ${direct ? "" : "main"}`} href={file}><DownloadSimple size={20} />Download the print file</a>}
             </div>
-            {h && !h.can_open_studio && !direct && <p className="soft">Open the file in Bambu Studio on your computer, then press Print there. To print straight from here, <Link to="/printers">connect your printer</Link>.</p>}
+            {h && !h.can_open_studio && !direct && <details><summary>How to print it</summary><ol className="steps"><li>Open the downloaded file in Bambu Studio on your computer.</li>
+              {!j.slice.sliced && <li>Open the settings file there once (below, under Files). Choose "{j.settings.process}" and "{j.settings.filament}".</li>}<li>Press Print there.</li></ol></details>}
           </section>
           <div className="row">
             <Link className="btn" to="/print" search={{ upload: j.source, printer: j.printer, material: j.material, goal: j.goal }}>Change my choices</Link>
+            <Tidy keys={[j.job]} hidden={j.hidden} done={() => void navigate({ to: "/prints" })} />
           </div>
           {notes.length > 0 && <details className="card plain-details"><summary>What was done to it</summary><ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul></details>}
           <details className="card plain-details"><summary>Files</summary><div className="row">
