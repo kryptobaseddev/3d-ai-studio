@@ -13,7 +13,7 @@ export const Live = z.object({
   online: z.boolean().nullish(), state: z.string(), state_text: z.string(), busy: z.boolean(), job: z.string().nullable(),
   progress_percent: z.number().nullable(), minutes_left: z.number().nullable(), layer: z.number().nullable(), layers: z.number().nullable(),
   temps: z.record(z.string(), z.tuple([z.number(), z.number().nullable()])), speed: z.string().nullable(), light: z.string().nullable(),
-  developer_mode: z.boolean().nullable(), plate_check: z.boolean().nullish(), filaments: z.array(Slot),
+  developer_mode: z.boolean().nullable(), plate_check: z.boolean().nullish(), storage_help: z.string().nullish(), filaments: z.array(Slot),
   problems: z.array(z.object({ code: z.string(), help: z.string() })),
   filament_units: z.array(z.object({ unit: z.number(), kind: z.number().nullish(), zones: z.array(z.object({ slots: z.array(z.number()).nullable(), humidity_percent: z.number().nullable(), drying_minutes_left: z.number().nullable() })) })),
 });

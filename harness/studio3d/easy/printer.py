@@ -19,7 +19,11 @@ from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError
 from ..bambu.state import SPEEDS, describe_filaments, print_slot
 from . import brands
 from ..profiles import config_dir
+from .about import read as about
 
+PLACE = {"h3c": "USB drive (FAT32 or exFAT) into the port on the left of the printer's screen", "a1": "memory card into the printer"}
+NO_ROOM = {"missing": "the printer has nowhere to save the file. Put a {0}, then try again",
+           "unusable": "the printer can't write to its storage. Put a different {0}, then try again"}
 STARTS = {"a1": "file:///sdcard/", "h3c": "ftp:///"}      # where each model looks for a file we sent
 TICKET_TTL = 30 * 60
 
@@ -153,6 +157,8 @@ def _save_pins(name: str, serial: str, pins: dict) -> None:
 def summary(name: str) -> dict:
     """The tidy report, with the brand and line of each filament we know (`filament`)."""
     s = link(name).summary()
+    if s["storage"] in NO_ROOM:
+        s["storage_help"] = _no_room(s["storage"], _get(name)["model"])
     try:
         s["filaments"] = brands.on_printer(name, _get(name)["model"], s["filaments"])
     except Exception as e:                                    # a broken spool list must not hide the printer
@@ -410,7 +416,11 @@ def _pick_slot(filaments: list[dict], material: str, want: list | None) -> dict:
     return fits[0]
 
 
-def _ready(l: Link) -> dict:
+def _no_room(storage: str, model: str) -> str:
+    return NO_ROOM[storage].format(PLACE.get(model, "USB drive or memory card into the printer"))
+
+
+def _ready(l: Link, model: str) -> dict:
     s = l.summary()
     if s["busy"]:
         raise PrinterError(f"the printer is busy: {s['state_text'].lower()}")
@@ -418,6 +428,8 @@ def _ready(l: Link) -> dict:
         raise PrinterError("the printer reports a problem; clear it on its screen first")
     if s["developer_mode"] is False:
         raise PrinterError(NEEDS_DEV)
+    if s["storage"] in NO_ROOM:
+        raise PrinterError(_no_room(s["storage"], model))
     if s["nozzle_mm"] not in (None, 0.4):
         raise PrinterError(f"this job is for a 0.4 mm nozzle, and the printer has {s['nozzle_mm']} mm")
     return s
@@ -444,7 +456,7 @@ def request_start(name: str, job_dir: str, slot: list | None = None) -> dict:
         plan = json.load(f)
     if plan["printer"].lower() != p["model"]:
         raise PermissionError(f"this job was made for the {plan['printer']}, not {name} ({p['model'].upper()})")
-    f = _choose(_ready(link(name)), plan["material"], slot)
+    f = _choose(_ready(link(name), p["model"]), plan["material"], slot)
     now = next((x.get("filament") for x in summary(name)["filaments"] if (x["unit"], x["slot"]) == (f["unit"], f["slot"])), None)
     made = plan.get("tuned_for")
     warning = f"This was made for {made}, but {f['label'].lower()} holds {now}. Get it ready again to match." if now and made and not brands.same(now, made) else None
@@ -497,16 +509,21 @@ def start(job_dir: str) -> dict:
     if not p.get("allow_start"):
         raise PermissionError("starting prints from here is off for this printer")
     l = link(t["printer"])
-    f = _choose(_ready(l), t["material"], t["slot"])      # still true since the approval?
-    os.remove(os.path.join(job_dir, "ticket.json"))                        # one approval, one attempt
-    from .about import read as about
+    _save_ticket(job_dir, {**t, "approved": False})       # one approval, one attempt; if sending fails they can press again
+    s = _ready(l, p["model"])
+    f = _choose(s, t["material"], t["slot"])              # still true since the approval?
     title = about(job_dir)["name"]
     remote = f"{os.path.basename(os.path.abspath(job_dir))}-{t['sha256'][:8]}.gcode.3mf"
-    l.upload(sliced, "/" + remote)
+    built_in = s["storage"] == "built-in"
+    (l.keep(sliced, remote) if built_in else l.upload(sliced, "/" + remote))
+    try:
+        os.remove(os.path.join(job_dir, "ticket.json"))
+    except FileNotFoundError:                             # said no meanwhile, or pressed twice
+        raise PermissionError("that request was cancelled or already used; nothing was started") from None
     flat, pairs = print_slot(f)
     task = str(int(time.time()) % 2_000_000_000)          # a fresh number, or the printer may see a repeat of the last job
     l.command("print", "project_file", {
-        "param": "Metadata/plate_1.gcode", "url": STARTS[p["model"]] + remote, "file": remote, "md5": "",
+        "param": "Metadata/plate_1.gcode", "url": ("brtc://emmc/" if built_in else STARTS[p["model"]]) + remote, "file": remote, "md5": "",
         "project_id": task, "profile_id": "0", "task_id": task, "subtask_id": task, "subtask_name": title,
         "bed_type": "auto", "bed_leveling": True, "auto_bed_leveling": 1, "flow_cali": False, "extrude_cali_flag": 2,
         "vibration_cali": True, "layer_inspect": False, "timelapse": False,

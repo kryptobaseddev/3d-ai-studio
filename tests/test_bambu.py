@@ -1,4 +1,5 @@
 """Printer link, tested against a small simulated printer: real TLS, MQTT, FTPS and camera traffic."""
+import hashlib
 import json
 import os
 import socket
@@ -16,6 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 from studio3d.bambu import state  # noqa: E402
 from studio3d.bambu import discover as finder  # noqa: E402
 from studio3d.bambu.discover import parse  # noqa: E402
+from studio3d.bambu.storage import Store  # noqa: E402
 from studio3d.bambu.link import CAM, FTPS, MQTT, PrinterError  # noqa: E402
 from studio3d.easy import printer  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
@@ -42,7 +44,7 @@ class FakePrinter:
 
     def __init__(self, tmp, serial=SERIAL, code=CODE):
         self.code, self.report, self.got, self.files, self.signed_only = code, a1_report(), [], {}, False
-        self.logins, self.slow = [], 0
+        self.logins, self.slow, self.full, self.rude = [], 0, False, False
         cert, key = str(tmp / f"{serial}.pem"), str(tmp / f"{serial}.key")
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert,
                         "-days", "2", "-subj", f"/CN={serial}"], check=True, capture_output=True)
@@ -144,6 +146,9 @@ class FakePrinter:
                 data = socket.create_server(("127.0.0.1", 0))
                 p = data.getsockname()[1]
                 say(f"227 ok (127,0,0,1,{p >> 8},{p & 255})")
+            elif cmd == "STOR" and self.full:
+                data.accept()[0].close()
+                say("553 Could not create file.")
             elif cmd == "STOR":
                 raw, _ = data.accept()
                 say("150 go")
@@ -152,8 +157,11 @@ class FakePrinter:
                     try:
                         while x := d.recv(65536):
                             buf += x
-                    except ssl.SSLEOFError:
-                        pass
+                        if not self.rude:
+                            d.unwrap()
+                    except ssl.SSLEOFError:                  # a real H3C refuses a file that ends without a goodbye
+                        say("426 Failure reading network stream.")
+                        continue
                 self.files[arg] = buf
                 say("226 done")
             elif cmd == "SIZE":
@@ -162,13 +170,52 @@ class FakePrinter:
                 say({"USER": "331 pw"}.get(cmd, "200 ok"))
 
     def cam(self, c):
-        h = self.exact(c, 80)
+        h = self.exact(c, 16)
+        if h[:8] == struct.pack("<2I", 16, 0x0101013F):
+            return self.storage(c)
+        h += self.exact(c, 64)
         assert struct.unpack("<4I", h[:16]) == (0x40, 0x3000, 0, 0)
         if h[48:].rstrip(b"\0").decode() != self.code:
             return
         while True:
             c.sendall(struct.pack("<4I", len(JPEG), 0, 1, 0) + JPEG)
             time.sleep(0.02)
+
+    def storage(self, c):
+        """The file service: a login, a setup, then an upload in parts with one answer at the end."""
+        def say(d):
+            b = json.dumps(d).encode()
+            c.sendall(struct.pack("<4I", len(b), 0x0002013F, 0, 0) + b)
+
+        def hear():
+            n, kind, _, _ = struct.unpack("<4I", self.exact(c, 16))
+            assert kind == 0x0102013F
+            j, _, data = self.exact(c, n).partition(b"\n\n")
+            return json.loads(j), data
+        assert self.exact(c, 16) == struct.pack("<8s8s", b"bblp", self.code.encode())
+        c.sendall(struct.pack("<4I", 4, 0x0001013F, 0, 0) + b"\0" * 4)
+        assert hear()[0]["mtype"] == 12291
+        say({"mtype": 12291, "sequence": 0, "result": 0, "reply": {}})
+        while True:
+            m, _ = hear()
+            q, r = m["sequence"], m["req"]
+            say({"cmdtype": 256, "notify": {}})                    # a notice in between is normal
+            if m["cmdtype"] == 7:
+                say({"sequence": q, "result": 0, "reply": {"storage": ["emmc", "udisk"]}})
+            elif m["cmdtype"] == 1:
+                say({"sequence": q, "result": 0, "reply": {"file_lists": [{"name": n, "path": "/userdata/" + n, "size": len(b), "time": 1} for n, b in self.files.items()]}})
+            elif self.full:
+                say({"sequence": q, "result": 20})
+            else:
+                say({"sequence": q, "result": 1, "reply": {"chunk_size": 255, "offset": 0}})
+                buf = b""
+                while len(buf) < r["total"]:
+                    p, data = hear()
+                    assert (p["sequence"], p["req"]["offset"], p["req"]["size"]) == (q, len(buf), len(data))
+                    buf += data
+                assert p["req"]["file_md5"] == hashlib.md5(buf).hexdigest()
+                self.files[r["path"]] = buf
+                say({"sequence": q, "result": 0})
 
     def close(self):
         for s in self.socks:
@@ -514,6 +561,61 @@ def test_h3c_print_uses_its_own_slot_numbers_and_checks_the_hotend(fake, tmp_pat
     g, = fake.got
     assert g["ams_mapping"] == [33] and g["ams_mapping2"] == [{"ams_id": 32, "slot_id": 5}]
     assert g["url"].startswith("ftp:///thing-")
+
+
+def test_no_usb_drive_is_said_before_printing(fake, tmp_path):
+    """The first real print failed with "553 Could not create file": the H3C had no USB drive."""
+    save(fake, "Big", model="h3c")
+    fake.report = {**h3c_report(gcode_state="IDLE"), "sdcard": False, "home_flag": -1066965872}
+    assert "USB drive" in printer.summary("Big")["storage_help"]
+    j = str(job(tmp_path, "H3C", "PETG"))
+    with pytest.raises(PrinterError, match="USB drive"):
+        printer.request_start("Big", j, [32, 5])
+    assert state.storage({"sdcard": True, "home_flag": 0x300}) == "unusable" and state.storage({}) is None
+
+
+def test_without_a_usb_drive_the_printers_own_storage_is_used(fake, tmp_path):
+    save(fake, "Big", model="h3c")
+    fake.report = {**h3c_report(gcode_state="IDLE"), "sdcard": False, "fun2": "19F833B7F"}
+    assert "storage_help" not in printer.summary("Big")
+    j = str(job(tmp_path, "H3C", "PETG"))
+    t = printer.request_start("Big", j, [32, 5])["ticket"]
+    fake.full = True
+    printer.approve(j, t)
+    with pytest.raises(PrinterError, match="full"):
+        printer.start(j)
+    assert fake.got == []
+    fake.full = False
+    printer.approve(j, t)
+    printer.start(j)
+    (name, data), = fake.files.items()
+    g, = fake.got
+    assert data == b"sliced" * 50_000 and g["url"] == "brtc://emmc/" + name
+    with Store(printer.link("Big")) as s:
+        assert s.places() == ["emmc", "udisk"] and [f["name"] for f in s.files()] == [name]
+
+
+def test_a_printer_that_never_says_goodbye_still_gets_the_file(fake, tmp_path):
+    fake.rude = True
+    p = tmp_path / "x.3mf"
+    p.write_bytes(b"x" * 200_000)
+    printer.link("Small").upload(str(p), "/x.3mf")
+    assert len(fake.files["/x.3mf"]) == 200_000
+
+
+def test_a_failed_send_can_be_approved_again(fake, tmp_path):
+    j = str(job(tmp_path))
+    t = printer.request_start("Small", j)["ticket"]
+    fake.full = True
+    printer.approve(j, t)
+    with pytest.raises(PrinterError, match="could not save the file"):
+        printer.start(j)
+    fake.full = False
+    with pytest.raises(PermissionError, match="not approved"):
+        printer.start(j)
+    printer.approve(j, t)
+    printer.start(j)
+    assert len(fake.got) == 1
 
 
 def test_without_developer_mode_nothing_is_sent(fake, tmp_path):

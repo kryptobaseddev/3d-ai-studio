@@ -14,6 +14,7 @@ import secrets
 import socket
 import ssl
 import struct
+import sys
 import threading
 import time
 
@@ -212,11 +213,28 @@ class Link:
         except ssl.SSLError as e:
             raise PrinterError(e.args[0] if e.args else str(e)) from None
         except (*ftplib.all_errors, OSError) as e:
-            raise PrinterError(f"sending the file failed: {str(e).replace(self._code, '[access code]')}") from None
+            if str(e).startswith(("553", "452", "552")):
+                raise PrinterError("the printer could not save the file. Check that its USB drive or memory card is in, "
+                                   "is not full, and is formatted as FAT32 or exFAT") from None
+            said = str(e).replace(self._code, "[access code]")
+            print(f"upload: {type(e).__name__}: {said}", file=sys.stderr)
+            if said.startswith("530"):
+                raise PrinterError("the printer did not accept the access code. Type it again in Printers") from None
+            raise PrinterError("the connection broke while sending the file. Nothing was started. Try again") from None
         finally:
             f.close()
         if got != size:
             raise PrinterError(f"the printer received {got} of {size} bytes; nothing was started")
+
+    def keep(self, path: str, name: str) -> None:
+        """Send a file to the printer's built-in storage."""
+        from .storage import Store
+        try:
+            with Store(self) as s:
+                s.upload(path, name)
+        except OSError as e:
+            print(f"upload: {type(e).__name__}: {e}", file=sys.stderr)
+            raise PrinterError("the connection broke while sending the file. Nothing was started. Try again") from None
 
     # -- camera
 
@@ -264,7 +282,7 @@ def _exactly(s, n: int) -> bytes:
     while len(buf) < n:
         part = s.recv(min(65536, n - len(buf)))
         if not part:
-            raise PrinterError("the camera closed the connection. Check the access code")
+            raise PrinterError("the printer closed the connection. Check the access code")
         buf += part
     return bytes(buf)
 
@@ -298,6 +316,11 @@ class _FTPS(ftplib.FTP_TLS):
         try:
             while block := fp.read(1 << 16):
                 conn.sendall(block)
+            conn.settimeout(3)
+            try:
+                conn.unwrap()     # say goodbye, or an H3C calls the file broken (426). Some printers never answer it
+            except OSError:
+                pass
         finally:
-            conn.close()          # no TLS goodbye: some printers never answer it; the size is checked instead
+            conn.close()
         self.voidresp()

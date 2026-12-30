@@ -27,6 +27,7 @@ export function ApprovePrint({ job, ask, done }: { job: Job; ask: Ask; done: () 
       <ErrorNote>{check.error}</ErrorNote>
       {live?.plate_check === false && <p>{ask.printer}'s own plate check is off. Turn it on in the print options on its screen.</p>}
       {live?.light === "off" && <p>The light in {ask.printer} is off. <Button kind="quiet" busy={light.busy} onClick={() => void light.run()}>Turn it on</Button></p>}
+      {live?.storage_help && <ErrorNote>{live.storage_help}</ErrorNote>}
       {ask.warning && <ErrorNote>{ask.warning}</ErrorNote>}
       <ErrorNote>{yes.error ?? no.error}</ErrorNote>
       <div className="row"><Button kind="main" busy={yes.busy} onClick={() => void yes.run()}>The plate is on and empty, print it</Button><Button busy={no.busy} onClick={() => void no.run()}>Don't print</Button></div>
