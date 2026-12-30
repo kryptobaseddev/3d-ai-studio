@@ -1,0 +1,5 @@
+.gear { position: relative; }
+.update-dot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.updates p > .health { display: inline-flex; margin-right: 10px; }
+.updates [role=status] { display: flex; align-items: center; gap: 10px; }
+.updates [role=status] svg { flex: none; }

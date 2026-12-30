@@ -1,0 +1,16 @@
+[package]
+name = "studio3d-updater"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Replaces the app's own container with a newer one. The only part with rights over Docker. docs/UPDATES.md"
+
+[dependencies]
+flate2 = "1"
+rustix = { version = "1", features = ["fs"] }
+serde_json = "1"
+tar = { version = "0.4", default-features = false }
+
+[lints]
+workspace = true

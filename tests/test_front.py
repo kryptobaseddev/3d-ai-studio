@@ -87,8 +87,8 @@ def routes():
     return app_routes
 
 
-# Asking twice gives two answers (a new id, a new key), looks around the network, or takes something away.
-NOT_TWICE = {"/api/plates/start", "/api/account/agent", "/api/printer/discover"}
+# Asking twice gives two answers (a new id, a new key), looks around the network or the internet, or takes something away.
+NOT_TWICE = {"/api/plates/start", "/api/account/agent", "/api/printer/discover", "/api/updates/check"}
 
 
 def test_every_route_answers_the_same(both):

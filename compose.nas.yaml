@@ -2,7 +2,7 @@
 # Nothing is opened on the NAS itself: only the proxy can reach the app, as http://bambuly:8765. See docs/NAS.md.
 services:
   bambuly:
-    image: ghcr.io/kryptobaseddev/bambuly:${BAMBULY_VERSION:-edge}
+    image: &image ghcr.io/kryptobaseddev/bambuly:${BAMBULY_VERSION:-latest}
     container_name: bambuly
     restart: unless-stopped
     environment:
@@ -13,6 +13,7 @@ services:
       STUDIO3D_MODELS_NAME: ${MODELS_DIR:-}            # shown in Settings, so you know which folder is which
       STUDIO3D_TEMPLATES_NAME: ${TEMPLATES_DIR:-}
       STUDIO3D_DATA_NAME: ${DATA_DIR:-}
+      STUDIO3D_IMAGE: *image     # what "Update available" looks at
       STUDIO3D_PROXIES: ${STUDIO3D_PROXIES:-172.16.0.0/12,192.168.0.0/16}   # Docker's own networks, where the proxy is
     volumes:
       # accounts, keys, printers, spools and prints. Private: back it up, don't share it. A Docker volume unless you name a folder
@@ -20,12 +21,40 @@ services:
       # folders of the NAS you can put files in: models and .template files. An admin brings them into the Library
       - ${MODELS_DIR:-models}:/library/models:ro
       - ${TEMPLATES_DIR:-templates}:/library/templates:ro
+      - updates:/run/updates:ro     # where the updater below listens
     networks: [proxy]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: ${BAMBULY_MEMORY:-3g}    # slicing something huge fails with a message instead of slowing the whole NAS down
     pids_limit: 512
     logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+  # The Update button in Settings. Off unless COMPOSE_PROFILES=updates is in .env. It holds the Docker socket, which is full control of
+  # this machine, so it has no network, and Bambuly can only tell it "fetch" and "install". Read docs/UPDATES.md first.
+  updater:
+    image: *image
+    container_name: bambuly-updater
+    profiles: [updates]
+    restart: unless-stopped
+    entrypoint: [/app/rust/target/release/studio3d-updater]
+    command: []
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    environment:
+      UPDATE_IMAGE: *image
+      UPDATE_CONTAINER: bambuly
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${DATA_DIR:-data}:/data               # must be the same as above: it is copied before every update
+      - ${BACKUP_DIR:-backups}:/backups       # the last three copies. They hold keys and accounts: keep them private
+      - updates:/run/updates
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE, CHOWN, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    healthcheck: {disable: true}
+    logging: {driver: json-file, options: {max-size: 1m, max-file: "2"}}
 networks:
   proxy:
     name: ${PROXY_NETWORK:-npm_default}
@@ -33,5 +62,8 @@ networks:
 volumes:
   data:
     name: bambuly_data
+  backups:
+    name: bambuly_backups
+  updates:
   models:
   templates:

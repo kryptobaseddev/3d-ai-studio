@@ -6,6 +6,7 @@ person switched prints on for (app/auth.py). The app's own chat can only request
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -264,6 +265,7 @@ HEAT_MINUTES = 15
 def hands_on(name: str, action: str, value=None) -> dict:
     """Heating, fans and moving, for a person at the page. Only while nothing prints, within the machine's limits,
     and heat goes off again by itself. Never give this to an agent without the person's say."""
+    _not_held()
     l = link(name)
     s, model = l.summary(), _get(name)["model"]
     if s["busy"]:
@@ -475,8 +477,49 @@ def match(s: dict, plan: dict, slots: dict | None = None) -> list[dict]:
              "near": colors.far(f.get("color"), c["color"]) < NEAR} for c in plan["colors"] for f in [out[c["filament"]]]]
 
 
+# ---- standing still while the app is replaced
+
+_held, _sending, _sent = False, 0, 0.0
+
+
+def hold(on: bool) -> None:
+    """While on, nothing new is started: the app is about to be replaced by a newer one."""
+    global _held
+    with _lock:
+        _held = on
+
+
+def _not_held() -> None:
+    if _held:
+        raise PrinterError("the app is being updated; try again in a minute")
+
+
+@contextlib.contextmanager
+def _sends():
+    global _sending, _sent
+    with _lock:
+        _not_held()
+        _sending += 1
+    try:
+        yield
+    finally:
+        with _lock:
+            _sending, _sent = _sending - 1, time.time()
+
+
+def unfinished() -> str | None:
+    """What would go wrong if the app stopped now, in words that follow "Waiting for"."""
+    with _lock:
+        if _sending or time.time() - _sent < 60:                    # the printer takes a moment to say that it prints
+            return "a print that is being sent"
+    if any(t.is_alive() for t in list(_cooling.values())):
+        return "the heating to go off"                              # we are the ones who switch it off
+    return next((f"the print on {p['name']}" for p in now() if p["busy"]), None)
+
+
 def request_start(name: str, job_dir: str, slot: list | None = None, slots: dict | None = None) -> dict:
     """`slot` for a print in one color; `slots`, {filament number: [unit, slot]}, for one with several."""
+    _not_held()
     p = _get(name)
     if p["model"] not in STARTS:
         raise PermissionError(f"starting prints on the {p['model'].upper()} is not supported; use 'Open in Bambu Studio'")
@@ -549,6 +592,11 @@ def approve(job_dir: str, ticket_id: str) -> dict:
 
 
 def start(job_dir: str) -> dict:
+    with _sends():
+        return _start(job_dir)
+
+
+def _start(job_dir: str) -> dict:
     t = _ticket(job_dir)
     sliced = os.path.join(job_dir, "print.gcode.3mf")
     if not t["approved"]:

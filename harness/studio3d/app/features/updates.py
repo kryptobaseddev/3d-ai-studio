@@ -1,0 +1,267 @@
+"""Is there a newer version, and the Update button. docs/UPDATES.md has the whole picture.
+
+Looking is a few small questions to the image's registry, with no account. Updating is done by a helper beside the app
+(rust/updater), because whoever controls Docker controls the machine. All this module can do is tell it "fetch" and "install"."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+
+from ...easy import printer
+from ...maker import engines
+from ..server import ROOT
+from ..web import Feature, Request, Tool
+from . import maker
+
+EVERY = 6 * 3600
+MOST_WAIT = 24 * 3600                       # for prints to end, before giving up on an update
+KINDS = ", ".join(("application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json",
+                   "application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"))
+LABEL = "org.opencontainers.image."
+
+
+def here() -> dict:
+    """Which version runs. Empty when it wasn't built as an image."""
+    try:
+        with open(os.environ.get("STUDIO3D_VERSION_FILE") or os.path.join(ROOT, "version.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def image() -> str:
+    with open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "brand.json"), encoding="utf-8") as f:
+        usual = json.load(f)["image"] + ":latest"
+    return os.environ.get("STUDIO3D_IMAGE") or usual
+
+
+# ---- asking the registry
+
+def newest(name: str) -> dict:
+    """The commit, time and source of what a tag points at now. Nothing is downloaded but its description."""
+    host, _, rest = name.partition("/")
+    repo, _, tag = rest.partition("@")[0].rpartition(":")
+    base, token = f"{'http' if host.split(':')[0] in ('localhost', '127.0.0.1') else 'https'}://{host}/v2/{repo}", ""
+
+    def get(url: str, auth: bool = True) -> dict:
+        r = urllib.request.Request(url, headers={"Accept": KINDS, "User-Agent": "update-check"})
+        if auth and token:
+            r.add_unredirected_header("Authorization", f"Bearer {token}")     # the registry sends us on to a store that must not get it
+        with urllib.request.urlopen(r, timeout=20) as x:
+            return json.loads(x.read(4 << 20))
+
+    try:
+        m = get(f"{base}/manifests/{tag}")
+    except urllib.error.HTTPError as e:
+        ask = dict(re.findall(r'(\w+)="([^"]*)"', e.headers.get("WWW-Authenticate") or ""))
+        if e.code != 401 or not ask.get("realm", "").startswith("https://"):
+            raise
+        token = get(ask.pop("realm") + "?" + urllib.parse.urlencode({"service": ask.get("service", host), "scope": f"repository:{repo}:pull"}), auth=False)["token"]
+        m = get(f"{base}/manifests/{tag}")
+    if "manifests" in m:                                                       # one for each kind of processor
+        arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(os.uname().machine, "amd64")
+        real = [x for x in m["manifests"] if x.get("platform", {}).get("os") == "linux"]
+        m = get(f"{base}/manifests/{next((x for x in real if x['platform'].get('architecture') == arch), real[0])['digest']}")
+    labels = get(f"{base}/blobs/{m['config']['digest']}")["config"].get("Labels") or {}
+    return {k: labels.get(LABEL + v) for k, v in (("revision", "revision"), ("at", "created"), ("source", "source"))}
+
+
+def _time(s: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(s or "")
+    except ValueError:
+        return None
+
+
+def is_newer(new: dict, old: dict) -> bool:
+    if not new.get("revision") or not old.get("revision") or new["revision"] == old["revision"]:
+        return False
+    a, b = _time(new.get("at")), _time(old.get("at"))
+    return not (a and b) or a > b
+
+
+# ---- the helper
+
+def helper(word: str = "status") -> dict | None:
+    """One word to the helper, and how it is doing. None when there is no helper."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(5)
+            s.connect(os.environ.get("STUDIO3D_UPDATES") or "/run/updates/updates.sock")
+            s.sendall(word.encode() + b"\n")
+            return json.loads(s.makefile().readline())
+    except (OSError, ValueError):
+        return None
+
+
+def waiting_for(main) -> str | None:
+    """What must end before the app may stop, in words that follow "Waiting for"."""
+    if why := printer.unfinished():
+        return why
+    homes = [main.out]
+    try:
+        homes += [e.path for e in os.scandir(os.path.join(main.out, "_people")) if e.is_dir()]
+    except FileNotFoundError:
+        pass
+    for h in homes:
+        if any(e.is_dir() and printer.waiting(e.path) for e in os.scandir(h)):
+            return "your yes or no to a print"
+    if main.lock.locked() or main.agents.unfinished() or maker.unfinished():
+        return "a model that is being made"
+    if engines.status()["state"] == "working":
+        return "Blender's download"
+    return None
+
+
+class Updates:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.looking = threading.Lock()
+        self.new: dict = {}
+        self.checked: float | None = None
+        self.problem: str | None = None
+        self.state, self.why, self.stop = "idle", None, threading.Event()
+
+    def look(self) -> None:
+        with self.looking:
+            try:
+                self.new, self.problem = newest(image()), None
+            except (OSError, ValueError, KeyError, IndexError) as e:
+                print(f"looking for a newer version failed: {e}", file=sys.stderr)
+                self.problem = "Couldn't ask for the newest version. Try again later."
+            self.checked = time.time()
+
+    def every(self) -> None:
+        time.sleep(20)                       # the app's own start comes first
+        while True:
+            self.look()
+            time.sleep(EVERY)
+
+    def show(self) -> dict:
+        mine, h = here(), helper()
+        new = self.new if is_newer(self.new, mine) else None
+        last = (h or {}).get("last")
+        if last and last["ok"]:
+            last = None
+        src = (new or {}).get("source") or ""
+        return {"here": mine if mine.get("revision") else None, "new": {"revision": new["revision"], "at": new.get("at")} if new else None,
+                "changes": f"{src}/compare/{mine['revision'][:12]}...{new['revision'][:12]}" if new and src.startswith("https://github.com/") else None,
+                "checked": self.checked, "problem": self.problem, "button": h is not None, "state": self.state, "percent": (h or {}).get("percent") or 0,
+                "why": self.why, "failed": last["to"] if last else None}
+
+    def begin(self, main) -> None:
+        with self.lock:
+            if self.state != "idle":
+                return
+            if not helper():
+                raise RuntimeError("the update helper isn't running; see docs/UPDATES.md")
+            self.state, self.why = "downloading", None
+            self.stop.clear()
+        threading.Thread(target=self._go, args=(main,), daemon=True).start()
+
+    def cancel(self) -> None:
+        self.stop.set()
+
+    def _go(self, main) -> None:
+        try:
+            self.why = self._run(main)
+        except Exception as e:  # noqa: BLE001  (whatever happens, prints must be possible again)
+            print(f"the update stopped: {type(e).__name__}: {e}", file=sys.stderr)
+            self.why = "Something went wrong. Nothing was changed."
+        finally:
+            printer.hold(False)
+            self.state = "idle"
+
+    def _run(self, main) -> str | None:
+        """Returns why it didn't happen. When it does happen, this program is gone before the end."""
+        s = helper("fetch")
+        while s and s["state"] == "fetching":
+            if self.stop.wait(1):
+                return None
+            s = helper()
+        if not s or s["state"] != "ready":
+            return _sentence((s or {}).get("why") or "the update helper stopped")
+        self.state, end = "waiting", time.monotonic() + MOST_WAIT
+        while True:
+            if not (why := waiting_for(main)):
+                printer.hold(True)                        # from here nothing new starts, so look once more
+                if not (why := waiting_for(main)) and main.lock.acquire(blocking=False):
+                    try:
+                        return self._install()
+                    finally:
+                        main.lock.release()
+                printer.hold(False)
+            self.why = why
+            if self.stop.wait(2):
+                return None
+            if time.monotonic() > end:
+                return "A print or something else was busy for a whole day. Try again later."
+
+    def _install(self) -> str | None:
+        with self.lock:
+            if self.stop.is_set():
+                return None
+            self.state, self.why = "installing", None
+        s = helper("install")
+        end = time.monotonic() + 120
+        while s and s["state"] == "installing" and time.monotonic() < end:       # it stops us long before
+            time.sleep(0.5)
+            s = helper()
+        return _sentence((s or {}).get("why") or "the update helper did not finish")
+
+
+def _sentence(s: str) -> str:
+    return s[:1].upper() + s[1:].rstrip(".") + "."
+
+
+_it = Updates()
+
+
+def _show(req: Request) -> dict:
+    return _it.show()
+
+
+def _check(req: Request) -> dict:
+    _it.look()
+    return _it.show()
+
+
+def _install(req: Request) -> dict:
+    req.app.need("admin")
+    _it.begin(req.app.main)
+    return _it.show()
+
+
+def _cancel(req: Request) -> dict:
+    _it.cancel()
+    return _it.show()
+
+
+def _start(app) -> None:
+    if here().get("revision"):
+        threading.Thread(target=_it.every, daemon=True).start()
+
+
+def _t_status(call) -> dict:
+    s = _it.show()
+    return {k: s[k] for k in ("here", "new", "changes", "checked", "problem", "state")} | {"to_update": f"An admin presses Update at {call.page('/settings')}. There is no tool for it."}
+
+
+# Installing has no private route and no tool: only an admin at the page may replace the app.
+FEATURE = Feature("updates", {
+    "GET /api/updates": _show,
+    "POST /api/updates/check": _check,
+    "POST /api/updates/install": _install,
+    "POST /api/updates/cancel": _cancel,
+}, start=_start, tools=[
+    Tool("app_version", "Which version of this app runs, and if there is a newer one. Installing it is a button only an admin can press.", _t_status, kind="read", needs="admin"),
+])
