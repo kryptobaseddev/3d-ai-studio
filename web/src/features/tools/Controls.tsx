@@ -27,7 +27,7 @@ export function filled(params: Param[], v: Values): Values {
 }
 
 const isFont = (p: Param) => p.type === "choice" && /(^|_)font$/.test(p.name);
-const FILES = ["image", "model", "svg", "audio"];
+const FILES = ["image", "model", "svg", "logo", "audio"];
 const kindOf = (p: Param) => p.advanced ? "more" : p.type === "color" ? "colors" : p.type === "number" || p.type === "integer" ? "size"
   : FILES.includes(p.type) || p.type === "text" || p.type === "list" || isFont(p) ? "words" : "style";
 
@@ -122,7 +122,7 @@ function Control({ p, value, set }: { p: Param; value: unknown; set: (v: unknown
         const common = { id, "aria-describedby": h, required: p.required };
         if (p.type === "choice") return <select {...common} value={String(value)} onChange={(e) => set(p.choices!.find((c) => String(c.value) === e.target.value)?.value)}>{p.choices?.map((c) => <option key={String(c.value)} value={String(c.value)}>{c.label}</option>)}</select>;
         if (p.type === "list") return <textarea {...common} rows={3} placeholder="One per line" value={String(value)} onChange={(e) => set(e.target.value)} />;
-        if (["image", "model", "svg", "audio"].includes(p.type)) return <>
+        if (["image", "model", "svg", "logo", "audio"].includes(p.type)) return <>
           <label className="btn">{up.busy ? "Loading" : value ? "Change the file" : "Choose a file"}<input id={id} aria-describedby={h} type="file" accept={p.accept ?? undefined} onChange={(e) => void up.run(e.target.files?.[0])} /></label>
           {!!value && <p className="help">{String(value)}</p>}<ErrorNote>{up.error}</ErrorNote></>;
         return <input {...common} type={number ? "number" : "text"} step={number ? (p.type === "integer" ? 1 : "any") : undefined} min={p.min ?? undefined} max={p.max ?? undefined} value={String(value ?? "")} onChange={(e) => set(e.target.value)} />;

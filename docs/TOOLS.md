@@ -1,6 +1,6 @@
 # Design tools
 
-95 ready-made tools, plus templates (below). A person fills in a short form in the Library; an agent uses `design_tools`, `design_tool_details` and
+96 ready-made tools, plus templates (below). A person fills in a short form in the Library; an agent uses `design_tools`, `design_tool_details` and
 `design_make` over MCP; a terminal uses `./bin/studio3d tools list|show|make`. All three run the same code.
 
 ```bash
@@ -89,6 +89,9 @@ sits on the plate and fits a printer. If parts must move or fit together, add a 
 
 Then run `scripts/print_tables.py`, which lists the tools for the Rust engine. A test fails until you do.
 
+A tool that needs certain print settings names them in `print_with`; the person's own go on top. A `Build` with `laid=True` keeps its pieces where
+the tool put them, and goes to the print screen as a 3MF when it has several colors. `show` holds the parts put together, for the preview, when the plate hides what matters.
+
 Rules: raise `ValueError` with a sentence the person can act on. Lay parts out the way they should print, without supports. The print step
 does not turn them or add fins. No brand names, logos or characters: make a generic version.
 
@@ -157,6 +160,7 @@ The last column names the STL Buddy tools whose job each one does. The code and 
 | `tray` | A tray or drawer organizer with as many compartments as you need. | Storage Tray Generator, Storage Drawer Organizer, Drawer Organizer, Purse Organizer, Snack Tray Maker, Bathroom Organizer |
 | `stacking_bin` | An open-front bin that stacks on others like it. | Stacking Bin Builder |
 | `grid_bin` | Bins and base plates that fit the popular 42 mm Gridfinity system. | Modular Storage Builder |
+| `pen_case` | A stackable case for insulin and peptide pens, with a lift-out tray, pinned hinges and a logo on the lid. | |
 | `hinged_box` | A box with a lid that prints already joined, with a click-shut catch. | Hinged Box Maker |
 | `lidded_box` | A box in any shape with a lid that presses on. | Stocking Box Maker, Stackable Canister Maker |
 | `screw_jar` | Round jars with threads that stack into each other, and a matching lid. | Stackable Canister Maker |

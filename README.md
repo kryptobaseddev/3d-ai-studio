@@ -29,7 +29,7 @@ It works the same on a phone, in light and dark.
 
 ## What it does
 
-- **Get a model.** Say what you want to Claude, use a photo, pick one of about 95 design tools and 16 templates, search model sites, or bring
+- **Get a model.** Say what you want to Claude, use a photo, pick one of about 96 design tools and 16 templates, search model sites, or bring
   your own STL, 3MF, OBJ, PLY or GLB file. Bambuly's own models stay editable: change the words, sizes and colors any time.
 - **Keep it in one Library.** Your models and templates sit in one place, next to the templates that come with Bambuly. Add whole folders at
   once. Everything you add is private until you share it with the others on your Bambuly.

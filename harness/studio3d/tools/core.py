@@ -25,7 +25,7 @@ GROUPS = {
     "play": "Games and toys", "wear": "Wear and dress up", "change": "Change a model", "sell": "Sell your prints",
 }
 FILES = {
-    "image": (".png", ".jpg", ".jpeg", ".webp", ".bmp"), "svg": (".svg",), "audio": (".wav",),
+    "image": (".png", ".jpg", ".jpeg", ".webp", ".bmp"), "svg": (".svg",), "logo": (".svg", ".png", ".jpg", ".jpeg", ".webp"), "audio": (".wav",),
     "model": (".stl", ".3mf", ".obj", ".ply", ".glb"),
 }
 TOOLS: dict[str, "Tool"] = {}
@@ -150,16 +150,17 @@ class Tool:
     covers: tuple = ()               # the STL Buddy tools whose job this one does
     makes: str = "model"             # "model" or "answer"
     free: bool = False               # the person's own model: the app may turn it to its best side
+    print_with: dict | None = None   # print settings it was designed for, like {"wall_loops": "4"}; the person's own go on top
 
     def public(self) -> dict:
         return {"id": self.id, "name": self.name, "group": self.group, "blurb": self.blurb, "makes": self.makes,
                 "keywords": self.keywords, "params": [p.public() for p in self.params]}
 
 
-def tool(id, name, group, blurb, params, keywords="", covers=(), makes="model"):
+def tool(id, name, group, blurb, params, keywords="", covers=(), makes="model", print_with=None):
     def deco(fn):
         assert id not in TOOLS and group in GROUPS
-        TOOLS[id] = Tool(id, name, group, blurb, params, fn, keywords, tuple(covers), makes, group == "change" and id != "make_flexi")
+        TOOLS[id] = Tool(id, name, group, blurb, params, fn, keywords, tuple(covers), makes, group == "change" and id != "make_flexi", print_with)
         return fn
     return deco
 
@@ -180,6 +181,8 @@ class Build:
     notes: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
     step: object = None              # (moves, name) -> the design as an exact STEP file, where the engine can write one
+    show: list | None = None         # parts put together for the screen and the picture, when the plate hides what matters
+    laid: bool = False               # the pieces already lie on the plate as they should
 
 
 def every() -> dict[str, Tool]:
@@ -268,15 +271,15 @@ def build(tool_id: str, params: dict | None = None) -> tuple[Tool, dict, Build]:
         b.parts = [x for x in b.parts if not x.solid.is_empty()]
         if not b.parts:
             raise ValueError("those settings leave nothing to print; try a bigger size")
-        lay_out(b.parts)
+        lay_out(b.parts, together=b.laid)
     return t, p, b
 
 
-def lay_out(parts: list, gap: float = 6.0) -> None:
-    """Drop every piece onto the plate and set them side by side in rows."""
+def lay_out(parts: list, gap: float = 6.0, together: bool = False) -> None:
+    """Drop every piece onto the plate and set them side by side in rows, or move them all ``together`` to the middle."""
     groups: dict[str, list] = {}
     for x in parts:
-        groups.setdefault(x.piece, []).append(x)
+        groups.setdefault("" if together else x.piece, []).append(x)
     boxes = {}
     for k, g in groups.items():
         b = np.array([x.solid.bounding_box() for x in g])
@@ -341,7 +344,7 @@ def make(tool_id: str, params: dict | None = None, out: str = "output/tools", na
     if not look:
         shutil.rmtree(os.path.join(folder, "parts"), ignore_errors=True)
     meshes = [(S.to_trimesh(x.solid), x) for x in b.parts]
-    files = export.write(meshes, folder, slug, look)
+    files = export.write(meshes, folder, slug, look, [(S.to_trimesh(x.solid), x) for x in b.show] if b.show else None)
     if look:
         files.update({"step": "model.step"} if b.step else {})
     else:
@@ -379,7 +382,7 @@ def make(tool_id: str, params: dict | None = None, out: str = "output/tools", na
     res = {"tool": t.id, "name": slug, "dir": folder, "params": p, "files": files,
            "parts": [{"name": x.name, "piece": x.piece, "color": x.color,
                       "size_mm": [round(float(v), 1) for v in m.extents]} for m, x in meshes],
-           "size_mm": size, "notes": b.notes, "warnings": warnings}
+           "size_mm": size, "notes": b.notes, "warnings": warnings, **({"prints": "3mf"} if b.laid and len({x.color for x in b.parts}) > 1 else {})}
     if not look:
         with open(os.path.join(folder, "design.json"), "w", encoding="utf-8") as f:
             json.dump(res, f, indent=2)
@@ -416,11 +419,13 @@ def picture_path(tool_id: str) -> str:
 
 
 def hand_over(folder: str, uploads: str) -> str:
-    """Copy a design to the app's print screen."""
+    """Copy a design to the app's print screen. One that fills its own plate in several colors goes as a 3MF, which keeps them."""
     with open(os.path.join(folder, "design.json"), encoding="utf-8") as f:
-        name = json.load(f)["name"] + ".stl"
+        d = json.load(f)
+    ext = "." + d.get("prints", "stl")
+    name = d["name"] + ext
     for end in ("", ".as-is"):
-        a, b = os.path.join(folder, "model.stl" + end), os.path.join(uploads, name + end)
+        a, b = os.path.join(folder, "model" + ext + end), os.path.join(uploads, name + end)
         if os.path.exists(a):
             shutil.copyfile(a, b)
         elif os.path.exists(b):

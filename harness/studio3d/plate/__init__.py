@@ -291,6 +291,8 @@ def start(out: str, source: str | None = None, printer: str = "h3c", name: str |
     with _lock:
         if source:
             _add(out, p, source, loaded(p["printer"]["name"]))
+            if len(p["objects"]) > 1:                    # several pieces: call it after the whole, not after the first
+                name = name or origin.locate(out, source)[2]
         p["name"] = files.tidy_name(name or (p["objects"][0]["name"] if p["objects"] else "")) or "New plate"
         p["id"] = f"{slugify(p['name'])[:50] or 'plate'}-{secrets.token_hex(3)}"
         return _save(out, p)
@@ -959,6 +961,11 @@ def ready(app, id: str, goal: str = "everyday", changes: dict | None = None) -> 
     into = p.get("job")
     if into and not os.path.isfile(os.path.join(app.out, into, "plan.json")):
         into = None
+    if not into and p.get("from"):
+        try:
+            changes = pipeline.designed_for(origin.locate(app.out, p["from"])[0], changes)
+        except (OSError, ValueError):                    # what it was started from is gone
+            pass
     with app.lock:
         plan = pipeline.prepare_plate(path, filaments, p["printer"]["model"].lower(), goal, out=app.out, name=p["name"], into=into, changes=changes)
     job = os.path.join(app.out, plan["job"])

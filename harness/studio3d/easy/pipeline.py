@@ -121,6 +121,8 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
             raise ValueError(f"{saved!r} was saved for {kept['material']} on the {kept['printer']}")
         goal, brand = kept["goal"], brand or kept["brand"]
         changes = {k: {**kept["changes"].get(k, {}), **(changes or {}).get(k, {})} for k in options.KINDS}
+    if not into:
+        changes = designed_for(origin.of(path), changes)
     if not one_color and (has := colors.several(path)):
         return prepare_plate(path, _filaments_again(out, into, has, material, brand), printer, goal, out, name, into, changes, arrange=True, do_slice=do_slice)
     p = settings.printer(printer)
@@ -175,7 +177,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
         try:
             fin_info = best_fins(mesh, preset["layer_mm"], preset["material"], preset.get("fins"))
             model = fin_info.pop("mesh")
-            if fin_info["covered"] < 0.5 and "enable_support" not in preset["process"]:
+            if fin_info["covered"] < 0.5 and "enable_support" not in {**preset["process"], **(changes or {}).get("process", {})}:
                 model, fin_info = mesh, {**fin_info, "fins": 0, "teeth": 0}
                 preset["process"]["enable_support"] = "1"
                 fin_info["warnings"] = ["Fins can't hold most of this overhang, so Bambu's own supports are on. Pull them off after printing."]
@@ -243,6 +245,15 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     return plan
 
 
+def designed_for(made: dict | None, changes: dict | None) -> dict | None:
+    """The settings a ready-made design asks for, under whatever the person chose."""
+    from ..tools import core
+    t = core.TOOLS.get(((made or {}).get("design") or {}).get("tool"))
+    if not t or not t.print_with or not settings.profiles_dir():        # without Bambu Studio's own list no single setting can be changed
+        return changes
+    return {**(changes or {}), "process": {**t.print_with, **(changes or {}).get("process", {})}}
+
+
 def _filaments_again(out: str, into: str | None, has: list[str], material: str, brand: str | None) -> list[dict]:
     """A print made again keeps the filament and slot of each color, unless the material is another one."""
     try:
@@ -260,6 +271,8 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
     """Get a colored 3MF ready: the parts stay as they lie, each color with its own filament. Nothing is sent to a printer here.
     `filaments`, in the order the file numbers them: [{color, material, filament: "SUNLU PETG" or None, slot: [unit, slot] or None}].
     `arrange` puts everything, as one group, in the middle of the plate; without it 0, 0 is the front left corner."""
+    if not into:
+        changes = designed_for(origin.of(path), changes)
     p, plate = settings.printer(printer), colors.Plate(path)
     if plate.plates > 1:
         raise ValueError("that file has more than one plate. Save the one you want on its own first")
@@ -316,7 +329,7 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
     files = {"model": "print.stl", "colored": "print.glb", "plate": "plate.3mf", "settings": "bambu-settings.zip"}
     notes = [] if arrange else ["Kept the way you laid it out."]
     need = finning.overhang(joined(mesh))                # a letter standing on its tag hangs over nothing
-    if need > 20 and "enable_support" not in main["process"]:
+    if need > 20 and "enable_support" not in {**main["process"], **(changes or {}).get("process", {})}:
         main["process"]["enable_support"] = "1"
         notes.append("Some of it hangs in the air, so Bambu's own supports are on. Snap-off fins don't work with several colors yet.")
     settings.write_bundle([presets[n - 1] for n in used], os.path.join(job, files["settings"]))
