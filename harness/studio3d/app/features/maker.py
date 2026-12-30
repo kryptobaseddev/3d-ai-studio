@@ -47,10 +47,10 @@ def _tool(req: Request) -> Response:
     return Response(b"", "application/x-ndjson", stream=api.run_tool(room(req.app), req.json()))
 
 
-# ---- for agents: the chat's own modelling tools, each with a `project` that keeps one model's versions together
+# ---- for agents: the chat's own modeling tools, each with a `project` that keeps one model's versions together
 
 MARK = "agent.json"            # in a project's folder when an agent made it, so My Prints can show it
-ELSEWHERE = {*shop.RUN, "look_up", "get_ready_to_print"}          # agents have fuller tools of their own for these
+ELSEWHERE = {*shop.RUN, "look_up", "get_ready_to_print", "modelling_guide"}          # agents have fuller tools of their own for these
 PROJECT = text("short lowercase name that keeps the versions of one model together", pattern="^[a-z0-9][a-z0-9-]{0,47}$")
 
 
@@ -77,14 +77,18 @@ def _t_use(name: str):
                 for cost in work.spent:
                     call.did(f"Spent {cost.split(' of ')[0]} on {project}")
         out = [{"type": "image", "data": b["source"]["data"], "mimeType": b["source"]["media_type"]} if b["type"] == "image" else b for b in got]
-        if work.versions() != before:
-            out[0] = words({**_facts(call, work, work.info()), **({"spent": work.spent} if work.spent else {})})
+        try:
+            said = json.loads(out[0]["text"])
+        except (ValueError, KeyError):
+            said = None
+        if isinstance(said, dict) and "version" in said and "file" in said:      # a model: the agent gets the app's name for it, not a path
+            out[0] = words({**said, **_facts(call, work, work.info(said["version"])), **({"spent": work.spent} if work.spent else {})})
         return out
     return run
 
 
 def _facts(call: Call, work, info: dict) -> dict:
-    facts = {k: v for k, v in info.items() if k != "design"}
+    facts = {k: v for k, v in info.items() if k not in ("design", "by_hand")}
     facts["file"] = work._upload(info)
     facts["links"] = {n: call.link(work.path(info, n), f"{slugify(info['name']) or 'model'}-{n}")
                       for n in ("model.stl", "model.glb", "color.3mf", "script.py") if os.path.isfile(work.path(info, n))}
@@ -136,6 +140,8 @@ FEATURE = Feature("maker", {"GET /api/maker/*": _get, "POST /api/maker/*": _post
     *(Tool(t["name"], t["description"], _t_use(t["name"]), {"project": PROJECT, **t["input_schema"]["properties"]},
            ("project", *t["input_schema"]["required"]), "read" if t["name"] == "extra_tools" else "change")
       for t in tools.TOOLS if t["name"] not in ELSEWHERE),
+    *(Tool(t["name"], t["description"], lambda call, engine, topic=None: tools.modelling_guide(engine, topic), t["input_schema"]["properties"],
+           tuple(t["input_schema"]["required"]), "read") for t in tools.TOOLS if t["name"] == "modelling_guide"),
     Tool("projects_list", "Every model project, from agents and from the app's own chat. Any of them can be carried on.", _t_projects, kind="read"),
     Tool("project_get", "A model project's newest version, or an earlier one: four views, sizes, print check, sliders, script and links to its files.",
          _t_project, {"project": PROJECT, "version": whole()}, ("project",), "read"),

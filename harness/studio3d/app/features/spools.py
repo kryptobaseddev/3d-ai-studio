@@ -32,7 +32,7 @@ def _t_save(call: Call, **d) -> dict:
 
 
 def _t_catalog(call: Call, brand: str | None = None, line: str | None = None, material: str | None = None, color: str | None = None) -> dict:
-    """Types of a brand, and the colours of the ones asked for, so an answer stays small."""
+    """Types of a brand, and the colors of the ones asked for, so an answer stays small."""
     d, k = catalog.public(), catalog.key
     out = []
     for b in d["brands"]:
@@ -72,8 +72,8 @@ FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spool
          "named; ask which one it is (`maybe` lists likely ones), never guess. `questions` are finished prints whose use nobody has "
          "counted: ask the person, then spools_answer.", _t_list,
          {"material": text(), "need_g": number(), "refresh": yes(), "archived": yes("the finished ones instead")}, kind="read"),
-    Tool("filament_catalog", "What SUNLU, ELEGOO and Bambu Lab sell: types with their usual temperatures, and named colours with hex values. "
-         "Give a line or a colour to see the colours themselves.", _t_catalog, {"brand": text(), "line": text(), "material": text(), "color": text("part of a colour name")}, kind="read"),
+    Tool("filament_catalog", "What SUNLU, ELEGOO and Bambu Lab sell: types with their usual temperatures, and named colors with hex values. "
+         "Give a line or a color to see the colors themselves.", _t_catalog, {"brand": text(), "line": text(), "material": text(), "color": text("part of a color name")}, kind="read"),
     Tool("filament_find_code", "Which filament a barcode or product number on a box stands for. `sure` false: only the product part of the number matched, so ask before using it. Empty `found`: ask what it is, then pass the code "
          "to spools_save and it is remembered.", lambda call, code: api.run("find", {"code": code}), {"code": text()}, ("code",), "read"),
     Tool("spools_places", "The person's own storage places (shelf, dry box). `new` alone adds one, `name` with `new` renames, `name` alone removes it and "
@@ -81,12 +81,12 @@ FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spool
          lambda call, name=None, new=None: api.run("place-names", {"name": name, "new": new}), {"name": text(), "new": text()}),
     Tool("spools_get", "One spool with its history.", lambda call, spool: api.run("get", {"spool": spool}), {"spool": SPOOL}, ("spool",), "read"),
     Tool("spools_save", "Add spools (no `spool`) or change one. `count` adds several identical ones. To add the spool already sitting in "
-         "a slot, pass printer and slot; material and colour come from the printer. Leave brand out if unknown. With brand, line and name as "
+         "a slot, pass printer and slot; material and color come from the printer. Leave brand out if unknown. With brand, line and name as "
          "filament_catalog gives them, or a code from the box, the rest is filled in; an unknown code is remembered for this filament.", _t_save,
          {"spool": {**SPOOL, "description": "to change an existing one"}, "material": text(), "color": text("#RRGGBB"),
-          "more_colors": {"type": "array", "items": text(), "description": "other colours on a mixed-colour spool"},
-          "finish": one_of(catalog.FINISHES, "clear is see-through; split is two or more colours side by side; gradient changes along the spool"),
-          "brand": text(), "line": text("the type on the box, like PLA Matte or Silk PLA+"), "name": text("colour name on the box"),
+          "more_colors": {"type": "array", "items": text(), "description": "other colors on a mixed-color spool"},
+          "finish": one_of(catalog.FINISHES, "clear is see-through; split is two or more colors side by side; gradient changes along the spool"),
+          "brand": text(), "line": text("the type on the box, like PLA Matte or Silk PLA+"), "name": text("color name on the box"),
           "code": text("barcode or product number on the box"),
           "label": {"type": "object", "description": "printing advice on the box, which beats the catalog: {nozzle: [{speed: [50, 100] mm/s or null, "
                     "c: [230, 240]}], bed_c: [60, 70], dry: {temp_c, hours}}. Leave out what it does not say."}, "net_g": number("filament on a full spool, default 1000"),

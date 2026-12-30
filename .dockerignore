@@ -2,8 +2,11 @@
 .venv
 **/node_modules
 **/dist
+**/dist-next
+**/dist-old
 **/__pycache__
 harness/native/target
+rust/target
 output
 .cleo
 .env

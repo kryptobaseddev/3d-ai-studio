@@ -84,7 +84,8 @@ TOOLS = [
        {"job": STR, **SETUP, "changes": CHANGES, "reset": {"type": "boolean", "description": "drop earlier single settings and use only the changes given here"},
         "fins": {"type": "boolean", "description": "false leaves out the snap-off supports"},
         "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3, "description": "direction of the main force on it"},
-        "new_shape": {"type": "boolean", "description": "true puts this chat's current model in it"}}, ["job"]),
+        "new_shape": {"type": "boolean", "description": "true puts this chat's current model in it"},
+        "name": {**STR, "description": "rename it. With nothing but name or note, it isn't remade"}, "note": {**STR, "description": "the person's own note, kept with the print. Replaces the old one"}}, ["job"]),
     _t("ask_to_print", "Put a job from get_ready_to_print in front of the person with a Print button. It never starts a print "
        "itself. If it can't, it says why and what the person can do instead.",
        {"job": STR, "printer": STR, "unit": {"type": "integer"},
@@ -134,6 +135,8 @@ def save_template(work, name="", blurb="", group=None, ask=None, guide=False, re
         from .tools import as_params
         if not os.path.isfile(work.path(now, "script.py")):
             raise ValueError("this is a plain shape with no settings. Rebuild it with build_model and sliders first, or keep it as it is from the Templates screen")
+        if now.get("engine"):
+            raise ValueError("a shape made in Sculta or Blender can't become a template with settings yet. The person can keep it as it is from the Templates screen")
         with open(work.path(now, "script.py"), encoding="utf-8") as f:
             script = f.read()
         ps = [{**p, "advanced": p["name"] not in ask} if ask is not None else p for p in as_params(now["sliders"])]
@@ -172,7 +175,7 @@ def make(work, tool: str, params: dict, name: str | None = None, **more):
     colors = len({p["color"] for p in r["parts"]})
     notes = [*r["notes"], *r["warnings"]]
     if colors > 1:
-        notes.append("Getting it ready here prints it in one colour. For colours, download the colour 3MF and open it in Bambu Studio.")
+        notes.append("Getting it ready here prints it in one color. For colors, download the color 3MF and open it in Bambu Studio.")
     t = T.get(tool)
     sliders = [{"key": p.name, "label": p.label, "value": r["params"][p.name], "min": p.min, "max": p.max, "unit": p.unit or ""}
                for p in t.params if p.type in ("number", "integer") and not p.advanced and not p.show_if
@@ -182,7 +185,7 @@ def make(work, tool: str, params: dict, name: str | None = None, **more):
                       parts=[{k: p[k] for k in ("name", "color", "size_mm")} for p in r["parts"]][:12], **more)
     if pipeline.is_laid_out(made):
         pipeline.keep_as_laid(work.path(info))
-    if r["files"].get("glb"):                                     # the one with its colours
+    if r["files"].get("glb"):                                     # the one with its colors
         shutil.copyfile(os.path.join(r["dir"], r["files"]["glb"]), work.path(info, "model.glb"))
     if colors > 1:
         shutil.copyfile(os.path.join(r["dir"], r["files"]["3mf"]), work.path(info, "color.3mf"))
@@ -251,9 +254,14 @@ def my_prints(work, job=None):
     return {"jobs": [j for _, j in sorted(jobs, key=lambda x: -x[0])[:8]]}
 
 
-def change_print(work, job, printer=None, material=None, goal=None, brand=None, changes=None, reset=False, fins=None, pull=None, new_shape=False):
-    from ..easy import pipeline
-    p = screen.plan(work.out, job)
+def change_print(work, job, printer=None, material=None, goal=None, brand=None, changes=None, reset=False, fins=None, pull=None, new_shape=False, name=None, note=None):
+    from ..easy import about, pipeline
+    p, folder = screen.plan(work.out, job), os.path.join(work.out, job)
+    if name is not None or note is not None:
+        said = about.write(folder, name, note)
+        if not new_shape and not reset and all(x is None for x in (printer, material, goal, brand, changes, fins, pull)):
+            work.emit(type="job", job=job)
+            return {"job": job, **said}
     asked = p.get("asked") or {}
     printer, same = printer or p["printer"].lower(), material in (None, p["material"])
     old = {} if reset else dict(p.get("changes") or {})
@@ -264,13 +272,11 @@ def change_print(work, job, printer=None, material=None, goal=None, brand=None, 
         now = work.info()
         check, path = work._fit_to_print(now, printer, material), work._copy(now)
     else:
-        path = os.path.join(work.out, "_uploads", os.path.basename(p.get("source") or ""))
-        if not os.path.isfile(path):
-            raise ValueError("the file this print was made from is gone. Bring it in with open_model, then call this again with new_shape true")
+        path = pipeline.source_of(folder, os.path.join(work.out, "_uploads"))
     work.emit(type="working", text="Making the print again")
     with work.lock:
         plan = pipeline.prepare(path, printer, material, goal or p["goal"], pull=pull or asked.get("pull"), fins=asked.get("fins", True) if fins is None else fins,
-                                out=work.out, brand=brand or (asked.get("brand") if same else None), name=job,
+                                out=work.out, brand=brand or (asked.get("brand") if same else None), into=job,
                                 changes={k: {**old.get(k, {}), **(changes or {}).get(k, {})} for k in options.KINDS})
     return work._made_ready(plan, check)
 
@@ -327,6 +333,7 @@ def saved_settings(work, action, name=None, printer=None, material=None, goal="e
     return options.save(name, printer, material, goal, changes or {}, brand)
 
 
-RUN = {"print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design, "save_template": save_template, "my_printers": my_printers, "printer": use_printer,
+RUN = {"print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design,
+       "save_template": save_template, "my_printers": my_printers, "printer": use_printer,
        "set_slot": set_slot, "my_filament": my_filament, "save_spool": save_spool, "log_spool": log_spool,
        "my_prints": my_prints, "change_print": change_print, "ask_to_print": ask_to_print}

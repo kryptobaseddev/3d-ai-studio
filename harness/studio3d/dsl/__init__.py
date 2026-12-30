@@ -101,7 +101,7 @@ class Solid:
         self._name = name
         self._color = color
         # for AMS multicolor: the ORIGINAL colored part meshes [(trimesh, hex, name)],
-        # kept SEPARATE (a merged mesh can only take one filament — Bambu/Orca colour
+        # kept SEPARATE (a merged mesh can only take one filament — Bambu/Orca color
         # is per-object/part). Carried through transforms so .on_bed() stays aligned.
         self._parts = parts
 
@@ -655,7 +655,7 @@ def multicolor_union(*parts: Solid, default: str = "#9aa7b2") -> Solid:
     union_mesh.visual = trimesh.visual.ColorVisuals(union_mesh, face_colors=face_colors)
 
     # KEEP the original closed part solids SEPARATE — the 3MF exporter writes them
-    # as distinct objects each assigned a filament (Bambu/Orca colour is per-object,
+    # as distinct objects each assigned a filament (Bambu/Orca color is per-object,
     # NOT per-face; a merged mesh can only take one filament). The merged union is
     # still used for the watertight STL + validation (one printable solid).
     part_list = [(meshes[i].copy(), colors[i], names[i]) for i in range(len(meshes))]
