@@ -19,7 +19,7 @@ ready-made tools everywhere: the screen, the chat, the command line and MCP. Two
 
 - **A saved design:** a tool or template with its settings filled in, its own copy of any picture or model, and a choice of what to show first.
 - **A recipe:** simple shapes with sizes that can be sums, such as `width - 4`. The format is in
-  [GUIDE.md](../harness/studio3d/templates/GUIDE.md); agents get it from `template_guide`.
+  [GUIDE.md](../harness/studio3d/templates/GUIDE.md); agents get it from `template_guide`, and have `templates_list` and `template_save`, `_change`, `_import`, `_share` and `_delete`.
 
 | Where | What |
 |---|---|

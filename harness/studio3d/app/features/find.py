@@ -4,7 +4,8 @@ from __future__ import annotations
 from urllib.parse import unquote
 
 from ...find import api, inbox, sites, thingiverse
-from ..web import Feature, Request, Response
+from ..agents import Call
+from ..web import Feature, Request, Response, Tool, one_of, text, whole
 
 
 def _place(req: Request) -> api.Place:
@@ -33,6 +34,20 @@ def _use(req: Request) -> dict:
     return api.use(_place(req), d.get("where", ""), d.get("file", ""), d.get("inside"))
 
 
+# ---- for agents
+
+def _t_import(call: Call, model: str | None = None, file: str | None = None, download: str | None = None, zip: str | None = None,
+              inside: str | None = None) -> dict:
+    p = api.Place(call.app.out, call.app.downloads)
+    if model and file:
+        r = api.fetch(p, model, file)
+    elif download or zip:
+        r = api.use(p, "downloads" if download else "added", download or zip, inside)
+    else:
+        raise ValueError("give model and file, or download, or zip")
+    return {"file": r["upload"], "source": r["source"]}
+
+
 FEATURE = Feature("find", {
     "GET /api/find": lambda r: api.status(),
     "GET /api/find/search": _search,
@@ -45,4 +60,18 @@ FEATURE = Feature("find", {
     "POST /api/find/use": _use,
     "POST /api/find/fetch": lambda r: api.fetch(_place(r), r.json()["model"], r.json()["file"]),
     "POST /api/find/connect": lambda r: api.connect(r.json().get("token", "")),
-})
+}, tools=[
+    Tool("find_models", "Find a 3D model someone already made. Give words, or a link to a model page. Returns Thingiverse results if the "
+         "person connected it, addresses that search MakerWorld, Printables and STLBuddy, and models recently downloaded on the "
+         "app's computer. Always tell the person each model's creator, site and licence. Give them the MakerWorld, Printables and "
+         "STLBuddy addresses to open and download from themselves; never fetch those pages with a tool, their rules or lack of an "
+         "API don't allow it. If you also have Prusa's official connector, use that to search Printables.",
+         lambda call, **d: api.run("search", {**d, "downloads": call.app.downloads}, call.app.out),
+         {"query": text("words, or a model page's address"), "page": whole(), "sort": one_of(("relevant", "popular", "newest", "makes"))},
+         ("query",), "read"),
+    Tool("find_import", "Bring in a model the person picked: a Thingiverse file (`model` and `file` ids; get file ids by giving find_models "
+         "the model's page), or a recent `download`, or a zip you sent with file_send. Returns `file` for print_prepare, and the "
+         "creator and licence to pass on.", _t_import,
+         {"model": text(), "file": text(), "download": text("file name from find_models downloads"), "zip": text("name of a zip you sent"),
+          "inside": text("which model, when a zip holds several")}),
+])

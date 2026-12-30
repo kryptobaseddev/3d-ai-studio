@@ -1,8 +1,8 @@
 """Templates: made, saved, shared and brought in, and nothing in a template file can do harm."""
+import base64
 import io
 import json
 import os
-import subprocess
 import sys
 import threading
 import urllib.error
@@ -274,14 +274,35 @@ def test_app_saves_shares_and_brings_in(app, cat, tmp_path):
     assert app("/api/templates/save", {"tool": "charm", "params": {"image": "../../etc/x.png"}, "name": "x"})[0] == 400
 
 
-def test_agents_can_add_a_template():
-    call = lambda n, a: {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": n, "arguments": a}}
-    msgs = [call("template_guide", {}), call("template_save", {"name": "Cup", "recipe": CUP, "params": CUP_PARAMS}), call("template_save", {"name": "Bad", "recipe": {}})]
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py")], input="\n".join(map(json.dumps, msgs)), capture_output=True, text=True, timeout=90)
-    guide, saved, bad = [json.loads(x) for x in r.stdout.splitlines()]
-    assert "Shapes" in guide["result"]["content"][0]["text"]
-    assert [c["type"] for c in saved["result"]["content"]] == ["text", "image"] and X.folder("cup")
-    assert "part" in bad["error"]["message"]
+def test_agents_do_what_a_person_can(tmp_path):
+    from studio3d.app import agents
+    s = App(0, str(tmp_path / "out"), str(tmp_path))
+    call = agents.Call(s, "Test", base="http://app")
+    use = lambda which, **k: s.agents.tools[which].run(call, **k)
+    first = lambda r: json.loads(r[0]["text"])
+    try:
+        assert "Shapes" in use("template_guide")["guide"]
+        r = use("template_save", name="Cup", recipe=CUP, settings=CUP_PARAMS)
+        assert first(r)["id"] == "cup" and r[1]["type"] == "image" and str(tmp_path) not in r[0]["text"]
+        use("design_make", tool="spacer", params={"outside": 30}, name="foot")
+        assert first(use("template_save", name="Foot", design="foot", ask=["outside"]))["id"] == "foot"
+        assert T.build("foot", {})[1]["outside"] == 30
+        assert {t["id"] for t in use("templates_list", show="mine")["templates"]} == {"cup", "foot"}
+        assert use("template_change", id="cup", name="Mug", star=True)["star"] and use("templates_list", show="starred")["templates"][0]["name"] == "Mug"
+        assert use("template_change", id="wall-hook", hide=True)["hide"]
+        shared = use("template_share", ids=["cup", "foot"])
+        assert shared["link"].startswith("http://app/mcp/files/")
+        with open(tmp_path / "out" / "_shared" / shared["file"], "rb") as f:
+            sent = use("file_send", name="two.template", content_base64=base64.b64encode(f.read()).decode())
+        assert len(use("template_import", file=sent["file"])["added"]) == 2
+        use("template_delete", id="cup")
+        for name, bad in (("template_delete", {"id": "wall-hook"}), ("template_change", {"id": "wall-hook", "name": "x"}), ("template_save", {"name": "x"}),
+                          ("template_save", {"name": "Bad", "recipe": {}}), ("template_import", {"file": "../../etc/passwd"}),
+                          ("template_save", {"name": "x", "tool": "magnet", "params": {"image": "/etc/passwd"}})):
+            with pytest.raises((ValueError, FileNotFoundError)):
+                use(name, **bad)
+    finally:
+        s.server_close()
 
 
 def test_the_guide_is_true():

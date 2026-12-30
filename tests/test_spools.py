@@ -332,11 +332,11 @@ def test_app_refuses_strangers_and_file_paths(page):
     assert store.overview()["spools"] == []
 
 
-def test_mcp_tools_add_place_and_list():
+def test_mcp_tools_add_place_and_list(tmp_path):
+    from studio3d.app.agents import Call
+    from studio3d.app.server import Workspace
+    ws = Workspace(str(tmp_path / "out"))
     calls = [("spools_save", {"material": "PETG", "color": "#ffffff", "brand": "SUNLU", "count": 2}),
              ("spools_log", {"spool": "2", "event": "weighed", "left_g": 90}), ("spools_list", {"need_g": 100})]
-    msgs = [{"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": n, "arguments": a}} for i, (n, a) in enumerate(calls)]
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py")], input="\n".join(map(json.dumps, msgs)),
-                       capture_output=True, text=True, timeout=120)
-    out = [json.loads(json.loads(x)["result"]["content"][0]["text"]) for x in r.stdout.splitlines()]
+    out = [json.loads(ws.agents.call(n, a, Call(ws, "test"))[0]["text"]) for n, a in calls]
     assert out[0]["added"] == [1, 2] and out[1]["low"] and [s["id"] for s in out[2]["spools"]] == [1]

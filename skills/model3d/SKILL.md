@@ -22,8 +22,8 @@ Request: `$ARGUMENTS` (plus any attached images).
 > **3d-modeling-foundations** skill", load it with `load_skill(id="…")`. When it names
 > "the **spec-analyst** / **cad-author** / **mesh-validator** / **design-critic**
 > subagent", `load_agent(id="…")` to get its system prompt, then spawn it with the Agent
-> tool. `list_skills` / `list_agents` enumerate what's available; `studio3d_reference` /
-> `studio3d_styles` give the packaged design grounding.
+> tool. `list_skills` / `list_agents` enumerate what's available; `design_reference`
+> gives the packaged design grounding.
 
 ## 0. Target the right printer (once per session)
 Check the active printer profile so files target the user's real machine:

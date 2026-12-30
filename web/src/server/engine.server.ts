@@ -1,4 +1,4 @@
-import { engineSecret, engineUrl } from "./env.server";
+import { engineSecret, engineUrl, secure } from "./env.server";
 
 interface Call {
   /** The signed-in person this is for. Needed for everything a person can do. */
@@ -63,10 +63,25 @@ export async function forward(request: Request, person: string): Promise<Respons
   return new Response(r.body && relay(r.body), { status: r.status, headers: Object.fromEntries(PASS.flatMap((k) => { const v = r.headers.get(k); return v ? [[k, v]] : []; })) });
 }
 
+/** The address agents reached us at, for links to files. STUDIO3D_URL wins, since a proxy may hide the real one. */
+const appUrl = (r: Request) => (process.env.STUDIO3D_URL || `${secure() ? "https" : "http"}://${r.headers.get("host")}`).replace(/\/+$/, "");
+const FOR_MCP = ["authorization", "mcp-protocol-version", "mcp-method", "mcp-name"];
+
 /** Agents outside the app. Their key opens this one address and the engine checks it. */
 export async function agents(request: Request): Promise<Response> {
   const body = request.method === "POST" ? await request.arrayBuffer() : undefined;
-  if (body && body.byteLength > 8 * 1024 * 1024) return Response.json({ error: "too big" }, { status: 413 });
-  const r = await fetch(`${engineUrl()}/mcp`, { method: request.method, body, headers: { "X-Engine-Secret": engineSecret(), Authorization: request.headers.get("authorization") ?? "" } });
-  return new Response(r.body, { status: r.status, headers: { "content-type": "application/json", ...(r.status === 401 && { "www-authenticate": "Bearer" }) } });
+  if (body && body.byteLength > 24 * 1024 * 1024) return Response.json({ error: "too big" }, { status: 413 });
+  const h: Record<string, string> = { "X-Engine-Secret": engineSecret(), "X-App-Url": appUrl(request) };
+  for (const k of FOR_MCP) { const v = request.headers.get(k); if (v) h[k] = v; }
+  const r = await fetch(`${engineUrl()}/mcp`, { method: request.method, body, headers: h });
+  return new Response(r.status === 202 ? null : r.body, { status: r.status, headers: { "content-type": "application/json", ...(r.status === 401 && { "www-authenticate": "Bearer" }) } });
+}
+
+/** One file an agent sends or fetches, at an address a tool gave it. Hard to guess, and gone within the hour. */
+export async function agentFile(request: Request): Promise<Response> {
+  const send = !["GET", "HEAD"].includes(request.method);
+  const size = request.headers.get("content-length");
+  if (send && !size) return Response.json({ error: "send the file with its length" }, { status: 411 });
+  const r = await fetch(engineUrl() + new URL(request.url).pathname, { method: request.method, headers: { "X-Engine-Secret": engineSecret(), ...(size && { "Content-Length": size }) }, body: send ? request.body : undefined, duplex: "half" } as RequestInit);
+  return new Response(r.body && relay(r.body), { status: r.status, headers: Object.fromEntries(PASS.flatMap((k) => { const v = r.headers.get(k); return v ? [[k, v]] : []; })) });
 }

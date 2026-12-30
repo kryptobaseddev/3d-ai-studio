@@ -11,10 +11,10 @@ import { waiting } from "../../lib/install";
 import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
-import { Agent, Seen } from "./Agent";
+import { Agents, Outsider } from "./Agent";
 
 const Account = z.object({
-  agent: z.boolean(), agent_seen: Seen, phone_url: z.string().nullable(), container: z.boolean(),
+  agents: z.array(Outsider), phone_url: z.string().nullable(), container: z.boolean(),
 });
 type Account = z.infer<typeof Account>;
 
@@ -29,7 +29,7 @@ export function Settings() {
           <div className="stack">
             <Connect />
             <FindSettings />
-            <Agent on={data.agent} seen={data.agent_seen} reload={reload} />
+            <Agents list={data.agents} reload={reload} />
           </div>
           <div className="stack"><Phone account={data} /><Install /><Me /><Devices /></div>
         </div>

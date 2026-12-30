@@ -193,3 +193,4 @@ progress::-moz-progress-bar { background: var(--accent); }
 .options.tight > div:not(.help) { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
 .setup { max-width: 520px; align-content: start; padding-top: clamp(32px, 9dvh, 96px); } .setup > .btn { justify-self: stretch; }
 hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
+.agent { display: grid; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } .agent .between { display: flex; justify-content: space-between; align-items: center; } .agent .between span { display: grid; }

@@ -1,0 +1,91 @@
+"""What an agent can read before it models: guides, specialist roles, printing rules and design references."""
+from __future__ import annotations
+
+import os
+import re
+
+from ..agents import Call
+from ..web import Feature, Tool, text, whole, yes
+
+
+def _folder(kind: str) -> str:
+    from ..server import ROOT
+    return os.path.join(ROOT, "registry", kind)
+
+
+def _path(kind: str, name: str) -> str:
+    return os.path.join(_folder(kind), name, "SKILL.md") if kind == "skills" else os.path.join(_folder(kind), name + ".md")
+
+
+def _list(kind: str) -> list[dict]:
+    out = []
+    for n in sorted(os.listdir(_folder(kind))) if os.path.isdir(_folder(kind)) else ():
+        n = n.removesuffix(".md")
+        if os.path.isfile(_path(kind, n)):
+            with open(_path(kind, n), encoding="utf-8") as f:
+                m = re.match(r"^---\s*\n(.*?)\n---\s*\n", f.read(), re.DOTALL)
+            fm = dict(x.split(":", 1) for x in (m.group(1).splitlines() if m else ()) if ":" in x)
+            out.append({"id": n, "description": fm.get("description", "").strip()})
+    return out
+
+
+def _read(kind: str, name: str) -> str:
+    if name not in [x["id"] for x in _list(kind)]:
+        raise FileNotFoundError(f"there is none called {name!r}; there are {', '.join(x['id'] for x in _list(kind))}")
+    with open(_path(kind, name), encoding="utf-8") as f:
+        return f.read()
+
+
+KINDS = {"skill": "skills", "agent": "agents"}
+
+
+def resources() -> list[dict]:
+    return [{"uri": f"{k}://{x['id']}", "name": x["id"], "description": x["description"], "mimeType": "text/markdown"}
+            for k, folder in KINDS.items() for x in _list(folder)]
+
+
+def read_resource(uri: str) -> str:
+    kind, _, name = uri.partition("://")
+    if kind not in KINDS:
+        raise FileNotFoundError("no such resource")
+    return _read(KINDS[kind], name)
+
+
+def _look_up(call: Call, question: str, count: int = 4) -> dict:
+    from ... import kb
+    return {"rules": kb.search(question, count)}
+
+
+def _reference(call: Call, subject: str | None = None, style: str | None = None) -> dict:
+    from ... import library as lib
+    if not subject:
+        return {"subjects": lib.list_subjects(), "styles": lib.list_styles(), **({"style": lib.get_style(style)} if style else {})}
+    brief = lib.design_brief(subject, style)
+    if not brief["have_reference"]:
+        raise ValueError(f"no reference for {subject!r}; there are {', '.join(lib.list_subjects())}")
+    return brief
+
+
+def _check(call: Call, file: str, slice: bool = False, pieces: int = 1) -> dict:
+    import trimesh
+    from ...validate import validate
+    path = call.file(file)
+    mesh = trimesh.load(path, force="mesh")
+    return validate(mesh, do_slice=slice, model_path=path, expected_components=pieces).to_dict()
+
+
+FEATURE = Feature("knowledge", {}, tools=[
+    Tool("list_skills", "List the guides: print-readiness rules, how to write model scripts, 3D modelling foundations, printer setup.",
+         lambda call: _list("skills"), kind="read"),
+    Tool("load_skill", "Read one guide. Read cad-authoring before writing a script for build_model.", lambda call, id: _read("skills", id),
+         {"id": text()}, ("id",), "read"),
+    Tool("list_agents", "List specialist roles (spec analyst, model author, checker, critic) whose instructions you can give to a helper agent.",
+         lambda call: _list("agents"), kind="read"),
+    Tool("load_agent", "Read one specialist role's full instructions.", lambda call, id: _read("agents", id), {"id": text()}, ("id",), "read"),
+    Tool("look_up", "Search the printing and modelling rules: wall sizes, clearances for fits, script recipes, errors and their fixes.",
+         _look_up, {"question": text(), "count": whole(minimum=1, maximum=10)}, ("question",), "read"),
+    Tool("design_reference", "Proportions, silhouette cues and a script recipe for a subject such as an animal or figure, in a style. "
+         "Without a subject, lists the subjects and styles.", _reference, {"subject": text(), "style": text()}, kind="read"),
+    Tool("model_check", "Check any model file for printing: solid, thin walls, overhangs, size, loose pieces. slice also runs a real slicer.",
+         _check, {"file": text(), "slice": yes(), "pieces": whole("separate parts on purpose")}, ("file",), "read"),
+])

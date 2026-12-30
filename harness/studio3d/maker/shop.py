@@ -11,7 +11,7 @@ import shutil
 from concurrent.futures import ThreadPoolExecutor
 
 from ..bambu.state import describe_filaments
-from ..easy import printer
+from ..easy import options, printer, settings
 from ..spools import api as spools
 from . import asks, shape
 
@@ -23,6 +23,11 @@ def _t(name, description, props, required=()):
         "type": "object", "properties": props, "required": list(required), "additionalProperties": False}}
 
 
+CHANGES = {"type": "object", "additionalProperties": False, "properties": {"process": {"type": "object"}, "filament": {"type": "object"}},
+           "description": "single settings, like {\"process\": {\"wall_loops\": 4}, \"filament\": {\"nozzle_temperature\": 235}}. "
+                          "Keys and ranges come from print_settings"}
+SETUP = {"printer": {"type": "string", "enum": sorted(settings.PRINTERS)}, "material": {"type": "string", "enum": sorted(settings.MATERIALS)},
+         "goal": {"type": "string", "enum": list(settings.GOALS)}, "brand": STR}
 ACTIONS = ["status", "camera", "pause", "resume", "cancel", "speed", "light", "dry"]
 EVENTS = {"weighed": "weigh", "used": "use", "dried": "dried", "finished": "archive", "back": "restore",
           "placed": "place", "taken_out": "take-out"}
@@ -64,6 +69,14 @@ TOOLS = [
        "placed takes printer and slot and changes nothing on the printer itself. Pass on any `warning`.",
        {"spool": STR, "event": {"type": "string", "enum": list(EVENTS)}, "scale_g": NUM, "left_g": NUM, "grams": NUM,
         "printer": STR, "slot": {**STR, "description": "as my_filament names it, like '0:1'"}, "location": STR}, ["spool", "event"]),
+    _t("print_settings", "Every process and filament setting Bambu Studio has: quality, walls, infill, speed, supports, temperature, "
+       "cooling, retraction, flow. Shows the value now, the usual one and the allowed range. Alone it lists the main ones; use "
+       "search for any other. With changes it checks them and says what each does and what to watch for. Changes nothing by itself.",
+       {**SETUP, "search": {**STR, "description": "one or two words, like 'bridge' or 'fan'"},
+        "kind": {"type": "string", "enum": list(options.KINDS)}, "changes": CHANGES}, ["printer", "material", "goal"]),
+    _t("saved_settings", "Settings the person keeps under a name. list shows them, save keeps or replaces one, undo goes back to "
+       "the version before. Save only when the person asks or agrees. Only the person can delete one.",
+       {"action": {"type": "string", "enum": ["list", "save", "undo"]}, "name": STR, **SETUP, "changes": CHANGES}, ["action"]),
     _t("my_prints", "Recent print jobs with the settings used and what the slicer said. Read it before fixing a bad print.", {}),
     _t("ask_to_print", "Put a job from get_ready_to_print in front of the person with a Print button. It never starts a print "
        "itself. If it can't, it says why and what the person can do instead.",
@@ -207,7 +220,7 @@ def my_prints(work):
             with open(os.path.join(e.path, "plan.json"), encoding="utf-8") as f:
                 p = json.load(f)
             jobs.append((os.stat(f.name).st_mtime, {
-                **{k: p.get(k) for k in ("job", "printer", "material", "goal", "tweaks", "size_mm", "slice", "warnings", "notes")},
+                **{k: p.get(k) for k in ("job", "printer", "material", "goal", "changes", "size_mm", "slice", "warnings", "notes")},
                 "waiting_for_a_yes": bool(printer.waiting(e.path))}))
         except (OSError, ValueError):
             continue
@@ -240,6 +253,33 @@ def log_spool(work, event, **d):
     return spools.run(EVENTS[event], d)
 
 
-RUN = {"find_design": find_design, "use_design": use_design, "save_template": save_template, "my_printers": my_printers, "printer": use_printer,
+# ---- print settings
+
+def print_settings(work, printer, material, goal, brand=None, search="", kind=None, changes=None):
+    s = options.Setup(printer, material, goal, brand)
+    r = options.check(s, changes) if changes else {}
+    if search or not changes:
+        rows = options.listing(s, changes, search=search, kind=kind)
+        keep = ("kind", "key", "name", "help", "value", "usual", "unit", "min", "max", "choices")
+        r["settings"] = [{k: x[k] for k in keep if x.get(k) is not None} for x in rows[:40]]
+        if len(rows) > 40:
+            r["more"] = f"{len(rows) - 40} more match; use narrower words"
+    return r
+
+
+def saved_settings(work, action, name=None, printer=None, material=None, goal="everyday", brand=None, changes=None):
+    if action == "list":
+        return {"saved": [{"name": n, **{k: v for k, v in s.items() if k not in ("before", "saved")}} for n, s in sorted(options.saved().items())]}
+    if not name:
+        raise ValueError("give the name")
+    if action == "undo":
+        return options.undo(name)
+    if not printer or not material:
+        raise ValueError("saving needs the printer and the material")
+    return options.save(name, printer, material, goal, changes or {}, brand)
+
+
+RUN = {"print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design, "save_template": save_template,
+       "my_printers": my_printers, "printer": use_printer,
        "set_slot": set_slot, "my_filament": my_filament, "save_spool": save_spool, "log_spool": log_spool,
        "my_prints": my_prints, "ask_to_print": ask_to_print}
