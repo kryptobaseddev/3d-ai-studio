@@ -1,4 +1,4 @@
-"""Links, QR labels and NFC tag contents for a spool.
+"""Links, labels and NFC tag contents for a spool.
 
 A tag or label holds a plain web link to the spool's page. An iPhone XS or later opens such a
 tag with no app; so does Android. The optional second record follows the simple OpenSpool
@@ -9,7 +9,6 @@ tags are for people and phones: they never make the AMS recognise a spool by its
 """
 from __future__ import annotations
 
-import io
 import json
 from urllib.parse import urlparse
 
@@ -69,10 +68,3 @@ def tag(ref, base: str | None = None) -> dict:
     return {"spool": s["id"], "url": url, "json": openspool(s), "ndef_hex": full.hex(), "bytes": need,
             "fits": [k for k, room in ROOM.items() if need <= room],
             "link_only_fits": [k for k, room in ROOM.items() if len(ndef(url)) + 3 <= room]}
-
-
-def qr_svg(ref, base: str | None = None) -> bytes:
-    import segno
-    buf = io.BytesIO()
-    segno.make(link(store.get(ref), base), error="m", micro=False).save(buf, kind="svg", scale=4, border=4, light="#fff")
-    return buf.getvalue()

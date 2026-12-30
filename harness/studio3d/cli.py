@@ -643,20 +643,30 @@ def cmd_plan(args) -> int:
     return _emit({"error": f"unknown plan action {args.action!r}"}, ok=False)
 
 
+def cmd_app(args) -> int:
+    """The web app: `serve` runs it, `pair` prints a sign-in code for a phone or browser."""
+    from .app import auth
+    if args.action == "pair":
+        return _emit({"code": auth.new_code(10), "good_for_minutes": 10})
+    from .app.server import serve
+    serve(args.port, args.out, args.host)
+    return 0
+
+
 def cmd_easy(args) -> int:
     """Easy printing: any model + a plain goal -> ready for Bambu Studio."""
     from .easy import pipeline, printer, sources
     a = args.action
     try:
         if a == "serve":
-            from .easy.server import serve
-            serve(args.port, args.out)
+            from .app.server import serve
+            serve(args.port, args.out, args.host)
             return 0
         if a == "prepare":
             pull = [float(x) for x in args.pull.split(",")] if args.pull else None
             return _emit(pipeline.prepare(args.target, args.printer, args.material, args.goal, pull=pull,
                                           fins=not args.no_fins, orient=not args.no_orient, out=args.out,
-                                          name=args.name, do_slice=not args.no_slice))
+                                          name=args.name, do_slice=not args.no_slice, brand=args.brand))
         if a == "links":
             return _emit({"links": sources.search_links(args.target)})
         if a == "downloads":
@@ -667,12 +677,21 @@ def cmd_easy(args) -> int:
             return _emit({"printers": printer.list_printers()})
         if a in ("status", "filaments", "camera"):
             return _emit(printer.read(args.target, a, args.save))
-        if a in ("pause", "cancel"):
-            return _emit(printer.stop(args.target, a))
+        if a in ("pause", "resume", "cancel", "speed", "light", "dry"):
+            return _emit(printer.control(args.target, a, args.value))
+        if a == "discover":
+            from .bambu.discover import discover
+            return _emit({"printers": discover()})
+        if a == "set-filament":
+            unit, slot = (int(x) for x in (args.slot or "").split(","))
+            return _emit(printer.set_filament(args.target, unit, slot, args.material, args.value or ""))
         if a == "request-print":
-            return _emit(printer.request_start(args.printer, args.target))
+            return _emit(printer.request_start(args.printer, args.target,
+                                               [int(x) for x in args.slot.split(",")] if args.slot else None))
     except Exception as e:
         return _emit({"error": str(e) or type(e).__name__}, ok=False)
+    finally:
+        printer.close_all()
     return _emit({"error": f"unknown action {a!r}"}, ok=False)
 
 
@@ -880,25 +899,36 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("spools", help="filament inventory: what you own, where it is, how much is left")
     sp.add_argument("action", help="list, sync, add, adopt, update, place, take-out, weigh, use, use-file, dried, archive, "
-                                   "restore, get, tag, address")
+                                   "restore, get, tag, address, print-used")
     sp.add_argument("values", nargs="*", help="name=value, e.g. material=PETG color=#ffffff brand=SUNLU count=6")
     sp.add_argument("--json", help="the same values as one JSON object")
     sp.set_defaults(func=cmd_spools)
+    ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
+    ap.add_argument("action", choices=["serve", "pair"])
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets phones on your network reach it")
+    ap.add_argument("--out", default="output/easy")
+    ap.set_defaults(func=cmd_app)
 
     ez = sub.add_parser("easy", help="easy Bambu printing: orient, snap-off fins, tuned settings, printer link")
     ez.add_argument("action", choices=["prepare", "serve", "links", "downloads", "open", "printers", "status",
-                                       "filaments", "camera", "pause", "cancel", "request-print"])
+                                       "filaments", "camera", "pause", "resume", "cancel", "speed", "light", "dry", "discover",
+                                       "set-filament", "request-print"])
     ez.add_argument("target", nargs="?", help="model file, search words, job folder or printer name")
     ez.add_argument("--printer", default="h3c", help="h3c or a1 (for request-print: the saved printer's name)")
     ez.add_argument("--material", default="PLA")
+    ez.add_argument("--brand", help="filament brand; SUNLU PETG has its own settings")
     ez.add_argument("--goal", default="everyday", choices=["everyday", "strong", "fast", "pretty"])
     ez.add_argument("--pull", help="direction of the main force on the model as loaded, e.g. 1,0,0")
     ez.add_argument("--no-fins", action="store_true")
     ez.add_argument("--no-orient", action="store_true")
     ez.add_argument("--no-slice", action="store_true")
+    ez.add_argument("--value", help="speed: silent/standard/sport/ludicrous; light: on/off; dry: PETG/stop; set-filament: #rrggbb")
+    ez.add_argument("--slot", help="filament slot as unit,slot from `easy filaments`, e.g. 0,2")
     ez.add_argument("--name")
     ez.add_argument("--save", help="where to save a camera picture")
     ez.add_argument("--port", type=int, default=8765)
+    ez.add_argument("--host", default="127.0.0.1")
     ez.add_argument("--out", default="output/easy")
     ez.set_defaults(func=cmd_easy)
 

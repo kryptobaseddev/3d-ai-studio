@@ -12,7 +12,7 @@ scipy>=1.11          # proximity / convex ops used by trimesh
 mapbox-earcut>=1.0   # robust polygon triangulation for extrusions
 rtree>=1.3           # spatial index — enables ray-cast wall-thickness analysis
 embreex>=2.17        # fast ray engine (optional; rtree path works without it)
-segno>=1.6           # QR labels for spools (pure Python, BSD)
+paho-mqtt>=2.1       # live link to Bambu printers on the local network
 PyYAML>=6.0          # user printer profiles (YAML in the XDG config dir)
 # external tool (not pip): Blender (headless Workbench) for multi-view renders;
 # the render step falls back to matplotlib if `blender` is not on PATH.

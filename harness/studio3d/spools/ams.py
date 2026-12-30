@@ -9,26 +9,9 @@ A1 sample reports in the MIT-licensed ha-bambulab project):
 """
 from __future__ import annotations
 
-import json
 import re
 
 RACK_SLOTS = 9
-
-
-def parse_report(text: str) -> dict:
-    """The raw report inside what easy.printer.read(name, "status") returns."""
-    try:
-        d = json.loads(text)
-    except ValueError:
-        raise RuntimeError("the printer sent something unreadable") from None
-    if not isinstance(d, dict):
-        raise RuntimeError("the printer sent something unreadable")
-    if d.get("connected") is False or d.get("status") == "error":
-        raise RuntimeError(str(d.get("error") or "the printer is not connected")[:300])
-    raw = d.get("raw") or d.get("print") or d
-    if not isinstance(raw, dict):
-        raise RuntimeError("the printer sent something unreadable")
-    return raw
 
 
 def _int(v, default=None):
@@ -98,6 +81,8 @@ def slots(report: dict) -> list[dict]:
             s = _tray(trays.get(i, {}))
             if count == 4 and uid < 8 and bits is not None:
                 s["present"] = bool(bits >> (uid * 4 + i) & 1)
+            elif is_rack and bits is not None and "state" not in trays.get(i, {}):
+                s["present"] = bool(bits >> (28 + i) & 1)
             zone = next((z for z in zones if i in [_int(x) for x in z.get("zone_slots") or []]), u)
             s.update(slot=f"{uid}:{i}", label=f"{prefix}{i + 1}",
                      humidity=_int(zone.get("humidity_raw")),
@@ -118,8 +103,8 @@ def slots(report: dict) -> list[dict]:
         if bay is not None and not bay["present"]:
             bay.update(t, present=True)
             continue
-        label = f"External holder {k + 1}" if len(vir) > 1 else "External holder"
-        out.append({**t, "present": True, "slot": f"ext:{vid}", "label": label, "humidity": None, "can_dry": None})
+        label = f"Spool holder {k + 1}" if len(vir) > 1 else "Spool holder"
+        out.append({**t, "present": True, "slot": f"ext:{vid if len(vir) > 1 else 254}", "label": label, "humidity": None, "can_dry": None})
     for s in out:
         if not s["present"]:     # an emptied slot can keep the last spool's details
             s.update(material=None, color=None, bambu_id=None, name=None, uuid=None, more_colors=[], left_g=None, net_g=None)

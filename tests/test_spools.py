@@ -12,8 +12,9 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 from studio3d.easy import printer  # noqa: E402
-from studio3d.easy.server import Studio  # noqa: E402
-from studio3d.spools import ams, api, store, tags  # noqa: E402
+from studio3d.app import auth  # noqa: E402
+from studio3d.app.server import App  # noqa: E402
+from studio3d.spools import ams, api, store, tags, track  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 U1, U2 = "A" * 32, "B" * 32
@@ -69,7 +70,7 @@ def test_h3c_spool_that_bypasses_the_ams_shows_in_its_slot():
 def test_a1_uses_presence_bits_and_shows_the_external_holder():
     s = ams.slots(a1({0: tray(0, "PLA", "76D9F4FF"), 1: tray(1, "PLA", "FFF144FF")}, "1"))
     assert [x["present"] for x in s] == [True, False, False, False, True]
-    assert s[1]["material"] is None and s[4]["label"] == "External holder"
+    assert s[1]["material"] is None and s[4]["label"] == "Spool holder"
 
 
 def test_percent_is_used_when_grams_are_missing_and_unset_colour_is_none():
@@ -84,10 +85,6 @@ def test_silent_or_broken_reports_are_errors_and_change_nothing():
     with pytest.raises(RuntimeError):
         store.sync("p", {"gcode_state": "IDLE"})
     assert store.overview()["printers"][0]["slots"][0]["spool"]
-    for t in ("nope", "[]", '{"status": "error", "connected": false, "error": "timed out"}'):
-        with pytest.raises(RuntimeError):
-            ams.parse_report(t)
-    assert ams.parse_report('{"status": "IDLE", "raw": {"ams": {}}}') == {"ams": {}}
 
 
 # ---- Bambu-tagged spools
@@ -217,54 +214,125 @@ def test_tag_starts_with_the_link_and_says_what_it_fits():
     rest = raw[5 + len(url):]
     assert rest[0] == 0x52 and json.loads(rest[3 + rest[1]:])["color_hex"] == "FFAABB"
     assert "NTAG215" in t["fits"] and "NTAG213" not in t["fits"] and "NTAG213" in t["link_only_fits"]
-    assert b"<svg" in tags.qr_svg(1)
 
 
-# ---- page and tools
+# ---- following prints
+
+def run(state, title="hook", pct=0, active=("32:0",), printer="H3C"):
+    track.observe(printer, {"gcode_state": state, "subtask_name": title, "mc_percent": pct}, list(active))
+
+
+def white_petg(left=1000):
+    store.sync("H3C", h3c({0: tray(0, "PETG", "FFFFFFFF")}))
+    return store.adopt("H3C", "32:0", {"left_g": left})["id"]
+
+
+def test_our_own_print_is_counted_once_when_it_ends():
+    s = white_petg()
+    run("FINISH")                                       # what the printer still says from last time
+    track.expect("H3C", "hook", "32:0", 40)
+    run("FINISH"), run("PREPARE"), run("RUNNING", pct=50)
+    assert store.get(s)["left_g"] == 1000
+    run("FINISH", pct=100), run("FINISH", pct=100)
+    assert store.get(s)["left_g"] == 960 and track.questions() == []
+
+
+def test_a_stopped_print_counts_only_what_was_printed():
+    s = white_petg()
+    track.expect("H3C", "hook", "32:0", 40)
+    run("RUNNING", pct=25), run("FAILED", pct=25)
+    assert store.get(s)["left_g"] == 990
+
+
+def test_print_from_elsewhere_asks_instead_of_guessing():
+    s = white_petg()
+    track.expect("H3C", "never-started", "32:0", 500)
+    run("RUNNING", "benchy", 10), run("FINISH", "benchy", 100)
+    q = track.questions()
+    assert (q[0]["title"], q[0]["spools"], q[0]["done"]) == ("benchy", [s], 1) and store.get(s)["left_g"] == 1000
+    api.run("print-used", {"print": q[0]["print"], "grams": {str(s): 12}})
+    assert store.get(s)["left_g"] == 988 and track.questions() == []
+    with pytest.raises(ValueError):
+        api.run("print-used", {"print": q[0]["print"], "grams": {str(s): 12}})
+
+
+def test_no_question_for_a_bambu_tagged_spool():
+    store.sync("H3C", h3c({0: bambu(0, 500)}))
+    run("RUNNING"), run("FINISH")
+    assert track.questions() == []
+
+
+class FakeLink:
+    online = True
+
+    def __init__(self, raw):
+        self.raw, self.version = raw, 1
+
+    def summary(self):
+        return {"filaments": [{"unit": 32, "slot": 0, "active": True}]}
+
+    def wait_change(self, seen, timeout=25):
+        if self.version == seen:
+            threading.Event().wait(0.01)
+        return self.version
+
+
+def test_watching_uses_the_shared_link_and_stops(monkeypatch):
+    link = FakeLink({**h3c({0: bambu(0, 340)}), "gcode_state": "IDLE"})
+    monkeypatch.setattr(printer, "list_printers", lambda: [{"name": "H3C"}])
+    monkeypatch.setattr(printer, "link", lambda name: link)
+    stop = track.watch()
+    for _ in range(300):
+        if store.overview()["spools"]:
+            break
+        stop.wait(0.01)
+    stop.set()
+    assert store.overview()["spools"][0]["left_g"] == 340
+    assert link.raw["ams"]["ams"][0]["tray"][0]["remain_g"] == 340
+
+
+# ---- app and tools
 
 @pytest.fixture
 def page(tmp_path):
-    s = Studio(0, str(tmp_path / "out"), str(tmp_path))
+    auth._fails.clear()
+    s = App(0, str(tmp_path / "out"), str(tmp_path))
     threading.Thread(target=s.serve_forever, daemon=True).start()
+    me = auth.sign_in(auth.new_code(), "test")
 
-    def req(path, body=None, token=s.token):
-        r = urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}",
+    def req(path, body=None, cookie=me):
+        r = urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}", headers={"X-App": "1"},
                                    data=None if body is None else json.dumps(body).encode())
-        if token:
-            r.add_header("X-Studio-Token", token)
+        if cookie:
+            r.add_header("Cookie", f"{auth.COOKIE}={cookie}")
         try:
             with urllib.request.urlopen(r, timeout=30) as x:
-                return x.status, x.read()
+                return x.status, json.loads(x.read())
         except urllib.error.HTTPError as e:
-            return e.code, e.read()
+            return e.code, json.loads(e.read())
     yield req
     s.shutdown()
     s.server_close()
 
 
-def test_page_reads_the_printer_through_the_existing_link(page, monkeypatch):
-    asked = []
+def test_app_reads_printers_through_the_shared_link(page, monkeypatch):
     monkeypatch.setattr(printer, "list_printers", lambda: [{"name": "H3C"}, {"name": "A1"}])
 
-    def read(name, what):
-        asked.append((name, what))
+    def link(name):
         if name == "A1":
-            raise TimeoutError("the printer did not answer in time")
-        return {"text": json.dumps({"status": "IDLE", "raw": h3c({0: bambu(0, 340)})})}
-    monkeypatch.setattr(printer, "read", read)
-    code, body = page("/api/spools/sync", {})
-    r = json.loads(body)
-    assert code == 200 and r["refreshed"][0]["new_spools"] == [1] and r["problems"][0]["printer"] == "A1"
-    assert asked == [("H3C", "status"), ("A1", "status")]
-    s = json.loads(page("/api/spools")[1])["spools"][0]
-    assert b"My filament" in page("/spools")[1] and b"My filament" in page("/s/" + s["key"])[1]
-    assert page(f"/api/spools/qr/{s['key']}.svg")[0] == 400                    # no address set yet
+            raise RuntimeError("could not reach the printer")
+        return FakeLink(h3c({0: bambu(0, 340)}))
+    monkeypatch.setattr(printer, "link", link)
+    code, r = page("/api/spools/sync", {})
+    assert code == 200 and r["refreshed"][0]["printer"] == "H3C" and r["problems"][0]["printer"] == "A1"
+    code, r = page("/api/spools")
+    assert code == 200 and r["spools"][0]["bambu_tag"] and r["questions"] == []
 
 
-def test_page_refuses_changes_without_the_token_and_file_paths(page):
-    assert page("/api/spools/add", {"material": "PLA", "color": "#111111"}, token=None)[0] == 403
+def test_app_refuses_strangers_and_file_paths(page):
+    assert page("/api/spools/add", {"material": "PLA", "color": "#111111"}, cookie=None)[0] == 401
+    assert page("/api/spools", cookie=None)[0] == 401
     assert page("/api/spools/use-file", {"file": "/etc/passwd"})[0] == 400
-    assert page("/s/../../etc")[0] == 404
     assert store.overview()["spools"] == []
 
 

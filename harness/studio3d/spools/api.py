@@ -1,18 +1,20 @@
 """One dispatcher for the page, the command line and the MCP server."""
 from __future__ import annotations
 
+import copy
 import os
-import re
 import zipfile
 from xml.etree import ElementTree
 
-from . import ams, store, tags
+from . import store, tags, track
 
 
 def sync(printer: str) -> dict:
     """Ask the printer link (easy.printer) for a report. This package opens no connection itself."""
-    from ..easy import printer as link
-    return store.sync(printer, ams.parse_report(link.read(printer, "status")["text"]))
+    from ..easy import printer as p
+    link = p.link(printer)
+    track.look(printer, link)
+    return store.sync(printer, copy.deepcopy(link.raw))
 
 
 def sync_all() -> dict:
@@ -21,7 +23,7 @@ def sync_all() -> dict:
     for p in link.list_printers():
         try:
             done.append(sync(p["name"]))
-        except (RuntimeError, TimeoutError, OSError) as e:
+        except (RuntimeError, OSError) as e:
             problems.append({"printer": p["name"], "problem": str(e)})
     return {"refreshed": done, "problems": problems}
 
@@ -59,7 +61,8 @@ def use_file(d: dict) -> dict:
 
 
 ACTIONS = {
-    "list": lambda d: store.overview(d.get("material"), d.get("need_g"), d.get("archived") or False),
+    "list": lambda d: {**store.overview(d.get("material"), d.get("need_g"), d.get("archived") or False),
+                       "questions": track.questions()},
     "get": lambda d: store.get(d["spool"]),
     "sync": lambda d: sync(d["printer"]) if d.get("printer") else sync_all(),
     "add": store.add,
@@ -74,6 +77,7 @@ ACTIONS = {
     "archive": lambda d: store.archive(d["spool"]),
     "restore": lambda d: store.archive(d["spool"], False),
     "tag": lambda d: tags.tag(d["spool"]),
+    "print-used": lambda d: track.answer(d["print"], d.get("grams")),
     "address": lambda d: {"address": tags.link_base(d.get("address"))},
 }
 
@@ -87,23 +91,15 @@ def run(action: str, d: dict | None = None) -> dict:
         raise ValueError(f"missing {e.args[0]}") from None
 
 
-# ---- for a web server: GET /spools, /s/<key>, /api/spools[...]; POST /api/spools/<action>
+# ---- for the app: GET /api/spools, POST /api/spools/<action>
 
-PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html")
 WEB_ACTIONS = set(ACTIONS) - {"use-file"}      # takes a file path, so it stays off the web
 
 
-def is_page(path: str) -> bool:
-    return path == "/spools" or re.fullmatch(r"/s/[0-9a-f]{10}k", path) is not None
-
-
-def web_get(path: str) -> tuple[bytes, str] | dict:
-    m = re.fullmatch(r"/api/spools/qr/([0-9a-f]{10}k)\.svg", path)
-    if m:
-        return tags.qr_svg(m[1]), "image/svg+xml"
-    if path == "/api/spools":
-        return {**store.overview(), "address": tags.link_base()}
-    raise FileNotFoundError("not found")
+def web_get(path: str) -> dict:
+    if path != "/api/spools":
+        raise FileNotFoundError("not found")
+    return {**store.overview(), "questions": track.questions(), "address": tags.link_base()}
 
 
 def web_post(path: str, d: dict) -> dict:

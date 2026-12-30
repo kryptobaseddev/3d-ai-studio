@@ -30,6 +30,7 @@ REG_SKILLS = os.path.join(ROOT, "registry", "skills")
 REG_AGENTS = os.path.join(ROOT, "registry", "agents")
 STUDIO3D = os.path.join(ROOT, "bin", "studio3d")
 PROTOCOL = "2024-11-05"
+PROTOCOLS = {"2024-11-05", "2025-03-26", "2025-06-18"}
 
 
 def log(*a):
@@ -112,15 +113,17 @@ TOOLS = [
     {"name": "studio3d_build", "description": "Run the full local CSG pipeline from a DSL script: sandbox-execute → validate (D1-D4, real slice if a slicer is installed) → export STL/3MF/GLB + parametric source + Print-Readiness Certificate into output/<slug>/. Returns the bundle path, print_ready, score and kernel metrics.", "inputSchema": {"type": "object", "properties": {"script": {"type": "string", "description": "studio3d DSL source defining build() or result"}, "name": {"type": "string"}, "prompt": {"type": "string"}, "category": {"type": "string"}, "color": {"type": "string"}, "out": {"type": "string"}}, "required": ["script", "name"]}},
     {"name": "studio3d_validate", "description": "Validate an existing mesh file against the 4-dimension print-readiness benchmark (D1 integrity, D2 slicer, D3 geometry, D4 workflow) + kernel metrics. Pass do_slice to run a real headless slice.", "inputSchema": {"type": "object", "properties": {"mesh": {"type": "string"}, "do_slice": {"type": "boolean"}}, "required": ["mesh"]}},
     {"name": "studio3d_muse", "description": "Run the internal MUSE-style print-readiness benchmark and return the score across the 5 cascade dimensions (syntax/geometry/functionality/manufacturability/assemblability).", "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "easy_prepare", "description": "Get any STL/3MF/OBJ/GLB ready for a Bambu H3C or A1: picks the strongest low-support direction, adds snap-off support fins, writes tuned presets and slices with Bambu Studio if installed. Never prints. Read `notes`, `issues` and `warnings` back to the person in plain words. If the part carries load, ask which way it is pulled and pass `pull`.", "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "printer": {"type": "string", "enum": ["h3c", "a1"]}, "material": {"type": "string", "enum": ["PLA", "PETG"]}, "goal": {"type": "string", "enum": ["everyday", "strong", "fast", "pretty"]}, "pull": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "main force direction on the model as loaded"}, "fins": {"type": "boolean"}}, "required": ["file", "printer", "material"]}},
+    {"name": "easy_prepare", "description": "Get any STL/3MF/OBJ/GLB ready for a Bambu H3C or A1: picks the strongest low-support direction, adds snap-off support fins, writes tuned presets and slices with Bambu Studio if installed. Never prints. Read `notes`, `issues` and `warnings` back to the person in plain words. If the part carries load, ask which way it is pulled and pass `pull`.", "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "printer": {"type": "string", "enum": ["h3c", "a1"]}, "material": {"type": "string", "enum": ["PLA", "PETG"]}, "brand": {"type": "string", "description": "filament brand, e.g. SUNLU"}, "goal": {"type": "string", "enum": ["everyday", "strong", "fast", "pretty"]}, "pull": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "main force direction on the model as loaded"}, "fins": {"type": "boolean"}}, "required": ["file", "printer", "material"]}},
     {"name": "easy_find_models", "description": "Links to search MakerWorld, Printables, Thingiverse and STL Buddy, plus model files recently downloaded on this computer. The person downloads; this tool does not scrape.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
     {"name": "easy_open", "description": "Open a prepared job (its `dir`) in Bambu Studio, where the person checks it and presses Print.", "inputSchema": {"type": "object", "properties": {"dir": {"type": "string"}}, "required": ["dir"]}},
-    {"name": "easy_printer", "description": "Read a saved printer (status, filaments, camera), or pause or cancel its print. Only cancel when the person asked. Omit `name` to list saved printers. Printers are added by the person on the local page.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "action": {"type": "string", "enum": ["status", "filaments", "camera", "pause", "cancel"]}, "save": {"type": "string", "description": "path for the camera picture"}}}},
     {"name": "spools_list", "description": "The person's filament: every spool, grams left, where it is, and what is in each printer slot. Filter by material, or by need_g to see which spools have enough for a print. refresh asks the printers first. A slot with `spool: null` holds a spool nobody has named yet; ask which one it is (`maybe` lists likely ones), never guess.", "inputSchema": {"type": "object", "properties": {"material": {"type": "string"}, "need_g": {"type": "number"}, "refresh": {"type": "boolean"}}}},
     {"name": "spools_save", "description": "Add spools (no `spool`) or change one. `count` adds several identical ones. To add the spool already sitting in a slot, pass printer and slot; material and colour come from the printer. Leave brand out if unknown.", "inputSchema": {"type": "object", "properties": {"spool": {"type": "string", "description": "spool number, to change an existing one"}, "material": {"type": "string"}, "color": {"type": "string", "description": "#RRGGBB"}, "more_colors": {"type": "array", "items": {"type": "string"}, "description": "other colours on a mixed-colour spool"}, "clear": {"type": "boolean", "description": "see-through"}, "brand": {"type": "string"}, "name": {"type": "string"}, "net_g": {"type": "number", "description": "filament on a full spool, default 1000"}, "left_g": {"type": "number", "description": "filament left when adding"}, "empty_g": {"type": "number", "description": "weight of the bare spool"}, "location": {"type": "string"}, "notes": {"type": "string"}, "count": {"type": "integer"}, "printer": {"type": "string"}, "slot": {"type": "string"}}}},
     {"name": "spools_place", "description": "Record which spool is in a printer slot, or that it was taken out (no slot). A note only: it changes nothing on the printer. Relay any `warning`.", "inputSchema": {"type": "object", "properties": {"spool": {"type": "string"}, "printer": {"type": "string"}, "slot": {"type": "string"}, "location": {"type": "string", "description": "where it went when taken out"}}, "required": ["spool"]}},
     {"name": "spools_log", "description": "Record something that happened to a spool: weighed (scale_g with the spool on the scale, or left_g), used (grams; pass job so it is counted once), dried, archived (finished), restored.", "inputSchema": {"type": "object", "properties": {"spool": {"type": "string"}, "event": {"type": "string", "enum": ["weighed", "used", "dried", "archived", "restored"]}, "scale_g": {"type": "number"}, "left_g": {"type": "number"}, "grams": {"type": "number"}, "job": {"type": "string"}}, "required": ["spool", "event"]}},
     {"name": "spools_print_done", "description": "Subtract a finished print from the right spools, using the grams in its sliced .gcode.3mf. slots says which slot fed each filament number. done is the share printed (0-1) if it stopped early. Safe to repeat for the same job.", "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "printer": {"type": "string"}, "slots": {"type": "object", "additionalProperties": {"type": "string"}, "description": "e.g. {\"1\": \"32:0\"}"}, "job": {"type": "string", "description": "unique name for this print run; needed if the same file is printed twice"}, "plate": {"type": "integer"}, "done": {"type": "number"}}, "required": ["file", "printer", "slots"]}},
+    {"name": "easy_printer", "description": "Live status, filaments, camera and everyday controls for a saved Bambu printer. Omit `name` to list saved printers; `discover` finds printers on the network. Pause freely if a print is clearly failing. Resume, cancel, speed, light and dry only when the person asked. `value`: speed silent/standard/sport/ludicrous, light on/off, dry PETG (H3C drying bay, 65 C for 12 h) or stop. A control is done only if the result says the printer confirmed it. People add printers and type access codes themselves on the local page.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "action": {"type": "string", "enum": ["status", "filaments", "camera", "discover", "pause", "resume", "cancel", "speed", "light", "dry"]}, "value": {"type": "string"}, "save": {"type": "string", "description": "path for the camera picture"}}}},
+    {"name": "easy_set_filament", "description": "Tell a printer which generic filament and color is loaded in a slot. Only when the person said what is in it. unit and slot come from easy_printer filaments.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "unit": {"type": "integer"}, "slot": {"type": "integer"}, "material": {"type": "string", "enum": ["PLA", "PETG"]}, "color": {"type": "string", "description": "#rrggbb"}}, "required": ["name", "unit", "slot", "material", "color"]}},
+    {"name": "easy_request_print", "description": "Ask to start a prepared, sliced job on a saved printer. It needs Developer Mode. This only makes a request: a person must approve it on the local page. Without Developer Mode use easy_open.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "dir": {"type": "string"}, "unit": {"type": "integer"}, "slot": {"type": "integer"}}, "required": ["name", "dir"]}},
 ]
 
 
@@ -166,6 +169,8 @@ def call_tool(name: str, args: dict) -> str:
              "--goal", args.get("goal", "everyday")]
         if args.get("pull"):
             a.append("--pull=" + ",".join(str(float(x)) for x in args["pull"]))
+        if args.get("brand"):
+            a.append("--brand=" + args["brand"])
         if args.get("fins") is False:
             a.append("--no-fins")
         return _studio3d(*a, timeout=420)
@@ -175,9 +180,13 @@ def call_tool(name: str, args: dict) -> str:
     if name == "easy_open":
         return _studio3d("easy", "open", args["dir"])
     if name == "easy_printer":
+        if args.get("action") == "discover":
+            return _studio3d("easy", "discover")
         if not args.get("name"):
             return _studio3d("easy", "printers")
         a = ["easy", args.get("action", "status"), args["name"]]
+        if args.get("value"):
+            a.append("--value=" + args["value"])
         if args.get("save"):
             a += ["--save", args["save"]]
         return _studio3d(*a, timeout=150)
@@ -194,6 +203,14 @@ def call_tool(name: str, args: dict) -> str:
         return json.dumps(_spools(ev, {k: v for k, v in args.items() if k != "event"}))
     if name == "spools_print_done":
         return json.dumps(_spools("use-file", args))
+    if name == "easy_set_filament":
+        return _studio3d("easy", "set-filament", args["name"], "--slot", f"{int(args['unit'])},{int(args['slot'])}",
+                         "--material", args["material"], "--value=" + args["color"])
+    if name == "easy_request_print":
+        a = ["easy", "request-print", args["dir"], "--printer", args["name"]]
+        if args.get("slot") is not None:
+            a += ["--slot", f"{int(args.get('unit') or 0)},{int(args['slot'])}"]
+        return _studio3d(*a)
     raise ValueError(f"unknown tool {name!r}")
 
 
@@ -218,14 +235,56 @@ def read_resource(uri: str) -> str:
 
 # ---------------------------------------------------------------- JSON-RPC loop
 
-def respond(rid, result=None, error=None):
-    msg = {"jsonrpc": "2.0", "id": rid}
-    if error is not None:
-        msg["error"] = error
-    else:
-        msg["result"] = result
-    sys.stdout.write(json.dumps(msg) + "\n")
-    sys.stdout.flush()
+def _reply(rid, result=None, error=None) -> dict:
+    return {"jsonrpc": "2.0", "id": rid, **({"error": error} if error is not None else {"result": result})}
+
+
+def handle(req: dict) -> dict | None:
+    """Answer one JSON-RPC message. None means nothing should be sent back. Used by stdio and by the app's /mcp."""
+    method, rid = req.get("method"), req.get("id")
+    try:
+        if method == "initialize":
+            asked = (req.get("params") or {}).get("protocolVersion")
+            return _reply(rid, {
+                "protocolVersion": asked if asked in PROTOCOLS else PROTOCOL,
+                "capabilities": {"tools": {}, "resources": {}},
+                "serverInfo": {"name": "3d-studio-registry", "version": "0.4.2"},
+                "instructions": (
+                    "3d-studio on-demand registry + pipeline. The /model3d and /grill-me skills are native; "
+                    "everything else loads here to keep always-on cost ~0. Pull capabilities just-in-time: "
+                    "list_skills/load_skill for reference knowledge (print-readiness rules, cad-authoring DSL "
+                    "guide, 3d-modeling foundations, printer-setup); list_agents/load_agent to get a specialist's "
+                    "system prompt, then spawn it with your Task/Agent tool. studio3d_reference/styles/subjects "
+                    "give the packaged design grounding for authoring by proportion. studio3d_kb grounds the "
+                    "author in DFAM/CSG rules; studio3d_build runs the full local CSG pipeline (build→validate→"
+                    "real-slice→export+certificate); studio3d_validate checks any mesh; studio3d_muse benchmarks. "
+                    "For Bambu printing use easy_prepare (any model + a plain goal), then easy_open; "
+                    "easy_printer reads a saved printer. spools_* track the person's filament: check spools_list "
+                    "before choosing a material or starting a big print."
+                ),
+            })
+        elif method in ("notifications/initialized", "initialized"):
+            return None  # notification, no response
+        elif method == "tools/list":
+            return _reply(rid, {"tools": TOOLS})
+        elif method == "tools/call":
+            params = req.get("params", {})
+            text = call_tool(params.get("name"), params.get("arguments", {}) or {})
+            return _reply(rid, {"content": [{"type": "text", "text": text}]})
+        elif method == "resources/list":
+            return _reply(rid, {"resources": list_resources()})
+        elif method == "resources/read":
+            uri = req.get("params", {}).get("uri", "")
+            return _reply(rid, {"contents": [{"uri": uri, "mimeType": "text/markdown", "text": read_resource(uri)}]})
+        elif method == "ping":
+            return _reply(rid, {})
+        else:
+            if rid is not None:
+                return _reply(rid, error={"code": -32601, "message": f"method not found: {method}"})
+        return None
+    except Exception as e:
+        log("error handling", method, ":", e)
+        return None if rid is None else _reply(rid, error={"code": -32000, "message": f"{type(e).__name__}: {e}"})
 
 
 def main():
@@ -239,50 +298,10 @@ def main():
         except Exception as e:
             log("bad json:", e)
             continue
-        method = req.get("method")
-        rid = req.get("id")
-        try:
-            if method == "initialize":
-                respond(rid, {
-                    "protocolVersion": PROTOCOL,
-                    "capabilities": {"tools": {}, "resources": {}},
-                    "serverInfo": {"name": "3d-studio-registry", "version": "0.4.2"},
-                    "instructions": (
-                        "3d-studio on-demand registry + pipeline. The /model3d and /grill-me skills are native; "
-                        "everything else loads here to keep always-on cost ~0. Pull capabilities just-in-time: "
-                        "list_skills/load_skill for reference knowledge (print-readiness rules, cad-authoring DSL "
-                        "guide, 3d-modeling foundations, printer-setup); list_agents/load_agent to get a specialist's "
-                        "system prompt, then spawn it with your Task/Agent tool. studio3d_reference/styles/subjects "
-                        "give the packaged design grounding for authoring by proportion. studio3d_kb grounds the "
-                        "author in DFAM/CSG rules; studio3d_build runs the full local CSG pipeline (build→validate→"
-                        "real-slice→export+certificate); studio3d_validate checks any mesh; studio3d_muse benchmarks. "
-                        "For Bambu printing use easy_prepare (any model + a plain goal), then easy_open; "
-                        "easy_printer reads a saved printer. spools_* track the person's filament: check spools_list "
-                        "before choosing a material or starting a big print."
-                    ),
-                })
-            elif method in ("notifications/initialized", "initialized"):
-                continue  # notification, no response
-            elif method == "tools/list":
-                respond(rid, {"tools": TOOLS})
-            elif method == "tools/call":
-                params = req.get("params", {})
-                text = call_tool(params.get("name"), params.get("arguments", {}) or {})
-                respond(rid, {"content": [{"type": "text", "text": text}]})
-            elif method == "resources/list":
-                respond(rid, {"resources": list_resources()})
-            elif method == "resources/read":
-                uri = req.get("params", {}).get("uri", "")
-                respond(rid, {"contents": [{"uri": uri, "mimeType": "text/markdown", "text": read_resource(uri)}]})
-            elif method == "ping":
-                respond(rid, {})
-            else:
-                if rid is not None:
-                    respond(rid, error={"code": -32601, "message": f"method not found: {method}"})
-        except Exception as e:
-            log("error handling", method, ":", e)
-            if rid is not None:
-                respond(rid, error={"code": -32000, "message": f"{type(e).__name__}: {e}"})
+        reply = handle(req)
+        if reply is not None:
+            sys.stdout.write(json.dumps(reply) + "\n")
+            sys.stdout.flush()
 
 
 if __name__ == "__main__":
