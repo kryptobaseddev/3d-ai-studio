@@ -247,6 +247,19 @@ def write_slicer_profiles(printer_key: str, preset: dict, out_dir: str, base: st
 
 
 @either
+def write_filaments(printer_key: str, presets: list[dict], colors: list[str], out_dir: str) -> list[str]:
+    """One full filament file for each color, in the order of the colors."""
+    paths = []
+    for i, (preset, color) in enumerate(zip(presets, colors, strict=True), 1):
+        d = flatten(profiles_dir(), "filament", preset["filament"]["inherits"], preset["filament"])
+        d.update({"from": "system", "type": "filament", "filament_colour": [color]})
+        paths.append(os.path.join(out_dir, f"filament-{i}.json"))
+        with open(paths[-1], "w", encoding="utf-8") as f:
+            json.dump(d, f)
+    return paths
+
+
+@either
 def model_id(printer_key: str) -> str | None:
     """Bambu's short code for the printer model, such as N10."""
     base = profiles_dir()

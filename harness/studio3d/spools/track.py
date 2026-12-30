@@ -21,12 +21,12 @@ OVER = {"FINISH", "FAILED", "IDLE"}
 
 
 @either
-def expect(printer: str, title: str, slot: str, grams: float) -> None:
-    """The app just started this print. The next print seen on that printer should be it."""
+def expect(printer: str, title: str, usage: list[dict]) -> None:
+    """`usage` is [{slot, grams}], one for each color. The app just started this print. The next print seen on that printer should be it."""
     with store.db() as c:
         c.execute("DELETE FROM prints WHERE printer=? AND state='expected'", (printer,))
         c.execute("INSERT INTO prints(printer, title, state, usage, slots, at) VALUES(?,?,'expected',?,'[]',?)",
-                  (printer, title, json.dumps([{"slot": slot, "grams": grams}]), time.time()))
+                  (printer, title, json.dumps(usage), time.time()))
 
 
 @either

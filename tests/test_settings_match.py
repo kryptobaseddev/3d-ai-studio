@@ -125,7 +125,8 @@ def test_any_change_is_checked_listed_and_built_the_same(both, seed, monkeypatch
     for w in ("python", "rust"):
         (tmp_path / "job" / w).mkdir(parents=True)
         files[w] = both.one(w, settings.write_slicer_profiles, who[0], preset, str(tmp_path / "job" / w))[1]
-    for k in ("machine", "process", "filament"):
+        files[w].update(enumerate(both.one(w, settings.write_filaments, who[0], [preset, preset], ["#FF0000", "#00FF00"], str(tmp_path / "job" / w))[1]))
+    for k in ("machine", "process", "filament", 0, 1):
         a, b = (json.load(open(files[w][k], encoding="utf-8")) for w in ("python", "rust"))
         assert a == b, k
 

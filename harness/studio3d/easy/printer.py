@@ -17,7 +17,7 @@ import time
 
 from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError
 from ..bambu.state import SPEEDS, describe_filaments, print_slot
-from . import brands
+from . import brands, colors
 from ..profiles import config_dir
 from .about import read as about
 
@@ -26,6 +26,7 @@ NO_ROOM = {"missing": "the printer has nowhere to save the file. Put a {0}, then
            "unusable": "the printer can't write to its storage. Put a different {0}, then try again"}
 STARTS = {"a1": "file:///sdcard/", "h3c": "ftp:///"}      # where each model looks for a file we sent
 TICKET_TTL = 30 * 60
+NEAR = 110                              # colors.far: closer than this looks like the color that was meant
 
 
 def _cfg_path() -> str:
@@ -443,7 +444,39 @@ def _choose(s: dict, material: str, want: list | None) -> dict:
     return f
 
 
-def request_start(name: str, job_dir: str, slot: list | None = None) -> dict:
+def _slot_size(s: dict, f: dict) -> float:
+    return s["hotends"].get(f["slot"], 0.4) if f["kind"] == 6 else 0.4
+
+
+def match(s: dict, plan: dict, slots: dict | None = None) -> list[dict]:
+    """A loaded slot for each color of a print: the one asked for, or else the nearest color of the same material. Never one slot twice."""
+    slots, taken, out = {int(k): [int(x) for x in v] for k, v in (slots or {}).items()}, [], {}
+    todo = sorted(plan["colors"], key=lambda c: (c["filament"] not in slots, not c.get("slot")))         # what a person chose goes first
+    if extra := set(slots) - {c["filament"] for c in todo}:
+        raise ValueError(f"this print has no color {min(extra)}")
+    for c in todo:
+        fits = [f for f in s["filaments"] if f["loaded"] and (f.get("material") or "").upper() == c["material"] and _slot_size(s, f) == 0.4]
+        free = [f for f in fits if [f["unit"], f["slot"]] not in taken]
+        want = slots.get(c["filament"])
+        if want is not None:
+            f = next((f for f in free if [f["unit"], f["slot"]] == want), None)
+            if not f:
+                raise PrinterError("two colors can't come from one slot" if want in taken else f"that slot does not hold {c['material']} for a 0.4 mm nozzle")
+        else:
+            kept = next((f for f in free if [f["unit"], f["slot"]] == c.get("slot")), None)
+            f = kept or min(free, key=lambda f: colors.far(f.get("color"), c["color"]), default=None)
+            if not f:
+                raise PrinterError(f"this print needs {len(todo)} slots with {c['material']}, and only {len(fits)} {'is' if len(fits) == 1 else 'are'} loaded")
+        taken.append([f["unit"], f["slot"]])
+        out[c["filament"]] = f
+    if len({f["unit"] == 254 for f in out.values()}) > 1:
+        raise PrinterError("the spool holder and the AMS can't be used in one print")
+    return [{"filament": c["filament"], "wants": c["color"], "slot": [f["unit"], f["slot"]], **{k: f.get(k) for k in ("label", "material", "color")},
+             "near": colors.far(f.get("color"), c["color"]) < NEAR} for c in plan["colors"] for f in [out[c["filament"]]]]
+
+
+def request_start(name: str, job_dir: str, slot: list | None = None, slots: dict | None = None) -> dict:
+    """`slot` for a print in one color; `slots`, {filament number: [unit, slot]}, for one with several."""
     p = _get(name)
     if p["model"] not in STARTS:
         raise PermissionError(f"starting prints on the {p['model'].upper()} is not supported; use 'Open in Bambu Studio'")
@@ -456,6 +489,8 @@ def request_start(name: str, job_dir: str, slot: list | None = None) -> dict:
         plan = json.load(f)
     if plan["printer"].lower() != p["model"]:
         raise PermissionError(f"this job was made for the {plan['printer']}, not {name} ({p['model'].upper()})")
+    if plan.get("colors"):
+        return _request_colors(name, job_dir, plan, sliced, match(_ready(link(name), p["model"]), plan, slots))
     f = _choose(_ready(link(name), p["model"]), plan["material"], slot)
     now = next((x.get("filament") for x in summary(name)["filaments"] if (x["unit"], x["slot"]) == (f["unit"], f["slot"])), None)
     made = plan.get("tuned_for")
@@ -468,6 +503,23 @@ def request_start(name: str, job_dir: str, slot: list | None = None) -> dict:
             "status": "waiting for a person to approve it on the local page"}
 
 
+def _request_colors(name: str, job_dir: str, plan: dict, sliced: str, chosen: list[dict]) -> dict:
+    holds = {(x["unit"], x["slot"]): x.get("filament") for x in summary(name)["filaments"]}
+    warnings = []
+    for c, m in zip(plan["colors"], chosen, strict=True):
+        now = holds.get(tuple(m["slot"]))
+        if not m["near"]:
+            warnings.append(f"{m['label']} is not the color you designed. Load the right one, choose another slot, or print it like this.")
+        if now and c.get("tuned_for") and not brands.same(now, c["tuned_for"]):
+            warnings.append(f"One color was made for {c['tuned_for']}, but {m['label'].lower()} holds {now}. Get it ready again to match.")
+    t = {"warning": " ".join(warnings) or None, "id": secrets.token_hex(8), "printer": name, "sha256": _sha(sliced), "made": time.time(), "approved": False,
+         "material": plan["material"], "slot": chosen[0]["slot"], "filament": {k: chosen[0][k] for k in ("label", "material", "color")},
+         "filaments": chosen, "filaments_in_file": plan["filaments_in_file"]}
+    _save_ticket(job_dir, t)
+    return {"ticket": t["id"], "printer": name, "filament": t["filament"], "filaments": chosen, **({"warning": t["warning"]} if warnings else {}),
+            "status": "waiting for a person to approve it on the local page"}
+
+
 def waiting(job_dir: str) -> dict | None:
     """A print someone (often an agent) asked for, that a person has not answered yet."""
     try:
@@ -476,7 +528,7 @@ def waiting(job_dir: str) -> dict | None:
         return None
     if t["approved"] or time.time() - t["made"] > TICKET_TTL:
         return None
-    return {"ticket": t["id"], "printer": t["printer"], "filament": t.get("filament"), **({"warning": t["warning"]} if t.get("warning") else {})}
+    return {"ticket": t["id"], "printer": t["printer"], "filament": t.get("filament"), **({"filaments": t["filaments"]} if t.get("filaments") else {}), **({"warning": t["warning"]} if t.get("warning") else {})}
 
 
 def refuse(job_dir: str) -> None:
@@ -511,7 +563,13 @@ def start(job_dir: str) -> dict:
     l = link(t["printer"])
     _save_ticket(job_dir, {**t, "approved": False})       # one approval, one attempt; if sending fails they can press again
     s = _ready(l, p["model"])
-    f = _choose(s, t["material"], t["slot"])              # still true since the approval?
+    if t.get("filaments"):                                # still true since the approval?
+        colored = [(m, _choose(s, m["material"], m["slot"])) for m in t["filaments"]]
+        for m, f in colored:
+            if f.get("color") != m["color"]:
+                raise PrinterError(f"{f['label'].lower()} holds another color now; ask again")
+    else:
+        colored = [({"filament": 1}, _choose(s, t["material"], t["slot"]))]
     title = about(job_dir)["name"]
     remote = f"{os.path.basename(os.path.abspath(job_dir))}-{t['sha256'][:8]}.gcode.3mf"
     built_in = s["storage"] == "built-in"
@@ -520,17 +578,20 @@ def start(job_dir: str) -> dict:
         os.remove(os.path.join(job_dir, "ticket.json"))
     except FileNotFoundError:                             # said no meanwhile, or pressed twice
         raise PermissionError("that request was canceled or already used; nothing was started") from None
-    flat, pairs = print_slot(f)
+    flat, pairs = [-1] * t.get("filaments_in_file", 1), [{"ams_id": 255, "slot_id": 255} for _ in range(t.get("filaments_in_file", 1))]
+    for m, f in colored:                                  # one place for each filament in the file, also those it doesn't use
+        [flat[m["filament"] - 1]], [pairs[m["filament"] - 1]] = print_slot(f)
     task = str(int(time.time()) % 2_000_000_000)          # a fresh number, or the printer may see a repeat of the last job
     l.command("print", "project_file", {
         "param": "Metadata/plate_1.gcode", "url": ("brtc://emmc/" if built_in else STARTS[p["model"]]) + remote, "file": remote, "md5": "",
         "project_id": task, "profile_id": "0", "task_id": task, "subtask_id": task, "subtask_name": title,
         "bed_type": "auto", "bed_leveling": True, "auto_bed_leveling": 1, "flow_cali": False, "extrude_cali_flag": 2,
         "vibration_cali": True, "layer_inspect": False, "timelapse": False,
-        "use_ams": f["unit"] != 254, "ams_mapping": flat, "ams_mapping2": pairs}, timeout=30)
+        "use_ams": any(f["unit"] != 254 for _, f in colored), "ams_mapping": flat, "ams_mapping2": pairs}, timeout=30)
     try:
         from ..spools import api, track
-        track.expect(t["printer"], title, track.slot_key(f), sum(u["grams"] for u in api.usage_in_file(sliced)))
+        fed = {m["filament"]: track.slot_key(f) for m, f in colored}
+        track.expect(t["printer"], title, [{"slot": fed.get(u["filament"], track.slot_key(colored[0][1])), "grams": u["grams"]} for u in api.usage_in_file(sliced)])
     except Exception as e:                  # the print is running; counting filament must not say otherwise
         print(f"filament use will not be counted: {e}", file=sys.stderr)
-    return {"started": title, "text": f"{t['printer']} accepted the print, using {f['label']}. Watch the first layer."}
+    return {"started": title, "text": f"{t['printer']} accepted the print, using {' and '.join(f['label'] for _, f in colored)}. Watch the first layer."}

@@ -14,7 +14,7 @@ from ...easy import about, brands, fins, pipeline, printer, settings, sources
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, number, one_of, text, whole, yes
 
-JOB_FILES = {"print.stl", "part.stl", "fins.stl", "print.gcode.3mf", "bambu-settings.zip", "preview.png", "camera.jpg"}
+JOB_FILES = {"print.stl", "part.stl", "fins.stl", "print.glb", "plate.3mf", "print.gcode.3mf", "bambu-settings.zip", "preview.png", "camera.jpg"}
 
 
 def _home(req: Request) -> dict:
@@ -166,7 +166,7 @@ def _prepare(req: Request) -> dict:
     with req.app.lock:
         return pipeline.prepare(path, d["printer"], d["material"], d["goal"], pull=d.get("pull"),
                                 fins=bool(d.get("fins", True)), out=req.app.out, brand=d.get("brand"),
-                                changes=d.get("changes"), saved=d.get("saved"), into=into, own_fins=d.get("own_fins"))
+                                changes=d.get("changes"), saved=d.get("saved"), into=into, own_fins=d.get("own_fins"), one_color=bool(d.get("one_color")))
 
 
 def _try_fins(app, d: dict) -> dict:
@@ -207,7 +207,7 @@ def edit(app, d: dict) -> dict:
 
 def _request(req: Request) -> dict:
     d = req.json()
-    return printer.request_start(d["name"], req.app.job_dir(d["job"]), d.get("slot"))
+    return printer.request_start(d["name"], req.app.job_dir(d["job"]), d.get("slot"), d.get("slots"))
 
 
 def _approve(req: Request) -> dict:
@@ -227,7 +227,7 @@ def _refuse(req: Request) -> dict:
 CHANGES = {"type": "object", "additionalProperties": False, "properties": {"process": {"type": "object"}, "filament": {"type": "object"}, "fins": {"type": "object"}},
            "description": 'settings to change, by the keys settings_list gives: {"process": {"wall_loops": 4}, "filament": {"nozzle_temperature": 245}, "fins": {"fin_grip": 40}}. fins are the snap-off fins\' own settings: settings_list with kind fins'}
 NAMES = {"type": "array", "items": text(), "maxItems": 50}
-BRIEF = ("job", "name", "note", "printer", "material", "goal", "changes", "size_mm", "slice", "issues", "warnings", "waiting", "made", "hidden")
+BRIEF = ("job", "name", "note", "printer", "material", "goal", "changes", "size_mm", "slice", "colors", "color_cost", "issues", "warnings", "waiting", "made", "hidden")
 
 
 def _t_overview(call: Call) -> dict:
@@ -250,7 +250,8 @@ def _t_overview(call: Call) -> dict:
 
 
 def _t_prepare(call: Call, printer: str, material: str, file: str | None = None, project: str | None = None, goal: str = "everyday",
-               brand: str | None = None, pull: list | None = None, fins: bool = True, changes: dict | None = None, saved: str | None = None, name: str | None = None) -> list:
+               brand: str | None = None, pull: list | None = None, fins: bool = True, changes: dict | None = None, saved: str | None = None, name: str | None = None,
+               filaments: list | None = None) -> list:
     if (file is None) == (project is None):
         raise ValueError("give either file or project")
     if project:
@@ -260,6 +261,9 @@ def _t_prepare(call: Call, printer: str, material: str, file: str | None = None,
     else:
         file = call.file(file)
     with call.app.lock:
+        if filaments:
+            plan = pipeline.prepare_plate(file, filaments, printer, goal, call.app.out, name, changes=changes, arrange=True)
+            return _show(call, plan)
         plan = pipeline.prepare(file, printer, material, goal, pull=pull, fins=fins, out=call.app.out, brand=brand, changes=changes, saved=saved, name=name)
     return _show(call, plan)
 
@@ -285,7 +289,7 @@ def _t_job(call: Call, job: str) -> list:
         return _show(call, {**(p := json.load(f)), **about.read(d, p), "waiting": printer.waiting(d)})
 
 
-def _t_request(call: Call, job: str, printer: str, unit: int | None = None, slot: int | None = None, plate_is_ready: bool = False) -> dict:
+def _t_request(call: Call, job: str, printer: str, unit: int | None = None, slot: int | None = None, plate_is_ready: bool = False, slots: dict | None = None) -> dict:
     if (unit is None) != (slot is None):
         raise ValueError("give unit and slot together")
     d = call.app.job_dir(job)
@@ -293,13 +297,13 @@ def _t_request(call: Call, job: str, printer: str, unit: int | None = None, slot
     if alone and not plate_is_ready:
         raise ValueError("printing on an old print, or with no build plate on the bed, can damage the printer. Look with printer_camera or "
                          "ask the person, then pass plate_is_ready")
-    r = _printer.request_start(printer, d, None if slot is None else [unit, slot])
+    r = _printer.request_start(printer, d, None if slot is None else [unit, slot], slots)
     if alone:
         _printer.approve(d, r["ticket"])
         done = _printer.start(d)
         call.did(f"Started {job} on {printer}")
-        return {**done, "filament": r["filament"], "next": "Watch the first layers with printer_status and printer_camera; pause if it goes wrong."}
-    return {"filament": r["filament"], "status": "Waiting. The person presses Print in the app; nothing starts until they do.",
+        return {**done, "filament": r.get("filaments") or r["filament"], "next": "Watch the first layers with printer_status and printer_camera; pause if it goes wrong."}
+    return {"filament": r.get("filaments") or r["filament"], **({"warning": r["warning"]} if r.get("warning") else {}), "status": "Waiting. The person presses Print in the app; nothing starts until they do.",
             "press_at": call.page(f"/prints/{job}")}
 
 
@@ -341,7 +345,8 @@ FEATURE = Feature("printing", {
          "services, and every choice print_prepare takes.", _t_overview, kind="read"),
     Tool("print_prepare", "Get a model ready to print: turns it the strongest low-support way up, adds snap-off support fins, picks "
          "tuned settings and slices it with Bambu Studio if that is installed. Never prints. Give `file`, or the `project` "
-         "of a model you built. If the part carries load, ask which way it is pulled and pass `pull`. Tell the person about "
+         "of a model you built. A 3MF with several colors is printed in them, each from its own slot, with no other app; `colors` and `color_cost` "
+         "say what that takes. If the part carries load, ask which way it is pulled and pass `pull`. Tell the person about "
          "`notes`, `issues` and `warnings`.", _t_prepare,
          {"file": text("a model's file name in the app"), "project": text("a model project, instead of file"),
           "printer": one_of(sorted(settings.PRINTERS)), "material": one_of(sorted(settings.MATERIALS)),
@@ -349,6 +354,10 @@ FEATURE = Feature("printing", {
           "changes": CHANGES, "saved": text("name of saved settings to use; anything in changes goes on top"),
           "pull": {"type": "array", "items": number(), "minItems": 3, "maxItems": 3, "description": "main force direction on the model as given"},
           "fins": yes("false leaves out the snap-off supports"),
+          "filaments": {"type": "array", "maxItems": 9, "items": {"type": "object", "required": ["color", "material"], "properties": {
+              "color": text("like #1b2a4a"), "material": one_of(sorted(settings.MATERIALS)), "filament": text("like brand"),
+              "slot": {"type": "array", "items": whole(), "minItems": 2, "maxItems": 2, "description": "unit and slot"}}},
+              "description": "only for a colored 3MF: a filament for each of its colors, in its order. Left out, all are `material` and the nearest loaded colors are used"},
           "name": text("name for the job")}, ("printer", "material")),
     Tool("fins_place", "Stand snap-off fins exactly where you say, under a part that is ready to print, and slice it again. Each line is two points "
          "on the underside, in mm, as the part lies on the plate (part.stl of the job). This replaces the fins placed before; an empty list removes them. "
@@ -365,6 +374,7 @@ FEATURE = Feature("printing", {
          "switched on for it in the app; without them use print_open. Always look at a fresh printer_camera picture first: is the build "
          "plate on the bed, and empty?",
          _t_request, {"job": text(), "printer": text(), "unit": whole("with slot, when more than one slot fits"), "slot": whole(),
+                      "slots": {"type": "object", "description": 'for a print in several colors, the slot of each: {"1": [32, 0], "2": [32, 1]}. Left out, the nearest loaded colors are used'},
                       "plate_is_ready": yes("true only if the person said so, or you saw it with printer_camera just now: the build plate is on the bed, "
                                              "empty and clean. A bare black bed with markings means the plate is missing")},
          ("job", "printer"), "careful"),

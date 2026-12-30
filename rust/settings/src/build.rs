@@ -256,35 +256,63 @@ fn base(ctx: &Ctx) -> Res<&Path> {
     })
 }
 
+/// A stock profile with one of our presets on top, as the slicer wants it.
+fn full(base: &Path, kind: &str, from: &Value, over: &Value) -> Res<Obj> {
+    let mut d = (*stock(base, kind, &text(from))?).clone();
+    for (k, v) in over.as_object().into_iter().flatten() {
+        if !["inherits", "include", "from", "version"].contains(&k.as_str()) {
+            d.insert(k.clone(), v.clone());
+        }
+    }
+    d.insert("from".into(), json!("system"));
+    d.insert("type".into(), json!(kind));
+    Ok(d)
+}
+
+fn write(out: &Value, name: &str, d: Obj) -> Res {
+    let path = Path::new(&text(out)).join(format!("{name}.json"));
+    fs::write(&path, Value::from(d).to_string()).map_err(|e| Fail::Broken(format!("{}: {e}", path.display())))?;
+    Ok(json!(path))
+}
+
 /// Write full machine, process and filament files for the slicer. Gives back where each one is.
 pub fn write_slicer_profiles(ctx: &Ctx, t: &Tables, printer: &Value, preset: &Value, out: &Value) -> Res {
     let base = base(ctx)?;
     let (_, p) = t.printer(printer)?;
     let mut paths = Obj::new();
     for kind in ["machine", "process", "filament"] {
-        let over = &preset[kind];
         let from = if kind == "machine" {
             &p["machine"]
         } else {
-            &over["inherits"]
+            &preset[kind]["inherits"]
         };
-        let mut d = (*stock(base, kind, &text(from))?).clone();
-        for (k, v) in over.as_object().into_iter().flatten() {
-            if !["inherits", "include", "from", "version"].contains(&k.as_str()) {
-                d.insert(k.clone(), v.clone());
-            }
-        }
+        let mut d = full(base, kind, from, &preset[kind])?;
         if kind == "process" {
             // without this the slicer assumes the Cool Plate: PETG is refused and PLA gets a 35 C bed
             d.insert("curr_bed_type".into(), t.print["plate"].clone());
         }
-        d.insert("from".into(), json!("system"));
-        d.insert("type".into(), json!(kind));
-        let path = Path::new(&text(out)).join(format!("{kind}.json"));
-        fs::write(&path, Value::from(d).to_string()).map_err(|e| Fail::Broken(format!("{}: {e}", path.display())))?;
-        paths.insert(kind.into(), json!(path));
+        paths.insert(kind.into(), write(out, kind, d)?);
     }
     Ok(paths.into())
+}
+
+/// One full filament file for each color, in the order of the colors.
+pub fn write_filaments(ctx: &Ctx, presets: &Value, colors: &Value, out: &Value) -> Res {
+    let base = base(ctx)?;
+    let (presets, colors) = (
+        presets.as_array().map_or(&[][..], |a| a),
+        colors.as_array().map_or(&[][..], |a| a),
+    );
+    if presets.len() != colors.len() {
+        return no("each color needs its own filament");
+    }
+    let mut paths = vec![];
+    for (i, (preset, color)) in presets.iter().zip(colors).enumerate() {
+        let mut d = full(base, "filament", &preset["filament"]["inherits"], &preset["filament"])?;
+        d.insert("filament_colour".into(), json!([color]));
+        paths.push(write(out, &format!("filament-{}", i + 1), d)?);
+    }
+    Ok(json!(paths))
 }
 
 /// Bambu's short code for the printer model, such as N10.

@@ -70,6 +70,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
             }
             build::write_slicer_profiles(&ctx, &t, v("printer_key"), v("preset"), v("out_dir"))
         }
+        "settings.write_filaments" => build::write_filaments(ctx, v("presets"), v("colors"), v("out_dir")),
         "settings.model_id" => build::model_id(ctx, &t, v("printer_key")),
         "brands.on_printer" => brands::on_printer(ctx, &t, v("name"), v("model"), v("slots")),
         "brands.in_slot" => {

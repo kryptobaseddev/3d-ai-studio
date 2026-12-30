@@ -160,7 +160,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
         "catalog.public" => catalog::open(ctx).map(|c| c.public()),
         "tags.link_base" => tags::link_base(ctx, v("value")).map(|a| json!(a)),
         "tags.tag" => tags::tag(ctx, v("ref"), v("base")),
-        "track.expect" => track::expect(ctx, v("printer"), v("title"), v("slot"), v("grams")),
+        "track.expect" => track::expect(ctx, v("printer"), v("title"), v("usage")),
         "track.observe" => track::observe(ctx, v("printer"), dict("report"), v("active")),
         "track.questions" => track::questions(ctx),
         "track.answer" => track::answer(ctx, v("print_id"), v("grams")),

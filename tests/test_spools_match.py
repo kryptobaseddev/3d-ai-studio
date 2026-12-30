@@ -143,7 +143,7 @@ def step(r, both):
     if pick < 0.58:
         return both.same(api.run, "address", {"address": odd("http://my-mac.local:8765/", "https://[::1]", "http://localhost", "ftp://x", "http://a/b", "HTTP://Pi", None)})
     if pick < 0.62:
-        return both.same(track.expect, "H3C", r.choice(["hook", "tag"]), "32:0", 40)
+        return both.same(track.expect, "H3C", r.choice(["hook", "tag"]), r.choice([[{"slot": "32:0", "grams": 40}], [{"slot": "32:0", "grams": 4.5}, {"slot": "32:1", "grams": 9}], []]))
     if pick < 0.74:
         rep = {"gcode_state": r.choice(["RUNNING", "FINISH", "FAILED", "PREPARE", "IDLE", "PAUSE", "", None]), "subtask_name": r.choice(["hook", "tag", None]),
                "gcode_file": r.choice(["f.gcode", None]), "mc_percent": r.choice([0, 25, "50", 100, 140, None, "x"])}

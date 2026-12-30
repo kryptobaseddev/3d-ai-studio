@@ -13,9 +13,10 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-/// The app just started this print. The next print seen on that printer should be it.
-pub fn expect(ctx: &Ctx, printer: &Value, title: &Value, slot: &Value, grams: &Value) -> Res {
-    let usage = json!([{"slot": slot, "grams": grams}]).to_string();
+/// `usage` is [{slot, grams}], one for each color. The app just started this print. The next print seen on that printer
+/// should be it.
+pub fn expect(ctx: &Ctx, printer: &Value, title: &Value, usage: &Value) -> Res {
+    let usage = usage.to_string();
     store::with(ctx, |c| {
         c.run(
             "DELETE FROM prints WHERE printer=? AND state='expected'",

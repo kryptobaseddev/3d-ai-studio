@@ -288,6 +288,11 @@ def _held(mesh, s: FinSpec, fins) -> tuple[float, float]:
     return total, total * float(np.mean(dist <= 6.5))             # it spaces walls up to 12 mm apart
 
 
+def overhang(mesh: trimesh.Trimesh) -> float:
+    """How much of the part hangs too flat over the air to print, in mm²."""
+    return _held(mesh, FinSpec(), None)[0]
+
+
 def add_fins(mesh: trimesh.Trimesh, spec: FinSpec | None = None) -> dict:
     """Return {mesh, fins, teeth, covered, uncovered_mm2, fin_volume_mm3, warnings}."""
     s = spec or FinSpec()

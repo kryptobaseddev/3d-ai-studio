@@ -47,8 +47,10 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
   const changed = j.changes ? count(j.changes) : 0;
   const look = [...new Set([...j.issues, ...j.warnings])];
   const chosen: [string, ReactNode][] = [
-    ["Kind", <Kind adjustable={j.adjustable} />], ["Printer", j.printer], ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal],
+    ["Kind", <Kind adjustable={j.adjustable} />], ["Printer", j.printer], ...(j.colors ? [["Colors", <span className="hues">{j.colors.map((c) => <span key={c.filament} className="with-swatch"><i className="swatch" style={{ background: c.color }} />{c.grams != null ? `${c.grams < 1 ? c.grams.toFixed(1) : Math.round(c.grams)} g` : ""}</span>)}</span>] as [string, ReactNode]] : []),
+    ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal],
     ...(j.fins && (j.fins.fins || j.fins.braces) ? [["Fins", `${[j.fins.fins && `${j.fins.fins} fin${j.fins.fins === 1 ? "" : "s"}`, j.fins.braces && `${j.fins.braces} brace${j.fins.braces === 1 ? "" : "s"}`].filter(Boolean).join(", ")} to snap off`] as [string, ReactNode]] : []),
+    ...(j.color_cost?.minutes != null ? [["Color changes", `${j.color_cost.changes}, adding ${j.color_cost.minutes} min and ${j.color_cost.grams?.toFixed(1)} g`] as [string, ReactNode]] : []),
     ...(changed ? [["Settings", `${changed} changed`] as [string, ReactNode]] : [])];
   return (
     <ModelPage back={{ to: "/prints", label: "My prints" }} name={j.name} note={j.note || undefined} actions={[
@@ -57,7 +59,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
       { label: "Delete", icon: <Trash size={20} aria-hidden />, danger: true, run: tidy.ask },
       { label: "Export", icon: <Export size={20} aria-hidden />, run: () => setSheet("export") },
       ...(j.fins?.file !== undefined ? [{ label: "Place fins", icon: <Wall size={20} aria-hidden />, run: () => setSheet("fins") }] : [])]}
-      view={<Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/files/${id}/print.stl?view=${j.made}`} bed={j.printer === "A1" ? 256 : 320} /></Suspense>}>
+      view={<Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/files/${id}/print.${j.colors ? "glb" : "stl"}?view=${j.made}`} kind={j.colors ? "glb" : "stl"} bed={j.printer === "A1" ? 256 : 320} /></Suspense>}>
           {tidy.sheet}
           {sheet === "fins" && <Suspense fallback={null}><PlaceFins job={j} onClose={() => setSheet(undefined)} done={refetch} /></Suspense>}
           {j.waiting && <ApprovePrint job={j} ask={j.waiting} done={refetch} />}
@@ -76,7 +78,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
             <div className="row">
               {h?.can_open_studio && <Button kind={direct ? "plain" : "main"} icon={<FolderOpen size={20} />} busy={open.busy} onClick={() => void open.run("studio")}>Open in Bambu Studio</Button>}
               {h?.can_open_connect && j.slice.sliced && <Button icon={<PaperPlaneTilt size={20} />} busy={open.busy} onClick={() => void open.run("connect")}>Send with Bambu Connect</Button>}
-              {h && !h.can_open_studio && !direct && <Button kind="main" icon={<DownloadSimple size={20} />} onClick={() => setSheet("export")}>Download to print</Button>}
+              {h && !h.can_open_studio && !direct && !j.waiting && <Button kind="main" icon={<DownloadSimple size={20} />} onClick={() => setSheet("export")}>Download to print</Button>}
             </div>
           </section>
           <section className="card">
@@ -125,8 +127,8 @@ function ExportSheet({ j, onClose }: { j: Job; onClose: () => void }) {
 function PrintOn({ job: j, p, want, done }: { job: Job; p: Saved; want?: string; done: () => void }) {
   const { live, error } = useLive(p.name);
   const [choosing, setChoosing] = useState(false);
-  const ask = useAction(async (s: Slot) => {
-    await api("/api/print/request", { name: p.name, job: j.job, slot: [s.unit, s.slot] });
+  const ask = useAction(async (s?: Slot) => {
+    await api("/api/print/request", { name: p.name, job: j.job, slot: s && [s.unit, s.slot] });
     setChoosing(false); done();
   });
   if (!live) return error ? <p className="soft">{p.name} can't be reached right now.</p> : null;
@@ -136,7 +138,7 @@ function PrintOn({ job: j, p, want, done }: { job: Job; p: Saved; want?: string;
   const fits = live.filaments.filter((s) => s.loaded && s.material?.toUpperCase() === j.material);
   const one = fits.find((s) => `${s.unit}-${s.slot}` === want) ?? (fits.length === 1 ? fits[0] : undefined);
   return <>
-    <Button kind="main" className="wide" icon={<Printer size={20} />} busy={ask.busy} onClick={() => (one ? void ask.run(one) : setChoosing(true))}>Print on {p.name}</Button>
+    <Button kind="main" className="wide" icon={<Printer size={20} />} busy={ask.busy} onClick={() => (one || j.colors ? void ask.run(j.colors ? undefined : one) : setChoosing(true))}>Print on {p.name}</Button>
     {!choosing && <ErrorNote>{ask.error}</ErrorNote>}
     {choosing && <Sheet title={`Which ${j.material}?`} onClose={() => setChoosing(false)}>
       {fits.length === 0 && <p>No {j.material} is loaded in {p.name}. Load some, then try again.</p>}

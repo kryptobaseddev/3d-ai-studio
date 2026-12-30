@@ -65,6 +65,13 @@ Changes look like `{"process": {"wall_loops": 4}, "filament": {"nozzle_temperatu
 (`every`, `search`, `kind`), `/check` says what a change does, `/saved`, `/save`, `/undo` and `/delete` handle named sets, and
 `POST /api/prepare` takes `changes` and `saved`. The chat has the same under `/private/print-settings`, except delete.
 
+## Printing in several colors
+
+`easy/colors.py` reads Bambu Studio's kind of 3MF: a filament number on each part, and paint on single triangles. `pipeline.prepare_plate(file,
+filaments)` prints one as it is laid out (`arrange=True` centers it); `prepare` calls it for any 3MF that names two or more colors. The plan has
+`colors`, `color_cost` and `tower` (the spot of the slicer's small tower). `printer.match` gives each color a loaded slot of its own, the nearest
+color first, and the approval card lets a person change it. Files we write name their colors in `Metadata/bambuly.config`.
+
 ## The Rust engine
 
 Python is being replaced by Rust one area at a time. `rust/engine` is a small server that `app/front.py` starts between the web
