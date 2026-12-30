@@ -424,10 +424,8 @@ def test_a_dropped_connection_comes_back(fake):
     assert len(fake.got) == 1 and printer.link("Small") is l
 
 
-def test_a_command_is_never_sent_twice(fake, language):
+def test_a_command_is_never_sent_twice(fake):
     """A second "start printing" would be worse than none."""
-    if language == "python":
-        pytest.skip("the Python version sends it again")
     l = printer.link("Small")
     v, fake.dies = l.version, True
     with pytest.raises(PrinterError, match="did not confirm"):

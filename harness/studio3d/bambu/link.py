@@ -134,6 +134,7 @@ class Link:
                 self._refused = "the printer refused the access code. Read the current one from its screen"
                 self._cv.notify_all()
             return
+        c.drop_out_messages()                  # or a command from before the connection dropped is sent a second time
         self._up = True
         c.subscribe(f"device/{self.serial}/report")
         self._send("pushing", "pushall", {"version": 1, "push_target": 1})
