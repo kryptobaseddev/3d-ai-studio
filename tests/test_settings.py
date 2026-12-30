@@ -9,7 +9,7 @@ import pytest
 import trimesh
 
 from studio3d import slicer
-from studio3d.easy import brands, fins, options, pipeline, settings
+from studio3d.easy import about, brands, fins, options, pipeline, settings
 
 node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
 studio = pytest.mark.skipif(not settings.profiles_dir(), reason="needs Bambu Studio's own profiles")
@@ -250,3 +250,10 @@ def test_fins_a_person_placed_stay_with_the_print(tmp_path):
     assert "own" not in turned["fins"] and any("lies differently" in n for n in turned["notes"])
     with pytest.raises(ValueError):
         fins.lines_of([[[0, 0, float("nan")], [1, 1, 1]]])
+
+
+def test_a_print_made_again_keeps_a_name_that_says_something():
+    assert about.kept_name("bambuly-tag", {"source": "model.stl", "name": "model"}) == "bambuly tag"
+    assert about.kept_name("bambuly-tag", {"source": "model.stl"}) == "bambuly tag"
+    assert about.kept_name("model-2", {"name": "Gift for Sam"}) == "Gift for Sam"
+    assert about.kept_name("model", {"source": "model.stl"}) == "model"
