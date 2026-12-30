@@ -87,13 +87,21 @@ function Arrivals() {
   const [all, setAll] = useState(false);
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) void reload(); }, 3000); return () => clearInterval(t); }, [reload]);
   const add = useAction(async (f?: File) => { if (f) { const d = await api<Download>("/api/find/add", f); setAdded((o) => [d, ...o.filter((x) => x.file !== d.file)]); } });
+  const drop = useRef(add.run);
+  drop.current = add.run;
+  useEffect(() => {
+    const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
+    const take = (e: DragEvent) => { const f = e.dataTransfer?.files[0]; if (f) { e.preventDefault(); void drop.current(f); } };
+    addEventListener("dragover", over); addEventListener("drop", take);
+    return () => { removeEventListener("dragover", over); removeEventListener("drop", take); };
+  }, []);
   const files = [...added, ...(data?.files ?? [])];
   const isNew = (d: Download) => d.where === "added" || d.modified > since;
   const shown = all ? files : files.slice(0, Math.max(3, files.filter(isNew).length));
   return (
     <section className={files.some(isNew) ? "stack has-new" : "stack"}>
       <div className="find-head">
-        <div><h2>Your downloads</h2><p className="soft">{data?.watching === false ? data.why : "Models you download on the computer running this app show up here by themselves. On another device, add the file."}</p></div>
+        <div><h2>Your downloads</h2><p className="soft">{data?.watching === false ? `${data.why} You can also drop it anywhere on this page.` : "Models you download on the computer running this app show up here by themselves. On another device, add the file or drop it anywhere on this page."}</p></div>
         <label className="btn"><UploadSimple size={20} aria-hidden />{add.busy ? "Adding" : "Add a file"}<input type="file" accept=".stl,.3mf,.obj,.ply,.glb,.zip" disabled={add.busy} onChange={(e) => { void add.run(e.target.files?.[0]); e.target.value = ""; }} /></label>
       </div>
       <ErrorNote>{add.error}</ErrorNote>

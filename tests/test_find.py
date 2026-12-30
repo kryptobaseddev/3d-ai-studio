@@ -46,6 +46,10 @@ def world(monkeypatch, tmp_path):
                 return self.out(STL, "application/octet-stream")
             if self.headers.get("Authorization") != f"Bearer {TOKEN}":
                 return self.out(b"{}", code=401)
+            if path.startswith("/search/robot"):
+                self.send_response(403)
+                self.send_header("cf-mitigated", "challenge")
+                return self.end_headers()
             if path.startswith("/search/busy"):
                 return self.out(b"{}", code=429)
             if path.startswith("/search/"):
@@ -162,6 +166,13 @@ def test_a_busy_site_does_not_hide_the_others(world):
     api.connect(TOKEN)
     r = api.search("busy")
     assert "5 minutes" in r["problem"] and len(r["sites"]) == 4
+
+
+def test_a_robot_check_is_explained_and_left_alone(world):
+    api.connect(TOKEN)
+    n = len(world.calls)
+    r = api.search("robot")
+    assert "in your browser" in r["problem"] and len(r["sites"]) == 4 and len(world.calls) == n + 1
 
 
 def test_a_file_is_fetched_with_its_credit(world, tmp_path):

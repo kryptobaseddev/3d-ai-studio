@@ -68,6 +68,9 @@ def _ask(url: str, token: str | None, limit: int) -> tuple[bytes, str]:
             body = r.read(limit + 1)
             kind = r.headers.get_content_type()
     except urllib.error.HTTPError as e:
+        if e.headers.get("cf-mitigated"):                  # a robot check. It is theirs to make; never worked around
+            raise RuntimeError("Thingiverse wants to check that a person is asking, which an app can't answer. "
+                               "Open Thingiverse in your browser instead, or try again later.") from None
         plain = {401: "Thingiverse didn't accept the app token. Add it again in Settings.",
                  403: "Thingiverse doesn't share that one with other apps.", 404: "Thingiverse doesn't have that model any more.",
                  429: "That's a lot of searching. Thingiverse asks us to wait up to 5 minutes."}
