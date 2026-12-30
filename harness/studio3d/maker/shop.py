@@ -69,7 +69,7 @@ TOOLS = [
        "placed takes printer and slot and changes nothing on the printer itself. Pass on any `warning`.",
        {"spool": STR, "event": {"type": "string", "enum": list(EVENTS)}, "scale_g": NUM, "left_g": NUM, "grams": NUM,
         "printer": STR, "slot": {**STR, "description": "as my_filament names it, like '0:1'"}, "location": STR}, ["spool", "event"]),
-    _t("print_settings", "Every process and filament setting Bambu Studio has: quality, walls, infill, speed, supports, temperature, "
+    _t("print_settings", "Every process and filament setting there is: quality, walls, infill, speed, supports, temperature, "
        "cooling, retraction, flow. Shows the value now, the usual one and the allowed range. Alone it lists the main ones; use "
        "search for any other. With changes it checks them and says what each does and what to watch for. Changes nothing by itself.",
        {**SETUP, "search": {**STR, "description": "one or two words, like 'bridge' or 'fan'"},
@@ -211,7 +211,7 @@ def use_printer(work, name, action, value=None):
     from .tools import picture, seen
     if action == "status":
         s = printer.summary(name)
-        return {k: s[k] for k in ("state", "text", "problems", "speed", "light", "nozzle_mm", "filaments", "filament_units")}
+        return _plain({k: s[k] for k in ("state", "text", "problems", "speed", "light", "nozzle_mm", "filaments", "filament_units")})
     if action == "camera":
         work.emit(type="working", text=f"Looking at {name}")
         p = printer.read(name, "camera", os.path.join(work.dir, "camera.jpg"))["path"]
@@ -294,15 +294,22 @@ def ask_to_print(work, job, printer, unit=None, slot=None):
 # ---- filament
 
 def my_filament(work, material=None, need_g=None):
-    return spools.run("list", {k: v for k, v in (("material", material), ("need_g", need_g)) if v is not None})
+    return _plain(spools.run("list", {k: v for k, v in (("material", material), ("need_g", need_g)) if v is not None}))
+
+
+def _plain(x):
+    """Without the serial numbers of spools and tags, which mean nothing to a conversation."""
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items() if k not in ("uuid", "tag_uid", "tray_uuid", "key", "bambu_id")}
+    return [_plain(v) for v in x] if isinstance(x, list) else x
 
 
 def save_spool(work, **d):
-    return spools.run("update" if d.get("spool") else "add", d)
+    return _plain(spools.run("update" if d.get("spool") else "add", d))
 
 
 def log_spool(work, event, **d):
-    return spools.run(EVENTS[event], d)
+    return _plain(spools.run(EVENTS[event], d))
 
 
 # ---- print settings

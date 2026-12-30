@@ -16,9 +16,12 @@ function open() {
   db = new DatabaseSync(path);
   chmodSync(path, 0o600);
   db.exec(`create table if not exists chats(id text primary key, person text not null, title text not null, at integer not null,
-    usd real not null default 0, messages text not null default '[]')`);
+    usd real not null default 0, messages text not null default '[]');
+    create table if not exists memories(id integer primary key autoincrement, person text not null, text text not null, at integer not null)`);
+  if (!(db.prepare("select 1 from pragma_table_info('chats') where name='told'").get())) db.exec("alter table chats add column told text");      // what it was last told it remembers
   return db;
 }
+export const chatsDb = open;
 
 export interface ChatRow { chat: string; title: string; at: number; usd: number }
 
