@@ -67,7 +67,7 @@ pub fn explain(text: &str) -> Value {
         }
     }
     if t.contains("all rights reserved") || t.contains("standard digital file") {
-        return json!({"name": name, "sell": false, "change": false, "credit": true,
+        return json!({"name": name, "sell": false, "change": false, "credit": true, "share": false,
             "plain": "Print it for yourself only. Don't sell prints, and don't share the file or changed versions."});
     }
     json!({"name": name, "sell": null, "change": null, "credit": null,
