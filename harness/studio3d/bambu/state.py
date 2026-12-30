@@ -117,9 +117,8 @@ def _spool(t: dict) -> dict:
     return {"material": t.get("tray_type") or None, "name": t.get("tray_sub_brands") or None,
             "color": "#" + t["tray_color"][:6].lower() if t.get("tray_color") else None,
             "remaining_percent": left if tagged and left >= 0 else None,
-            "filament_id": t.get("tray_info_idx") or None, "spool_grams": full if full > 0 else None,
-            "tag_uid": t.get("tag_uid") if tagged else None,
-            "tray_uuid": t.get("tray_uuid") if set(str(t.get("tray_uuid") or "0")) != {"0"} else None}
+            "filament_id": t.get("tray_info_idx") or None, "spool_grams": full if full > 0 else None}
+    # spool tag ids stay out: this goes to the page and to agents. spools/ reads them from `.raw`
 
 
 def print_slot(f: dict) -> tuple[list, list]:
