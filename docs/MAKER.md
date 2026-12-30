@@ -19,7 +19,7 @@ sliders, which rebuild the model without calling Claude.
 | | Needed? | What to set up | Cost (checked 2026-12-30) |
 |---|---|---|---|
 | Claude | yes, for the chat | a Claude API key, pasted in Settings | Opus 5.6: $4 in / $20 out per million tokens |
-| Meshy | no | a Meshy API key, pasted in Settings. Needs their Pro plan, $20 a month | 20 credits a shape, asked every time |
+| Meshy | no | a Meshy API key, pasted in Settings. Needs their Pro plan, $20 a month | 20 credits a shape, 4 a picture, asked every time |
 | Blender | no | Blender 3.0+ with the MCP for Blender add-on running, `uv` on the computer, then turn it on in Settings | free |
 
 A Claude app subscription can't power the in-app chat: Anthropic doesn't allow other apps to use claude.ai sign-ins. It does
@@ -49,6 +49,14 @@ Besides making and changing models, the chat can see the printers and filament, 
 start from one of the ready-made designs, get a model ready to print, and find, explain, change, save and undo
 any print or filament setting (`easy/options.py` keeps each one in a safe range; it needs Bambu Studio on the machine). It can ask to print, but the print starts only when the person presses the
 button. Those tools are in `maker/shop.py` and are not offered to outside agents.
+
+**From any page:** `web/src/features/chat/Dock.tsx` is the button and side panel on every page except Home and a chat's own page.
+`dock.ts` turns the page's address into a short reference such as `print:JOB`, which goes along with each message; `maker/screen.py`
+looks it up and tells Claude in a line. A new kind of page needs a line in both. To open the panel from a page, call
+`openDock("first words")`. `change_print` remakes a print in place with other settings or the chat's model, and the page follows.
+
+**Pictures:** Claude can't draw. `make_picture` uses Meshy's text to image (or image to image, to change one) after a yes. `sculpt`
+then shows that picture beside its own question, so nothing becomes 3D without the person approving the picture.
 
 Adding other MCP servers in Settings is not built.
 

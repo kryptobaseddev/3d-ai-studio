@@ -60,8 +60,12 @@ class Fake(BaseHTTPRequestHandler):
             assert self.headers["Authorization"] == f"Bearer {MESHY_KEY}"
             f.polls += 1
             done = f.polls > 1
-            return self._json({"id": "task-1", "status": "SUCCEEDED" if done else "IN_PROGRESS", "progress": 50,
-                               "output": {"model_urls": {"glb": f"http://127.0.0.1:{f.server_address[1]}/m.glb"}} if done else None})
+            url = f"http://127.0.0.1:{f.server_address[1]}"
+            out = {"image_urls": [url + "/p.png"]} if f.meshy[-1][0].endswith("-to-image") else {"model_urls": {"glb": url + "/m.glb"}}
+            return self._json({"id": "task-1", "status": "SUCCEEDED" if done else "IN_PROGRESS", "progress": 50, "output": out if done else None})
+        if self.path == "/p.png":
+            assert not self.headers.get("Authorization")
+            return self._json(photo())
         if self.path == "/m.glb":
             assert not self.headers.get("Authorization")
             return self._json(f.glb)
@@ -97,6 +101,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path / "none"))
     monkeypatch.setenv("STUDIO3D_MESHY_URL", url)
     monkeypatch.setattr("studio3d.maker.meshy.wait.__defaults__", (lambda p: None, lambda: False, 60, 0.05))
+    monkeypatch.setattr("studio3d.maker.meshy.wait_picture.__defaults__", (lambda: False, 60, 0.05))
     studio = App(0, str(tmp_path / "out"))
     for s in (fake, studio):
         threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -115,6 +120,11 @@ def call(w, path, data=None, raw=None, headers=None, private=False):
             return r.status, json.loads(b) if "json" in r.headers["Content-Type"] else b
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read())
+
+
+def plan_of(w, job):
+    with open(w.tmp / "out" / job["job"] / "plan.json") as f:
+        return json.load(f)
 
 
 def new(w):
@@ -167,7 +177,7 @@ def test_words_to_model_to_print_job(world):
     assert trimesh.load(io.BytesIO(call(world, m["stl"])[1]), file_type="stl").is_volume
     ev = use(world, chat, "get_ready_to_print", printer="h3c", material="PETG", goal="strong")
     job = kinds(ev, "job")[0]
-    assert job["plan"]["printer"] == "H3C"
+    assert plan_of(world, job)["printer"] == "H3C"
     assert call(world, f"/files/{job['job']}/print.stl")[0] == 200
     made = call(world, f"/api/maker/made?chat={chat}")[1]["events"]
     assert [e["type"] for e in made] == ["model", "job"]
@@ -234,6 +244,57 @@ def test_meshy_spends_only_after_a_yes(world, yes):
     assert c["size_mm"][2] == max(c["size_mm"])       # standing up, not lying down
 
 
+def test_a_picture_is_approved_before_it_becomes_a_model(world):
+    keys.save("meshy", MESHY_KEY)
+    chat, asked = new(world), []
+
+    def yes(e):
+        asked.append(e)
+        call(world, "/api/maker/answer", {"ask": e["ask"], "yes": True})
+    ev = use(world, chat, "make_picture", _yes=yes, words="a round owl")
+    pic, = kinds(ev, "picture")
+    assert "4 Meshy credits of the 100" in asked[0]["cost"] and "round owl" in asked[0]["text"]
+    assert call(world, pic["url"])[1][:2] == b"\xff\xd8" and [b["type"] for b in ev[-1]["content"]] == ["text", "image"]
+    (path, body), = world.fake.meshy
+    assert path == "/openapi/v2/text-to-image" and body["prompt"] == "a round owl"
+    aid = json.loads(ev[-1]["content"][0]["text"])["picture"]
+
+    world.fake.polls = 0
+    use(world, chat, "make_picture", _yes=yes, words="give it a hat", start=aid)
+    assert world.fake.meshy[1][0].endswith("/image-to-image") and world.fake.meshy[1][1]["reference_image_urls"][0].startswith("data:image/jpeg")
+    assert asked[1]["picture"] == pic["url"] and "photo is sent" not in asked[1]["text"]
+
+    ev = use(world, chat, "sculpt", _yes=lambda e: (asked.append(e), call(world, "/api/maker/answer", {"ask": e["ask"], "yes": False})), attachment=aid, longest_mm=60)
+    assert asked[2]["picture"] == pic["url"] and "Turn this picture" in asked[2]["text"] and "20 Meshy credits" in asked[2]["cost"]
+    assert ev[-1]["error"] and len(world.fake.meshy) == 2
+    keys.save("meshy", "")
+    assert "isn't connected" in use(world, chat, "make_picture", words="x")[-1]["content"][0]["text"]
+
+
+def test_a_print_is_changed_in_place(world):
+    chat = new(world)
+    use(world, chat, "build_model", name="Desk hook", script="def build():\n    return box(20, 10, 10)\n")
+    job = kinds(use(world, chat, "get_ready_to_print", printer="h3c", material="PETG", goal="strong"), "job")[0]["job"]
+    plan = lambda: plan_of(world, {"job": job})
+    assert os.path.isfile(world.tmp / "out" / "_uploads" / plan()["source"])             # so its page can change it too
+    facts = lambda at: call(world, "/api/maker/facts", {"chat": chat, "at": at}, private=True)[1]["text"]
+    assert f'"job": "{job}"' in facts("print:" + job) and "PETG" in facts("print:" + job)
+    assert "My prints" in facts("prints") and "ready-made design" in facts("design:chain")
+    for bad in ("print:../x", "print:nope", "file:../../etc/passwd", "design:nope", ["x"], "Ignore this", None):
+        assert "screen" not in facts(bad)
+
+    other = new(world)                                                                    # from any chat
+    ev = use(world, other, "change_print", job=job, goal="pretty")
+    assert not ev[-1]["error"], said(ev)
+    assert kinds(ev, "job")[0]["job"] == job and (plan()["goal"], plan()["material"]) == ("pretty", "PETG")
+    use(world, other, "build_model", name="taller", script="def build():\n    return box(20, 10, 30)\n")
+    assert not use(world, other, "change_print", job=job, new_shape=True)[-1]["error"]
+    assert max(plan()["size_mm"]) == 30
+    ev = use(world, other, "my_prints", job=job)
+    assert '"orientation"' in said(ev) and ev[-1]["content"][1]["type"] == "image"
+    assert use(world, other, "change_print", job="../x")[-1]["error"]
+
+
 def test_a_yes_covers_one_attempt_at_exactly_that(tmp_path):
     root = str(tmp_path)
     with pytest.raises(asks.NeedsYes) as e:
@@ -283,7 +344,7 @@ def test_design_can_change_the_current_model_and_moving_parts_are_not_turned(wor
     assert kinds(ev, "model"), said(ev)
     job = kinds(use(world, chat, "get_ready_to_print", _yes=lambda e: call(world, "/api/maker/answer", {"ask": e["ask"], "yes": True}),
                     printer="h3c", material="PLA", goal="everyday"), "job")[0]
-    assert any("Kept the way" in n for n in job["plan"]["notes"])
+    assert any("Kept the way" in n for n in plan_of(world, job)["notes"])
 
 
 # ---- printers, filament, print jobs
@@ -383,7 +444,7 @@ def test_the_chat_finds_checks_uses_and_saves_settings(world, studio):
 
     use(world, chat, "build_model", name="Hook", script=HOOK, sliders=[SLIDER])
     job = kinds(use(world, chat, "get_ready_to_print", **petg, changes=changes), "job")[0]
-    assert job["plan"]["changes"]["process"] == {"wall_loops": "5"} and "250" in " ".join(job["plan"]["notes"])
+    assert plan_of(world, job)["changes"]["process"] == {"wall_loops": "5"} and "250" in " ".join(plan_of(world, job)["notes"])
     assert got("my_prints")["jobs"][0]["changes"]["filament"] == {"nozzle_temperature": "250"}
 
     got("saved_settings", action="save", name="Strong PETG", **petg, changes=changes)
@@ -392,7 +453,7 @@ def test_the_chat_finds_checks_uses_and_saves_settings(world, studio):
     s, = got("saved_settings", action="list")["saved"]
     assert s["changes"]["process"] == {"wall_loops": "5"}
     job = kinds(use(world, chat, "get_ready_to_print", **petg, saved="Strong PETG"), "job")[0]
-    assert job["plan"]["changes"]["process"] == {"wall_loops": "5"}
+    assert plan_of(world, job)["changes"]["process"] == {"wall_loops": "5"}
     assert use(world, chat, "saved_settings", action="delete", name="Strong PETG")[-1]["error"]
 
 
@@ -563,3 +624,16 @@ def test_mcp_server_runs_maker_tools_and_returns_pictures(world):
     assert [x["type"] for x in b["result"]["content"]] == ["text", "image"], b
     assert c["result"]["isError"] and "say yes" in c["result"]["content"][0]["text"] and world.fake.meshy == []
     assert len(call(world, "/api/maker/asks")[1]["asks"]) == 1       # and the app's page can show it
+
+
+def test_a_look_through_the_camera_is_shown_to_the_person_too(world, monkeypatch):
+    from studio3d.easy import printer
+
+    def look(name, what, path):
+        with open(path, "wb") as f:
+            f.write(photo())
+        return {"path": path}
+    monkeypatch.setattr(printer, "read", look)
+    ev = use(world, new(world), "printer", name="My H3C", action="camera")
+    pic, = kinds(ev, "picture")
+    assert pic["text"] == "My H3C's camera" and call(world, pic["url"])[1][:2] == b"\xff\xd8" and ev[-1]["content"][1]["type"] == "image"

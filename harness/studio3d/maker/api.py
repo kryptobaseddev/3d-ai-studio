@@ -11,7 +11,7 @@ POST /api/maker/new {} -> {chat}          /api/maker/attach (raw file, X-File-Na
 
 Private, for the conversation in the web server:
 GET  /api/maker/tools -> {system, tools}     /api/maker/claude-key -> {key, model}
-POST /api/maker/facts {chat, attachments} -> {text}
+POST /api/maker/facts {chat, attachments, at} -> {text}      `at` is what is on screen, see screen.py
      /api/maker/tool {chat, call, tool, inputs} -> one JSON object per line, see room.Chat.run
 """
 from __future__ import annotations
@@ -98,7 +98,7 @@ def toolbox() -> dict:
 
 
 def facts(room: Room, d: dict) -> dict:
-    return {"text": prompt.facts(room.get(d["chat"]).work, d.get("attachments") or [])}
+    return {"text": prompt.facts(room.get(d["chat"]).work, d.get("attachments") or [], d.get("at"))}
 
 
 def run_tool(room: Room, d: dict):
