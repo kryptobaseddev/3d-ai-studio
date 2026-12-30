@@ -113,10 +113,11 @@ def filaments(p: dict) -> tuple[list[dict], list[dict]]:
 def _spool(t: dict) -> dict:
     tagged = set(str(t.get("tag_uid") or "0")) != {"0"}     # only tagged Bambu spools report what is left
     left = _num(t.get("remain"), int, -1)
+    full = _num(t.get("tray_weight"), int, 0)               # a real H3C says -1 for "no idea"
     return {"material": t.get("tray_type") or None, "name": t.get("tray_sub_brands") or None,
             "color": "#" + t["tray_color"][:6].lower() if t.get("tray_color") else None,
             "remaining_percent": left if tagged and left >= 0 else None,
-            "filament_id": t.get("tray_info_idx") or None, "spool_grams": _num(t.get("tray_weight"), int),
+            "filament_id": t.get("tray_info_idx") or None, "spool_grams": full if full > 0 else None,
             "tag_uid": t.get("tag_uid") if tagged else None,
             "tray_uuid": t.get("tray_uuid") if set(str(t.get("tray_uuid") or "0")) != {"0"} else None}
 
@@ -203,7 +204,7 @@ def describe_filaments(s: dict) -> str:
         what = " ".join(x for x in (f.get("name") or f.get("material") or "unknown filament", f.get("color")) if x)
         left = f.get("remaining_percent")
         out.append(f"{f['label']}: " + (what + (f", {left}% left" if left is not None else "") if f["loaded"] else "empty")
-                   + (" (in use)" if f["active"] else ""))
+                   + ((" (in use)" if s["busy"] else " (last used)") if f["active"] else ""))
     for u in s["filament_units"]:
         for z in u["zones"]:
             where = "slots " + ", ".join(map(str, z["slots"])) if z["slots"] else u["name"]

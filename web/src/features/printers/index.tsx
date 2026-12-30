@@ -77,7 +77,7 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
           {damp != null && <div><dt>Filament humidity</dt><dd>{damp}%</dd></div>}</dl>
         {s.filaments.length > 0 && <h3>Loaded filament</h3>}
         {s.filaments.length > 0 && <ul className="loaded">{s.filaments.map((f) => {
-          const inside = <><i style={f.loaded && f.color ? { background: f.color } : undefined} /><b>{f.loaded ? f.name || f.material || "Unknown" : "Empty"}</b><small>{f.label}{f.active ? ", in use" : ""}{f.remaining_percent != null ? `, ${f.remaining_percent}%` : ""}</small></>;
+          const inside = <><i style={f.loaded && f.color ? { background: f.color } : undefined} /><b>{f.loaded ? f.name || f.material || "Unknown" : "Empty"}</b><small>{f.label}{f.active ? (s.busy ? ", in use" : ", last used") : ""}{f.remaining_percent != null ? `, ${f.remaining_percent}%` : ""}</small></>;
           return <li key={`${f.unit}-${f.slot}`} className={f.active ? "on" : ""}>{can && !s.busy && f.loaded && f.kind ? <button type="button" onClick={() => setSlot(f)}>{inside}</button> : <div>{inside}</div>}</li>;
         })}</ul>}
         {bay && (bay.drying_minutes_left ?? 0) > 0 && <p className="soft">Drying slots {bay.slots!.join(" and ")}, {duration(bay.drying_minutes_left ?? 0)} left.</p>}

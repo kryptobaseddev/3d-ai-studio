@@ -209,6 +209,16 @@ def test_partial_reports_merge_and_emptied_slots_clear():
     assert "material" not in f[0]
 
 
+def test_unknown_weights_and_finished_prints_read_plainly():
+    r = a1_report(gcode_state="FINISH")
+    r["ams"]["tray_now"] = "0"
+    r["ams"]["ams"][0]["tray"][0]["tray_weight"] = "-1"
+    s = state.summary(r)
+    assert s["filaments"][0]["active"] and s["filaments"][0]["spool_grams"] is None
+    assert "last used" in state.describe_filaments(s)
+    assert "in use" in state.describe_filaments(state.summary({**r, "gcode_state": "RUNNING"}))
+
+
 def h3c_report(**k):
     trays = [spool(i, "PETG" if i in (0, 1, 5) else "PLA") for i in range(9)]
     return {"gcode_state": "RUNNING", "mc_percent": 40, "mc_remaining_time": 95, "layer_num": 3, "total_layer_num": 90,
