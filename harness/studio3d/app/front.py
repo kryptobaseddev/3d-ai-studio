@@ -27,14 +27,14 @@ def program() -> str | None:
 class Front:
     """The running program. It is started again if it ever stops, at the same address."""
 
-    def __init__(self, exe: str, python_port: int, secret: str):
+    def __init__(self, exe: str, python_port: int, secret: str, app=None):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         self.url = f"http://127.0.0.1:{self.port}"
         self._exe, self._closed, self._lock = exe, threading.Event(), threading.Lock()
         self._env = {**os.environ, "ENGINE_PORT": str(self.port), "ENGINE_SECRET": secret, "PYTHON_ENGINE": f"127.0.0.1:{python_port}",
-                     "ENGINE_PLACES": json.dumps(rust.places())}
+                     "ENGINE_PLACES": json.dumps({**rust.places(), **({"out": app.out, "downloads": app.downloads} if app else {})})}
         self._run = self._start()
 
     def _start(self) -> subprocess.Popen:
@@ -75,13 +75,13 @@ class Front:
             self._run.wait()
 
 
-def start(python_port: int, secret: str) -> Front | None:
-    """The running front, or None when the web server should talk to Python directly."""
+def start(python_port: int, secret: str, app=None) -> Front | None:
+    """The running front, or None when the web server should talk to Python directly. Without `app`, calls about its files stay in Python."""
     exe = program()
     if not exe:
         return None
     try:
-        f = Front(exe, python_port, secret)
+        f = Front(exe, python_port, secret, app)
     except OSError as e:
         print(f"the Rust engine did not start ({e}); using Python alone", file=sys.stderr)
         return None

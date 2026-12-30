@@ -296,7 +296,7 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
     tls = certificate()
     os.environ.update(APP_PORT=str(port), APP_HOST=host)
     threading.Thread(target=app.serve_forever, daemon=True).start()
-    rust = front.start(app.server_address[1], app.secret)
+    rust = front.start(app.server_address[1], app.secret, app)
     env = {**os.environ, "NODE_ENV": "production", "ENGINE_URL": rust.url if rust else f"http://127.0.0.1:{app.server_address[1]}",
            "ENGINE_SECRET": app.secret, "APP_CONFIG": config_dir(), **({"APP_TLS_CERT": tls[0], "APP_TLS_KEY": tls[1]} if tls else {})}
     for f in app.features:

@@ -5,6 +5,7 @@ import json
 import os
 
 from ..maker import keys
+from ..rust import either
 from . import inbox, sites, thingiverse
 
 STEPS = "https://www.thingiverse.com/apps/create"
@@ -32,10 +33,12 @@ class Place:
             return {}
 
 
+@either
 def status() -> dict:
     return {"thingiverse": {"connected": thingiverse.connected(), "get_a_token": STEPS}, "sites": sites.listing()}
 
 
+@either
 def connect(token: str) -> dict:
     """Save the token once Thingiverse has accepted it. An empty one disconnects. Only the app's own screen calls this."""
     token = (token or "").strip()
@@ -47,6 +50,7 @@ def connect(token: str) -> dict:
     return status()
 
 
+@either
 def search(query: str, page: int = 1, sort: str = "relevant") -> dict:
     """Results from sites with an API, and addresses to open for the rest. A failing site never hides the others."""
     query = (query or "").strip()
@@ -62,6 +66,7 @@ def search(query: str, page: int = 1, sort: str = "relevant") -> dict:
     return out
 
 
+@either
 def show(link: str) -> dict:
     """What a pasted link is, and whether the app can fetch it."""
     d = sites.read_link(link)
@@ -70,6 +75,7 @@ def show(link: str) -> dict:
     return {**d, "model": None}
 
 
+@either
 def fetch(place: Place, model, file) -> dict:
     name, body, source = thingiverse.fetch(model, file)
     upload = inbox.put(name, body, place.uploads)
@@ -77,6 +83,7 @@ def fetch(place: Place, model, file) -> dict:
     return {"upload": upload, "source": source}
 
 
+@either
 def use(place: Place, where: str, file: str, inside: str | None = None) -> dict:
     path = inbox.locate(where, file, place.downloads, place.added)
     source = inbox.describe(path, where) or {}

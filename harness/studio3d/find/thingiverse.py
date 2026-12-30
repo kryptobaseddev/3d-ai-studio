@@ -18,6 +18,7 @@ from urllib.parse import quote, urlencode, urlsplit
 
 from ..easy.pipeline import EXTS
 from ..maker import keys
+from ..rust import either
 from . import licences
 
 PER_PAGE = 12
@@ -25,6 +26,7 @@ MAX_FILE = 200 * 1024 * 1024
 MAX_PICTURE = 6 * 1024 * 1024
 SORTS = ("relevant", "popular", "newest", "makes")
 OFF = "Thingiverse isn't connected yet. Add your free app token in Settings."
+UNREADABLE = "Thingiverse sent something unreadable. Try again in a minute."
 _seen: dict[str, tuple[float, dict]] = {}
 _lock = threading.Lock()
 
@@ -57,6 +59,7 @@ class _Stay(urllib.request.HTTPRedirectHandler):
 _open = urllib.request.build_opener(_Stay).open
 
 
+@either
 def connected() -> bool:
     return bool(keys.get("thingiverse"))
 
@@ -90,7 +93,7 @@ def _get(path: str, token: str | None = None, **params):
     try:
         return json.loads(_ask(url, token, 20 * 1024 * 1024)[0])
     except json.JSONDecodeError:
-        raise RuntimeError("Thingiverse sent something unreadable. Try again in a minute.") from None
+        raise RuntimeError(UNREADABLE) from None
 
 
 def check(token: str) -> None:
@@ -146,6 +149,8 @@ def _thing(tid: str) -> dict:
     if hit and time.time() - hit[0] < 3600:
         return hit[1]
     d = _get("/things/" + tid)
+    if not isinstance(d, dict) or not d.get("id"):
+        raise RuntimeError(UNREADABLE)
     with _lock:
         if len(_seen) > 500:
             _seen.clear()
@@ -153,6 +158,7 @@ def _thing(tid: str) -> dict:
     return d
 
 
+@either
 def licences_for(ids: list[str]) -> dict:
     """{id: license or None}. One that can't be read is None, and the screen says to check the page."""
     def one(i):
@@ -167,6 +173,7 @@ def licences_for(ids: list[str]) -> dict:
         return dict(zip(ids, pool.map(one, ids)))
 
 
+@either
 def model(tid) -> dict:
     """One model with the files this app can print."""
     tid = _number(tid)

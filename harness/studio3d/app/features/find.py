@@ -16,7 +16,10 @@ def _search(req: Request) -> dict:
     q = req.query.get("q", "")
     if sites.looks_like_link(q):
         return {"link": api.show(q)}
-    return api.search(q, int(req.query.get("page") or 1), req.query.get("sort") or "relevant")
+    page = req.query.get("page") or "1"
+    if not page.isdecimal():
+        raise ValueError("that page isn't a number")
+    return api.search(q, int(page), req.query.get("sort") or "relevant")
 
 
 def _picture(req: Request) -> Response:

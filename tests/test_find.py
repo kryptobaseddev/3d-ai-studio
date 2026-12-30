@@ -16,11 +16,21 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 
 from conftest import HOME
+from studio3d import rust                                         # noqa: E402
 from studio3d.app.server import App                              # noqa: E402
 from studio3d.find import api, inbox, licences, sites, thingiverse  # noqa: E402
 
 STL = trimesh.creation.box((10, 10, 10)).export(file_type="stl")
 TOKEN = "good-token"
+
+
+@pytest.fixture(params=["python", "rust"], autouse=True)
+def engine(request, monkeypatch):
+    """Everything here runs against both versions."""
+    monkeypatch.setenv("STUDIO3D_RUST", "0" if request.param == "python" else "1")
+    if request.param == "rust" and not rust.on():
+        pytest.skip("the Rust part is not built")
+    return request.param
 
 
 def thing(i, **k):
@@ -199,7 +209,7 @@ def test_downloads_never_leave_thingiverse(world, tmp_path):
     assert world.calls[-1][1] is None                                            # pictures don't need the token
 
 
-def test_the_token_is_dropped_when_the_host_changes():
+def test_the_token_is_dropped_when_the_host_changes(world, engine):
     req = urllib.request.Request("https://api.thingiverse.com/files/1/download", headers={"Authorization": "Bearer x"})
     new = thingiverse._Stay().redirect_request(req, None, 302, "", {}, "https://cdn.thingiverse.com/a.stl")
     assert not new.has_header("Authorization")
@@ -215,7 +225,9 @@ def test_a_makerworld_file_brings_its_creator_and_licence(tmp_path):
     assert d["site"] is None                                                     # nothing says so, so neither do we
 
 
-def test_the_browsers_note_says_which_site(tmp_path, monkeypatch):
+def test_the_browsers_note_says_which_site(tmp_path, monkeypatch, engine):
+    if engine == "rust":
+        pytest.skip("rust/find has its own test of a Mac's note")
     (tmp_path / "a.stl").write_bytes(STL)
     note = plistlib.dumps(["https://files.example/a.stl", "https://www.printables.com/model/781165-box"], fmt=plistlib.FMT_BINARY).hex()
     monkeypatch.setattr(inbox.sys, "platform", "darwin")
