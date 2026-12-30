@@ -109,10 +109,12 @@ TOOLS = [
     {"name": "studio3d_build", "description": "Run the full local CSG pipeline from a DSL script: sandbox-execute → validate (D1-D4, real slice if a slicer is installed) → export STL/3MF/GLB + parametric source + Print-Readiness Certificate into output/<slug>/. Returns the bundle path, print_ready, score and kernel metrics.", "inputSchema": {"type": "object", "properties": {"script": {"type": "string", "description": "studio3d DSL source defining build() or result"}, "name": {"type": "string"}, "prompt": {"type": "string"}, "category": {"type": "string"}, "color": {"type": "string"}, "out": {"type": "string"}}, "required": ["script", "name"]}},
     {"name": "studio3d_validate", "description": "Validate an existing mesh file against the 4-dimension print-readiness benchmark (D1 integrity, D2 slicer, D3 geometry, D4 workflow) + kernel metrics. Pass do_slice to run a real headless slice.", "inputSchema": {"type": "object", "properties": {"mesh": {"type": "string"}, "do_slice": {"type": "boolean"}}, "required": ["mesh"]}},
     {"name": "studio3d_muse", "description": "Run the internal MUSE-style print-readiness benchmark and return the score across the 5 cascade dimensions (syntax/geometry/functionality/manufacturability/assemblability).", "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "easy_prepare", "description": "Get any STL/3MF/OBJ/GLB ready for a Bambu H3C or A1: picks the strongest low-support direction, adds snap-off support fins, writes tuned presets and slices with Bambu Studio if installed. Never prints. Read `notes`, `issues` and `warnings` back to the person in plain words. If the part carries load, ask which way it is pulled and pass `pull`.", "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "printer": {"type": "string", "enum": ["h3c", "a1"]}, "material": {"type": "string", "enum": ["PLA", "PETG"]}, "goal": {"type": "string", "enum": ["everyday", "strong", "fast", "pretty"]}, "pull": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "main force direction on the model as loaded"}, "fins": {"type": "boolean"}}, "required": ["file", "printer", "material"]}},
+    {"name": "easy_prepare", "description": "Get any STL/3MF/OBJ/GLB ready for a Bambu H3C or A1: picks the strongest low-support direction, adds snap-off support fins, writes tuned presets and slices with Bambu Studio if installed. Never prints. Read `notes`, `issues` and `warnings` back to the person in plain words. If the part carries load, ask which way it is pulled and pass `pull`.", "inputSchema": {"type": "object", "properties": {"file": {"type": "string"}, "printer": {"type": "string", "enum": ["h3c", "a1"]}, "material": {"type": "string", "enum": ["PLA", "PETG"]}, "brand": {"type": "string", "description": "filament brand, e.g. SUNLU"}, "goal": {"type": "string", "enum": ["everyday", "strong", "fast", "pretty"]}, "pull": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "main force direction on the model as loaded"}, "fins": {"type": "boolean"}}, "required": ["file", "printer", "material"]}},
     {"name": "easy_find_models", "description": "Links to search MakerWorld, Printables, Thingiverse and STL Buddy, plus model files recently downloaded on this computer. The person downloads; this tool does not scrape.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
     {"name": "easy_open", "description": "Open a prepared job (its `dir`) in Bambu Studio, where the person checks it and presses Print.", "inputSchema": {"type": "object", "properties": {"dir": {"type": "string"}}, "required": ["dir"]}},
-    {"name": "easy_printer", "description": "Read a saved printer (status, filaments, camera), or pause or cancel its print. Only cancel when the person asked. Omit `name` to list saved printers. Printers are added by the person on the local page.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "action": {"type": "string", "enum": ["status", "filaments", "camera", "pause", "cancel"]}, "save": {"type": "string", "description": "path for the camera picture"}}}},
+    {"name": "easy_printer", "description": "Live status, filaments, camera and everyday controls for a saved Bambu printer. Omit `name` to list saved printers; `discover` finds printers on the network. Pause freely if a print is clearly failing. Resume, cancel, speed, light and dry only when the person asked. `value`: speed silent/standard/sport/ludicrous, light on/off, dry PETG (H3C drying bay, 65 C for 12 h) or stop. A control is done only if the result says the printer confirmed it. People add printers and type access codes themselves on the local page.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "action": {"type": "string", "enum": ["status", "filaments", "camera", "discover", "pause", "resume", "cancel", "speed", "light", "dry"]}, "value": {"type": "string"}, "save": {"type": "string", "description": "path for the camera picture"}}}},
+    {"name": "easy_set_filament", "description": "Tell a printer which generic filament and color is loaded in a slot. Only when the person said what is in it. unit and slot come from easy_printer filaments.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "unit": {"type": "integer"}, "slot": {"type": "integer"}, "material": {"type": "string", "enum": ["PLA", "PETG"]}, "color": {"type": "string", "description": "#rrggbb"}}, "required": ["name", "unit", "slot", "material", "color"]}},
+    {"name": "easy_request_print", "description": "Ask to start a prepared, sliced job on a saved printer. It needs Developer Mode. This only makes a request: a person must approve it on the local page. Without Developer Mode use easy_open.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "dir": {"type": "string"}, "unit": {"type": "integer"}, "slot": {"type": "integer"}}, "required": ["name", "dir"]}},
 ]
 
 
@@ -158,6 +160,8 @@ def call_tool(name: str, args: dict) -> str:
              "--goal", args.get("goal", "everyday")]
         if args.get("pull"):
             a.append("--pull=" + ",".join(str(float(x)) for x in args["pull"]))
+        if args.get("brand"):
+            a.append("--brand=" + args["brand"])
         if args.get("fins") is False:
             a.append("--no-fins")
         return _studio3d(*a, timeout=420)
@@ -167,12 +171,24 @@ def call_tool(name: str, args: dict) -> str:
     if name == "easy_open":
         return _studio3d("easy", "open", args["dir"])
     if name == "easy_printer":
+        if args.get("action") == "discover":
+            return _studio3d("easy", "discover")
         if not args.get("name"):
             return _studio3d("easy", "printers")
         a = ["easy", args.get("action", "status"), args["name"]]
+        if args.get("value"):
+            a.append("--value=" + args["value"])
         if args.get("save"):
             a += ["--save", args["save"]]
         return _studio3d(*a, timeout=150)
+    if name == "easy_set_filament":
+        return _studio3d("easy", "set-filament", args["name"], "--slot", f"{int(args['unit'])},{int(args['slot'])}",
+                         "--material", args["material"], "--value=" + args["color"])
+    if name == "easy_request_print":
+        a = ["easy", "request-print", args["dir"], "--printer", args["name"]]
+        if args.get("slot") is not None:
+            a += ["--slot", f"{int(args.get('unit') or 0)},{int(args['slot'])}"]
+        return _studio3d(*a)
     raise ValueError(f"unknown tool {name!r}")
 
 

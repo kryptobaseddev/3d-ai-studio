@@ -1,4 +1,4 @@
-"""Any model file, a plain goal, and a print-ready job. Also the saved printers."""
+"""Any model file, a plain goal, a print-ready job, and a person's yes before it prints."""
 from __future__ import annotations
 
 import json
@@ -14,6 +14,7 @@ JOB_FILES = {"print.stl", "print.gcode.3mf", "bambu-settings.zip", "preview.png"
 
 def _home(req: Request) -> dict:
     return {"goals": {k: {"label": g["label"], "why": g["why"]} for k, g in settings.GOALS.items()},
+            "brands": sorted({b for b, _ in settings.BRANDS}),
             "materials": sorted(settings.MATERIALS), "models": [p["tag"] for p in settings.PRINTERS.values()],
             "printers": printer.list_printers(), "slicer": pipeline.slicer_status(),
             "can_open_studio": pipeline.can_open(),
@@ -28,6 +29,7 @@ def _jobs(req: Request) -> dict:
                 with open(os.path.join(e.path, "plan.json"), encoding="utf-8") as f:
                     p = json.load(f)
                 p.pop("dir", None)
+                p["waiting"] = printer.waiting(e.path)
                 jobs.append({**p, "made": os.stat(f.name).st_mtime})
             except (OSError, ValueError):
                 continue
@@ -70,32 +72,12 @@ def _prepare(req: Request) -> dict:
         path = hit[0]["path"]
     with req.app.lock:
         return pipeline.prepare(path, d["printer"], d["material"], d["goal"], pull=d.get("pull"),
-                                fins=bool(d.get("fins", True)), out=req.app.out)
-
-
-def _save(req: Request) -> dict:
-    d = req.json()
-    return printer.save_printer(d["name"], d["model"], d["host"], d["serial"], d["access_code"], bool(d.get("allow_start")))
-
-
-def _read(req: Request) -> dict:
-    d = req.json()
-    if d["what"] == "camera":
-        job = os.path.join(req.app.out, "camera")
-        os.makedirs(job, exist_ok=True)
-        printer.read(d["name"], "camera", os.path.join(job, "camera.jpg"))
-        return {"image": "/files/camera/camera.jpg"}
-    return printer.read(d["name"], d["what"])
-
-
-def _stop(req: Request) -> dict:
-    d = req.json()
-    return printer.stop(d["name"], d["action"])
+                                fins=bool(d.get("fins", True)), out=req.app.out, brand=d.get("brand"))
 
 
 def _request(req: Request) -> dict:
     d = req.json()
-    return printer.request_start(d["name"], req.app.job_dir(d["job"]))
+    return printer.request_start(d["name"], req.app.job_dir(d["job"]), d.get("slot"))
 
 
 def _approve(req: Request) -> dict:
@@ -113,9 +95,6 @@ FEATURE = Feature("printing", {
     "POST /api/upload": _upload,
     "POST /api/prepare": _prepare,
     "POST /api/open": lambda r: pipeline.open_in_studio(r.app.job_dir(r.json()["job"])),
-    "POST /api/printer/save": _save,
-    "POST /api/printer/read": _read,
-    "POST /api/printer/stop": _stop,
     "POST /api/print/request": _request,
     "POST /api/print/approve": _approve,
 })

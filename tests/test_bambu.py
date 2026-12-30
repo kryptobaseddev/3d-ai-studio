@@ -1,0 +1,446 @@
+"""Printer link, tested against a small simulated printer: real TLS, MQTT, FTPS and camera traffic."""
+import json
+import os
+import socket
+import ssl
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
+from studio3d.bambu import state  # noqa: E402
+from studio3d.bambu.discover import parse  # noqa: E402
+from studio3d.bambu.link import CAM, FTPS, MQTT, PrinterError  # noqa: E402
+from studio3d.easy import printer  # noqa: E402
+from studio3d.app import auth  # noqa: E402
+from studio3d.app.server import App  # noqa: E402
+
+SERIAL, CODE = "039TESTSERIAL01", "s3cretcode"
+JPEG = b"\xff\xd8" + b"picture" * 900 + b"\xff\xd9"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def spool(i, kind="PLA", color="FFFFFFFF", **k):
+    return {"id": str(i), "tray_type": kind, "tray_color": color, "tag_uid": "0" * 16, "remain": 0, **k}
+
+
+def a1_report(**k):
+    return {"gcode_state": "IDLE", "nozzle_temper": 25.0, "nozzle_target_temper": 0, "bed_temper": 24.0,
+            "bed_target_temper": 0, "nozzle_diameter": "0.4", "spd_lvl": 2, "hms": [], "print_error": 0,
+            "lights_report": [{"node": "chamber_light", "mode": "off"}],
+            "ams": {"tray_now": "255", "tray_exist_bits": "3", "ams": [{"id": "0", "tray": [
+                spool(0), spool(1, "PETG", "112233FF"), {"id": "2"}, {"id": "3"}]}]}, **k}
+
+
+class FakePrinter:
+    """Just enough of a printer. `signed_only` acts like one without Developer Mode."""
+
+    def __init__(self, tmp, serial=SERIAL, code=CODE):
+        self.code, self.report, self.got, self.files, self.signed_only = code, a1_report(), [], {}, False
+        self.logins = []
+        cert, key = str(tmp / f"{serial}.pem"), str(tmp / f"{serial}.key")
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert,
+                        "-days", "2", "-subj", f"/CN={serial}"], check=True, capture_output=True)
+        self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.ctx.load_cert_chain(cert, key)
+        self.serial, self.clients, self.ports, self.socks = serial, [], {}, []
+        for port, fn in ((MQTT, self.mqtt), (FTPS, self.ftp), (CAM, self.cam)):
+            s = socket.create_server(("127.0.0.1", 0))
+            self.socks.append(s)
+            self.ports[port] = s.getsockname()[1]
+            threading.Thread(target=self.serve, args=(s, fn), daemon=True).start()
+
+    def serve(self, srv, fn):
+        def one(raw):
+            try:
+                with self.ctx.wrap_socket(raw, server_side=True) as c:
+                    fn(c)
+            except (OSError, EOFError):
+                pass
+        while True:
+            try:
+                raw, _ = srv.accept()
+            except OSError:
+                return
+            threading.Thread(target=one, args=(raw,), daemon=True).start()
+
+    @staticmethod
+    def exact(c, n):
+        b = b""
+        while len(b) < n:
+            x = c.recv(n - len(b))
+            if not x:
+                raise EOFError
+            b += x
+        return b
+
+    def push(self, body, kind="print"):
+        t = f"device/{self.serial}/report".encode()
+        data = struct.pack(">H", len(t)) + t + json.dumps({kind: body}).encode()
+        n, head = len(data), b"\x30"
+        while True:
+            n, d = n >> 7, n & 127
+            head += bytes([d | (128 if n else 0)])
+            if not n:
+                break
+        for c in list(self.clients):
+            try:
+                c.sendall(head + data)
+            except OSError:
+                self.clients.remove(c)
+
+    def mqtt(self, c):
+        while True:
+            t, n, shift = self.exact(c, 1)[0], 0, 0
+            while True:
+                b = self.exact(c, 1)[0]
+                n |= (b & 127) << shift
+                shift += 7
+                if b < 128:
+                    break
+            d = self.exact(c, n)
+            if t >> 4 == 1:
+                self.logins.append(d)
+                ok = self.code.encode() in d
+                c.sendall(b"\x20\x02\x00" + (b"\x00" if ok else b"\x05"))
+                if not ok:
+                    return
+            elif t >> 4 == 8:
+                self.clients.append(c)
+                c.sendall(b"\x90\x03" + d[:2] + b"\x00")
+            elif t >> 4 == 12:
+                c.sendall(b"\xd0\x00")
+            elif t >> 4 == 14:
+                return
+            elif t >> 4 == 3:
+                tl = struct.unpack(">H", d[:2])[0]
+                rest = d[2 + tl:]
+                if t & 6:
+                    c.sendall(b"\x40\x02" + rest[:2])
+                    rest = rest[2:]
+                (kind, body), = json.loads(rest).items()
+                if body["command"] == "pushall":
+                    self.push({"command": "push_status", **self.report})
+                else:
+                    self.got.append(body)
+                    bad = {"result": "failed", "reason": "mqtt message verify failed"} if self.signed_only else {"result": "success"}
+                    self.push({**body, **bad}, kind)
+
+    def ftp(self, c):
+        say = lambda x: c.sendall((x + "\r\n").encode())  # noqa: E731
+        say("220 hi")
+        f, data = c.makefile("r"), None
+        for line in f:
+            cmd, _, arg = line.strip().partition(" ")
+            if cmd == "PASS":
+                say("230 ok" if arg == self.code else "530 no")
+            elif cmd == "PASV":
+                data = socket.create_server(("127.0.0.1", 0))
+                p = data.getsockname()[1]
+                say(f"227 ok (127,0,0,1,{p >> 8},{p & 255})")
+            elif cmd == "STOR":
+                raw, _ = data.accept()
+                say("150 go")
+                with self.ctx.wrap_socket(raw, server_side=True) as d:
+                    buf = b""
+                    try:
+                        while x := d.recv(65536):
+                            buf += x
+                    except ssl.SSLEOFError:
+                        pass
+                self.files[arg] = buf
+                say("226 done")
+            elif cmd == "SIZE":
+                say(f"213 {len(self.files[arg])}")
+            else:
+                say({"USER": "331 pw"}.get(cmd, "200 ok"))
+
+    def cam(self, c):
+        h = self.exact(c, 80)
+        assert struct.unpack("<4I", h[:16]) == (0x40, 0x3000, 0, 0)
+        if h[48:].rstrip(b"\0").decode() != self.code:
+            return
+        while True:
+            c.sendall(struct.pack("<4I", len(JPEG), 0, 1, 0) + JPEG)
+            time.sleep(0.02)
+
+    def close(self):
+        for s in self.socks:
+            s.close()
+
+
+@pytest.fixture
+def fake(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    f = FakePrinter(tmp_path)
+    save(f)
+    yield f
+    printer.close_all()
+    f.close()
+
+
+def save(f, name="Small", model="a1", code=CODE, allow_start=True, serial=SERIAL):
+    printer.save_printer(name, model, "127.0.0.1", serial, code, allow_start=allow_start)
+    cfg = printer.load_config()
+    cfg["printers"][name]["ports"] = f.ports
+    printer._write(cfg)
+
+
+def job(tmp_path, model="A1", material="PLA"):
+    j = tmp_path / "jobs" / "thing"
+    j.mkdir(parents=True)
+    (j / "print.gcode.3mf").write_bytes(b"sliced" * 50_000)
+    (j / "plan.json").write_text(json.dumps({"printer": model, "material": material}))
+    return j
+
+
+# ---- reading reports
+
+def test_partial_reports_merge_and_emptied_slots_clear():
+    s = state.merge(a1_report(), {"mc_percent": 5, "ams": {"tray_exist_bits": "2", "ams": [{"id": "0", "tray": [{"id": "0"}]}]}})
+    f = state.summary(s)["filaments"]
+    assert [x["loaded"] for x in f] == [False, True, False, False]
+    assert f[1]["material"] == "PETG" and f[1]["color"] == "#112233" and f[1]["remaining_percent"] is None
+    assert "material" not in f[0]
+
+
+def h3c_report(**k):
+    trays = [spool(i, "PETG" if i in (0, 1, 5) else "PLA") for i in range(9)]
+    return {"gcode_state": "RUNNING", "mc_percent": 40, "mc_remaining_time": 95, "layer_num": 3, "total_layer_num": 90,
+         "device": {"extruder": {"state": 1, "info": [{"id": 0, "temp": (245 << 16) | 244, "snow": (32 << 8) | 5}]},
+                    "bed": {"info": {"temp": (70 << 16) | 69}}, "ctc": {"info": {"temp": 31}}},
+         "ams": {"tray_exist_bits": hex(0b011111111 << 28)[2:], "ams": [{"id": "32", "info": "E06", "tray": trays, "zone_info": [
+             {"zone_id": 0, "zone_slots": [0, 1, 2, 3, 4, 6, 8], "humidity_raw": "41", "dry_time": 0},
+             {"zone_id": 1, "zone_slots": [5, 7], "humidity_raw": "20", "dry_time": 600}]}]}, **k}
+
+
+def test_h3c_nine_slots_zones_and_packed_temperatures():
+    s = state.summary(h3c_report())
+    assert s["temps"] == {"nozzle": [244, 245], "bed": [69, 70], "chamber": [31, 0]}
+    assert len(s["filaments"]) == 9 and not s["filaments"][8]["loaded"]
+    assert [f["label"] for f in s["filaments"] if f["active"]] == ["Slot 6"]
+    assert s["filament_units"][0]["zones"][1]["slots"] == [6, 8]
+    assert "Drying slots 6, 8: 600 minutes left" in state.describe_filaments(s)
+    assert "about 1h 35m left, layer 3 of 90" in s["text"]
+
+
+def test_problem_codes_link_to_bambus_page():
+    p = state.problems({"hms": [{"attr": 0x05000500, "code": 0x00010007}], "print_error": 0x05004003})
+    assert p[0]["code"] == "0500_0500_0001_0007" and p[0]["level"] == "fatal"
+    assert p[1]["code"] == "0500-4003"
+
+
+def test_empty_report_does_not_crash():
+    assert state.summary({})["state_text"] == "Unknown"
+
+
+def test_discovery_reads_announcements_only():
+    msg = (b"NOTIFY * HTTP/1.1\r\nNT: urn:bambulab-com:device:3dprinter:1\r\nUSN: 32X123\r\nLocation: 10.0.0.9\r\n"
+           b"DevModel.bambu.com: N10\r\nDevName.bambu.com: Big One\r\nDevConnect.bambu.com: cloud\r\n")
+    assert parse(msg, "10.0.0.5") == {"name": "Big One", "serial": "32X123", "host": "10.0.0.5", "model": "h3c",
+                                      "model_code": "N10", "network_mode": "cloud"}
+    assert parse(b"NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice\r\nUSN: x\r\n", "10.0.0.5") is None
+
+
+# ---- the live link
+
+def test_status_filaments_and_updates(fake):
+    assert printer.read("Small", "status")["state_text"] == "Ready"
+    assert "Slot 2: PETG #112233" in printer.read("Small", "filaments")["text"]
+    l = printer.link("Small")
+    v = l.version
+    fake.push({"command": "push_status", "gcode_state": "RUNNING", "mc_percent": 7})
+    assert l.wait_change(v, 5) != v
+    s = printer.read("Small", "status")
+    assert s["progress_percent"] == 7 and s["filaments"][0]["loaded"]
+    assert CODE not in json.dumps(s) and printer.link("Small") is l
+
+
+def test_wrong_code_and_wrong_serial_are_explained(fake):
+    save(fake, "Bad", code="nope")
+    with pytest.raises(PrinterError, match="access code"):
+        printer.link("Bad")
+    save(fake, "Other", serial="039SOMEONEELSE")
+    before = len(fake.logins)
+    with pytest.raises(PrinterError, match="serial number"):
+        printer.link("Other")
+    assert len(fake.logins) == before
+
+
+def test_impostor_never_sees_the_access_code(fake, tmp_path):
+    printer.read("Small", "status")
+    printer.close_all()
+    (tmp_path / "evil").mkdir()
+    evil = FakePrinter(tmp_path / "evil")          # same serial in its certificate, different key
+    cfg = printer.load_config()
+    cfg["printers"]["Small"]["ports"] = evil.ports
+    printer._write(cfg)
+    with pytest.raises(PrinterError, match="not the printer you saved"):
+        printer.read("Small", "status")
+    assert evil.logins == []
+    evil.close()
+
+
+def test_controls_check_state_and_wait_for_the_printer(fake):
+    with pytest.raises(PrinterError, match="nothing to pause"):
+        printer.control("Small", "pause")
+    printer.control("Small", "light", "on")
+    fake.push({"command": "push_status", "gcode_state": "RUNNING"})
+    printer.link("Small").wait_change(1, 5)
+    printer.control("Small", "speed", "silent")
+    printer.control("Small", "pause")
+    assert [g["command"] for g in fake.got] == ["ledctrl", "print_speed", "pause"] and fake.got[1]["param"] == "1"
+    with pytest.raises(ValueError):
+        printer.control("Small", "gcode", "M104 S300")
+    fake.signed_only = True
+    with pytest.raises(PrinterError, match="Developer Mode"):
+        printer.control("Small", "cancel")
+
+
+def test_set_filament(fake):
+    printer.set_filament("Small", 0, 0, "petg", "#aabbcc")
+    assert fake.got[0]["tray_color"] == "AABBCCFF" and fake.got[0]["tray_info_idx"] == "GFG99"
+    with pytest.raises(PrinterError, match="empty"):
+        printer.set_filament("Small", 0, 3, "PLA", "#aabbcc")
+
+
+def test_camera_picture(fake, tmp_path):
+    p = printer.read("Small", "camera", str(tmp_path / "c.jpg"))["path"]
+    with open(p, "rb") as f:
+        assert f.read() == JPEG
+
+
+def test_h3c_without_local_camera_says_so(fake):
+    save(fake, "Big", model="h3c")
+    with pytest.raises(PrinterError, match="LAN Only Liveview"):
+        printer.read("Big", "camera")
+
+
+# ---- starting a print
+
+def test_access_code_is_private(fake):
+    assert os.stat(printer._cfg_path()).st_mode & 0o777 == 0o600
+    assert CODE not in json.dumps(printer.list_printers())
+
+
+def test_print_needs_permission_and_approval_and_happens_once(fake, tmp_path):
+    j = str(job(tmp_path))
+    save(fake, allow_start=False)
+    with pytest.raises(PermissionError, match="off for this printer"):
+        printer.request_start("Small", j)
+    save(fake)
+    t = printer.request_start("Small", j)
+    assert t["filament"]["label"] == "Slot 1"
+    with pytest.raises(PermissionError, match="not approved"):
+        printer.start(j)
+    with pytest.raises(PermissionError):
+        printer.approve(j, "wrong")
+    assert fake.got == [] and fake.files == {}
+    printer.approve(j, t["ticket"])
+    printer.start(j)
+    (path, data), = fake.files.items()
+    g, = fake.got
+    assert data == b"sliced" * 50_000 and g["command"] == "project_file"
+    assert g["url"] == "file:///sdcard" + path
+    assert g["ams_mapping"] == [0] and g["use_ams"] is True
+    with pytest.raises(PermissionError):
+        printer.start(j)
+
+
+def test_changes_after_approval_stop_the_print(fake, tmp_path):
+    d = job(tmp_path)
+    j = str(d)
+    t = printer.request_start("Small", j)
+    printer.approve(j, t["ticket"])
+    (d / "print.gcode.3mf").write_bytes(b"swapped")
+    with pytest.raises(PermissionError, match="changed"):
+        printer.start(j)
+    t = printer.request_start("Small", j)
+    printer.approve(j, t["ticket"])
+    fake.push({"command": "push_status", "gcode_state": "RUNNING"})
+    printer.link("Small").wait_change(1, 5)
+    with pytest.raises(PrinterError, match="busy"):
+        printer.start(j)
+    assert fake.got == [] and fake.files == {}
+
+
+def test_filament_must_match_and_be_unambiguous(fake, tmp_path):
+    d = job(tmp_path, material="PETG")
+    fake.report["ams"]["tray_exist_bits"] = "7"
+    fake.report["ams"]["ams"][0]["tray"][2] = spool(2, "PETG")
+    with pytest.raises(PrinterError, match="choose a slot"):
+        printer.request_start("Small", str(d))
+    assert printer.request_start("Small", str(d), [0, 2])["filament"]["label"] == "Slot 3"
+    with pytest.raises(PrinterError, match="does not hold"):
+        printer.request_start("Small", str(d), [0, 0])
+
+
+def test_h3c_print_uses_its_own_slot_numbers_and_checks_the_hotend(fake, tmp_path):
+    save(fake, "Big", model="h3c")
+    rack = [{"id": 16 + i, "diameter": "0.6" if i == 0 else "0.4"} for i in range(9)]
+    fake.report = h3c_report(gcode_state="IDLE")
+    fake.report["device"]["nozzle"] = {"info": rack}
+    j = str(job(tmp_path, "H3C", "PETG"))
+    with pytest.raises(PrinterError, match="0.6 mm"):
+        printer.request_start("Big", j, [32, 0])
+    printer.approve(j, printer.request_start("Big", j, [32, 5])["ticket"])
+    printer.start(j)
+    g, = fake.got
+    assert g["ams_mapping"] == [33] and g["ams_mapping2"] == [{"ams_id": 32, "slot_id": 5}]
+    assert g["url"].startswith("ftp:///thing-")
+
+
+def test_without_developer_mode_nothing_is_sent(fake, tmp_path):
+    fake.report["fun"] = "3EC1AFFF9CFF"           # a printer in normal cloud mode
+    assert printer.read("Small", "status")["developer_mode"] is False
+    with pytest.raises(PrinterError, match="Developer Mode"):
+        printer.control("Small", "light", "on")
+    with pytest.raises(PrinterError, match="Developer Mode"):
+        printer.request_start("Small", str(job(tmp_path)))
+    assert fake.got == []
+
+
+def test_drying_protects_other_filament(fake):
+    save(fake, "Big", model="h3c")
+    fake.report = h3c_report(gcode_state="IDLE")           # slot 6 PETG, slot 8 PLA
+    with pytest.raises(PrinterError, match="Slot 8 holds PLA"):
+        printer.control("Big", "dry", "PETG")
+    printer.close_all()
+    fake.report["ams"]["ams"][0]["tray"][7] = spool(7, "PETG")
+    printer.control("Big", "dry", "PETG")
+    printer.control("Big", "dry", "stop")
+    on, off = fake.got
+    assert (on["ams_id"], on["zone_id"], on["temp"], on["duration"], on["mode"]) == (32, 1, 65, 12, 1)
+    assert off["mode"] == 0 and "zone_id" not in off
+
+
+# ---- through the page and the agent tools
+
+def test_page_streams_status_and_camera(fake, tmp_path):
+    s = App(0, str(tmp_path / "out"), str(tmp_path))
+    cookie = {"Cookie": f"{auth.COOKIE}={auth.sign_in(auth.new_code(), 'test')}"}
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{s.server_address[1]}/api/printer/"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(base + "live?name=Small", headers=cookie), timeout=10) as r:
+            assert json.loads(r.readline()[6:])["state_text"] == "Ready"
+        with urllib.request.urlopen(urllib.request.Request(base + "camera.mjpg?name=Small", headers=cookie), timeout=10) as r:
+            assert r.headers["Content-Type"].startswith("multipart/") and b"\xff\xd8" in r.read(400)
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_agents_can_read_but_only_request_prints(fake):
+    msgs = [{"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "easy_printer", "arguments": {"name": "Small"}}}]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "mcp", "server.py")], input="\n".join(map(json.dumps, msgs)),
+                       capture_output=True, text=True, timeout=90)
+    a, b = [json.loads(x) for x in r.stdout.splitlines()]
+    assert not any("approve" in t["name"] for t in a["result"]["tools"])
+    assert "Ready" in b["result"]["content"][0]["text"] and CODE not in r.stdout

@@ -25,5 +25,9 @@ def answer(body: bytes) -> tuple[int, dict | None]:
             raise ValueError
     except ValueError:
         return 400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "send one JSON-RPC message"}}
+    args = (req.get("params") or {}).get("arguments") if req.get("method") == "tools/call" else None
+    if isinstance(args, dict):
+        for k in ("out", "save"):        # an agent on another machine doesn't choose where files are written here
+            args.pop(k, None)
     reply = _load().handle(req)
     return (202, None) if reply is None else (200, reply)

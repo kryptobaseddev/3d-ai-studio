@@ -13,7 +13,7 @@ import pytest
 import trimesh
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
-from studio3d.easy import fins, pipeline, printer, settings, sources, strength  # noqa: E402
+from studio3d.easy import fins, pipeline, settings, sources, strength  # noqa: E402
 from studio3d.app import auth  # noqa: E402
 from studio3d.app.server import App, host_ok  # noqa: E402
 
@@ -35,7 +35,7 @@ def hook():
 def clean_env(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     monkeypatch.setattr(sys, "platform", "linux")
-    for k in ("STUDIO3D_BAMBU", "STUDIO3D_BBL_PROFILES", "STUDIO3D_BAMBU_MCP"):
+    for k in ("STUDIO3D_BAMBU", "STUDIO3D_BBL_PROFILES"):
         monkeypatch.delenv(k, raising=False)
 
 
@@ -60,6 +60,13 @@ def test_petg_is_cooler_slower_and_says_to_dry():
     assert r["filament"]["nozzle_temperature"] == ["245", "245"]
     assert r["process"]["outer_wall_speed"] == ["100"] * 3
     assert any("Dry PETG" in n and "6 and 8" in n for n in r["notes"])
+
+
+def test_sunlu_petg_has_its_own_settings_on_the_h3c():
+    f = settings.build("h3c", "PETG", "everyday", "sunlu")["filament"]
+    assert f["name"] == "Easy SUNLU PETG H3C" and f["filament_flow_ratio"] == ["0.95", "0.95"]
+    assert f["textured_plate_temp"] == ["60"]
+    assert any("general PLA" in n for n in settings.build("h3c", "PLA", "fast", "ELEGOO")["notes"])
 
 
 def test_unknown_choices_are_refused():
@@ -175,72 +182,6 @@ def test_links_are_escaped_and_downloads_are_filtered(tmp_path):
     for n in ("a.stl", "b.txt", "c.gcode.3mf"):
         (tmp_path / n).write_text("x")
     assert [x["name"] for x in sources.recent_downloads(str(tmp_path))] == ["a.stl"]
-
-
-# ---- printer guard, against a stand-in MCP server
-
-FAKE = '''
-import sys, json, os
-for line in sys.stdin:
-    m = json.loads(line)
-    if "id" not in m: continue
-    if m["method"] == "initialize": r = {"protocolVersion": "2024-11-05", "capabilities": {}, "serverInfo": {"name": "f", "version": "1"}}
-    else:
-        open(os.environ["CALLS"], "a").write(json.dumps(m["params"]) + "\\n")
-        r = {"content": [{"type": "text", "text": "ok " + os.environ["BAMBU_TOKEN"]}]}
-    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
-'''
-
-
-@pytest.fixture
-def fake(tmp_path, monkeypatch):
-    (tmp_path / "fake.py").write_text(FAKE)
-    monkeypatch.setenv("CALLS", str(tmp_path / "calls"))
-    monkeypatch.setenv("STUDIO3D_BAMBU_MCP", json.dumps([sys.executable, str(tmp_path / "fake.py")]))
-    job = tmp_path / "jobs" / "thing"
-    job.mkdir(parents=True)
-    (job / "print.gcode.3mf").write_bytes(b"sliced")
-    (job / "plan.json").write_text(json.dumps({"printer": "H3C"}))
-
-    def calls():
-        p = tmp_path / "calls"
-        return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
-    return job, calls
-
-
-def test_access_code_is_private(fake):
-    printer.save_printer("Big", "H3C", "10.0.0.5", "S1", "secret99")
-    assert os.stat(printer._cfg_path()).st_mode & 0o777 == 0o600
-    assert "secret99" not in json.dumps(printer.list_printers())
-    assert "secret99" not in printer.read("Big", "status")["text"]
-
-
-def test_print_needs_permission_approval_and_the_same_file(fake):
-    job, calls = fake
-    j = str(job)
-    printer.save_printer("Big", "h3c", "10.0.0.5", "S1", "code")
-    with pytest.raises(PermissionError):
-        printer.request_start("Big", j)                        # off by default
-    printer.save_printer("Big", "h3c", "10.0.0.5", "S1", "code", allow_start=True)
-    printer.save_printer("Small", "a1", "10.0.0.6", "S2", "code", allow_start=True)
-    with pytest.raises(PermissionError, match="made for"):
-        printer.request_start("Small", j)                      # wrong printer
-    t = printer.request_start("Big", j)
-    with pytest.raises(PermissionError, match="not approved"):
-        printer.start(j)
-    with pytest.raises(PermissionError):
-        printer.approve(j, "wrong")
-    printer.approve(j, t["ticket"])
-    (job / "print.gcode.3mf").write_bytes(b"swapped")
-    with pytest.raises(PermissionError, match="changed"):
-        printer.start(j)
-    assert calls() == []                                       # nothing reached the printer
-    t = printer.request_start("Big", j)
-    printer.approve(j, t["ticket"])
-    printer.start(j)
-    assert [c["name"] for c in calls()] == ["print_3mf"] and calls()[0]["arguments"]["bambu_model"] == "h3c"
-    with pytest.raises(PermissionError):
-        printer.start(j)                                       # one approval, one print
 
 
 # ---- the web app

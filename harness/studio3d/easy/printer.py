@@ -1,25 +1,24 @@
-"""Guarded bridge to a printer, through a locally run `bambu-printer-mcp`.
+"""Saved printers, everyday controls, and the guarded way to start a print.
 
-That server is a separate GPL program: we start it as its own process and copy none of
-its code. Reading is always allowed. STARTING a print needs all of: allow_start in the
-config, a ticket for one exact sliced file, and a person approving that ticket on the
-local page. An agent can request a ticket but has no tool that approves one.
+Reading is always allowed. STARTING a print needs all of: allow_start in the config, a ticket for one
+exact sliced file and filament slot, and a person approving that ticket on the local page. An agent can
+request a ticket but has no tool that approves one.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import re
 import secrets
-import select
-import subprocess
+import threading
 import time
 
+from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError
+from ..bambu.state import SPEEDS, describe_filaments, print_slot
 from ..profiles import config_dir
 
-PACKAGE = "bambu-printer-mcp@1.1.144"
-READ_TOOLS = {"status": "get_printer_status", "filaments": "get_printer_filaments", "camera": "camera_snapshot"}
-STOP_TOOLS = {"pause": "pause_print", "cancel": "cancel_print"}
+STARTS = {"a1": "file:///sdcard/", "h3c": "ftp:///"}      # where each model looks for a file we sent
 TICKET_TTL = 30 * 60
 
 
@@ -35,16 +34,20 @@ def load_config() -> dict:
         return {"printers": {}}
 
 
+def _write(cfg: dict) -> None:
+    fd = os.open(_cfg_path(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+    os.chmod(_cfg_path(), 0o600)
+
+
 def save_printer(name: str, model: str, host: str, serial: str, access_code: str, allow_start: bool = False) -> dict:
     if not all(str(v).strip() for v in (name, model, host, serial, access_code)):
         raise ValueError("fill in every printer field")
     cfg = load_config()
     cfg["printers"][name.strip()] = {"model": model.lower().strip(), "host": host.strip(), "serial": serial.strip(),
                                      "access_code": access_code.strip(), "allow_start": bool(allow_start)}
-    fd = os.open(_cfg_path(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, indent=2)
-    os.chmod(_cfg_path(), 0o600)
+    _write(cfg)
     return {"saved": name}
 
 
@@ -61,76 +64,153 @@ def _get(name: str) -> dict:
     return ps[name]
 
 
-def _command() -> list[str]:
-    raw = os.environ.get("STUDIO3D_BAMBU_MCP")
-    return json.loads(raw) if raw else ["npx", "-y", PACKAGE]
+# ---- talking to the printer
+
+_links: dict[str, tuple] = {}
+_lock = threading.Lock()
 
 
-def _call(p: dict, tool: str, args: dict, timeout: float = 90) -> dict:
-    env = {**os.environ, "PRINTER_HOST": p["host"], "BAMBU_SERIAL": p["serial"],
-           "BAMBU_TOKEN": p["access_code"], "BAMBU_MODEL": p["model"]}
-    try:
-        proc = subprocess.Popen(_command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, env=env)
-    except FileNotFoundError:
-        raise RuntimeError("Node.js is needed to talk to the printer; install it from nodejs.org") from None
-    end, buf = time.time() + timeout, b""
+def link(name: str) -> Link:
+    """The live connection, opened once and shared while this program runs."""
+    p = _get(name)
+    key = (p["host"], p["serial"], p["access_code"])
+    with _lock:
+        old = _links.get(name)
+        if old and old[0] == key and old[1].online:
+            return old[1]
+        if old:
+            old[1].close()
+            del _links[name]
+        new = Link(*key, Identity(p["serial"], p.get("pins"), lambda pins: _save_pins(name, p["serial"], pins)),
+                   ports={int(k): v for k, v in p.get("ports", {}).items()}).open()
+        _links[name] = (key, new)
+        return new
 
-    def send(msg):
-        proc.stdin.write((json.dumps({"jsonrpc": "2.0", **msg}) + "\n").encode())
-        proc.stdin.flush()
 
-    def recv(rid):
-        nonlocal buf
-        while True:
-            while b"\n" in buf:
-                line, buf = buf.split(b"\n", 1)
-                try:
-                    m = json.loads(line)
-                except ValueError:
-                    continue
-                if m.get("id") == rid and ("result" in m or "error" in m):
-                    if "error" in m:
-                        raise RuntimeError(m["error"].get("message", "printer connection failed"))
-                    return m["result"]
-            left = end - time.time()
-            if left <= 0 or not select.select([proc.stdout], [], [], left)[0]:
-                raise TimeoutError("the printer did not answer in time")
-            chunk = os.read(proc.stdout.fileno(), 65536)
-            if not chunk:
-                raise RuntimeError("the printer connection closed early")
-            buf += chunk
-    try:
-        send({"id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {},
-              "clientInfo": {"name": "studio3d", "version": "0.5"}}})
-        recv(1)
-        send({"method": "notifications/initialized"})
-        send({"id": 2, "method": "tools/call", "params": {"name": tool, "arguments": args}})
-        res = recv(2)
-    finally:
-        proc.terminate()
-        try:
-            proc.wait(5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
-    text = "\n".join(c.get("text", "") for c in res.get("content", []) if c.get("type") == "text")
-    if res.get("isError"):
-        raise RuntimeError(text.replace(p["access_code"], "[access code]")[:800] or "the printer refused that")
-    return {"text": text.replace(p["access_code"], "[access code]")}
+def close_all() -> None:
+    with _lock:
+        for _, l in _links.values():
+            l.close()
+        _links.clear()
+
+
+def _save_pins(name: str, serial: str, pins: dict) -> None:
+    cfg = load_config()
+    if cfg["printers"].get(name, {}).get("serial") == serial:
+        cfg["printers"][name]["pins"] = pins
+        _write(cfg)
 
 
 def read(name: str, what: str, save_path: str | None = None) -> dict:
-    if what not in READ_TOOLS:
-        raise ValueError(f"can read: {sorted(READ_TOOLS)}")
-    return _call(_get(name), READ_TOOLS[what], {"save_path": save_path} if save_path else {})
+    """`text` is for people, the rest for screens and agents."""
+    if what == "status":
+        return {"name": name, "model": _get(name)["model"], **link(name).summary()}
+    if what == "filaments":
+        s = link(name).summary()
+        return {"filaments": s["filaments"], "units": s["filament_units"], "text": describe_filaments(s)}
+    if what == "camera":
+        img = link(name).snapshot(_get(name)["model"])
+        path = os.path.abspath(save_path or os.path.join("output", "easy", "camera", "camera.jpg"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(img)
+        return {"path": path, "text": f"Picture saved to {path}"}
+    raise ValueError("can read: camera, filaments, status")
 
 
 def stop(name: str, action: str) -> dict:
-    if action not in STOP_TOOLS:
-        raise ValueError(f"choose one of {sorted(STOP_TOOLS)}")
-    return _call(_get(name), STOP_TOOLS[action], {})
+    if action not in ("pause", "cancel"):
+        raise ValueError("choose pause or cancel")
+    return control(name, action)
 
+
+def control(name: str, action: str, value=None) -> dict:
+    """Everyday controls. Heating, moving and raw G-code are left out on purpose: they can hurt
+    someone or damage the machine, and nobody is standing in front of it."""
+    l = link(name)
+    s = l.summary()
+    if action == "pause":
+        if s["state"] != "RUNNING":
+            raise PrinterError(f"nothing to pause; the printer is: {s['state_text'].lower()}")
+        l.command("print", "pause", {"param": ""})
+    elif action == "resume":
+        if s["state"] != "PAUSE":
+            raise PrinterError(f"nothing to resume; the printer is: {s['state_text'].lower()}")
+        if s["problems"]:
+            raise PrinterError("the printer reports a problem; look at it and resume from its own screen")
+        l.command("print", "resume", {"param": ""})
+    elif action == "cancel":
+        if not s["busy"]:
+            raise PrinterError("nothing is printing")
+        l.command("print", "stop", {"param": ""})
+    elif action == "speed":
+        levels = {v: k for k, v in SPEEDS.items()}
+        if value not in levels:
+            raise ValueError(f"speed is one of {list(levels)}")
+        if s["state"] != "RUNNING":
+            raise PrinterError("speed can only be changed during a print")
+        l.command("print", "print_speed", {"param": str(levels[value])})
+    elif action == "light":
+        if value not in ("on", "off"):
+            raise ValueError("light is on or off")
+        l.command("system", "ledctrl", {"led_node": "chamber_light", "led_mode": value, "led_on_time": 500,
+                                        "led_off_time": 500, "loop_times": 0, "interval_time": 0})
+    elif action == "dry":
+        _dry(l, s, value)
+    else:
+        raise ValueError("choose pause, resume, cancel, speed, light or dry")
+    return {"done": action, "value": value, "text": "The printer confirmed it."}
+
+
+def _dry(l: Link, s: dict, value) -> None:
+    """PETG drying in the AMS 3H's two-slot bay: 65 C for 12 hours. That heat softens PLA."""
+    if value not in ("PETG", "stop"):
+        raise ValueError("dry takes PETG, or stop")
+    unit = next((u for u in s["filament_units"] if u["kind"] == 6), None)
+    bay = next((z for z in unit["zones"] if len(z["slots"] or []) == 2), None) if unit else None
+    if not bay:
+        raise PrinterError("this printer has no drying bay we know how to use")
+    on = value == "PETG"
+    if on:
+        held = [f for f in s["filaments"] if f["unit"] == unit["unit"] and f["slot"] + 1 in bay["slots"] and f["loaded"]]
+        if not held:
+            raise PrinterError(f"put the PETG in slot {bay['slots'][0]} or {bay['slots'][1]} first")
+        wrong = [f for f in held if (f["material"] or "").upper() != "PETG"]
+        if wrong:
+            raise PrinterError(f"{wrong[0]['label']} holds {wrong[0]['material'] or 'an unknown filament'}, "
+                               "which this heat could ruin. Take it out first")
+    l.command("print", "ams_filament_drying", {
+        "ams_id": unit["unit"], "mode": 1 if on else 0, "filament": "PETG" if on else "", "temp": 65 if on else 0,
+        "duration": 12 if on else 0, "cooling_temp": 75 if on else 0, "humidity": 0, "rotate_tray": False,
+        "close_power_conflict": False, **({"zone_id": bay["zone"] or 0} if on else {})})
+
+
+FILAMENT_IDS = {"PLA": ("GFL99", 190, 240), "PETG": ("GFG99", 220, 270)}   # Bambu's "Generic" entries
+
+
+def set_filament(name: str, unit: int, slot: int, material: str, color: str) -> dict:
+    """Tell the printer what is loaded in a slot."""
+    m = material.upper()
+    if m not in FILAMENT_IDS:
+        raise ValueError(f"material is one of {sorted(FILAMENT_IDS)}")
+    if not re.fullmatch(r"#?[0-9a-fA-F]{6}", color):
+        raise ValueError("color looks like #1a2b3c")
+    l = link(name)
+    s = l.summary()
+    f = next((f for f in s["filaments"] if (f["unit"], f["slot"]) == (unit, slot) and f["loaded"]), None)
+    if not f:
+        raise PrinterError("that slot is empty")
+    if f["kind"] not in (1, 2, 3, 6):
+        raise PrinterError("set this slot on the printer's screen; changing it from here is not proven for this unit")
+    if s["busy"]:
+        raise PrinterError("wait until the print is over")
+    idx, lo, hi = FILAMENT_IDS[m]
+    l.command("print", "ams_filament_setting", {"ams_id": unit, "tray_id": slot, "slot_id": slot, "tray_info_idx": idx,
+              "tray_color": color.lstrip("#").upper() + "FF", "nozzle_temp_min": lo, "nozzle_temp_max": hi, "tray_type": m})
+    return {"set": f["label"], "text": f"{f['label']} is now {m}."}
+
+
+# ---- starting a print: a ticket, a person's yes, then one attempt
 
 def _sha(path: str) -> str:
     h = hashlib.sha256()
@@ -153,8 +233,45 @@ def _save_ticket(job_dir: str, t: dict) -> None:
         json.dump(t, f)
 
 
-def request_start(name: str, job_dir: str) -> dict:
+def _pick_slot(filaments: list[dict], material: str, want: list | None) -> dict:
+    fits = [f for f in filaments if f["loaded"] and (f.get("material") or "").upper() == material.upper()]
+    if want is not None:
+        fits = [f for f in fits if [f["unit"], f["slot"]] == [int(x) for x in want]]
+        if not fits:
+            raise PrinterError(f"that slot does not hold {material}")
+    if not fits:
+        raise PrinterError(f"no {material} is loaded")
+    if len(fits) > 1:
+        raise PrinterError(f"more than one {material} is loaded; choose a slot: " + "; ".join(
+            f"{f['label']} {f['color'] or ''} [{f['unit']},{f['slot']}]" for f in fits))
+    return fits[0]
+
+
+def _ready(l: Link) -> dict:
+    s = l.summary()
+    if s["busy"]:
+        raise PrinterError(f"the printer is busy: {s['state_text'].lower()}")
+    if s["problems"]:
+        raise PrinterError("the printer reports a problem; clear it on its screen first")
+    if s["developer_mode"] is False:
+        raise PrinterError(NEEDS_DEV)
+    if s["nozzle_mm"] not in (None, 0.4):
+        raise PrinterError(f"this job is for a 0.4 mm nozzle, and the printer has {s['nozzle_mm']} mm")
+    return s
+
+
+def _choose(s: dict, material: str, want: list | None) -> dict:
+    f = _pick_slot(s["filaments"], material, want)
+    size = s["hotends"].get(f["slot"], 0.4) if f["kind"] == 6 else 0.4      # each AMS 3H slot has its own hotend
+    if size != 0.4:
+        raise PrinterError(f"{f['label']} feeds a {size} mm nozzle, and this job is for 0.4 mm")
+    return f
+
+
+def request_start(name: str, job_dir: str, slot: list | None = None) -> dict:
     p = _get(name)
+    if p["model"] not in STARTS:
+        raise PermissionError(f"starting prints on the {p['model'].upper()} is not supported; use 'Open in Bambu Studio'")
     if not p.get("allow_start"):
         raise PermissionError("starting prints from here is off for this printer; use 'Open in Bambu Studio'")
     sliced = os.path.join(job_dir, "print.gcode.3mf")
@@ -164,9 +281,24 @@ def request_start(name: str, job_dir: str) -> dict:
         plan = json.load(f)
     if plan["printer"].lower() != p["model"]:
         raise PermissionError(f"this job was made for the {plan['printer']}, not {name} ({p['model'].upper()})")
-    t = {"id": secrets.token_hex(8), "printer": name, "sha256": _sha(sliced), "made": time.time(), "approved": False}
+    f = _choose(_ready(link(name)), plan["material"], slot)
+    t = {"id": secrets.token_hex(8), "printer": name, "sha256": _sha(sliced), "made": time.time(), "approved": False,
+         "material": plan["material"], "slot": [f["unit"], f["slot"]],
+         "filament": {k: f.get(k) for k in ("label", "material", "color")}}
     _save_ticket(job_dir, t)
-    return {"ticket": t["id"], "status": "waiting for a person to approve it on the local page"}
+    return {"ticket": t["id"], "printer": name, "filament": t["filament"],
+            "status": "waiting for a person to approve it on the local page"}
+
+
+def waiting(job_dir: str) -> dict | None:
+    """A print someone (often an agent) asked for, that a person has not answered yet."""
+    try:
+        t = _ticket(job_dir)
+    except (PermissionError, ValueError):
+        return None
+    if t["approved"] or time.time() - t["made"] > TICKET_TTL:
+        return None
+    return {"ticket": t["id"], "printer": t["printer"], "filament": t.get("filament")}
 
 
 def approve(job_dir: str, ticket_id: str) -> dict:
@@ -191,6 +323,18 @@ def start(job_dir: str) -> dict:
     p = _get(t["printer"])
     if not p.get("allow_start"):
         raise PermissionError("starting prints from here is off for this printer")
-    os.remove(os.path.join(job_dir, "ticket.json"))   # one approval, one attempt
-    return _call(p, "print_3mf", {"three_mf_path": os.path.abspath(sliced), "bambu_model": p["model"],
-                                  "auto_match_ams": True}, timeout=300)
+    l = link(t["printer"])
+    f = _choose(_ready(l), t["material"], t["slot"])      # still true since the approval?
+    os.remove(os.path.join(job_dir, "ticket.json"))                        # one approval, one attempt
+    title = os.path.basename(os.path.abspath(job_dir))
+    remote = f"{title}-{t['sha256'][:8]}.gcode.3mf"
+    l.upload(sliced, "/" + remote)
+    flat, pairs = print_slot(f)
+    task = str(int(time.time()) % 2_000_000_000)          # a fresh number, or the printer may see a repeat of the last job
+    l.command("print", "project_file", {
+        "param": "Metadata/plate_1.gcode", "url": STARTS[p["model"]] + remote, "file": remote, "md5": "",
+        "project_id": task, "profile_id": "0", "task_id": task, "subtask_id": task, "subtask_name": title,
+        "bed_type": "auto", "bed_leveling": True, "auto_bed_leveling": 1, "flow_cali": False, "extrude_cali_flag": 2,
+        "vibration_cali": True, "layer_inspect": False, "timelapse": False,
+        "use_ams": f["unit"] != 254, "ams_mapping": flat, "ams_mapping2": pairs}, timeout=30)
+    return {"started": title, "text": f"{t['printer']} accepted the print, using {f['label']}. Watch the first layer."}
