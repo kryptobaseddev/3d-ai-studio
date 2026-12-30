@@ -1,0 +1,192 @@
+"""The Rust front must answer exactly as Python does. Every route is asked both ways, on the same running engine."""
+import http.client
+import json
+import os
+import signal
+import socket
+import threading
+import time
+
+import pytest
+
+from studio3d.app import front
+from studio3d.app.server import App
+from studio3d.app.web import Feature, Response
+
+pytestmark = pytest.mark.skipif(not front.program(), reason="the Rust engine is not built (bin/build-native)")
+SECRET = "a secret"
+ENDLESS_CLOSED = threading.Event()
+
+
+def endless():
+    try:
+        while True:
+            yield b"x" * 1000
+            time.sleep(0.01)
+    finally:
+        ENDLESS_CLOSED.set()
+
+
+ECHO = Feature("echo", {
+    "* /api/echo/*": lambda r: {"method": r.method, "path": r.path, "query": r.query, "person": r.person, "size": len(r.body),
+                                "sum": sum(r.body) % 65521, "name": r.headers.get("X-File-Name"), "host": r.headers.get("X-Forwarded-Host")},
+    "GET /api/parts": lambda r: Response(b"", "text/plain", stream=(b"part %d\n" % i for i in range(50))),
+    "GET /api/endless": lambda r: Response(b"", "text/plain", stream=endless()),
+    "GET /api/big": lambda r: Response(bytes(range(256)) * 80_000, headers={"Content-Disposition": 'attachment; filename="a b.bin"'}),
+    "GET /api/broken": lambda r: 1 / 0,
+})
+
+
+@pytest.fixture
+def both(tmp_path):
+    app = App(0, str(tmp_path / "out"), str(tmp_path / "downloads"), SECRET)
+    app.features.append(ECHO)
+    threading.Thread(target=app.serve_forever, daemon=True).start()
+    f = front.start(app.server_address[1], SECRET)
+    assert f
+    yield app.server_address[1], f
+    f.close()
+    app.shutdown()
+    app.server_close()
+
+
+def ask(port, method, path, body=None, secret=SECRET, person="ada", **headers):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    h = {"X-Engine-Secret": secret, **({"X-Person": person} if person else {}), **{k.replace("_", "-"): v for k, v in headers.items()}}
+    try:
+        c.request(method, path, body, {k: v for k, v in h.items() if v is not None})
+        r = c.getresponse()
+        kept = {k.lower(): v for k, v in r.getheaders() if k.lower() not in ("date", "server", "connection", "transfer-encoding")}
+        return r.status, kept, r.read()
+    finally:
+        c.close()
+
+
+def same(both, *a, **k):
+    python, f = both
+    x, y = ask(python, *a, **k), ask(f.port, *a, **k)
+    assert x == y, a
+    return y
+
+
+def routes():
+    app_routes = []
+    from studio3d.app.server import load_features
+    for f in load_features():
+        for private, table in ((False, f.routes), (True, f.private)):
+            app_routes += [(private, *key.split(" ", 1)) for key in table]
+    return app_routes
+
+
+# Asking twice gives two answers (a new id, a new key), looks around the network, or takes something away.
+NOT_TWICE = {"/api/account/agent", "/api/printer/discover"}
+
+
+def test_every_route_answers_the_same(both):
+    seen = 0
+    for private, method, path in routes():
+        if path in NOT_TWICE:
+            continue
+        who = {"person": None, "X_Private": "1"} if private else {}
+        path = path.replace("*", "nothing-here")
+        for m in ("GET", "POST") if method == "*" else (method,):
+            same(both, m, path, b"{}" if m != "GET" else None, **who)
+            seen += 1
+    assert seen > 70
+
+
+def test_who_may_ask(both):
+    for path in ("/api/jobs", "/mcp", "/mcp/files/x", "/nothing"):
+        for secret in (None, "", "wrong", SECRET + "x"):
+            assert same(both, "GET", path, secret=secret)[0] == 403
+    assert same(both, "GET", "/api/jobs", person=None)[0] == 401
+    assert same(both, "GET", "/health", secret=None)[0] == 200
+    assert same(both, "POST", "/mcp", b"{}")[0] == 401
+    assert b'"key"' not in same(both, "GET", "/api/maker/claude-key")[2]     # only for the web server itself
+
+
+@pytest.mark.parametrize("path", ["/api/echo/a?x=1&y=%C3%A9&x=2", "/api/echo/caf%C3%A9%20one", "/api/echo/a%2Fb", "/api/echo/%2e%2e/x",
+                                  "/api/echo/a?", "/api/echo/a?b=+%2B&c", "/api/echo//double"])
+def test_addresses_arrive_untouched(both, path):
+    assert same(both, "GET", path)[0] == 200
+
+
+def test_bodies_and_headers_arrive_untouched(both):
+    big = os.urandom(5_000_000)
+    for method, body in (("POST", b""), ("POST", big), ("PUT", b"abc"), ("DELETE", None)):
+        r = json.loads(same(both, method, "/api/echo/x", body, X_File_Name="a%20b.stl", X_Forwarded_Host="nas.local:8765")[2])
+        assert r["size"] == len(body or b"") and r["name"] == "a%20b.stl" and r["host"] == "nas.local:8765"
+
+
+def test_answers_come_back_untouched(both):
+    assert len(same(both, "GET", "/api/big")[2]) == 20_480_000
+    assert same(both, "HEAD", "/api/big")[2] == b""
+    assert same(both, "GET", "/api/parts")[2].count(b"\n") == 50
+    assert same(both, "GET", "/api/broken")[0] == 500
+    assert same(both, "GET", "/api/no-such-thing")[0] == 404
+
+
+def test_pieces_arrive_as_they_are_made_and_stop_when_the_browser_leaves(both):
+    ENDLESS_CLOSED.clear()
+    c = http.client.HTTPConnection("127.0.0.1", both[1].port, timeout=5)
+    c.request("GET", "/api/endless", headers={"X-Engine-Secret": SECRET, "X-Person": "ada"})
+    r = c.getresponse()
+    assert r.read(3000)
+    r.close()
+    c.close()
+    assert ENDLESS_CLOSED.wait(5)
+
+
+def test_a_file_too_big_is_refused(both):
+    for port in (both[0], both[1].port):
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+            s.sendall(b"POST /api/echo/x HTTP/1.1\r\nHost: x\r\nX-Person: a\r\nX-Engine-Secret: " + SECRET.encode()
+                      + b"\r\nContent-Length: 999999999\r\n\r\n")
+            assert b" 413 " in s.recv(200)
+
+
+def test_many_at_once(both):
+    got = []
+    ts = [threading.Thread(target=lambda i=i: got.append(ask(both[1].port, "POST", f"/api/echo/{i}", b"z" * i * 1000)[0])) for i in range(60)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert got == [200] * 60
+
+
+def test_it_comes_back_and_never_outlives_the_app(both):
+    f = both[1]
+    first = f._run
+    os.kill(first.pid, signal.SIGKILL)
+    end = time.monotonic() + 8
+    while time.monotonic() < end and (f._run is first or not f.ready(0.2)):
+        time.sleep(0.05)
+    assert f._run is not first and ask(f.port, "GET", "/api/jobs")[0] == 200
+    f._closed.set()
+    f._run.stdin.close()                       # what the system does when the app is killed
+    assert f._run.wait(5) == 0
+
+
+def test_python_alone_when_it_is_missing_broken_or_switched_off(monkeypatch, tmp_path, capfd):
+    monkeypatch.setenv("STUDIO3D_ENGINE", str(tmp_path / "missing"))
+    assert front.start(1, SECRET) is None
+    bad = tmp_path / "bad"
+    bad.write_text("#!/bin/sh\nexit 3\n")
+    bad.chmod(0o755)
+    monkeypatch.setenv("STUDIO3D_ENGINE", str(bad))
+    assert front.start(1, SECRET) is None
+    monkeypatch.delenv("STUDIO3D_ENGINE")
+    monkeypatch.setenv("STUDIO3D_RUST", "0")
+    assert front.program() is None
+
+
+def test_a_plain_answer_when_python_is_not_there():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        nobody = s.getsockname()[1]
+    f = front.Front(front.program(), nobody, SECRET)
+    try:
+        assert not f.ready(1)
+        status, _, body = ask(f.port, "GET", "/api/jobs")
+        assert status == 503 and "still starting" in json.loads(body)["error"]
+    finally:
+        f.close()

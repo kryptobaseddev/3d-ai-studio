@@ -1,1 +1,2 @@
 .kind-mark { display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 2px 8px; border-radius: 999px; background: var(--sunk); color: var(--soft); font-size: .875rem; font-weight: 500; line-height: 1.4; }
+.tile > .kind-mark { margin: 6px 16px 0; padding: 2px 8px; font-size: .875rem; } @media (max-width: 767px) { .tile > .kind-mark { margin-inline: 12px; } }

@@ -18,7 +18,7 @@ class Place:
         self.notes, self.downloads = os.path.join(out, "_find", "sources"), downloads
 
     def remember(self, upload: str, source: dict) -> None:
-        """Keep creator, licence and page with the model, so credit is never lost."""
+        """Keep creator, license and page with the model, so credit is never lost."""
         keep = {k: source.get(k) for k in ("site", "title", "creator", "page", "licence")}
         os.makedirs(self.notes, exist_ok=True)
         with open(os.path.join(self.notes, upload + ".json"), "w", encoding="utf-8") as f:

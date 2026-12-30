@@ -1,7 +1,7 @@
 """Model files the person downloaded or added, with where they came from when the file says so.
 
 Nothing is guessed: the site comes from the address the browser stored with the download, and the title,
-creator and licence from the 3MF itself (MakerWorld writes them in).
+creator and license from the 3MF itself (MakerWorld writes them in).
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def _origin(path: str) -> dict:
 
 
 def _written_inside(z: zipfile.ZipFile) -> dict:
-    """Title, creator and licence from a 3MF's first lines. The geometry after them can be huge, so it is not read."""
+    """Title, creator and license from a 3MF's first lines. The geometry after them can be huge, so it is not read."""
     try:
         with z.open("3D/3dmodel.model") as f:
             head = f.read(400_000).decode("utf-8", "replace").split("<resources", 1)[0]

@@ -1,4 +1,4 @@
-import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, PaperPlaneTilt, PencilSimple, Printer, SlidersHorizontal, Trash, Wall } from "@phosphor-icons/react";
+import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, PaperPlaneTilt, PencilSimple, Printer, TextT, Trash, Wall } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type ReactNode } from "react";
@@ -7,7 +7,8 @@ import { api, call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { home, jobs, type Job, type Saved, type Slot } from "../../lib/schemas";
 import { Button, ErrorNote, Field, Page, Sheet, Skeleton } from "../../ui";
-import { Menu } from "../../ui/Menu";
+import { Kind } from "../../ui/Kind";
+import { ModelPage } from "../../ui/ModelPage";
 import { useLive } from "../printers/live";
 import { ChangeModel } from "../tools/ChangeModel";
 import { ApprovePrint } from "./Approve";
@@ -46,22 +47,19 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
   const changed = j.changes ? count(j.changes) : 0;
   const look = [...new Set([...j.issues, ...j.warnings])];
   const chosen: [string, ReactNode][] = [
-    ["Printer", j.printer], ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal],
-    ...(j.fins?.fins ? [["Supports", `${j.fins.fins} that snap off`] as [string, ReactNode]] : []),
+    ["Kind", <Kind adjustable={j.adjustable} />], ["Printer", j.printer], ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal],
+    ...(j.fins && (j.fins.fins || j.fins.braces) ? [["Fins", `${[j.fins.fins && `${j.fins.fins} fin${j.fins.fins === 1 ? "" : "s"}`, j.fins.braces && `${j.fins.braces} brace${j.fins.braces === 1 ? "" : "s"}`].filter(Boolean).join(", ")} to snap off`] as [string, ReactNode]] : []),
     ...(changed ? [["Settings", `${changed} changed`] as [string, ReactNode]] : [])];
   return (
-    <Page title={j.name} intro={j.note || undefined} action={<div className="row job-top">
-      <Button icon={<Export size={20} />} onClick={() => setSheet("export")}>Export</Button>
-      <Menu label="More for this print" items={[
-        ...(j.fins?.file !== undefined ? [{ label: "Place fins", icon: <Wall size={20} aria-hidden />, run: () => setSheet("fins") }] : []),
-        { label: "Rename or add a note", icon: <PencilSimple size={20} aria-hidden />, run: () => setSheet("edit") },
-        { label: j.hidden ? "Show in My prints again" : "Hide from My prints", icon: j.hidden ? <Eye size={20} aria-hidden /> : <EyeSlash size={20} aria-hidden />, run: () => void tidy.hide.run() },
-        { label: "Delete", icon: <Trash size={20} aria-hidden />, danger: true, run: tidy.ask }]} /></div>}>
-      {tidy.sheet}
-      {sheet === "fins" && <Suspense fallback={null}><PlaceFins job={j} onClose={() => setSheet(undefined)} done={refetch} /></Suspense>}
-      <div className="split job">
-        <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/files/${id}/print.stl?view=${j.made}`} bed={j.printer === "A1" ? 256 : 320} /></Suspense></div>
-        <div className="stack">
+    <ModelPage back={{ to: "/prints", label: "My prints" }} name={j.name} note={j.note || undefined} actions={[
+      { label: "Edit", icon: <PencilSimple size={20} aria-hidden />, run: () => void navigate({ to: "/print", search: { job: id } }) },
+      { label: j.hidden ? "Show" : "Hide", icon: j.hidden ? <Eye size={20} aria-hidden /> : <EyeSlash size={20} aria-hidden />, busy: tidy.hide.busy, run: () => void tidy.hide.run() },
+      { label: "Delete", icon: <Trash size={20} aria-hidden />, danger: true, run: tidy.ask },
+      { label: "Export", icon: <Export size={20} aria-hidden />, run: () => setSheet("export") },
+      ...(j.fins?.file !== undefined ? [{ label: "Place fins", icon: <Wall size={20} aria-hidden />, run: () => setSheet("fins") }] : [])]}
+      view={<Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/files/${id}/print.stl?view=${j.made}`} bed={j.printer === "A1" ? 256 : 320} /></Suspense>}>
+          {tidy.sheet}
+          {sheet === "fins" && <Suspense fallback={null}><PlaceFins job={j} onClose={() => setSheet(undefined)} done={refetch} /></Suspense>}
           {j.waiting && <ApprovePrint job={j} ask={j.waiting} done={refetch} />}
           <section className="card">
             <h2>{j.slice.sliced ? "Ready to print" : "One step left"}</h2>
@@ -83,13 +81,11 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
           </section>
           <section className="card">
             <dl className="chosen">{chosen.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-            <div className="row"><ChangeModel from={`print:${id}`} /><Link className="btn" to="/print" search={{ job: id }}><SlidersHorizontal size={20} aria-hidden /><span>Change print choices</span></Link></div>
+            <div className="row"><ChangeModel from={`print:${id}`} /><Button icon={<TextT size={20} />} onClick={() => setSheet("edit")}>Name and note</Button></div>
           </section>
-        </div>
-      </div>
       {sheet === "edit" && <Edit j={j} onClose={() => setSheet(undefined)} />}
       {sheet === "export" && <ExportSheet j={j} onClose={() => setSheet(undefined)} />}
-    </Page>
+    </ModelPage>
   );
 }
 

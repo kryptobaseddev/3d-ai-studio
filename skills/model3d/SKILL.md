@@ -123,7 +123,7 @@ issue persists across two passes, do NOT repeat the fix — **escalate**: switch
 fundamentally different construction (decompose into sub-parts, hull/loft for blobby
 forms, change the proportion anchor).
 
-For a fresh, frame-isolated, STRONGER judgement, delegate scoring to the **design-critic**
+For a fresh, frame-isolated, STRONGER judgment, delegate scoring to the **design-critic**
 subagent (it runs on a strong model, renders + critiques blind, fuses the kernel metrics,
 and returns a rubric score + fixes, with a `ship`/`revise`/`escalate`/`reject` verdict).
 

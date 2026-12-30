@@ -15,6 +15,7 @@ from ..profiles import config_dir
 # the chat always uses the newest Opus. This one is for when Claude's list can't be read; chat.server.ts has the same
 KNOWN = {"id": "claude-opus-5-6", "name": "Claude Opus 5.6"}
 _newest: dict[str, tuple[float, dict]] = {}          # by key hash
+BLENDER_MCP = "mcp-for-blender@2.7.1"
 SERVICES = {"claude": "ANTHROPIC_API_KEY", "meshy": "MESHY_API_KEY", "thingiverse": "THINGIVERSE_TOKEN"}
 PREFIX = {"claude": "sk-ant-", "meshy": "msy_", "thingiverse": ""}
 
@@ -120,10 +121,18 @@ def save(service: str, key: str) -> dict:
 
 
 def set_blender(on: bool) -> dict:
+    """Work in the person's open Blender window too. Switching it on puts the add-on in by itself. -> status, with `said`"""
+    from . import extras
+    said = None
+    if on and os.environ.get("BLENDER_HOST", "localhost") in ("localhost", "127.0.0.1", "::1") and not os.environ.get("STUDIO3D_BLENDER_MCP"):
+        said = extras.test_blender()
+        if not said["ok"]:
+            said = extras.add_on()
+            on = said["ok"]
     cfg = _load()
     cfg["blender"] = bool(on)
     _save(cfg)
-    return status()
+    return {**status(), **({"said": said} if said else {})}
 
 
 def get(service: str) -> str | None:
@@ -136,15 +145,19 @@ def blender_command() -> list[str] | None:
         return json.loads(raw)
     if shutil.which("mcp-for-blender"):
         return ["mcp-for-blender"]
-    return ["uvx", "mcp-for-blender@2.7.1"] if shutil.which("uvx") else None
+    from . import engines
+    tool = engines.uv()
+    return [tool, "tool", "run", BLENDER_MCP] if tool else None
 
 
 def status() -> dict:
+    from . import engines, extras
     return {
         "claude": {"connected": bool(get("claude")),
                    "needs": "a Claude API key from platform.claude.com (paid per use)"},
         "meshy": {"connected": bool(get("meshy")), "optional": True,
                   "needs": "a Meshy API key, which needs their Pro plan. Best for faces, animals and characters"},
         "blender": {"connected": bool(_load().get("blender")) and bool(blender_command()), "optional": True,
-                    "needs": "Blender with the MCP for Blender add-on running, plus uv on this computer"},
+                    "needs": "the person's own Blender, open, and its switch on in Settings", "engine": engines.status(),
+                    "app": bool(extras.blender_app()) or os.environ.get("BLENDER_HOST", "localhost") not in ("localhost", "127.0.0.1", "::1")},
     }
