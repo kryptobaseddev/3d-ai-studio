@@ -326,7 +326,8 @@ def test_design_becomes_a_model_with_sliders_and_keeps_its_settings(world):
     assert "text" in said(use(world, chat, "find_design", id="name_sign"))
     m = kinds(use(world, chat, "use_design", id="name_sign", settings={"text": "Ada"}), "model")[0]
     assert m["ready"], m["checks"]
-    p = m["params"][0]
+    assert m["params"][0]["name"] == "text" and m["params"][0]["value"] == "Ada"            # every setting is there, not only sizes
+    p = next(p for p in m["params"] if p["type"] == "number")
     code, r = call(world, "/api/maker/adjust", {"chat": chat, "params": {p["name"]: (p["value"] + p["max"]) / 2}})
     assert code == 200 and r["version"] == 2 and r["size_mm"] != m["size_mm"]
     use(world, chat, "use_design", id="name_sign", settings={"text": "Bob"})
