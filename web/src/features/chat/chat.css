@@ -9,7 +9,7 @@
 .send { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer; transition: transform .15s var(--ease), opacity .2s; }
 .send:active { transform: scale(.94); } .send:disabled { background: var(--sunk); color: var(--soft); cursor: default; }
 .attached { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 4px; }
-.attached li { position: relative; } .attached img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--r); } .attached span { display: block; padding: 10px 40px 10px 12px; background: var(--sunk); border-radius: var(--r); }
+.attached li { position: relative; } .attached img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--r); } .attached span { display: flex; align-items: center; gap: 8px; max-width: 260px; overflow-wrap: anywhere; padding: 10px 40px 10px 12px; background: var(--sunk); border-radius: var(--r); }
 .attached button { position: absolute; top: -10px; right: -10px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--surface); background: var(--ink); color: var(--bg); cursor: pointer; }
 
 .make { width: 100%; height: calc(100dvh - var(--top) - var(--tabs)); display: grid; grid-template-columns: minmax(0, 760px); justify-content: center; }
@@ -74,3 +74,8 @@
 @media (prefers-reduced-motion: no-preference) { .dock { animation: dock .25s var(--ease); } }
 @keyframes dock { from { transform: translateX(24px); opacity: 0; } }
 a.model-line { color: inherit; text-decoration: none; }
+.add-way { position: relative; } .add-way input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .add-way > svg { flex: none; color: var(--accent-ink); }
+.mine .file { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.finds ul { list-style: none; display: grid; gap: 12px; } .finds li { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.finds li > span { display: grid; min-width: 0; overflow-wrap: anywhere; } .finds small, .finds .lic { color: var(--soft); font-size: .9375rem; }
+.finds :is(img, .blank) { display: grid; place-items: center; width: 72px; height: 72px; object-fit: cover; border-radius: var(--r); background: var(--sunk); }

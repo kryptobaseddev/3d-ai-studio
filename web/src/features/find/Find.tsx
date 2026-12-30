@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { call, load } from "../../lib/api";
+import { modelFile } from "../../lib/files";
 import { useAction } from "../../lib/hooks";
 import { Button, Choices, ErrorNote, Page, Skeleton } from "../../ui";
 import { TokenForm } from "./Connect";
@@ -97,7 +98,7 @@ function Arrivals() {
   const [added, setAdded] = useState<Download[]>([]);
   const [since] = useState(() => Date.now() / 1000);
   const [all, setAll] = useState(false);
-  const add = useAction(async (f?: File) => { if (f) { const d = await call(Download, "/api/find/add", f); setAdded((o) => [d, ...o.filter((x) => x.file !== d.file)]); } });
+  const add = useAction(async (f?: File) => { if (f) { const d = await call(Download, "/api/find/add", await modelFile(f, true)); setAdded((o) => [d, ...o.filter((x) => x.file !== d.file)]); } });
   const drop = useRef(add.run);
   drop.current = add.run;
   useEffect(() => {
@@ -113,7 +114,7 @@ function Arrivals() {
     <section className={files.some(isNew) ? "stack has-new" : "stack"}>
       <div className="find-head">
         <div><h2>Your downloads</h2></div>
-        <label className="btn"><UploadSimple size={20} aria-hidden />{add.busy ? "Adding" : "Add a file"}<input type="file" accept=".stl,.3mf,.obj,.ply,.glb,.zip" disabled={add.busy} onChange={(e) => { void add.run(e.target.files?.[0]); e.target.value = ""; }} /></label>
+        <label className="btn"><UploadSimple size={20} aria-hidden />{add.busy ? "Adding" : "Add a file"}<input type="file" disabled={add.busy} onChange={(e) => { void add.run(e.target.files?.[0]); e.target.value = ""; }} /></label>
       </div>
       <ErrorNote>{add.error}</ErrorNote>
       <ul className="find-files" aria-live="polite">{shown.map((d) => <DownloadCard key={d.where + d.file} d={d} fresh={isNew(d)} />)}</ul>
