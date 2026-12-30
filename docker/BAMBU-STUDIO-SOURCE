@@ -1,0 +1,7 @@
+This folder holds Bambu Studio 02.09.02.62 by Bambu Lab, unchanged, under the GNU Affero General Public License, version 3.
+The license is in the file LICENSE beside this one.
+
+Source code of this version: https://github.com/bambulab/BambuStudio/tree/v02.09.02.62
+Built and packed by LinuxServer.io, version v02.09.02.62-ls183: https://github.com/linuxserver/docker-bambustudio
+
+Bambuly starts it as a separate program to slice models. Bambuly's own code is under the MIT license.

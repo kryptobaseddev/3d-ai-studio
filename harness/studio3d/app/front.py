@@ -12,7 +12,7 @@ import threading
 import time
 import urllib.request
 
-from ..spools import rust
+from .. import rust
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 

@@ -302,9 +302,14 @@ impl Catalog {
         v.as_object().cloned()
     }
 
-    /// The maker's temperatures and drying for a line. A brand alone means its plain PLA, PETG and so on.
+    /// The maker's temperatures and drying for a line.
     pub fn advice(&self, brand: &Value, line: &Value, material: &Value) -> Option<&Value> {
-        let want = words(&format!("{} {}", or_text(brand), or_text(line)));
+        self.advice_for(&format!("{} {}", or_text(brand), or_text(line)), &or_text(material))
+    }
+
+    /// The same for a filament named in words, brand first. A brand alone means its plain PLA, PETG and so on.
+    pub fn advice_for(&self, name: &str, material: &str) -> Option<&Value> {
+        let want = words(name);
         let (brand, rest) = want.split_once(' ').unwrap_or((&want, ""));
         let set = |s: &str| {
             s.split(' ')
@@ -312,8 +317,7 @@ impl Catalog {
                 .map(String::from)
                 .collect::<BTreeSet<_>>()
         };
-        let (rest, material) = (set(rest), or_text(material));
-        let plain = words(&material);
+        let (rest, plain) = (set(rest), words(material));
         let mine = || {
             self.advice
                 .iter()
@@ -399,7 +403,7 @@ fn entry(b: &Brand, l: &Line, c: &Obj, grams: Value) -> Obj {
 }
 
 /// A filament's name as plain words: letters, numbers and +, with "plus" read as + and "Bambu Lab" as Bambu.
-fn words(s: &str) -> String {
+pub fn words(s: &str) -> String {
     let s = s.to_lowercase().replace("bambu lab", "bambu");
     let is_word = |c: char| c.is_alphanumeric() || c == '_';
     let mut plain = String::new();

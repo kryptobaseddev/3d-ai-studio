@@ -79,10 +79,28 @@ pub fn round(v: f64, places: usize) -> f64 {
     format!("{v:.places$}").parse().unwrap_or(v)
 }
 
-/// `f"{v:g}"`, for the sizes used here
+/// `f"{v:g}"`: six figures at most, and no zeros at the end
 pub fn short(v: f64) -> String {
-    let whole = if v.abs() < 1.0 { 1 } else { v.abs().log10() as usize + 1 };
-    round(v, 6usize.saturating_sub(whole)).to_string()
+    if v == 0.0 || !v.is_finite() {
+        return v.to_string();
+    }
+    let sci = format!("{v:.5e}");
+    let (digits, power) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let power: i32 = power.parse().unwrap_or(0);
+    let trim = |s: &str| match s.contains('.') {
+        true => s.trim_end_matches('0').trim_end_matches('.').to_string(),
+        false => s.to_string(),
+    };
+    if (-4..6).contains(&power) {
+        trim(&format!("{v:.*}", (5 - power) as usize))
+    } else {
+        format!(
+            "{}e{}{:02}",
+            trim(digits),
+            if power < 0 { '-' } else { '+' },
+            power.abs()
+        )
+    }
 }
 
 /// `repr(s)`
@@ -121,4 +139,25 @@ pub fn ascii_json(v: &Value) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_read_as_python_writes_them() {
+        for (v, s) in [
+            (230.0, "230"),
+            (0.95, "0.95"),
+            (0.0123456789, "0.0123457"),
+            (1234567.0, "1.23457e+06"),
+            (0.00001, "1e-05"),
+            (-0.5, "-0.5"),
+            (999999.5, "1e+06"),
+        ] {
+            assert_eq!(short(v), s);
+        }
+        assert_eq!((round(2.675, 2), round(0.25, 1)), (2.67, 0.2));
+    }
 }

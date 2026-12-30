@@ -13,6 +13,8 @@ import os
 import time
 from functools import lru_cache
 
+from .. import rust
+from ..rust import either
 from . import settings
 
 SLICER = ("process", "filament")
@@ -109,6 +111,9 @@ class Setup:
 
     def __init__(self, printer: str, material: str = "PLA", goal: str = "everyday", brand: str | None = None):
         base = settings.profiles_dir()
+        if base and rust.on():                              # it needs only to know which
+            vars(self).update(printer=printer, material=material, goal=goal, brand=brand)
+            return
         if not base:
             raise FileNotFoundError("Changing single settings needs Bambu Studio on the computer that runs this app.")
         self.printer, self.material = settings.printer(printer), material.upper()
@@ -226,6 +231,7 @@ def _clean(s: Setup, kind: str, key: str, v) -> str:
     return out + "%" if share or (e["type"] == "percent" and str(s.value(kind, key, "stock") or "%").endswith("%")) else out
 
 
+@either
 def check(s: Setup, changes: dict | None) -> dict:
     """{changes, said, warnings}: values ready for the slicer, what changed in words, and what to watch for."""
     clean, said = {k: {} for k in KINDS}, []
@@ -290,8 +296,11 @@ def _warnings(s: Setup, c: dict) -> list[str]:
     return out
 
 
+@either
 def listing(s: Setup, changes: dict | None = None, every: bool = False, search: str = "", kind: str | None = None) -> list[dict]:
     """Settings with their value now, the usual value, Bambu's, and how far they may go."""
+    if kind is not None and kind not in KINDS:
+        raise ValueError(f"settings are {' or '.join(KINDS)}, not {kind!r}")
     c = check(s, changes)["changes"]
     words = search.lower().split()
     rows = []
@@ -343,6 +352,7 @@ def _path() -> str:
     return os.path.join(config_dir(), "print-settings.json")
 
 
+@either
 def saved() -> dict:
     try:
         with open(_path(), encoding="utf-8") as f:
@@ -358,6 +368,7 @@ def _write(d: dict) -> None:
     os.replace(_path() + ".new", _path())
 
 
+@either
 def save(name: str, printer: str, material: str, goal: str, changes: dict, brand: str | None = None) -> dict:
     """Save or replace a set. The five versions before are kept for undo."""
     name = " ".join(str(name).split())[:60]
@@ -373,6 +384,7 @@ def save(name: str, printer: str, material: str, goal: str, changes: dict, brand
     return {"name": name, **now, "said": got["said"], "warnings": got["warnings"], "can_undo": bool(old)}
 
 
+@either
 def undo(name: str) -> dict:
     d = saved()
     if not d.get(name, {}).get("before"):
@@ -383,6 +395,7 @@ def undo(name: str) -> dict:
     return {"name": name, **first, "can_undo": bool(rest)}
 
 
+@either
 def forget(name: str) -> None:
     d = saved()
     if d.pop(name, None) is None:
@@ -390,6 +403,7 @@ def forget(name: str) -> None:
     _write(d)
 
 
+@either
 def recall(name: str) -> dict:
     d = saved().get(name)
     if not d:
