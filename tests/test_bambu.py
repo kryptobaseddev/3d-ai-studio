@@ -379,6 +379,34 @@ def test_controls_check_state_and_wait_for_the_printer(fake):
         printer.control("Small", "cancel")
 
 
+def test_heating_and_moving_stay_inside_limits(fake):
+    for bad in (("nozzle", 500), ("bed", 130), ("nozzle", True), ("move", {"axis": "X", "mm": 50}), ("fan", {"fan": "side", "percent": 50}),
+                ("gcode", "M104 S300")):
+        with pytest.raises(ValueError):
+            printer.hands_on("Small", *bad)
+    assert fake.got == []
+    printer.hands_on("Small", "nozzle", 200)
+    printer.hands_on("Small", "bed", 0)
+    printer.hands_on("Small", "move", {"axis": "Z", "mm": 10})
+    assert [g["param"].strip() for g in fake.got[:2]] == ["M104 S200", "M140 S0"] and "G1 Z-10.0 F900" in fake.got[2]["param"]
+    assert ("Small", "nozzle") in printer._cooling and ("Small", "bed") not in printer._cooling
+    printer.hands_on("Small", "load", [0, 1])
+    assert fake.got[-1]["target"] == 1 and fake.got[-1]["slot_id"] == 1
+    fake.push({"command": "push_status", "gcode_state": "RUNNING"})
+    printer.link("Small").wait_change(1, 5)
+    with pytest.raises(PrinterError, match="print is over"):
+        printer.hands_on("Small", "nozzle", 200)
+
+
+def test_newer_printers_get_the_newer_commands(fake):
+    save(fake, "Big", model="h3c")
+    fake.report.update(fun=hex(1 << 32 | 1 << 38 | 1 << 39)[2:], device={"extruder": {"state": 0x11, "info": []}, "airduct": {"modeCur": 0}})
+    for a in (("nozzle", 220), ("bed", 60), ("fan", {"fan": "side", "percent": 50}), ("home", None), ("move", {"axis": "Y", "mm": -1})):
+        printer.hands_on("Big", *a)
+    assert [g["command"] for g in fake.got] == ["set_nozzle_temp", "set_bed_temp", "set_fan", "back_to_center", "xyz_ctrl"]
+    assert fake.got[0]["extruder_index"] == 1 and fake.got[2]["speed"] == 50 and fake.got[4]["dir"] == -1
+
+
 def test_set_filament(fake):
     printer.set_filament("Small", 0, 0, "petg", "#aabbcc")
     assert fake.got[0]["tray_color"] == "AABBCCFF" and fake.got[0]["tray_info_idx"] == "GFG99"
