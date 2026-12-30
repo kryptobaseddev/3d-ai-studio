@@ -147,7 +147,8 @@ def _prepare(req: Request) -> dict:
         path = shutil.copy(hit[0]["path"], req.app.uploads)     # kept, so settings can be changed later
     with req.app.lock:
         return pipeline.prepare(path, d["printer"], d["material"], d["goal"], pull=d.get("pull"),
-                                fins=bool(d.get("fins", True)), out=req.app.out, brand=d.get("brand"))
+                                fins=bool(d.get("fins", True)), out=req.app.out, brand=d.get("brand"),
+                                changes=d.get("changes"), saved=d.get("saved"))
 
 
 def _request(req: Request) -> dict:

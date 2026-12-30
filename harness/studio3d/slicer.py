@@ -203,8 +203,8 @@ def _parse_gcode_text(text: str, material: str) -> dict:
             out["filament_g"] = round(vol_mm3 / 1000.0 * _DENSITY.get(material.upper(), 1.24), 2)
     # print time
     for pat in (r"estimated printing time \(normal mode\)\s*=\s*(.+)",
+                r"total estimated time:\s*(.+?)[;\n]",       # with heating and preparation, as Bambu Studio shows it
                 r"model printing time:\s*(.+?)[;\n]",
-                r"total estimated time:\s*(.+?)[;\n]",
                 r";TIME:(\d+)"):
         m = re.search(pat, text)
         if m:
