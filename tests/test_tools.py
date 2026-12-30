@@ -1,0 +1,402 @@
+"""The design tools: every one builds, moving parts really move, and nothing leaks out of the app."""
+import json
+import os
+import sys
+import threading
+import urllib.error
+import urllib.request
+import wave
+import zipfile
+from collections import deque
+
+import numpy as np
+import pytest
+import trimesh
+from PIL import Image, ImageDraw
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "harness"))
+
+from studio3d import tools as T  # noqa: E402
+from studio3d.app import auth  # noqa: E402
+from studio3d.app.server import App  # noqa: E402
+from studio3d.easy import pipeline, settings  # noqa: E402
+from studio3d.tools import core, shapes as S  # noqa: E402
+
+MODELS = [t.id for t in T.TOOLS.values() if t.makes == "model"]
+
+
+@pytest.fixture(scope="session")
+def fx(tmp_path_factory):
+    d = tmp_path_factory.mktemp("fx")
+    im = Image.new("RGB", (400, 400), "white")
+    g = ImageDraw.Draw(im)
+    g.ellipse((70, 110, 330, 370), fill="#f4a62a")
+    g.polygon([(90, 190), (110, 40), (200, 130)], fill="#f4a62a")
+    g.polygon([(310, 190), (290, 40), (200, 130)], fill="#f4a62a")
+    g.ellipse((130, 190, 170, 240), fill="#202020")
+    g.ellipse((230, 190, 270, 240), fill="#202020")
+    im.save(d / "cat.png")
+    (d / "logo.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="90" height="90" rx="12" '
+                                'fill="#1144aa"/><path d="M45 15 A30 30 0 1 1 44.9 15 Z M45 30a15 15 0 1 0 .1 0z" fill="#fff"/></svg>')
+    t = np.arange(16000) / 8000
+    with wave.open(str(d / "a.wav"), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000)
+        w.writeframes((np.sin(t * 2000) * np.abs(np.sin(t * 5)) * 20000).astype("<i2").tobytes())
+    egg = trimesh.creation.icosphere(subdivisions=3, radius=30)
+    egg.apply_scale([1, .8, 1.2])
+    egg.export(d / "egg.stl")
+    trimesh.creation.capsule(height=130, radius=13).apply_transform(
+        trimesh.transformations.rotation_matrix(np.pi / 2, [0, 1, 0])).export(d / "worm.stl")
+    painted(d / "painted.3mf")
+    return d
+
+
+def painted(path):
+    b = trimesh.creation.box((30, 30, 30)).subdivide().subdivide().subdivide()
+    vs = "".join('<vertex x="%g" y="%g" z="%g"/>' % tuple(v) for v in b.vertices)
+    ts = "".join('<triangle v1="%d" v2="%d" v3="%d"%s/>' % (*f, ' paint_color="8"' if c[2] > 14.9 else "")
+                 for f, c in zip(b.faces, b.triangles_center))
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("3D/3dmodel.model", '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+                   f'<resources><object id="1" type="model"><mesh><vertices>{vs}</vertices><triangles>{ts}</triangles></mesh></object>'
+                   '</resources><build><item objectid="1"/></build></model>')
+        z.writestr("Metadata/project_settings.config", json.dumps({"filament_colour": ["#FFFFFF", "#FF0000"]}))
+
+
+def example(t, fx):
+    """The least a person must fill in."""
+    file = {"image": "cat.png", "svg": "logo.svg", "audio": "a.wav",
+            "model": {"make_flexi": "worm.stl", "split_colors": "painted.3mf"}.get(t.id, "egg.stl")}
+    p = {q.name: str(fx / file[q.type]) if q.type in core.FILES else q.default for q in t.params if q.required or q.type == "image"}
+    return {**p, **{"make_flexi": {"joints": 3}, "make_holder": {"tall": 140}}.get(t.id, {})}
+
+
+def solids(tool, **p):
+    """{piece name: solid}, each centred in x and y with its bottom at 0."""
+    out = {}
+    for x in T.build(tool, p)[2].parts:
+        out[x.piece] = S.join(out[x.piece], x.solid) if x.piece in out else x.solid
+    return {k: S.center(v) for k, v in out.items()}
+
+
+def hit(a, b):
+    return (a ^ b).volume()
+
+
+# ---- every tool
+
+@pytest.mark.parametrize("tid", MODELS)
+def test_every_tool_makes_solid_parts_that_fit_a_printer(tid, fx):
+    t, _, b = T.build(tid, example(T.get(tid), fx))
+    pieces = {}
+    for x in b.parts:
+        m = S.to_trimesh(x.solid)
+        assert m.is_watertight and m.volume > .05, x.name
+        pieces.setdefault(x.piece, []).append(m.bounds)
+    for k, bs in pieces.items():
+        bs = np.array(bs)
+        size = bs[:, 1].max(0) - bs[:, 0].min(0)
+        assert abs(bs[:, 0, 2].min()) < 1e-3, f"{k} floats"
+        assert any(S.fits(size, q["bed"]) for q in settings.PRINTERS.values()), f"{k} is {size}"
+
+
+def test_selling_tools_answer(fx):
+    r = T.make("print_cost", {"grams": 100, "hours": 0.05, "spool_price": 20, "minutes": 0, "extras": 0, "printer_price": 0,
+                              "power_price": 0, "waste": 0, "margin": 50})
+    assert r["numbers"] == {"cost": 2.0, "price": 4.0}
+    r = T.make("shop_profit", {"price": 20, "shipping_paid": 0, "shipping_cost": 0, "cost": 5})
+    assert r["numbers"]["fees"] == pytest.approx(.2 + .25 + 20 * .095) and r["numbers"]["keep"] == pytest.approx(12.65)
+    r = T.make("listing_text", {"item": "Dragon keychain"})["numbers"]
+    assert r["title_length"] <= 140 and len(r["tags"]) <= 13 and all(len(x) <= 20 for x in r["tags"])
+    assert T.make("sales_plan", {})["steps"]
+
+
+def test_every_tool_has_a_picture_and_plain_settings():
+    for t in T.TOOLS.values():
+        assert t.makes == "answer" or os.path.isfile(core.picture_path(t.id)), t.id
+        names = {p.name for p in t.params}
+        for p in t.params:
+            assert set(p.show_if or {}) <= names and p.label, (t.id, p.name)
+            if p.type in ("number", "integer", "choice"):
+                assert p.read(p.default) == p.default, (t.id, p.name)
+    json.dumps(T.catalog())
+
+
+# ---- moving parts
+
+def screws_on(male, female, zs):
+    """Turning finds a free position at each height, and pulling straight up at that turn is blocked."""
+    for z in zs:
+        over = [hit(male, female.rotate((0, 0, a)).translate((0, 0, z))) for a in range(0, 360, 15)]
+        assert min(over) < .02, f"jams at {z}: {min(over):.2f}"
+        assert max(over) > 1, f"slips at {z}"
+
+
+@pytest.mark.parametrize("size", ["M8", "M12", "M20"])
+def test_nut_turns_on_its_bolt(size):
+    p = solids("bolt", size=size, length=40)
+    top = p["bolt"].bounding_box()[5]
+    screws_on(p["bolt"], p["nut"], [top - 25, top - 20.3])
+
+
+def test_jar_lid_screws_down_flat():
+    p = solids("screw_jar", width=60, height=30)
+    jar, lid = p["jar"], p["lid"].rotate((180, 0, 0))
+    lid = lid.translate((0, 0, -lid.bounding_box()[2]))
+    screws_on(jar, lid, [30.05, 32, 35])
+
+
+def test_box_lid_presses_on():
+    p = solids("lidded_box", width=70, height=30)
+    lid = p["lid"].rotate((180, 0, 0))
+    lo = lid.bounding_box()[2]
+    top = p["box"].bounding_box()[5]
+    turned = [lid.rotate((0, 0, a)).mirror(m) for a in (0, 180) for m in ((1, 0, 0), (0, 1, 0))]
+    assert min(hit(p["box"], x.translate((0, 0, top - lo - 6))) for x in turned) < .5
+
+
+def test_hinge_opens_and_shuts_without_fusing():
+    parts = {x.name: x.solid for x in T.build("hinged_box", {"width": 60, "depth": 40, "height": 24})[2].parts}
+    base, lid = parts["base"], parts["lid"]
+    h = 24 / 2 + 2
+    y = base.bounding_box()[1] + 40 + 2 * 2 + 6.5 / 2 + 1.2           # the axis stands off the box by half a barrel
+    for a in (0, 30, 60, 90, 120, 150):
+        assert hit(base, about(lid, y, h, a)) < .3, a
+    assert hit(base, about(lid, y, h, 180)) < .1
+    assert hit(base, about(lid, y, h, 178)) > 3                       # the catch has to click over
+    assert len(S.join(base, lid).decompose()) == 2
+    assert hit(base, lid.translate((0, 3, 0))) > 1                    # and it cannot be pulled off
+
+
+def about(s, y, z, a):
+    return s.translate((0, -y, -z)).rotate((a, 0, 0)).translate((0, y, z))
+
+
+def test_drawers_slide_in():
+    p = solids("drawers", drawers=2)
+    cab = p["cabinet"].rotate((90, 0, 0))
+    b = cab.bounding_box()
+    d = p["drawer 1"]
+    box = d.bounding_box()
+    room = []
+    for flip in (0, 180):
+        c = S.center(cab.rotate((0, 0, flip)))
+        for y in np.arange(-14, 14, 1.0):
+            for z in (2.2, 2.5, 3):
+                if hit(c, d.translate((0, y, z))) == 0 and (c.bounding_box()[1] - 1 < y + box[4] and y + box[4] < c.bounding_box()[4]):
+                    room.append((flip, y, z))
+    assert room, (b, box)
+
+
+@pytest.mark.parametrize("magnets", [False, True])
+def test_grid_bin_drops_into_its_base(magnets):
+    b = solids("grid_bin", what="bin", columns=2, rows=1, height=3, magnets=magnets)["main"]
+    base = solids("grid_bin", what="base", columns=2, rows=1, magnets=magnets)["main"]
+    z = base.bounding_box()[5] - 4.65
+    assert hit(base, b.translate((0, 0, z + .02))) < .01
+    assert S.size(b)[:2] == pytest.approx((83.5, 41.5), abs=.05)
+    assert hit(base, b.translate((3, 0, z))) > 1
+
+
+def test_grid_bins_stack():
+    b = solids("grid_bin", columns=1, rows=1, height=3, dividers=1)["main"]
+    assert hit(b, b.translate((0, 0, 21.05))) < .1
+
+
+def test_sword_slides_out_then_catches():
+    parts = [x for x in T.build("space_sword", {"segment": 80, "sections": 4})[2].parts if x.name.startswith("blade")]
+    blades = [x.solid for x in parts]
+    for a, b in zip(blades, blades[1:]):
+        assert hit(a, b) == 0
+        assert hit(a, b.translate((0, 0, 60))) < .01
+        assert hit(a, b.translate((0, 0, 74))) > 1
+
+
+def test_flexi_pieces_are_loose_but_cannot_come_apart():
+    for p in ({"shape": "fish", "joints": 4}, {"shape": "snake", "joints": 8, "length": 180}):
+        body = next(x.solid for x in T.build("flexi", {**p, "face": False})[2].parts)
+        bits = sorted(body.decompose(), key=lambda q: q.bounding_box()[0])
+        assert len(bits) == p["joints"] + 1
+        for a, b in zip(bits, bits[1:]):
+            for way in ((1, 0, 0), (0, 0, 1), (0, 0, -1)):
+                assert max(hit(a, b.translate(tuple(d * w for w in way))) for d in (1, 2, 3)) > .5, way
+            assert hit(a, b.translate((.2, 0, 0))) == 0
+
+
+@pytest.mark.parametrize("seed", [1, 7])
+def test_maze_can_be_solved_but_not_pulled_open(seed):
+    p = solids("maze_box", inside=22, height=50, level=2, seed=seed, hint=False)
+    tube, sleeve = p["maze"], p["sleeve"].rotate((180, 0, 0))
+    sleeve = sleeve.translate((0, 0, -sleeve.bounding_box()[2] + 6))              # resting on the grip: closed
+    core_d = 22 + 2 * 1.6 + 4
+    pin = sleeve ^ S.cyl(core_d + .3, sleeve.bounding_box()[5] - 6 - 3)
+    assert 0 < pin.volume() < 60
+    turn, lift = 4, 1.5
+    top = int(np.ceil((tube.bounding_box()[5] - pin.bounding_box()[2]) / lift)) + 1
+    free = lambda a, z: hit(tube, pin.rotate((0, 0, a * turn)).translate((0, 0, z * lift))) < .02
+    n = 360 // turn
+    start = next(a for a in range(n) if free(a, 0) and hit(tube, sleeve.rotate((0, 0, a * turn))) < .05)
+    seen, todo = {(start, 0)}, deque([(start, 0)])
+    while todo and max(z for _, z in seen) < top:
+        a, z = todo.popleft()
+        for q in (((a + 1) % n, z), ((a - 1) % n, z), (a, z + 1), (a, z - 1)):
+            if q not in seen and 0 <= q[1] <= top and free(*q):
+                seen.add(q)
+                todo.append(q)
+    assert max(z for _, z in seen) == top, "no way out"
+    assert not all(free(start, z) for z in range(top)), "it just pulls open"
+
+
+def test_split_pieces_add_up_and_fit(fx):
+    p = {"model": str(fx / "egg.stl"), "how": "count", "across": 2, "high": 2, "deep": 1, "peg": 5}
+    parts = T.build("split_model", p)[2].parts
+    egg = S.load_model(str(fx / "egg.stl"))[0]
+    pieces = [x.solid for x in parts if x.name.startswith("piece")]
+    pegs = [x for x in parts if x.name == "peg"]
+    assert len(pieces) == 4 and pegs
+    assert egg.volume() * .95 < sum(x.volume() for x in pieces) < egg.volume()
+    big = T.build("split_model", {"model": str(fx / "egg.stl"), "tall": 600})[2].parts
+    assert len(big) > 4 and all(S.fits(S.size(x.solid), settings.PRINTERS["a1"]["bed"]) for x in big)
+
+
+def test_qr_sign_matches_the_code():
+    import segno
+    parts = T.build("qr_sign", {"link": "https://example.com/hello", "caption": "", "mount": "flat"})[2].parts
+    ink = next(x.solid for x in parts if x.color == "#111111" or "code" in x.name.lower())
+    b = ink.bounding_box()
+    flat = ink.slice((b[2] + b[5]) / 2)
+    best = 0
+    for e in "lmqh":
+        m = np.array([list(r) for r in segno.make("https://example.com/hello", error=e, micro=False, boost_error=False).matrix]) > 0
+        x0, y0, x1, y1 = flat.bounds()
+        s = (x1 - x0) / len(m)
+        got = np.array([[not (flat ^ S.rect(.05, .05).translate((x0 + (c + .5) * s, y1 - (r + .5) * s))).is_empty()
+                         for c in range(len(m))] for r in range(len(m))])
+        best = max(best, (got == m).mean())
+    assert best == 1
+
+
+# ---- helpful with mistakes
+
+@pytest.mark.parametrize("tool,params,says", [
+    ("name_sign", {}, "needed"), ("name_sign", {"text": "Hi", "height": 9999}, "must be from"), ("name_sign", {"txt": "Hi"}, "no setting"),
+    ("name_sign", {"text": "Hi", "base_color": "red"}, "colour like"), ("nmae_sign", {}, "no tool called"),
+    ("magnet", {"image": "/etc/passwd"}, "use a"), ("magnet", {"image": "/nope/x.png"}, "not found"), ("name_sign", {"text": "Hi", "height": "nan"}, "number"),
+    ("spacer", {"outside": 10, "hole": 10}, "smaller than the outside")])
+def test_mistakes_get_a_plain_answer(tool, params, says):
+    with pytest.raises(ValueError, match=says):
+        T.build(tool, params)
+
+
+def test_find_understands_plain_words():
+    for q, want in (("a box with a hinged lid", "hinged_box"), ("cookie cutter", "cookie_cutter"), ("wall mount for tools pegboard", "pegboard"),
+                    ("photo that glows lithophane", "lithophane"), ("nut and bolt", "bolt"), ("cut my model into pieces", "split_model")):
+        assert want in [t["id"] for t in T.find(q)[:3]], (q, [t["id"] for t in T.find(q)[:5]])
+    assert len(T.find()) == len(T.TOOLS)
+
+
+# ---- files
+
+def test_make_then_change(tmp_path):
+    r = T.make("name_keychain", {"text": "Mia"}, out=str(tmp_path))
+    assert r["name"] == "mia-name-keychain"
+    for f in ("stl", "3mf", "glb", "preview"):
+        assert os.path.getsize(os.path.join(r["dir"], r["files"][f])) > 500
+    r2 = T.make(None, {"text": "Leo"}, out=str(tmp_path), change=r["name"])
+    assert r2["dir"] == r["dir"] and r2["params"]["text"] == "Leo" and r2["params"]["font"] == r["params"]["font"]
+    with pytest.raises(FileNotFoundError):
+        T.make(None, {}, out=str(tmp_path), change="../" + r["name"])
+
+
+def test_colour_3mf_keeps_each_part_in_its_filament(tmp_path):
+    r = T.make("name_keychain", {"text": "Mia"}, out=str(tmp_path))
+    with zipfile.ZipFile(os.path.join(r["dir"], "model.3mf")) as z:
+        cfg = z.read("Metadata/model_settings.config").decode()
+        assert z.read("3D/3dmodel.model").count(b"<item ") == 1
+    assert 'key="extruder" value="1"' in cfg and 'key="extruder" value="2"' in cfg
+    m = trimesh.load(os.path.join(r["dir"], "model.3mf"))
+    assert m.extents == pytest.approx(r["size_mm"], abs=.1)
+
+
+def test_print_step_leaves_a_plate_of_pieces_alone(tmp_path):
+    r = T.make("lidded_box", {"width": 50}, out=str(tmp_path / "d"))
+    (tmp_path / "up").mkdir()
+    path = tmp_path / "up" / core.hand_over(r["dir"], str(tmp_path / "up"))
+    plan = pipeline.prepare(str(path), out=str(tmp_path / "jobs"), do_slice=False)
+    assert plan["size_mm"] == pytest.approx(r["size_mm"], abs=.2) and plan["fins"]["fins"] == 0
+    trimesh.creation.box((20, 20, 5)).export(path)                    # another file under the old name is a normal model again
+    assert not pipeline.is_laid_out(str(path))
+
+
+# ---- the app and agents
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<title>app</title>")
+    monkeypatch.setenv("STUDIO3D_WEB", str(web))
+    auth._fails.clear()
+    s = App(0, str(tmp_path / "out"), str(tmp_path))
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    who = auth.sign_in(auth.new_code(), "test")
+
+    def req(path, body=None, headers=None, signed_in=True):
+        h = {"X-App": "1", **({"Cookie": f"{auth.COOKIE}={who}"} if signed_in else {}), **(headers or {})}
+        data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{s.server_address[1]}{path}", data=data, headers=h), timeout=60) as x:
+                return x.status, x.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+    yield req
+    s.shutdown()
+    s.server_close()
+
+
+def test_app_makes_a_model_from_an_uploaded_picture(app, fx, tmp_path):
+    assert app("/api/tools", signed_in=False)[0] == 401
+    c = json.loads(app("/api/tools")[1])
+    assert len(c["tools"]) == len(T.TOOLS) and isinstance(c["tools"][0]["keywords"], list)
+    assert app("/api/tools/picture?id=name_sign")[1][:4] == b"RIFF"
+    up = json.loads(app("/api/tools/upload", (fx / "cat.png").read_bytes(), {"X-File-Name": "..%2Fcat.png"})[1])["upload"]
+    code, body = app("/api/tools/make", {"tool": "charm", "params": {"image": up}, "name": "charm"})
+    assert code == 200, body
+    assert str(tmp_path) not in body.decode()                         # no paths leave this computer
+    r = json.loads(body)
+    assert (tmp_path / "out" / "_uploads" / r["upload"]).exists()
+    for f in r["files"].values():
+        assert app(f"/api/tools/file?name={r['name']}&file={f}")[0] == 200
+    for n, f in ((r["name"], "design.json"), (r["name"], "../../_uploads/" + up), ("..", "model.stl"), ("nope", "model.stl")):
+        assert app(f"/api/tools/file?name={n}&file={f}")[0] == 404
+    assert app("/api/tools/make", {"tool": "charm", "params": {"image": "/etc/x.png"}})[0] == 400
+    assert app("/api/tools/upload", b"x", {"X-File-Name": "a.html"})[0] == 400
+
+
+def test_app_prints_one_piece_and_answers_sums(app):
+    r = json.loads(app("/api/tools/make", {"tool": "lidded_box", "params": {"width": 50}})[1])
+    up = json.loads(app("/api/tools/piece", {"name": r["name"], "file": r["files"]["pieces"][0]})[1])["upload"]
+    assert up.startswith(r["name"])
+    assert app("/api/tools/piece", {"name": r["name"], "file": "../../x"})[0] == 400
+    r = json.loads(app("/api/tools/make", {"tool": "print_cost", "params": {}})[1])
+    assert r["result"]["Cost"].startswith("$")
+
+
+def test_agents_use_the_tools_and_the_person_sees_the_result(app, tmp_path, monkeypatch):
+    from studio3d.app import mcp_http
+    srv = mcp_http._load()
+    monkeypatch.setattr(srv, "APP_OUT", str(tmp_path / "out"))
+    names = {t["name"] for t in srv.TOOLS}
+    assert {"design_tools", "design_tool_details", "design_make"} <= names
+    assert "bolt" in srv.call_tool("design_tools", {"query": "nut and bolt"})
+    assert '"length"' in srv.call_tool("design_tool_details", {"id": "bolt"})
+    text, pic = srv.call_tool("design_make", {"tool": "spacer", "params": {"outside": 30}, "name": "foot"})
+    assert json.loads(text["text"])["size_mm"][0] == 30 and pic["mimeType"] == "image/png"
+    again = srv.call_tool("design_make", {"change": "foot", "params": {"height": 5}})[0]
+    assert json.loads(again["text"])["size_mm"] == [30, 30, 5]
+    with pytest.raises(RuntimeError, match="smaller"):
+        srv.call_tool("design_make", {"tool": "spacer", "params": {"hole": 20}})
+    assert [d["id"] for d in json.loads(app("/api/designs")[1])["designs"] if d["id"] == "foot"]
+    assert app("/api/designs/picture?id=foot")[1][:4] == b"\x89PNG"
+    assert json.loads(app("/api/designs/use", {"id": "foot"})[1]) == {"upload": "foot.stl"}

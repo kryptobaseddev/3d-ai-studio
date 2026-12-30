@@ -149,6 +149,8 @@ def hinged_box(p):
         roll = S.cyl(pin, ln, seg=48).rotate((0, 90, 0)).translate((x0, 0, H))
         # the arm slopes up from the wall, so it prints without support
         arm = M.batch_hull([roll, S.box(ln, .8, max(H - .5 - max(.2, H - pin * 1.6 - 1), .5), z=max(.2, H - pin * 1.6 - 1)).translate((x0 + ln / 2, side * (away + .8), 0))])
+        # keep the arm under the rim, or it holds the other half open
+        arm -= S.box(W * 2, 40, 40, z=H - .05).translate((0, side * (away - .4 + 20), 0))
         if i < n - 1:
             arm = join(arm, cone(0).translate((x0 + ln - .01, 0, H)))
         if i:
@@ -241,8 +243,8 @@ def screw_jar(p):
 
 
 @tool("drawers", "Drawer unit", "home", "A cabinet with sliding drawers, for the desktop or screwed under it.",
-      [pick("mount", "Where it goes", "desk", [("desk", "On the desk"), ("under", "Screwed under a desk")]), num("width", "Drawer inside width", 120, 40, 290), num("depth", "Drawer inside depth", 130, 40, 290), num("height", "Drawer inside height", 35, 12, 120),
-       whole("drawers", "Drawers", 2, 1, 6), num("wall", "Wall", 2, 1.2, 4, step=.2), num("gap", "Sliding gap", .5, .2, 1.2, step=.05, advanced=True), words("labels", "Labels", "", 120, help="One for each drawer, with | between them."), FONT, *colors("#343a40", "#f8f9fa"),
+      [pick("mount", "Where it goes", "desk", [("desk", "On the desk"), ("under", "Screwed under a desk")]), num("width", "Drawer inside width", 100, 40, 290), num("depth", "Drawer inside depth", 110, 40, 290), num("height", "Drawer inside height", 35, 12, 120),
+       whole("drawers", "Drawers", 2, 1, 6), num("wall", "Wall", 2, 1.2, 4, step=.2), num("gap", "Sliding gap", .5, .2, 1.2, step=.05, advanced=True), words("labels", "Labels", "", 120, help="One for each drawer, with | between them."), FONT, *colors("#8d99ae", "#f8f9fa"),
        color("drawer_color", "Drawer colour", "#fca311")],
       "under desk cabinet storage tower slide rail pull", ("Under-Desk Drawer Maker", "Storage Tower Builder"))
 def drawers(p):

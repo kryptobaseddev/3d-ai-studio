@@ -339,7 +339,10 @@ def make_holder(p):
         rim = float(z.min())
         if rim - deep < 1.2:
             need = (deep + 1.2) / max(rim, .1)
-            raise ValueError(f"the model is not big enough for that hole. Resize it to about {H * max(need, (d + 4) / min(W, D)):.0f} mm tall and try again")
+            need = max(need, (d + 4) / min(W, D))
+            if need > 6:                         # the rim runs over an edge, so its height says nothing
+                raise ValueError("the top of the model is too narrow for that hole. Make the model bigger, move the hole, or pick something smaller to hold")
+            raise ValueError(f"the model is not big enough for that hole. Resize it to about {H * need:.0f} mm tall and try again")
         cut = S.cyl(d, H + 10, z=rim - deep).translate((p.across, p.back, 0))
         notes.append(f"The hole is {d:g} mm wide and {deep:.1f} mm deep.")
     out = s - cut

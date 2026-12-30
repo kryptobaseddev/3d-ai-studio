@@ -20,7 +20,7 @@ def write(meshes: list, folder: str, slug: str) -> dict:
     for i, (m, x) in enumerate(meshes):
         g = m.copy()
         g.visual = trimesh.visual.TextureVisuals(material=trimesh.visual.material.PBRMaterial(
-            baseColorFactor=_hex_to_rgba(x.color), metallicFactor=0.0, roughnessFactor=0.7))
+            baseColorFactor=_linear(x.color), metallicFactor=0.0, roughnessFactor=0.7))
         scene.add_geometry(g, geom_name=f"{i + 1} {x.name}")
     scene.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))   # GLB is Y-up
     scene.export(path("model.glb"))
@@ -37,6 +37,12 @@ def write(meshes: list, folder: str, slug: str) -> dict:
             trimesh.util.concatenate(ms).export(path(n))
             files["pieces"].append(n)
     return files
+
+
+def _linear(color: str) -> list[float]:
+    """glTF wants linear light, not the usual screen values; without this colours look washed out."""
+    c = np.array(_hex_to_rgba(color)[:3], float) / 255
+    return [*np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4), 1.0]
 
 
 def color_3mf(meshes: list, path: str, title: str) -> None:

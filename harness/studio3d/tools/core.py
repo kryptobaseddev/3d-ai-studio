@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import trimesh
 
-from ..easy import settings
+from ..easy import pipeline, settings
 from ..spec import slugify
 from . import shapes as S
 
@@ -244,30 +244,37 @@ def lay_out(parts: list, gap: float = 6.0) -> None:
         lo, hi = next(iter(boxes.values()))
         move = {next(iter(groups)): (-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])}
     else:
+        beds = [q["bed"] for q in settings.PRINTERS.values()]
+        widest = max(h[0] - l[0] for l, h in boxes.values()) + gap
         area = sum((h[0] - l[0] + gap) * (h[1] - l[1] + gap) for l, h in boxes.values())
-        row_w = max(min(math.sqrt(area) * 1.25, 240), max(h[0] - l[0] for l, h in boxes.values()) + gap)
-        x = y = row = 0.0
-        move = {}
-        for k in sorted(boxes, key=lambda k: -(boxes[k][1][1] - boxes[k][0][1])):
-            lo, hi = boxes[k]
-            w, d = hi[0] - lo[0], hi[1] - lo[1]
-            if x and x + w > row_w:
-                x, y, row = 0.0, y + row + gap, 0.0
-            move[k] = (x - lo[0], y - lo[1], -lo[2])
-            x, row = x + w + gap, max(row, d)
-        span_x = max(boxes[k][1][0] + move[k][0] for k in boxes)
-        span_y = max(boxes[k][1][1] + move[k][1] for k in boxes)
-        move = {k: (m[0] - span_x / 2, m[1] - span_y / 2, m[2]) for k, m in move.items()}
+        first = max(min(math.sqrt(area) * 1.25, 240), widest)
+        tries = [_rows(boxes, w, gap) for w in (first, *(max(w, widest) for w in (150, 200, 250, 300)))]
+        fits = [t for t in tries if any(max(t[1]) <= b[0] - 6 for b in beds)]
+        move = min(fits, key=lambda t: max(t[1]))[0] if fits else tries[0][0]
     for k, g in groups.items():
         for x in g:
             x.solid = x.solid.translate(move[k])
 
 
+def _rows(boxes: dict, row_w: float, gap: float) -> tuple[dict, tuple]:
+    x = y = row = 0.0
+    move = {}
+    for k in sorted(boxes, key=lambda k: -(boxes[k][1][1] - boxes[k][0][1])):
+        lo, hi = boxes[k]
+        w, d = hi[0] - lo[0], hi[1] - lo[1]
+        if x and x + w > row_w:
+            x, y, row = 0.0, y + row + gap, 0.0
+        move[k] = (x - lo[0], y - lo[1], -lo[2])
+        x, row = x + w + gap, max(row, d)
+    span = [max(boxes[k][1][i] + move[k][i] for k in boxes) for i in (0, 1)]
+    return {k: (m[0] - span[0] / 2, m[1] - span[1] / 2, m[2]) for k, m in move.items()}, span
+
+
 def make(tool_id: str, params: dict | None = None, out: str = "output/tools", name: str | None = None,
          change: str | None = None) -> dict:
-    """Build a design and write its files. ``change`` is the folder of an earlier design to adjust."""
+    """Build a design and write its files. ``change`` names an earlier design in ``out`` to adjust."""
     if change:
-        with open(os.path.join(change, "design.json"), encoding="utf-8") as f:
+        with open(os.path.join(folder_of(out, change), "design.json"), encoding="utf-8") as f:
             old = json.load(f)
         tool_id = tool_id or old["tool"]
         if tool_id != old["tool"]:
@@ -291,6 +298,12 @@ def make(tool_id: str, params: dict | None = None, out: str = "output/tools", na
     shutil.rmtree(os.path.join(folder, "parts"), ignore_errors=True)
     meshes = [(S.to_trimesh(x.solid), x) for x in b.parts]
     files = export.write(meshes, folder, slug)
+    mark = os.path.join(folder, "model.stl.as-is")
+    if t.group == "change" and len({x.piece for x in b.parts}) == 1 and t.id != "make_flexi":
+        if os.path.exists(mark):                 # the person's own model: the app may turn it to its best side
+            os.remove(mark)
+    else:
+        pipeline.keep_as_laid(mark[:-6])
     whole_mesh = trimesh.util.concatenate([m for m, _ in meshes])
     size = [round(float(v), 1) for v in whole_mesh.extents]
     warnings = list(b.warnings)
@@ -319,3 +332,37 @@ def make(tool_id: str, params: dict | None = None, out: str = "output/tools", na
 def _title(t: Tool, p: dict) -> str:
     label = next((p[k] for k in ("name", "text", "title") if isinstance(p.get(k), str) and p.get(k)), "")
     return f"{label[:30]} {t.id}".strip()
+
+
+# ---- finding designs again
+
+def folder_of(out: str, name: str) -> str:
+    """An earlier design by its name. Never leaves ``out``."""
+    d = os.path.join(out, name or "")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name or "") or not os.path.isdir(d):
+        raise FileNotFoundError(f"there is no design called {name!r}")
+    return d
+
+
+def file_path(out: str, name: str, file: str) -> str:
+    """One of the files make() wrote."""
+    if not re.fullmatch(r"(model\.(stl|3mf|glb)|preview\.png|photo\.jpg|parts/\d\d-[a-z0-9-]+\.stl)", file or ""):
+        raise ValueError("unknown file")
+    return os.path.join(folder_of(out, name), file)
+
+
+def picture_path(tool_id: str) -> str:
+    return os.path.join(os.path.dirname(__file__), "data", "pictures", f"{tool_id}.webp")
+
+
+def hand_over(folder: str, uploads: str) -> str:
+    """Copy a design to the app's print screen."""
+    with open(os.path.join(folder, "design.json"), encoding="utf-8") as f:
+        name = json.load(f)["name"] + ".stl"
+    for end in ("", ".as-is"):
+        a, b = os.path.join(folder, "model.stl" + end), os.path.join(uploads, name + end)
+        if os.path.exists(a):
+            shutil.copyfile(a, b)
+        elif os.path.exists(b):
+            os.remove(b)
+    return name
