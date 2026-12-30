@@ -53,8 +53,6 @@ DEFAULT_PROFILE = "fdm_0.4"
 
 # routing categories
 CATEGORIES = ("mechanical", "functional", "organic", "decorative", "hybrid")
-# generation engines
-ENGINES = ("csg", "generative", "auto")
 
 
 def slugify(text: str, maxlen: int = 48) -> str:
@@ -66,9 +64,7 @@ def slugify(text: str, maxlen: int = 48) -> str:
 class ModelSpec:
     """Structured description of a model to fabricate.
 
-    The agent fills this in from the user's prompt + images. ``engine`` selects
-    the fabrication path; ``csg`` is the default local, manifold-by-construction
-    path and ``generative`` routes to a hosted text/image-to-3D backend.
+    ``script`` is the design, written against the DSL and run in the sandbox.
     """
 
     prompt: str
@@ -76,9 +72,8 @@ class ModelSpec:
     description: str = ""
     category: str = "mechanical"
     style: str = "clean"      # artistic style: clean|realistic|cartoonish|chibi|anime|low-poly|geometric
-    engine: str = "auto"
 
-    # geometry intent (agent-authored CSG script lives here when engine==csg)
+    # geometry intent (agent-authored CSG script lives here)
     script: str | None = None
     # parameters surfaced for the UI / future re-parameterization
     parameters: dict[str, Any] = field(default_factory=dict)
@@ -107,8 +102,6 @@ class ModelSpec:
             self.name = slugify(self.prompt)
         if self.category not in CATEGORIES:
             raise ValueError(f"category must be one of {CATEGORIES}, got {self.category!r}")
-        if self.engine not in ENGINES:
-            raise ValueError(f"engine must be one of {ENGINES}, got {self.engine!r}")
         if self.printer_profile not in PRINTER_PROFILES:
             raise ValueError(
                 f"printer_profile must be one of {list(PRINTER_PROFILES)}, got {self.printer_profile!r}"
@@ -117,15 +110,6 @@ class ModelSpec:
     @property
     def profile(self) -> dict[str, float | str]:
         return PRINTER_PROFILES[self.printer_profile]
-
-    @property
-    def resolved_engine(self) -> str:
-        """Resolve ``auto`` to a concrete engine from the category."""
-        if self.engine != "auto":
-            return self.engine
-        if self.category in ("organic",):
-            return "generative"
-        return "csg"
 
     @property
     def slug(self) -> str:

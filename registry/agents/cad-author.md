@@ -1,6 +1,6 @@
 ---
 name: cad-author
-description: Authors a studio3d CSG DSL geometry script (Python) from a ModelSpec, builds the model via the studio3d harness, and iterates until it is watertight, manifold, and print-ready. Use for the geometry-authoring step of the model3d pipeline for mechanical/functional parts.
+description: Authors a studio3d CSG DSL geometry script (Python) from a ModelSpec, builds the model via the studio3d harness, and iterates until it is watertight, manifold, and print-ready. Use for the geometry-authoring step for mechanical/functional parts.
 tools: Read, Write, Edit, Bash
 model: inherit
 skills: cad-authoring, print-readiness
@@ -21,7 +21,6 @@ for the design rules). Everything is in millimeters; Z is up; the build plate is
    studio3d styles <style>                        # head_body_ratio, eye_size_mult,
                                                   # feature_exaggeration, facet_level, fillet
    ```
-   Or `studio3d plan brief <design.json>` for the brief straight from the plan.
 0b. **Ground in the DFAM/CSG knowledge base** before writing geometry — query the
    local domain-RAG for the rules and proven recipe for what you're building (this is
    capability-enabling, not just error-prevention):
@@ -34,7 +33,7 @@ for the design rules). Everything is in millimeters; Z is up; the build plate is
    ops. **Parameterize every key dimension** by reading it from the injected `P` dict
    with a sensible default — `wall = P.get("wall", 2.0)`, `hole_d = P.get("hole_d", 4.5)`
    — NOT magic numbers. This is what makes the model **forever-editable**: the user
-   (or `studio3d tweak --set hole_d=5`) changes one knob and regenerates deterministically.
+   (or `gen-script --params '{"hole_d": 5}'`) changes one knob and regenerates deterministically.
    The bundle ships `model.py` + `params.json`, so a hardcoded dimension is a defect.
    For organic/figure models, **author by proportion**: define a head-unit `H` from the
    reference recipe and express every part's size/position as a multiple of `H` (per
@@ -52,8 +51,8 @@ for the design rules). Everything is in millimeters; Z is up; the build plate is
      `multicolor_union(partA, partB, …)` instead of `+`. The result is ONE watertight solid
      with per-FACE colors; the exporter writes an AMS-ready 3MF (per-triangle color groups)
      and a colored GLB. Example: `multicolor_union(body.paint("#8d6e63"),
-     eyes.paint("#fff"), beak.paint("#e8a33b"))`. Use this whenever the design plan lists
-     per-part `colors`.
+     eyes.paint("#fff"), beak.paint("#e8a33b"))`. Use this whenever parts have
+     their own colors.
    Apply print-safe construction while modeling:
    - walls ≥ 0.8 mm (FDM 0.4), features ≥ 0.4 mm, pins ≥ 5 mm (or filleted),
    - base chamfer for elephant's foot, teardrop/≥2 mm horizontal holes,

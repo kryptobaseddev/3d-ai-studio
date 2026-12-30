@@ -25,5 +25,5 @@ zxing-cpp>=3.0        # reading barcodes in photos of a filament box
 # external tool (not pip): Blender (headless Workbench) for multi-view renders;
 # the render step falls back to matplotlib if `blender` is not on PATH.
 
-# dev/test only (not installed by the plugin bootstrap):
+# dev/test only (not installed with the app):
 #   pytest>=8.0

@@ -10,7 +10,7 @@ recognizable and on-style instead of lumpy guesses:
   with the essential silhouette cues, numeric proportions (by head-unit H / total T),
   and a CSG construction recipe. This is what makes the owl look like an owl.
 
-These are the "known references packaged with the plugin" — the agent looks up the
+These are the "known references packaged with the app" — the agent looks up the
 subject + style before authoring, and the design-critic scores the render against
 the subject's silhouette cues.
 """

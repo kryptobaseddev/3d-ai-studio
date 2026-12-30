@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "3d-studio-registry": {
-      "command": "python3",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/server.py"],
-      "env": {}
-    }
-  }
-}

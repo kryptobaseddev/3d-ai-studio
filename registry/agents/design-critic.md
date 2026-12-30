@@ -23,7 +23,7 @@ fresh, skeptical reader: assume nothing from the script, judge only the renders
 
 ## Procedure
 1. **Get the ground truth.** Pull the packaged reference for the subject and the
-   style params (or read them from the plan):
+   style params:
    ```bash
    studio3d reference <subject> --style <style>   # silhouette cues, numeric proportions
                                                   # by head-unit H, eye_rule, print_constraints

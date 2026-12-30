@@ -223,27 +223,6 @@ def test_profile_roundtrip_in_tmp_xdg(tmp_path, monkeypatch):
     assert P.active_profile().multicolor_capable is True
 
 
-# ---------------------------------------------------------------- history
-
-def test_git_history_single_bundle_no_root_dotgit(tmp_path):
-    from studio3d import history as H
-    out = str(tmp_path / "out")
-    os.makedirs(out)
-    bundle = os.path.join(out, "thing")
-    os.makedirs(bundle)
-    open(os.path.join(bundle, "model.stl"), "w").write("v1")
-    open(os.path.join(out, "manifest.json"), "w").write("{}")
-    sha1 = H.commit_bundle(bundle, "rev1")
-    open(os.path.join(bundle, "model.stl"), "w").write("v2-changed")
-    sha2 = H.commit_bundle(bundle, "rev2")
-    assert sha1 and sha2 and sha1 != sha2
-    log = H.history(out, bundle="thing")
-    assert len(log) == 2
-    # isolated store: no stray .git at the output root (never touches user VCS)
-    assert not os.path.exists(os.path.join(out, ".git"))
-    assert os.path.isdir(os.path.join(out, ".studio3d-history"))
-
-
 # ---------------------------------------------------------------- import + modify
 
 def test_load_mesh_import_and_modify(tmp_path):
@@ -282,26 +261,3 @@ def test_design_brief_merges_reference_and_style():
     assert b["have_reference"] and b["reference"]["subject"] == "owl"
     assert b["style_params"] is not None
     assert b["eye_rule"]  # _meta guidance present
-
-
-# ---------------------------------------------------------------- design plan
-
-def test_design_plan_new_validates_and_bridges_to_spec():
-    from studio3d.design_plan import DesignPlan
-    plan = DesignPlan.new(subject="owl", name="owl", style="cartoonish",
-                          category="organic", dimensions_mm={"height": 88},
-                          colors=[{"hex": "#8d6e63", "name": "body", "part": "body"}])
-    assert plan.validate() == []           # schema-valid
-    spec = plan.to_spec(script="result = sphere(d=30)")
-    assert spec.style == "cartoonish" and spec.category == "organic"
-    assert spec.color == "#8d6e63" and spec.name == "owl"
-
-
-def test_design_plan_roundtrip(tmp_path):
-    from studio3d.design_plan import DesignPlan
-    p = DesignPlan.new(subject="vase", name="vase", style="clean",
-                       category="decorative", dimensions_mm={"height": 120})
-    path = tmp_path / "vase.design.json"
-    p.save(str(path))
-    loaded = DesignPlan.load(str(path))
-    assert loaded.validate() == [] and loaded.name == "vase"
