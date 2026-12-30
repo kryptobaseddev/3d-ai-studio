@@ -1,6 +1,6 @@
 import { toolDefinition, type AnyTool, type ContentPart, type JSONSchema, type ModelMessage } from "@tanstack/ai";
 import { Show } from "../../features/chat/show";
-import { engine, engineRaw } from "../engine.server";
+import { engine, EngineAway, engineBack, engineRaw } from "../engine.server";
 import type { Person } from "../rights";
 
 interface Toolbox { system: string; tools: { name: string; description: string; input_schema: JSONSchema }[] }
@@ -24,14 +24,28 @@ export async function toolbox(chat: string, who: Person): Promise<{ system: stri
   };
 }
 
-async function ask(who: Person, body: object, signal?: AbortSignal, on?: (e: News) => void): Promise<{ parts: ContentPart[]; error: boolean }> {
+const UNCLEAR = "The connection to the engine was lost while this was running, so it is unclear if it finished. Look first at what is there now. Repeat it only if it "
+  + "clearly didn't happen. If it cost money or told a printer to do something, ask the person before you repeat it.";
+
+/** Runs a tool once. When the engine goes away in the middle, the tool may have done its work, so this never calls it failed: it waits for the
+ * engine and asks how that call ended. If this server stops too, the call stays open in the chat and `settled` asks after the restart. */
+async function ask(who: Person, body: { chat: string; call?: string; [more: string]: unknown }, signal?: AbortSignal, on?: (e: News) => void): Promise<{ parts: ContentPart[]; error: boolean }> {
+  for (let b: object = body, n = 0; n < 5; n++) {
+    try { return await once(who, b, signal, on); } catch (e) { if (!(e instanceof EngineAway)) throw e; }
+    if (!(await engineBack(signal))) break;
+    b = { chat: body.chat, call: body.call, again: true };
+  }
+  return { error: true, parts: [{ type: "text", content: UNCLEAR }] };
+}
+
+async function once(who: Person, body: object, signal?: AbortSignal, on?: (e: News) => void): Promise<{ parts: ContentPart[]; error: boolean }> {
   const r = await engineRaw("/api/maker/tool", { for: who, body, signal });
-  for await (const e of lines<News>(r)) {
+  for await (const e of lines<News>(r, signal)) {
     if (e.type !== "result") { if (e.type !== "waiting") on?.(e); continue; }
     const { content, error } = e as Answer;
     return { error, parts: content.map((c): ContentPart => (c.type === "text" ? { type: "text", content: c.text } : { type: "image", source: { type: "url", value: c.url } })) };
   }
-  throw new Error("The engine stopped before this finished.");
+  throw new EngineAway("The engine stopped before this finished.");
 }
 
 /** The tool calls at the end of a chat that have no answer, because the app stopped while they ran. */
@@ -63,10 +77,13 @@ export function endedWithShow(messages: readonly ModelMessage[]) {
   return answers.length > 0 && JSON.stringify(answers[0]!.content).includes(SHOWN);
 }
 
-async function* lines<T>(r: Response): AsyncGenerator<T> {
+async function* lines<T>(r: Response, signal?: AbortSignal): AsyncGenerator<T> {
   let rest = "";
   const text = new TextDecoder();
-  for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+  const chunks = (r.body as unknown as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]();
+  for (;;) {
+    const { done, value: chunk } = await chunks.next().catch((e) => { throw signal?.aborted ? e : new EngineAway("The engine stopped before this finished."); });
+    if (done) return;
     const parts = (rest + text.decode(chunk, { stream: true })).split("\n");
     rest = parts.pop()!;
     for (const p of parts) if (p) yield JSON.parse(p) as T;

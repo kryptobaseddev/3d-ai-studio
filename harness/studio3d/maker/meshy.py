@@ -6,8 +6,10 @@ printed from a texture, and it costs 10 credits more. https://docs.meshy.ai/en/a
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -49,8 +51,40 @@ def balance() -> int | None:
         return None
 
 
+# ---- the moment between paying and having the task's number written down. An update must not fall into it
+
+_lock, _held, _paying, _paid = threading.Lock(), False, 0, float("-inf")
+
+
+def hold(on: bool) -> None:
+    """While on, nothing new is paid for: the app is about to be replaced by a newer one."""
+    global _held
+    with _lock:
+        _held = on
+
+
+def unfinished() -> bool:
+    with _lock:
+        return _paying > 0 or time.monotonic() - _paid < 3        # the answer is on its way to the chat's own files
+
+
+@contextlib.contextmanager
+def paying():
+    """Around every call that spends credits, until what it gave back is kept."""
+    global _paying, _paid
+    with _lock:
+        if _held:
+            raise RuntimeError("The app is being updated, so nothing was sent to Meshy or charged. Try again in a minute.")
+        _paying += 1
+    try:
+        yield
+    finally:
+        with _lock:
+            _paying, _paid = _paying - 1, time.monotonic()
+
+
 def start(photo: str | None, words: str | None) -> str:
-    """Spends credits. Never retried here: a lost reply may still have been charged."""
+    """Spends credits: call it inside `paying`. Never retried here: a lost reply may still have been charged."""
     body: dict = {"ai_model": "latest", "should_texture": False, "target_formats": ["glb"],
                   "should_remesh": True, "target_polycount": 200_000}
     if photo:
@@ -64,7 +98,7 @@ def start(photo: str | None, words: str | None) -> str:
 
 
 def start_picture(words: str, photo: str | None = None) -> str:
-    """Spends credits: a new picture, or a changed one."""
+    """Spends credits, inside `paying`: a new picture, or a changed one."""
     body: dict = {"ai_model": PICTURE_MODEL, "prompt": words[:2000], "aspect_ratio": "1:1", "background": "opaque"}
     if photo:
         with open(photo, "rb") as f:

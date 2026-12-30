@@ -27,6 +27,8 @@ import sys
 import tempfile
 import textwrap
 
+from . import helper
+
 # Modules an authored script is allowed to import (most aren't needed because
 # the DSL is injected, but math/numpy are handy for procedural geometry).
 _ALLOWED_IMPORTS = {
@@ -220,7 +222,7 @@ def run_script_text(code: str, timeout: float = 30.0, cpu_seconds: int = 25,
             "NUMEXPR_NUM_THREADS": "1",
         })
         try:
-            proc = subprocess.run(
+            proc = helper.run(
                 [sys.executable, "-c", runner],
                 capture_output=True, text=True, timeout=timeout,
                 env=env, cwd=td,

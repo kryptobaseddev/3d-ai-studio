@@ -10,6 +10,7 @@ import types
 
 import pytest
 
+from studio3d.app import work
 from studio3d.app.features import updates
 from studio3d.easy import printer
 from test_app import pytestmark as needs_web, serving
@@ -129,8 +130,56 @@ def test_waits_for_everything_that_must_not_be_cut_off(quiet, tmp_path, monkeypa
     t = threading.Timer(60, print)
     t.start()
     monkeypatch.setitem(printer._cooling, ("H3C", "bed"), t)
-    assert "heating" in updates.waiting_for(main)
+    assert updates.waiting_for(main) is None                              # it still goes off, after the restart
     t.cancel()
+    with work.holding(main.lock):
+        assert main.lock.locked() and updates.waiting_for(main) is None   # done again after the restart
+    with main.lock:
+        assert "model" in updates.waiting_for(main)
+
+
+def test_waits_until_a_paid_order_is_written_down(quiet, tmp_path, monkeypatch):
+    """From Meshy taking the order until its number is in the chat's file: cut off there, the credits would be lost."""
+    from studio3d.app.server import Workspace
+    from studio3d.maker import extras, keys, meshy, tools
+    main, seen, sent = Workspace(str(tmp_path / "out")), [], []
+
+    def http(method, path, payload=None):
+        if method == "POST":
+            sent.append(path)
+            seen.append(updates.waiting_for(main))
+            return {"id": "task-1"}
+        if path.endswith("balance"):
+            return {"balance": 100}
+        assert kept[-1]["task"] == "task-1" and len(kept) == len(sent)     # written down before anything else is asked
+        raise RuntimeError("enough")
+    kept = []
+
+    def emit(**e):
+        if e["type"] == "task":
+            seen.append(updates.waiting_for(main))
+            kept.append(e)
+    monkeypatch.setattr(meshy, "_http", http)
+    monkeypatch.setattr(extras, "call", lambda *a: seen.append(updates.waiting_for(main)) or [])
+    keys.save("meshy", "msy_test_1")
+    w = tools.Work(str(tmp_path / "chats"), "c", main.out, emit, wait_for_yes=False, may_spend=lambda: True)
+    orders = [("sculpt", {"words": "a round owl", "longest_mm": 60}), ("make_picture", {"words": "a round owl"})]
+    for name, inputs in orders:
+        with pytest.raises(RuntimeError, match="enough"):
+            w.run(name, inputs)
+    w.run("use_extra", {"service": "meshy", "tool": "remesh_model", "inputs": {"id": "1"}})
+    assert seen == ["Meshy to take an order"] * 5
+    assert updates.waiting_for(main) == "Meshy to take an order"          # a moment longer, until the chat has it
+    monkeypatch.setattr(meshy, "_paid", float("-inf"))
+    assert updates.waiting_for(main) is None                              # not for the minutes Meshy works
+    updates._hold(True)
+    try:
+        for name, inputs in [*orders, ("use_extra", {"service": "meshy", "tool": "remesh_model", "inputs": {"id": "1"}})]:
+            with pytest.raises(RuntimeError, match="nothing was sent"):
+                w.run(name, inputs)
+        assert len(sent) == 2 and len(seen) == 5
+    finally:
+        updates._hold(False)
 
 
 def test_nothing_starts_while_it_is_replaced(quiet, tmp_path):

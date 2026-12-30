@@ -179,7 +179,7 @@ def _make_ready(app, d: dict) -> dict:
         path = app.upload_path(d["upload"])
     else:
         raise ValueError("pick a model first")
-    with app.lock:
+    with work.holding(app.lock):
         return pipeline.prepare(path, d["printer"], d["material"], d["goal"], pull=d.get("pull"),
                                 fins=bool(d.get("fins", True)), out=app.out, brand=d.get("brand"),
                                 changes=d.get("changes"), saved=d.get("saved"), into=into, own_fins=d.get("own_fins"), one_color=bool(d.get("one_color")))

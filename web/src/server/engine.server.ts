@@ -33,7 +33,21 @@ export async function engineRaw(path: string, c: Call): Promise<Response> {
   if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "The engine did not answer.");
   return r;
 }
-const ask = (path: string, c: Call) => fetch(engineUrl() + path, { method: c.method ?? (c.body === undefined ? "GET" : "POST"), signal: c.signal, headers: headers(c), body: c.body === undefined ? undefined : JSON.stringify(c.body) });
+/** The engine can't be reached, or stopped in the middle. What it was doing may have happened. */
+export class EngineAway extends Error {}
+const ask = (path: string, c: Call) => fetch(engineUrl() + path, { method: c.method ?? (c.body === undefined ? "GET" : "POST"), signal: c.signal, headers: headers(c), body: c.body === undefined ? undefined : JSON.stringify(c.body) })
+  .catch((e) => { throw c.signal?.aborted ? e : new EngineAway("The engine did not answer."); })
+  .then((r) => { if ([502, 503, 504].includes(r.status)) throw new EngineAway("The engine did not answer."); return r; });
+
+/** Until the engine answers again. False when it stays away for `most` milliseconds. Usually this server stops first, as it does with the engine. */
+export async function engineBack(signal?: AbortSignal, most = 120_000): Promise<boolean> {
+  for (const end = Date.now() + most; Date.now() < end;) {
+    await new Promise((r) => setTimeout(r, 500));
+    signal?.throwIfAborted();
+    if (await engine("/api/alive", { for: "nobody", signal: AbortSignal.timeout(3000) }).then(() => true, () => false)) return true;
+  }
+  return false;
+}
 
 /** Pass a stream on. When the browser leaves, or the engine stops, it just ends: neither may bring the server down. */
 function relay(from: ReadableStream<Uint8Array>) {

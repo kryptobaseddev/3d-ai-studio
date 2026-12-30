@@ -17,10 +17,10 @@ import urllib.request
 from datetime import datetime
 
 from ...easy import printer
-from ...maker import engines
+from ...maker import engines, meshy
+from .. import work
 from ..server import ROOT
 from ..web import Feature, Request, Tool
-from . import maker
 
 EVERY = 6 * 3600
 MOST_WAIT = 24 * 3600                       # for what must not be cut off, before giving up on an update
@@ -103,11 +103,19 @@ def helper(word: str = "status") -> dict | None:
         return None
 
 
+def _hold(on: bool) -> None:
+    printer.hold(on)
+    meshy.hold(on)
+
+
 def waiting_for(main) -> str | None:
-    """What must end before the app may stop, in words that follow "Waiting for". Prints that run, and ones waiting for a yes, carry on afterwards."""
+    """What must end before the app may stop, in words that follow "Waiting for". Not what carries on afterwards: docs/APP.md, "Restarts, crashes and
+    being away". What is left holds the app's lock (a design tool, a plate, an account being removed) or is an outside agent's work, and nothing repeats those."""
     if why := printer.unfinished():
         return why
-    if main.lock.locked() or main.agents.unfinished() or maker.unfinished():
+    if meshy.unfinished():
+        return "Meshy to take an order"
+    if (main.lock.locked() and not work.cut_off_safely()) or main.agents.unfinished():
         return "a model that is being made"
     if engines.status()["state"] == "working":
         return "Blender's download"
@@ -170,7 +178,7 @@ class Updates:
             print(f"the update stopped: {type(e).__name__}: {e}", file=sys.stderr)
             self.why = "Something went wrong. Nothing was changed."
         finally:
-            printer.hold(False)
+            _hold(False)
             self.state = "idle"
 
     def _run(self, main) -> str | None:
@@ -185,13 +193,16 @@ class Updates:
         self.state, end = "waiting", time.monotonic() + MOST_WAIT
         while True:
             if not (why := waiting_for(main)):
-                printer.hold(True)                        # from here nothing new starts, so look once more
-                if not (why := waiting_for(main)) and main.lock.acquire(blocking=False):
-                    try:
-                        return self._install()
-                    finally:
-                        main.lock.release()
-                printer.hold(False)
+                _hold(True)                        # from here nothing new starts, so look once more
+                if not (why := waiting_for(main)):
+                    mine = main.lock.acquire(blocking=False)
+                    if mine or work.cut_off_safely():
+                        try:
+                            return self._install()
+                        finally:
+                            if mine:
+                                main.lock.release()
+                _hold(False)
             self.why = why
             if self.stop.wait(2):
                 return None
