@@ -1,6 +1,7 @@
 """Write a design: one STL per piece, a color 3MF for Bambu Studio, a GLB and a picture."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import zipfile
@@ -104,6 +105,7 @@ def color_3mf(meshes: list, path: str, title: str) -> None:
         z.writestr("_rels/.rels", rels)
         z.writestr("3D/3dmodel.model", model)
         z.writestr("Metadata/model_settings.config", head + "<config>" + "".join(cfg) + "</config>")
+        z.writestr("Metadata/bambuly.config", json.dumps({"colors": slots}))          # so they are still known when it is printed
 
 
 def picture(meshes: list, path: str, width: int = 900, view=(-62, 38)) -> None:

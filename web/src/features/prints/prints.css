@@ -25,3 +25,5 @@
 .look { list-style: none; display: grid; gap: 6px; padding: 10px 14px; border-radius: var(--r); background: var(--accent-wash); }
 .found .kind { margin-left: auto; flex: none; } a.found { color: var(--ink); text-decoration: none; }
 .place-view { height: min(44vh, 520px); border-radius: var(--R); overflow: hidden; background: light-dark(#dfe2e7, #1f2327); touch-action: none; }
+.hues { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; }
+.slot-each > div:has(> .swatch) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; } .slot-each .swatch { width: 28px; height: 28px; }
