@@ -11,7 +11,7 @@ export function CameraView({ name }: { name: string }) {
   const [error, setError] = useState<string>();
   // a broken <img> can't say why, so ask for one picture to get the reason
   const why = () => void api("/api/printer/read", { name, what: "camera" })
-    .then(() => setError("The camera stopped. Hide it and open it again."), (e: Error) => setError(e.message));
+    .then(() => setError("The camera stopped. Reload the page to see it again."), (e: Error) => setError(e.message));
   if (error) return <ErrorNote>{error}</ErrorNote>;
   return <>
     {!ready && <div className="skeleton cam" role="status" aria-label="Loading the camera" />}
