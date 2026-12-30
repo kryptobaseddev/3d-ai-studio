@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 
+from .rust import either
+
 RACK_SLOTS = 9
 
 
@@ -56,6 +58,7 @@ def _tray(t: dict) -> dict:
     return out
 
 
+@either
 def slots(report: dict) -> list[dict]:
     """Every slot, filled or empty. Raises if the report says nothing about an AMS or spool."""
     ams = report.get("ams")

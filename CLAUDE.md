@@ -107,7 +107,8 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
   model_settings.config + N-filament project_settings.config from `data/bbs/project_template_a1.json`).
   Per-object routing verified to survive a Bambu round-trip. `step.py` = dependency-free faceted
   AP214 STEP (no OCP on 3.14; structurally verified, CAD import not round-trip-confirmed).
-- `spools/` — filament inventory (SQLite in the config dir, or `STUDIO3D_SPOOLS_DB`). Printer data comes only from
+- `spools/` — filament inventory (SQLite in the config dir, or `STUDIO3D_SPOOLS_DB`). Runs in Rust (`rust/spools`), with this Python as the
+  reference: change both, see docs/APP.md "The Rust engine". Printer data comes only from
   `easy.printer.link()`; `track.py` follows prints while the app runs. Never guess an unnamed spool; ask.
   `spools/catalog/`: SUNLU, ELEGOO and Bambu Lab types, named colours, spool weights, barcodes. The three brand files are built by
   `scripts/build_filament_catalog.py`; corrections go in `fixes.json`. Temperatures are not there: they belong to `easy/brands.py`.

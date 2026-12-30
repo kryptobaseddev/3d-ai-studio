@@ -16,6 +16,7 @@ import time
 
 from ..profiles import config_dir
 from . import ams, catalog
+from .rust import either
 
 LOW_G = 150
 EMPTY_SPOOL_G = 250      # typical Bambu spool; other brands differ, so people can change it
@@ -138,7 +139,10 @@ def _label(v) -> str | None:
     """What the box or spool says about printing, which beats the catalog:
     {nozzle: [{speed: [50, 100] or null, c: [230, 240]}], bed_c: [60, 70], dry: {temp_c, hours}}. Any part can be missing."""
     if isinstance(v, str):
-        v = json.loads(v) if v.strip() else None
+        try:
+            v = json.loads(v) if v.strip() else None
+        except ValueError:
+            v = [v]
     if not v:
         return None
     if not isinstance(v, dict) or not isinstance(v.get("nozzle") or [], list) or not isinstance(v.get("dry") or {}, dict):
@@ -208,6 +212,7 @@ def _where(c, spool_id):
     return c.execute("SELECT printer, slot, sure FROM slots WHERE spool_id=?", (spool_id,)).fetchone()
 
 
+@either
 def get(ref) -> dict:
     with db() as c:
         r = _row(c, ref)
@@ -215,6 +220,7 @@ def get(ref) -> dict:
         return {**_spool(r, _where(c, r["id"])), "history": [dict(e) for e in ev]}
 
 
+@either
 def overview(material=None, need_g=None, archived=False) -> dict:
     with db() as c:
         where = {r["spool_id"]: r for r in c.execute("SELECT * FROM slots")}
@@ -284,6 +290,7 @@ def _insert(c, d: dict, left_g=None, uuid=None, printer_low=None) -> int:
     return cur.lastrowid
 
 
+@either
 def add(d: dict) -> dict:
     """Add one spool, or `count` identical ones. Each gets its own number, so each can be tracked."""
     try:
@@ -301,6 +308,7 @@ def add(d: dict) -> dict:
 
 # ---- places to keep spools
 
+@either
 def places() -> list[str]:
     """The person's own list first, then any place a spool already names."""
     with db() as c:
@@ -310,6 +318,7 @@ def places() -> list[str]:
     return kept + [u for u in used if u not in kept]
 
 
+@either
 def set_place(name=None, new=None) -> dict:
     """Add a place (new), rename one (name and new) or remove one (name). Spools follow a rename, and lose a removed place."""
     name, new = _text(name, "place"), _text(new, "place", 40)
@@ -332,6 +341,7 @@ def set_place(name=None, new=None) -> dict:
 
 # ---- codes on the box
 
+@either
 def find(code) -> dict:
     """Which filament a barcode, product number or tag number stands for. `found` is empty when nobody has said yet."""
     from . import tags
@@ -378,6 +388,7 @@ def _learn(c, code, spool_id):
     c.execute("INSERT OR REPLACE INTO codes VALUES(?,?,?)", (catalog.code_key(code), json.dumps(what), time.time()))
 
 
+@either
 def update(ref, d: dict) -> dict:
     f = {k: FIELDS[k](v) for k, v in d.items() if k in FIELDS}
     if not f:
@@ -388,6 +399,7 @@ def update(ref, d: dict) -> dict:
     return get(r["id"])
 
 
+@either
 def archive(ref, archived: bool = True) -> dict:
     with db() as c:
         r = _row(c, ref)
@@ -397,6 +409,7 @@ def archive(ref, archived: bool = True) -> dict:
     return get(r["id"])
 
 
+@either
 def weigh(ref, scale_g=None, left_g=None) -> dict:
     """Set what is left, from a kitchen scale (spool included) or as a known amount."""
     if (scale_g is None) == (left_g is None):
@@ -416,6 +429,7 @@ def weigh(ref, scale_g=None, left_g=None) -> dict:
     return get(r["id"])
 
 
+@either
 def dried(ref) -> dict:
     with db() as c:
         r = _row(c, ref)
@@ -433,6 +447,7 @@ def _charge(c, spool_id, grams, job, note) -> bool:
     return True
 
 
+@either
 def use(ref, grams, job=None, note=None) -> dict:
     g = _grams(grams, "amount used", False)
     with db() as c:
@@ -441,6 +456,7 @@ def use(ref, grams, job=None, note=None) -> dict:
     return {**get(r["id"]), "counted": counted}
 
 
+@either
 def use_slots(printer: str, job: str, usage: list[dict], done: float = 1.0) -> dict:
     """Charge a finished print. usage: [{"slot": "32:0", "grams": 12.3}]; done: share printed, 0-1.
 
@@ -465,6 +481,13 @@ def use_slots(printer: str, job: str, usage: list[dict], done: float = 1.0) -> d
 
 # ---- slots
 
+@either
+def in_slots(printer: str) -> dict:
+    """{slot: spool number} for the slots a person or a Bambu tag has confirmed."""
+    with db() as c:
+        return {r["slot"]: r["spool_id"] for r in c.execute("SELECT slot, spool_id FROM slots WHERE printer=? AND sure=1", (printer,))}
+
+
 def _view(c, printer) -> list[dict]:
     p = c.execute("SELECT slots FROM printers WHERE name=?", (printer,)).fetchone()
     if not p:
@@ -484,6 +507,7 @@ def _put(c, printer, s: dict, spool_id: int):
     c.execute("INSERT INTO slots VALUES(?,?,?,?,1)", (printer, s["slot"], spool_id, ams.signature(s)))
 
 
+@either
 def place(ref, printer: str, slot: str) -> dict:
     """Say which spool is in a slot. This is a note for us; it changes nothing on the printer."""
     with db() as c:
@@ -505,6 +529,7 @@ def place(ref, printer: str, slot: str) -> dict:
     return out
 
 
+@either
 def take_out(ref, location=None) -> dict:
     with db() as c:
         r = _row(c, ref)
@@ -515,6 +540,7 @@ def take_out(ref, location=None) -> dict:
     return get(r["id"])
 
 
+@either
 def adopt(printer: str, slot: str, d: dict | None = None) -> dict:
     """Add the spool sitting in a slot, starting from what the printer already knows about it."""
     d = _known(d or {})
@@ -536,6 +562,7 @@ def adopt(printer: str, slot: str, d: dict | None = None) -> dict:
     return get(sid)
 
 
+@either
 def sync(printer: str, report: dict) -> dict:
     """Take in a printer's report: recognise Bambu tags, count them down, notice swaps."""
     view = ams.slots(report)
@@ -590,6 +617,7 @@ def _countdown(c, r, now_g):
 
 # ---- small settings
 
+@either
 def meta(k: str, v: str | None = None) -> str | None:
     with db() as c:
         if v is not None:

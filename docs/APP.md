@@ -76,6 +76,17 @@ server and the Python engine. It checks the secret and passes every route that h
 
 Until an area has moved, add to it in Python as described above.
 
+**Moved: filament** (`rust/spools`). The engine answers the Filament screen itself. The rest of the app, which is still Python,
+reaches the same Rust functions through `harness/native`: `@either` in `spools/rust.py` marks each function that has a Rust twin.
+
+- Change both. `tests/test_spools.py` runs against each version, and `tests/test_spools_match.py` makes the same random calls to
+  both and compares every answer and the file they leave. The Python version goes once Rust has held up in daily use.
+- Run `bin/build-native` after changing the Rust. The catalog's JSON files are read as they are, with nothing to build.
+- One program must not open `spools.db` from both Python and Rust: two copies of SQLite can undo each other's locks. So don't call
+  `store.db()` from outside `spools/`; add an `@either` function instead.
+- Still Python: asking a printer, reading a photo of a barcode, and reading the grams out of a sliced file.
+- `STUDIO3D_RUST=0` goes back to Python for all of it. Both use the same file.
+
 ## The Rust part
 
 `harness/native` is an optional Rust package for the slow number work. `bin/build-native` builds it for this computer; the Docker

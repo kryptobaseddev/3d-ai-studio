@@ -14,8 +14,10 @@ import re
 from urllib.parse import urlparse
 
 from . import store
+from .rust import either
 
 
+@either
 def link_base(value: str | None = None) -> str | None:
     """The address phones use for this app. Saved, because it ends up on every tag."""
     if value is None:
@@ -67,6 +69,7 @@ def ndef(url: str, extra: dict | None = None) -> bytes:
 ROOM = {"NTAG213": 144, "NTAG215": 504, "NTAG216": 888}
 
 
+@either
 def tag(ref, base: str | None = None) -> dict:
     s = store.get(ref)
     url = link(s, base)

@@ -8,6 +8,7 @@ import re
 from functools import lru_cache
 
 from ...profiles import config_dir
+from ..rust import either
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILES = ("sunlu.json", "elegoo.json", "bambu-lab.json", "fixes.json")
@@ -76,6 +77,7 @@ def facts(brand, line, material) -> dict | None:
     return f(brand, line, material) or None
 
 
+@either
 def public() -> dict:
     """The whole catalog for the form."""
     return {"finishes": FINISHES, "brands": [{"brand": B["brand"], "lines": [
