@@ -15,7 +15,7 @@ import sqlite3
 import time
 
 from ..profiles import config_dir
-from . import ams
+from . import ams, catalog
 
 LOW_G = 150
 EMPTY_SPOOL_G = 250      # typical Bambu spool; other brands differ, so people can change it
@@ -39,11 +39,26 @@ CREATE TABLE IF NOT EXISTS prints(
   id INTEGER PRIMARY KEY AUTOINCREMENT, printer TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL,
   usage TEXT, slots TEXT NOT NULL, pct REAL NOT NULL DEFAULT 0, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS codes(code TEXT PRIMARY KEY, what TEXT NOT NULL, at REAL NOT NULL);
 """
 
 
 def db_path() -> str:
     return os.environ.get("STUDIO3D_SPOOLS_DB") or os.path.join(config_dir(), "spools.db")
+
+
+def _upgrade(c):
+    """Files made before the catalog: "see-through" and "mixed colors" were switches, and a tagged spool's line sat in its name."""
+    if "line" in {r["name"] for r in c.execute("PRAGMA table_info(spools)")}:
+        return
+    for col in ("line TEXT", "finish TEXT NOT NULL DEFAULT 'standard'", "label TEXT"):
+        c.execute(f"ALTER TABLE spools ADD COLUMN {col}")
+    c.execute("UPDATE spools SET finish=CASE WHEN more_colors IS NOT NULL THEN 'split' WHEN clear=1 THEN 'clear' ELSE 'standard' END")
+    for r in c.execute("SELECT * FROM spools WHERE name IS NOT NULL").fetchall():
+        if L := catalog.line(r["brand"], r["name"]):
+            hit = catalog.nearest(r["brand"], L["line"], r["color"])
+            c.execute("UPDATE spools SET line=?, name=?, finish=CASE finish WHEN 'standard' THEN ? ELSE finish END WHERE id=?",
+                      (L["line"], hit and hit["name"], (hit or L)["finish"], r["id"]))
 
 
 @contextlib.contextmanager
@@ -55,6 +70,7 @@ def db():
         c.executescript(SCHEMA)
         c.execute("BEGIN IMMEDIATE")
         try:
+            _upgrade(c)
             yield c
         except BaseException:
             c.execute("ROLLBACK")
@@ -99,14 +115,62 @@ def _more_colors(v) -> str | None:
     return ",".join(v) or None
 
 
+def _finish(v) -> str:
+    v = str(v or "standard").strip().lower()
+    if v not in catalog.FINISHES:
+        raise ValueError(f"finish must be one of {', '.join(catalog.FINISHES)}")
+    return v
+
+
+def _span(v, what: str, lo: float, hi: float) -> list | None:
+    if v in (None, "", []):
+        return None
+    try:
+        a, b = sorted(float(x) for x in v)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what} needs a low and a high number") from None
+    if not lo <= a <= b <= hi:
+        raise ValueError(f"{what} should be between {lo:g} and {hi:g}")
+    return [int(x) if x == int(x) else x for x in (a, b)]
+
+
+def _label(v) -> str | None:
+    """What the box or spool says about printing, which beats the catalog:
+    {nozzle: [{speed: [50, 100] or null, c: [230, 240]}], bed_c: [60, 70], dry: {temp_c, hours}}. Any part can be missing."""
+    if isinstance(v, str):
+        v = json.loads(v) if v.strip() else None
+    if not v:
+        return None
+    if not isinstance(v, dict) or not isinstance(v.get("nozzle") or [], list) or not isinstance(v.get("dry") or {}, dict):
+        raise ValueError("label must be like {nozzle: [{speed: [50, 100], c: [230, 240]}], bed_c: [60, 70], dry: {temp_c: 65, hours: 8}}")
+    out = {}
+    rows = [{"speed": _span(n.get("speed"), "print speed", 1, 2000), "c": _span(n.get("c"), "nozzle temperature", 100, 450)}
+            for n in (v.get("nozzle") or [])[:6] if isinstance(n, dict) and n.get("c")]
+    if rows:
+        out["nozzle"] = rows
+    if bed := _span(v.get("bed_c"), "bed temperature", 0, 150):
+        out["bed_c"] = bed
+    d = v.get("dry") or {}
+    if d.get("temp_c"):
+        out["dry"] = {"temp_c": _span([d["temp_c"]] * 2, "drying temperature", 30, 150)[0],
+                      "hours": _span([d["hours"]] * 2, "drying hours", 0.5, 72)[0] if d.get("hours") else None}
+    return json.dumps(out) if out else None
+
+
 FIELDS = {
     "material": lambda v: (_text(v, "material", 24) or "").upper() or _need("material"),
-    "color": _color, "more_colors": _more_colors, "clear": lambda v: int(v in (True, 1, "1", "true", "yes", "on")),
-    "brand": lambda v: _text(v, "brand"), "name": lambda v: _text(v, "name"),
+    "color": _color, "more_colors": _more_colors, "finish": _finish, "label": _label,
+    "brand": lambda v: _text(v, "brand"), "line": lambda v: _text(v, "type"), "name": lambda v: _text(v, "name"),
     "location": lambda v: _text(v, "location"), "notes": lambda v: _text(v, "notes", 500),
     "bambu_id": lambda v: _text(v, "filament id", 24),
     "net_g": lambda v: _grams(v, "full weight", False), "empty_g": lambda v: None if v in (None, "") else _grams(v, "empty spool weight"),
 }
+
+
+def same_kind(a, b) -> bool:
+    """PA6-CF and PA-CF, or TPU and TPU-AMS, are one material to us. PETG and PETG-CF are not."""
+    f = lambda m: (re.sub(r"\d+$|\+$", "", str(m or "").upper().split("-")[0].split(" ")[0]), next((x for x in ("CF", "GF") if str(m or "").upper().endswith(x)), ""))
+    return bool(a) and f(a) == f(b)
 
 
 def _need(what):
@@ -121,11 +185,12 @@ def _left(r) -> float:
 
 def _spool(r, where=None) -> dict:
     left = _left(r)
-    d = {k: r[k] for k in ("id", "key", "material", "color", "brand", "name", "bambu_id", "net_g",
+    d = {k: r[k] for k in ("id", "key", "material", "color", "finish", "brand", "line", "name", "bambu_id", "net_g",
                            "location", "notes", "dried_at", "weighed_at")}
     d.update(empty_g=r["empty_g"] if r["empty_g"] is not None else EMPTY_SPOOL_G, empty_guessed=r["empty_g"] is None,
-             more_colors=(r["more_colors"] or "").split(",") if r["more_colors"] else [], clear=bool(r["clear"]), left_g=left, low=left < LOW_G, bambu_tag=bool(r["uuid"]), archived=bool(r["archived"]),
+             more_colors=(r["more_colors"] or "").split(",") if r["more_colors"] else [], label=json.loads(r["label"]) if r["label"] else None, left_g=left, low=left < LOW_G, bambu_tag=bool(r["uuid"]), archived=bool(r["archived"]),
              in_printer=dict(where) if where else None)
+    d["print"] = {**(catalog.facts(r["brand"], r["line"], r["material"]) or {}), **(d["label"] or {})}
     return d
 
 
@@ -150,13 +215,6 @@ def get(ref) -> dict:
         return {**_spool(r, _where(c, r["id"])), "history": [dict(e) for e in ev]}
 
 
-def _distance(a, b) -> float:
-    if not a or not b:
-        return 200.0
-    x, y = ([int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in (a, b))
-    return sum((p - q) ** 2 for p, q in zip(x, y)) ** 0.5
-
-
 def overview(material=None, need_g=None, archived=False) -> dict:
     with db() as c:
         where = {r["spool_id"]: r for r in c.execute("SELECT * FROM slots")}
@@ -171,9 +229,9 @@ def overview(material=None, need_g=None, archived=False) -> dict:
                 s["spool"] = h["spool_id"] if h and h["sure"] else None
                 s["maybe"] = []
                 if s["present"] and not s["spool"]:
-                    free = [x for x in every if not x["archived"] and not x["bambu_tag"] and x["material"] == s["material"]
+                    free = [x for x in every if not x["archived"] and not x["bambu_tag"] and same_kind(x["material"], s["material"])
                             and (x["in_printer"] is None or not x["in_printer"]["sure"])]
-                    free.sort(key=lambda x: (not (h and x["id"] == h["spool_id"]), _distance(x["color"], s["color"])))
+                    free.sort(key=lambda x: (not (h and x["id"] == h["spool_id"]), catalog.distance(x["color"], s["color"]) if s["color"] else 0))
                     s["maybe"] = [x["id"] for x in free[:3]]
             printers.append({"name": p["name"], "seen": p["seen"], "slots": view})
     spools = [s for s in every if s["archived"] == bool(archived)]
@@ -192,13 +250,31 @@ def _log(c, spool_id, kind, grams=None, job=None, note=None):
               (spool_id, time.time(), kind, grams, job, note))
 
 
+def _known(d: dict) -> dict:
+    """Fill the gaps in what was said from the code on the box, or from the catalog by brand, type and colour name."""
+    d = {k: v for k, v in d.items() if v not in (None, "")}
+    hits = find(d["code"])["found"] if d.get("code") else []
+    said = lambda h: all(catalog.key(d[k]) == catalog.key(h[k]) for k in ("brand", "line", "name") if d.get(k))
+    hit = next(filter(said, hits), None) if len(hits) == 1 or d.get("name") else None
+    hit = hit or catalog.named(d.get("brand"), d.get("line"), d.get("name"))
+    if not hit and (L := catalog.line(d.get("brand"), d.get("line"))):
+        hit = {"material": L["material"], "finish": L["finish"]}
+    if hit and "color" in d:                    # their colour, so not the catalog's second one
+        hit = {k: v for k, v in hit.items() if k != "more_colors"}
+    return {**(hit or {}), **d}
+
+
 def _insert(c, d: dict, left_g=None, uuid=None, printer_low=None) -> int:
+    if d.get("more_colors") and not d.get("finish"):
+        d = {**d, "finish": "split"}
     f = {k: fix(d.get(k)) for k, fix in FIELDS.items() if k not in ("net_g", "empty_g")}
     f["net_g"] = FIELDS["net_g"](d["net_g"] if d.get("net_g") not in (None, "") else 1000)
     f["empty_g"] = FIELDS["empty_g"](d.get("empty_g"))
-    if f["empty_g"] is None and f["brand"]:      # reuse what we learned from this brand's last weighed spool
-        k = c.execute("SELECT empty_g FROM spools WHERE brand=? COLLATE NOCASE AND empty_g IS NOT NULL "
-                      "ORDER BY id DESC LIMIT 1", (f["brand"],)).fetchone()
+    if f["empty_g"] is None and f["brand"]:      # what was last used for this brand and type, then the catalog, then the brand
+        seen = "SELECT empty_g FROM spools WHERE brand=? COLLATE NOCASE AND empty_g IS NOT NULL"
+        k = c.execute(f"{seen} AND line IS ? ORDER BY id DESC LIMIT 1", (f["brand"], f["line"])).fetchone() if f["line"] else None
+        L = catalog.line(f["brand"], f["line"])
+        k = k or (L if L and L["empty_g"] else c.execute(f"{seen} ORDER BY id DESC LIMIT 1", (f["brand"],)).fetchone())
         f["empty_g"] = k["empty_g"] if k else EMPTY_SPOOL_G if f["brand"].lower().startswith("bambu") else None
     f["base_g"] = f["net_g"] if left_g is None else _grams(left_g, "amount left")
     f.update(uuid=uuid, printer_low=printer_low, key=secrets.token_hex(5) + "k", created=time.time())
@@ -215,9 +291,52 @@ def add(d: dict) -> dict:
         n = 0
     if not 1 <= n <= 50:
         raise ValueError("add between 1 and 50 spools at a time")
+    d = _known(d)
     with db() as c:
         ids = [_insert(c, d, d.get("left_g") if d.get("left_g") not in (None, "") else None) for _ in range(n)]
+        _learn(c, d.get("code"), ids[0])
     return {**get(ids[0]), "added": ids}
+
+
+# ---- codes on the box
+
+def find(code) -> dict:
+    """Which filament a barcode, product number or tag number stands for. `found` is empty when nobody has said yet."""
+    from . import tags
+    code = _text(code, "code", 300) or _need("code")
+    if ref := tags.key_in(code):                # one of our own labels
+        with db() as c:
+            r = c.execute("SELECT id FROM spools WHERE key=?", (ref,)).fetchone()
+        return {"code": code, "found": [], "spool": r["id"] if r else None}
+    with db() as c:
+        r = c.execute("SELECT what FROM codes WHERE code=?", (catalog.code_key(code),)).fetchone()
+    return {"code": code, "found": [json.loads(r["what"])] if r else catalog.by_code(code), "spool": None}
+
+
+def find_photo(data: bytes) -> dict:
+    codes = catalog.read_photo(data)
+    if not codes:
+        raise ValueError("no barcode found in that photo; get closer, with the whole code in the picture and in focus")
+    every = [find(x) for x in codes if len(x) <= 300]
+    return next((f for f in every if f["found"] or f["spool"]), next((f for f in every if _learnable(f["code"])), {"code": None, "found": [], "spool": None}))
+
+
+def _learnable(code) -> bool:
+    """A web address is printed on every box of a brand, so it says nothing about one filament."""
+    return 4 <= len(catalog.code_key(code)) <= 40 and "://" not in str(code)
+
+
+def _learn(c, code, spool_id):
+    if not code or not _learnable(code):
+        return
+    r = c.execute("SELECT * FROM spools WHERE id=?", (spool_id,)).fetchone()
+    same = lambda h: all(catalog.key(h[k]) == catalog.key(r[k]) for k in ("brand", "line", "name", "material"))
+    if any(same(h) for h in catalog.by_code(code)):
+        c.execute("DELETE FROM codes WHERE code=?", (catalog.code_key(code),))
+        return
+    what = {k: r[k] for k in ("brand", "line", "material", "name", "color", "finish", "net_g", "empty_g", "bambu_id")}
+    what.update(more_colors=(r["more_colors"] or "").split(",") if r["more_colors"] else [], label=json.loads(r["label"]) if r["label"] else None)
+    c.execute("INSERT OR REPLACE INTO codes VALUES(?,?,?)", (catalog.code_key(code), json.dumps(what), time.time()))
 
 
 def update(ref, d: dict) -> dict:
@@ -339,7 +458,7 @@ def place(ref, printer: str, slot: str) -> dict:
         _put(c, printer, s, r["id"])
         _log(c, r["id"], "placed", note=f"{printer}, {s['label']}")
         out = {"spool": r["id"], "printer": printer, "slot": s["slot"], "label": s["label"]}
-        if s["material"] and s["material"] != r["material"]:
+        if s["material"] and not same_kind(s["material"], r["material"]):
             out["warning"] = (f"the printer thinks {s['label']} holds {s['material']}, but this spool is {r['material']}. "
                               "Change the slot on the printer or in Bambu Studio, or it will print at the wrong temperature.")
         elif not s["present"]:
@@ -359,16 +478,22 @@ def take_out(ref, location=None) -> dict:
 
 def adopt(printer: str, slot: str, d: dict | None = None) -> dict:
     """Add the spool sitting in a slot, starting from what the printer already knows about it."""
+    d = _known(d or {})
     with db() as c:
         s = _slot(c, printer, slot)
         if not s["present"]:
             raise ValueError(f"{s['label']} is empty")
         if c.execute("SELECT 1 FROM slots WHERE printer=? AND slot=? AND sure=1", (printer, s["slot"])).fetchone():
             raise ValueError(f"{s['label']} already has a spool")
-        seen = {k: s[k] for k in ("material", "color", "more_colors", "bambu_id", "name") if s[k]}
-        d = {**seen, **{k: v for k, v in (d or {}).items() if v not in (None, "")}}
-        sid = _insert(c, d, d.get("left_g") if d.get("left_g") not in (None, "") else None)
+        seen = {k: s[k] for k in ("material", "color", "more_colors", "bambu_id") if s[k]}
+        if s["name"] and not d.get("line") and not d.get("brand"):
+            seen["line"] = s["name"]
+        if d.get("color"):
+            seen.pop("more_colors", None)
+        d = {**seen, **d}
+        sid = _insert(c, d, d.get("left_g"))
         _put(c, printer, s, sid)
+        _learn(c, d.get("code"), sid)
     return get(sid)
 
 
@@ -395,8 +520,10 @@ def sync(printer: str, report: dict) -> dict:
                 else:
                     # 0 on first sight usually means "not measured", so assume a full spool
                     left = s["left_g"] or None
+                    hit = catalog.nearest("Bambu Lab", s["name"], s["color"]) or catalog.line("Bambu Lab", s["name"]) or {}
                     sid = _insert(c, {"material": s["material"] or "UNKNOWN", "color": s["color"] or "#808080",
-                                      "brand": "Bambu Lab", "name": s["name"], "more_colors": s["more_colors"], "bambu_id": s["bambu_id"],
+                                      "brand": "Bambu Lab", "line": s["name"], "name": hit.get("name"), "finish": hit.get("finish"),
+                                      "more_colors": s["more_colors"], "bambu_id": s["bambu_id"],
                                       "net_g": s["net_g"]}, left, s["uuid"], left)
                     new.append(sid)
                 _put(c, printer, s, sid)

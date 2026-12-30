@@ -10,6 +10,7 @@ tags are for people and phones: they never make the AMS recognise a spool by its
 from __future__ import annotations
 
 import json
+import re
 from urllib.parse import urlparse
 
 from . import store
@@ -33,6 +34,12 @@ def link(spool: dict, base: str | None = None) -> str:
     if not base:
         raise ValueError("first set the address phones should open, so tags and labels point somewhere")
     return f"{base}/s/{spool['key']}"
+
+
+def key_in(text: str) -> str | None:
+    """The spool key in one of our own links, as a scan of a label gives it."""
+    m = re.search(r"^https?://[^/?#]+/s/([0-9a-f]{10}k)$", text)
+    return m[1] if m else None
 
 
 def openspool(spool: dict) -> dict:

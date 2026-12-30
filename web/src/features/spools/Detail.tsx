@@ -3,8 +3,9 @@ import { renderSVG } from "uqr";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { Button, ErrorNote, Field, Sheet } from "../../ui";
-import { Left, Reel, SpoolForm } from "./parts";
-import { ago, grams, isIn, placeOf, titleOf, type Data, type Spool } from "./types";
+import { SpoolForm } from "./Form";
+import { Left, Reel } from "./parts";
+import { ago, grams, isIn, placeOf, printText, titleOf, type Data, type Spool } from "./types";
 
 type Act = (action: string, body: Record<string, unknown>, said?: string) => Promise<unknown>;
 type Tag = { url: string; json: object };
@@ -75,7 +76,7 @@ export function Detail({ s, d, act, reload, onClose, note }: { s: Spool; d: Data
   return (
     <Sheet title={titleOf(s)} onClose={onClose}>
       <div className="spool-top"><Reel of={s} size={64} /><div><b>{grams(s.left_g)} left of {grams(s.net_g)}</b>
-        <p className="soft">No. {s.id}. {placeOf(s, d)}.</p><p className="soft">{s.dried_at ? `Dried ${ago(s.dried_at)}.` : "Not marked as dried."}</p></div><Left s={s} /></div>
+        <p className="soft">No. {s.id}. {placeOf(s, d)}.</p><p className="soft">{s.dried_at ? `Dried ${ago(s.dried_at)}.` : "Not marked as dried."}</p>{printText(s.print) && <p className="soft">{printText(s.print)}</p>}</div><Left s={s} /></div>
       {note && <p className="note" role="status">{note}</p>}
       <ErrorNote>{quick.error}</ErrorNote>
       {s.archived ? <div><Button onClick={() => void quick.run("restore", {})}>Put it back on the list</Button></div> : <>
@@ -90,7 +91,7 @@ export function Detail({ s, d, act, reload, onClose, note }: { s: Spool; d: Data
             help={`${s.empty_g} g comes off for the empty spool${s.empty_guessed ? ". That is a guess for this brand; set the real weight under Change details" : ""}.`} />
           <Amount title="Take off filament I used" label="Grams used" onSave={(g) => act("use", { spool: s.id, grams: g })} />
           <details><summary>Label and NFC tag</summary><Label s={s} address={d.address} reload={reload} /></details>
-          <details><summary>Change details</summary><SpoolForm key={JSON.stringify(s)} start={s} mode="edit" submit="Save" brands={d.spools.flatMap((x) => x.brand ?? [])} onSubmit={(b) => act("update", { ...b, spool: s.id })} /></details>
+          <details><summary>Change details</summary><SpoolForm key={JSON.stringify(s)} start={s} mode="edit" submit="Save" own={d.spools} onSubmit={(b) => act("update", { ...b, spool: s.id })} /></details>
         </div>
         <div><Button kind="danger" disabled={quick.busy} onClick={() => void quick.run("archive", {})}>It is finished</Button></div></>}
     </Sheet>

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from ...spools import api, track
+from ...spools import api, catalog, store, track
 from ..agents import Call
 from ..web import Feature, Request, Tool, number, one_of, text, whole, yes
 
@@ -11,6 +11,8 @@ from ..web import Feature, Request, Tool, number, one_of, text, whole, yes
 def _spools(req: Request) -> dict:
     if req.method in ("GET", "HEAD"):
         return api.web_get(req.path)
+    if req.path == "/api/spools/photo":
+        return store.find_photo(req.body)
     return api.web_post(req.path, req.json())
 
 
@@ -27,6 +29,24 @@ def _t_list(call: Call, refresh: bool = False, **d) -> dict:
 
 def _t_save(call: Call, **d) -> dict:
     return api.run("update" if d.get("spool") else "adopt" if d.get("slot") else "add", d)
+
+
+def _t_catalog(call: Call, brand: str | None = None, line: str | None = None, material: str | None = None, color: str | None = None) -> dict:
+    """Types of a brand, and the colours of the ones asked for, so an answer stays small."""
+    d, k = catalog.public(), catalog.key
+    out = []
+    for b in d["brands"]:
+        if brand and k(b["brand"]) != k(brand):
+            continue
+        for x in b["lines"]:
+            if (line and k(x["line"]) != k(line)) or (material and not store.same_kind(x["material"], material)):
+                continue
+            colors = [c for c in x["colors"] if not color or k(color) in k(c["name"])]
+            if color and not colors:
+                continue
+            out.append({"brand": b["brand"], **{f: x[f] for f in ("line", "material", "finish", "print")},
+                        "colors": colors if line or color else len(colors)})
+    return {"types": out}
 
 
 def _t_place(call: Call, **d) -> dict:
@@ -52,12 +72,21 @@ FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spool
          "named; ask which one it is (`maybe` lists likely ones), never guess. `questions` are finished prints whose use nobody has "
          "counted: ask the person, then spools_answer.", _t_list,
          {"material": text(), "need_g": number(), "refresh": yes(), "archived": yes("the finished ones instead")}, kind="read"),
+    Tool("filament_catalog", "What SUNLU, ELEGOO and Bambu Lab sell: types with their usual temperatures, and named colours with hex values. "
+         "Give a line or a colour to see the colours themselves.", _t_catalog, {"brand": text(), "line": text(), "material": text(), "color": text("part of a colour name")}, kind="read"),
+    Tool("filament_find_code", "Which filament a barcode or product number on a box stands for. Empty `found`: ask what it is, then pass the code "
+         "to spools_save and it is remembered.", lambda call, code: api.run("find", {"code": code}), {"code": text()}, ("code",), "read"),
     Tool("spools_get", "One spool with its history.", lambda call, spool: api.run("get", {"spool": spool}), {"spool": SPOOL}, ("spool",), "read"),
     Tool("spools_save", "Add spools (no `spool`) or change one. `count` adds several identical ones. To add the spool already sitting in "
-         "a slot, pass printer and slot; material and colour come from the printer. Leave brand out if unknown.", _t_save,
+         "a slot, pass printer and slot; material and colour come from the printer. Leave brand out if unknown. With brand, line and name as "
+         "filament_catalog gives them, or a code from the box, the rest is filled in; an unknown code is remembered for this filament.", _t_save,
          {"spool": {**SPOOL, "description": "to change an existing one"}, "material": text(), "color": text("#RRGGBB"),
           "more_colors": {"type": "array", "items": text(), "description": "other colours on a mixed-colour spool"},
-          "clear": yes("see-through"), "brand": text(), "name": text(), "net_g": number("filament on a full spool, default 1000"),
+          "finish": one_of(catalog.FINISHES, "clear is see-through; split is two or more colours side by side; gradient changes along the spool"),
+          "brand": text(), "line": text("the type on the box, like PLA Matte or Silk PLA+"), "name": text("colour name on the box"),
+          "code": text("barcode or product number on the box"),
+          "label": {"type": "object", "description": "printing advice on the box, which beats the catalog: {nozzle: [{speed: [50, 100] mm/s or null, "
+                    "c: [230, 240]}], bed_c: [60, 70], dry: {temp_c, hours}}. Leave out what it does not say."}, "net_g": number("filament on a full spool, default 1000"),
           "left_g": number("filament left when adding"), "empty_g": number("weight of the bare spool"), "location": text(),
           "notes": text(), "count": whole(), "printer": text(), "slot": text("as spools_list names it, like 0:1")}),
     Tool("spools_place", "Record which spool is in a printer slot, or that it was taken out (no slot). A note only: it changes nothing "

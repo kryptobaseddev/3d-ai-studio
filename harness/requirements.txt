@@ -20,6 +20,7 @@ jsonschema>=4.20      # checks tool inputs before they run
 pillow-heif>=1.0      # iPhone photos
 scikit-image>=0.26    # tracing pictures for the design tools
 segno>=1.6            # QR codes
+zxing-cpp>=3.0        # reading barcodes in photos of a filament box
 # external tool (not pip): Blender (headless Workbench) for multi-view renders;
 # the render step falls back to matplotlib if `blender` is not on PATH.
 
