@@ -176,6 +176,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body(8 * 1024 * 1024)
         if body is None:
             return
+        auth.saw_agent(mcp_http.client_name(body))
         status, reply = mcp_http.answer(body)
         self._send(Response(b"" if reply is None else json.dumps(reply).encode(), "application/json", status))
 

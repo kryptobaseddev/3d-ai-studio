@@ -85,12 +85,12 @@ export function Options<T extends string>({ label, value, options, onChange, tig
 }
 
 /** Slides up from the bottom on phones, sits in the middle on larger screens. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, children, wide }: { wide?: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close(); }, []);
   return (
-    <dialog ref={ref} className="sheet" aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}
+    <dialog ref={ref} className={wide ? "sheet wide" : "sheet"} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => e.target === ref.current && onClose()}>
       <div className="sheet-in"><header><h2 id={id}>{title}</h2><Button kind="quiet" onClick={onClose}>Close</Button></header>{children}</div>
     </dialog>

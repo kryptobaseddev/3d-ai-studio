@@ -13,7 +13,7 @@ def _status(req: Request) -> dict:
     open_to_network = os.environ.get("APP_HOST", "127.0.0.1") not in ("127.0.0.1", "localhost", "::1")
     if not url and open_to_network and not inside and (ip := lan_ip()):
         url = f"{'https' if os.environ.get('STUDIO3D_HTTPS') == '1' else 'http'}://{ip}:{os.environ.get('APP_PORT', '8765')}"
-    return {"agent": auth.agent_on(), "phone_url": url or None, "container": inside}
+    return {"agent": auth.agent_on(), "agent_seen": auth.agent_seen(), "phone_url": url or None, "container": inside}
 
 
 def _agent(req: Request) -> dict:

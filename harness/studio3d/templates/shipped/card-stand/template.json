@@ -1,0 +1,122 @@
+{
+ "format": 1,
+ "id": "card-stand",
+ "name": "Memory card stand",
+ "blurb": "Slots for SD cards, microSD cards and USB sticks.",
+ "group": "home",
+ "keywords": "sd microsd usb stick flash drive camera",
+ "params": [
+  {
+   "name": "sd",
+   "type": "integer",
+   "label": "SD cards",
+   "default": 6,
+   "min": 0,
+   "max": 16,
+   "step": 1
+  },
+  {
+   "name": "micro",
+   "type": "integer",
+   "label": "microSD cards",
+   "default": 6,
+   "min": 0,
+   "max": 20,
+   "step": 1
+  },
+  {
+   "name": "usb",
+   "type": "integer",
+   "label": "USB sticks",
+   "default": 4,
+   "min": 0,
+   "max": 10,
+   "step": 1
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#457b9d"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "part",
+    "color": "{color}",
+    "shape": {
+     "op": "cut",
+     "from": {
+      "op": "box",
+      "size": [
+       "w",
+       "62",
+       16
+      ],
+      "corner": 4,
+      "edge": 1
+     },
+     "take": [
+      {
+       "op": "join",
+       "of": [
+        {
+         "op": "box",
+         "size": [
+          2.9,
+          24.8,
+          20
+         ],
+         "repeat": "sd",
+         "at": [
+          "(i-(sd-1)/2)*7",
+          15,
+          6
+         ]
+        },
+        {
+         "op": "box",
+         "size": [
+          1.5,
+          11.6,
+          20
+         ],
+         "repeat": "micro",
+         "at": [
+          "(i-(micro-1)/2)*5",
+          -7,
+          8
+         ]
+        },
+        {
+         "op": "box",
+         "size": [
+          5.2,
+          12.8,
+          20
+         ],
+         "repeat": "usb",
+         "at": [
+          "(i-(usb-1)/2)*11",
+          -22,
+          4
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "sums": {
+   "w": "max(sd*7, micro*5, usb*11, 20)+10"
+  },
+  "checks": [
+   {
+    "if": "sd+micro+usb == 0",
+    "say": "Pick at least one card or stick."
+   }
+  ]
+ }
+}

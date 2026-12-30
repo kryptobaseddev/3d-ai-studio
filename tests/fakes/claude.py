@@ -19,12 +19,28 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_GET(self):                                  # /v1/models, the free check of a key
+        ok = self.headers.get("x-api-key") == KEY
+        b = json.dumps({"data": self.server.models} if ok else {"type": "error"}).encode()
+        self.send_response(200 if ok else 401)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
     def do_POST(self):
         f, body = self.server, json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         f.seen.append((body, dict(self.headers)))
         if KEY not in (self.headers.get("x-api-key"), (self.headers.get("Authorization") or "").removeprefix("Bearer ")):
             b = json.dumps({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}).encode()
             self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
+        if body["model"] in f.refuse:
+            b = json.dumps({"type": "error", "error": {"type": "invalid_request_error", "message": "thinking.type: unsupported"}}).encode()
+            self.send_response(400)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
@@ -59,10 +75,17 @@ class Handler(BaseHTTPRequestHandler):
             f.hung_up += 1
 
 
+def opus(v, day):
+    return {"type": "model", "id": f"claude-opus-{v}", "display_name": f"Claude Opus {v.replace('-', '.')}", "line": "opus",
+            "lifecycle": "active", "created_at": f"{day}T00:00:00Z"}
+
+
 def start():
     import threading
     s = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     s.seen, s.script, s.slow, s.hung_up = [], [], 0, 0
+    s.refuse, s.models = set(), [opus("5-5", "2026-09-21"), opus("5-6", "2026-11-20"),
+                                 {**opus("9", "2027-01-01"), "id": "claude-sonnet-9", "line": "sonnet"}]
     s.url = f"http://127.0.0.1:{s.server_address[1]}"
     threading.Thread(target=s.serve_forever, daemon=True).start()
     return s
