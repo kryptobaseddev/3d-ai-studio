@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 
 from ...maker import api
-from ...maker.chat import Room
+from ...maker.room import Room
 from ..web import Feature, Request, Response
 
 _rooms: dict[str, Room] = {}
@@ -29,6 +29,8 @@ def _get(req: Request):
 def _post(req: Request) -> dict:
     if req.path == "/api/maker/attach":
         return api.attach(room(req.app), req.headers.get("X-File-Name"), req.body)
+    if req.path == "/api/maker/tool":
+        return Response(b"", "application/x-ndjson", stream=api.run_tool(room(req.app), req.json()))
     return api.post(room(req.app), req.path, req.json())
 
 

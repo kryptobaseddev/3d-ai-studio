@@ -1,5 +1,4 @@
-"""Chat and photo modelling, against stand-ins for Claude, Meshy and Blender that speak the real protocols."""
-import base64
+"""Chat and photo modelling, against stand-ins for Meshy and Blender that speak the real protocols."""
 import io
 import json
 import os
@@ -20,7 +19,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "harness"))
 from studio3d.app import auth  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
 from studio3d.app.features import maker  # noqa: E402
-from studio3d.maker import asks, extras, keys, shape, tools  # noqa: E402
+from studio3d.maker import asks, extras, keys, shape, shop, tools  # noqa: E402
 
 CLAUDE_KEY, MESHY_KEY = "sk-ant-test-1", "msy_test_1"
 HOOK = """
@@ -31,16 +30,12 @@ def build():
 SLIDER = {"key": "width", "label": "Hook width", "value": 20, "min": 10, "max": 40, "unit": "mm"}
 
 
-def tool(tid, use, /, **inp):
-    return {"type": "tool_use", "id": tid, "name": use, "input": inp}
-
-
 def text(t):
     return {"type": "text", "text": t}
 
 
 class Fake(BaseHTTPRequestHandler):
-    """Claude's streaming API and Meshy's v2 API on one port."""
+    """Meshy's v2 API."""
 
     def log_message(self, *a):
         pass
@@ -76,32 +71,7 @@ class Fake(BaseHTTPRequestHandler):
         if self.path.startswith("/openapi/"):
             f.meshy.append((self.path, body))
             return self._json({"id": "task-1", "status": "PENDING", "output": None}, 202)
-        f.seen.append(body)
-        if CLAUDE_KEY not in (self.headers.get("x-api-key"), (self.headers.get("Authorization") or "").removeprefix("Bearer ")):
-            return self._json({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}, 401)
-        blocks = f.script.pop(0)
-        stop = "tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn"
-        ev = [("message_start", {"message": {"id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
-                                             "content": [], "stop_reason": None, "stop_sequence": None,
-                                             "usage": {"input_tokens": 1000, "output_tokens": 1}}})]
-        think = {"type": "thinking", "thinking": "", "signature": ""}
-        for i, b in enumerate([think] + blocks):
-            start = dict(b)
-            if b["type"] == "tool_use":
-                start["input"], d = {}, {"type": "input_json_delta", "partial_json": json.dumps(b["input"])}
-            elif b["type"] == "text":
-                start["text"], d = "", {"type": "text_delta", "text": b["text"]}
-            else:
-                d = {"type": "signature_delta", "signature": "sig-abc"}
-            ev += [("content_block_start", {"index": i, "content_block": start}),
-                   ("content_block_delta", {"index": i, "delta": d}), ("content_block_stop", {"index": i})]
-        ev += [("message_delta", {"delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 500}}),
-               ("message_stop", {})]
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.end_headers()
-        for n, d in ev:
-            self.wfile.write(f"event: {n}\ndata: {json.dumps({'type': n, **d})}\n\n".encode())
+        self._json({}, 404)
 
 
 def broken_figure() -> bytes:
@@ -118,13 +88,12 @@ def broken_figure() -> bytes:
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
-    fake.seen, fake.meshy, fake.script, fake.polls, fake.glb = [], [], [], 0, broken_figure()
+    fake.meshy, fake.polls, fake.glb = [], 0, broken_figure()
     url = f"http://127.0.0.1:{fake.server_address[1]}"
     monkeypatch.setattr(sys, "platform", "linux")
     for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "MESHY_API_KEY", "STUDIO3D_BAMBU", "STUDIO3D_BLENDER_MCP"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path / "none"))
-    monkeypatch.setenv("ANTHROPIC_BASE_URL", url)
     monkeypatch.setenv("STUDIO3D_MESHY_URL", url)
     monkeypatch.setattr("studio3d.maker.meshy.wait.__defaults__", (lambda p: None, lambda: False, 60, 0.05))
     studio = App(0, str(tmp_path / "out"))
@@ -147,19 +116,27 @@ def call(w, path, data=None, token=True, raw=None, headers=None):
         return e.code, json.loads(e.read())
 
 
-def follow(w, chat, until="done", after=0, yes=None):
-    """Read events the way the page does, answering questions with `yes`."""
-    got, end = [], time.time() + 90
-    while time.time() < end:
-        _, r = call(w, f"/api/maker/chat?chat={chat}&after={after + len(got)}&wait=5")
-        for e in r["events"]:
+def new(w):
+    return call(w, "/api/maker/new", {})[1]["chat"]
+
+
+def use(w, chat, name, /, _yes=None, **inputs):
+    """Run a tool the way the web server does. Returns what happened, ending with the result."""
+    port, got = w.studio.server_address[1], []
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/maker/tool", json.dumps(
+        {"chat": chat, "call": "t1", "tool": name, "inputs": inputs}).encode(), {"X-App": "1", "Cookie": f"{auth.COOKIE}={w.cookie}"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        for line in r:
+            e = json.loads(line)
             got.append(e)
-            if e["type"] == "ask" and yes is not None:
-                assert call(w, "/api/maker/answer", {"ask": e["ask"], "yes": yes})[0] == 200
-            if e["type"] == until:
-                return got
-            assert e["type"] != "done", got
-    raise AssertionError(f"no {until}: {got}")
+            if e["type"] == "ask" and _yes is not None:
+                _yes(e)
+    assert got[-1]["type"] == "result"
+    return got
+
+
+def said(events):
+    return " ".join(b["text"] for b in events[-1]["content"] if b["type"] == "text")
 
 
 def kinds(events, t):
@@ -176,100 +153,78 @@ def photo(size=(3000, 2000)) -> bytes:
     return b.getvalue()
 
 
-# ---- the chat
+# ---- a chat's tools
 
 def test_words_to_model_to_print_job(world):
-    keys.save("claude", CLAUDE_KEY)
-    world.fake.script = [
-        [text("I'll make a hook."), tool("t1", "build_model", name="Desk hook", script=HOOK, sliders=[SLIDER])],
-        [tool("t2", "get_ready_to_print", printer="h3c", material="PETG", goal="strong")],
-        [text("Your hook is ready.")]]
-    _, r = call(world, "/api/maker/chat", {"text": "a hook for my desk", "printer": "H3C"})
-    ev = follow(world, r["chat"])
-    assert not kinds(ev, "error"), ev
+    chat = new(world)
+    ev = use(world, chat, "build_model", name="Desk hook", script=HOOK, sliders=[SLIDER])
     m = kinds(ev, "model")[0]
-    assert m["ready"] and m["size_mm"] == [20, 30, 60] and m["params"][0]["name"] == "width"
+    assert m["call"] == "t1" and m["ready"] and m["size_mm"] == [20, 30, 60] and m["params"][0]["name"] == "width"
     assert os.path.isfile(world.studio.upload_path(m["upload"]))
-    job = kinds(ev, "job")[0]
-    assert job["plan"]["printer"] == "H3C" and call(world, f"/files/{job['job']}/print.stl")[0] == 200
-    assert kinds(ev, "done")[0]["claude_usd"] > 0
-    assert call(world, m["preview"])[1][:4] == b"\x89PNG"
+    assert [b["type"] for b in ev[-1]["content"]] == ["text", "image"] and not ev[-1]["error"]
+    assert call(world, ev[-1]["content"][1]["url"])[1][:4] == call(world, m["preview"])[1][:4] == b"\x89PNG"
     assert trimesh.load(io.BytesIO(call(world, m["stl"])[1]), file_type="stl").is_volume
-
-    first, second = world.fake.seen[0], world.fake.seen[1]
-    assert first["model"] == "claude-opus-5-6" and first["fallbacks"] == "default" and "tool_choice" not in first
-    assert second["messages"][:1] == first["messages"]                       # nothing already sent was edited
-    assert second["messages"][1]["content"][0] == {"type": "thinking", "thinking": "", "signature": "sig-abc"}
-    result = second["messages"][2]["content"][0]
-    assert result["tool_use_id"] == "t1" and [b["type"] for b in result["content"]] == ["text", "image"]
+    ev = use(world, chat, "get_ready_to_print", printer="h3c", material="PETG", goal="strong", tweaks={"nozzle_c": 235})
+    job = kinds(ev, "job")[0]
+    assert job["plan"]["printer"] == "H3C" and "235°C" in " ".join(job["plan"]["notes"])
+    assert call(world, f"/files/{job['job']}/print.stl")[0] == 200
+    made = call(world, f"/api/maker/made?chat={chat}")[1]["events"]
+    assert [e["type"] for e in made] == ["model", "job"]
+    assert chat in call(world, "/api/maker/previews")[1]["previews"]
 
 
 def test_sliders_need_no_claude_and_claude_hears_about_them(world):
-    keys.save("claude", CLAUDE_KEY)
-    world.fake.script = [[tool("t1", "build_model", name="Hook", script=HOOK, sliders=[SLIDER])], [text("Done.")], [text("Hi.")]]
-    chat = call(world, "/api/maker/chat", {"text": "hook"})[1]["chat"]
-    n = len(follow(world, chat))
-    calls = len(world.fake.seen)
+    chat = new(world)
+    use(world, chat, "build_model", name="Hook", script=HOOK, sliders=[SLIDER])
     code, r = call(world, "/api/maker/adjust", {"chat": chat, "params": {"width": 32}})
-    assert code == 200 and r["version"] == 2 and r["size_mm"][0] == 32 and len(world.fake.seen) == calls
+    assert code == 200 and r["version"] == 2 and r["size_mm"][0] == 32
     assert call(world, "/api/maker/adjust", {"chat": chat, "params": {"width": 99}})[0] == 400
-    call(world, "/api/maker/chat", {"chat": chat, "text": "thanks"})
-    follow(world, chat, after=n + 1)
-    assert "width=32" in world.fake.seen[-1]["messages"][-1]["content"][-1]["text"]
+    assert "width=32" in call(world, "/api/maker/facts", {"chat": chat})[1]["text"]
 
 
-def test_bad_script_goes_back_to_claude_and_a_restart_keeps_the_chat(world):
-    keys.save("claude", CLAUDE_KEY)
-    world.fake.script = [[tool("t1", "build_model", name="x", script="def build():\n    return nope")],
-                         [tool("t2", "build_model", name="x")], [text("Sorry.")]]
-    chat = call(world, "/api/maker/chat", {"text": "x"})[1]["chat"]
-    follow(world, chat)
-    a, b = (m["content"][0] for m in world.fake.seen[-1]["messages"][2::2])
-    assert a["is_error"] and "nope" in a["content"] and b["is_error"] and "script" in b["content"]
-    again = App(0, world.studio.out)
-    assert maker.room(again).get(chat).history == maker.room(world.studio).get(chat).history
-    assert maker.room(again).list()[0]["title"] == "x"
-    again.server_close()
+def test_mistakes_go_back_to_claude(world):
+    chat = new(world)
+    r = use(world, chat, "build_model", name="x", script="def build():\n    return nope")
+    assert r[-1]["error"] and "nope" in said(r)
+    r = use(world, chat, "build_model", name="x")
+    assert r[-1]["error"] and "script" in said(r)
+    assert use(world, chat, "approve", job="x")[-1]["error"]
 
 
-def test_without_a_key_it_says_what_to_do(world):
-    chat = call(world, "/api/maker/chat", {"text": "hi"})[1]["chat"]
-    assert "settings" in kinds(follow(world, chat), "error")[0]["text"]
-    keys.save("claude", "sk-ant-wrong")
-    chat = call(world, "/api/maker/chat", {"text": "hi"})[1]["chat"]
-    assert "didn't accept the key" in kinds(follow(world, chat), "error")[0]["text"]
+def test_the_tool_list_is_complete_and_holds_no_way_to_say_yes(world):
+    r = call(world, "/api/maker/tools")[1]
+    names = {t["name"] for t in r["tools"]}
+    assert "build_model" in r["system"] and {"build_model", "sculpt", "use_design", "my_printers", "ask_to_print"} <= names
+    w = tools.Work(maker.room(world.studio).root, "x", world.studio.out)
+    assert all(n in shop.RUN or hasattr(w, "_" + n) for n in names)
+    assert not names & {"answer", "approve", "start", "keys", "save_printer"}
 
 
 # ---- photos and Meshy
 
-def test_photo_reaches_claude_small_upright_and_without_location(world):
-    keys.save("claude", CLAUDE_KEY)
+def test_photo_is_small_upright_and_without_location(world):
     _, a = call(world, "/api/maker/attach", raw=photo(), headers={"X-File-Name": "IMG%201.JPG"})
-    world.fake.script = [[text("An orange square.")]]
-    follow(world, call(world, "/api/maker/chat", {"attachments": [a["attachment"]]})[1]["chat"])
-    img = next(b for b in world.fake.seen[0]["messages"][0]["content"] if b["type"] == "image")
-    im = Image.open(io.BytesIO(base64.b64decode(img["source"]["data"])))
+    im = Image.open(io.BytesIO(call(world, f"/api/maker/file?attachment={a['attachment']}")[1]))
     assert im.size[1] > im.size[0] and max(im.size) <= 1568 and not im.getexif()
+    assert a["attachment"] in call(world, "/api/maker/facts", {"chat": new(world), "attachments": [a["attachment"]]})[1]["text"]
     assert call(world, "/api/maker/attach", raw=b"nope", headers={"X-File-Name": "a.jpg"})[0] == 400
     assert call(world, "/api/maker/attach", raw=b"nope", headers={"X-File-Name": "a.sh"})[0] == 400
 
 
 @pytest.mark.parametrize("yes", [True, False])
 def test_meshy_spends_only_after_a_yes(world, yes):
-    keys.save("claude", CLAUDE_KEY)
     keys.save("meshy", MESHY_KEY)
     aid = call(world, "/api/maker/attach", raw=photo(), headers={"X-File-Name": "dog.jpg"})[1]["attachment"]
-    world.fake.script = [[tool("t1", "sculpt", attachment=aid, longest_mm=80)], [text("ok")]]
-    chat = call(world, "/api/maker/chat", {"text": "my dog", "attachments": [aid]})[1]["chat"]
-    ev = follow(world, chat, until="ask")
-    assert "20 Meshy credits of the 100" in ev[-1]["cost"] and "photo is sent to Meshy" in ev[-1]["text"]
-    time.sleep(0.5)
-    assert world.fake.meshy == []
-    assert call(world, "/api/maker/answer", {"ask": ev[-1]["ask"], "yes": True}, token=False)[0] == 401
-    call(world, "/api/maker/answer", {"ask": ev[-1]["ask"], "yes": yes})
-    ev = follow(world, chat)
+
+    def press(e):
+        assert "20 Meshy credits of the 100" in e["cost"] and "photo is sent to Meshy" in e["text"]
+        time.sleep(0.5)
+        assert world.fake.meshy == []
+        assert call(world, "/api/maker/answer", {"ask": e["ask"], "yes": True}, token=False)[0] == 401
+        assert call(world, "/api/maker/answer", {"ask": e["ask"], "yes": yes})[0] == 200
+    ev = use(world, new(world), "sculpt", _yes=press, attachment=aid, longest_mm=80)
     if not yes:
-        assert world.fake.meshy == [] and "said no" in world.fake.seen[-1]["messages"][-1]["content"][0]["content"]
+        assert world.fake.meshy == [] and "said no" in said(ev)
         return
     (path, body), = world.fake.meshy
     assert path.endswith("/v2/image-to-3d") and body["should_texture"] is False and body["image_url"].startswith("data:image/jpeg;base64,")
@@ -293,15 +248,115 @@ def test_a_yes_covers_one_attempt_at_exactly_that(tmp_path):
 
 
 def test_stop_withdraws_the_question(world):
-    keys.save("claude", CLAUDE_KEY)
     keys.save("meshy", MESHY_KEY)
-    world.fake.script = [[tool("t1", "sculpt", words="a cat", longest_mm=80)]]
-    chat = call(world, "/api/maker/chat", {"text": "cat"})[1]["chat"]
-    follow(world, chat, until="ask")
-    call(world, "/api/maker/stop", {"chat": chat})
-    assert kinds(follow(world, chat), "done")[0]["stopped"] and world.fake.meshy == []
+    chat = new(world)
+    ev = use(world, chat, "sculpt", _yes=lambda e: call(world, "/api/maker/stop", {"chat": chat}), words="a cat", longest_mm=80)
+    assert ev[-1]["error"] and world.fake.meshy == []
     assert call(world, "/api/maker/asks")[1]["asks"] == []
-    assert maker.room(world.studio).get(chat).history[-1]["content"][0]["tool_use_id"] == "t1"
+    assert not use(world, chat, "look_up", question="wall thickness")[-1]["error"]        # the next message works
+
+
+# ---- ready-made designs
+
+def test_design_becomes_a_model_with_sliders_and_keeps_its_settings(world):
+    chat = new(world)
+    assert "name_sign" in said(use(world, chat, "find_design", words="name sign for a desk"))
+    assert "text" in said(use(world, chat, "find_design", id="name_sign"))
+    m = kinds(use(world, chat, "use_design", id="name_sign", settings={"text": "Ada"}), "model")[0]
+    assert m["ready"], m["checks"]
+    p = m["params"][0]
+    code, r = call(world, "/api/maker/adjust", {"chat": chat, "params": {p["name"]: (p["value"] + p["max"]) / 2}})
+    assert code == 200 and r["version"] == 2 and r["size_mm"] != m["size_mm"]
+    use(world, chat, "use_design", id="name_sign", settings={"text": "Bob"})
+    d = maker.room(world.studio).get(chat).work.info()["design"]["params"]
+    assert d["text"] == "Bob" and d[p["name"]] == pytest.approx((p["value"] + p["max"]) / 2, abs=0.51)
+    assert use(world, chat, "use_design", id="name_sign", settings={"nope": 1})[-1]["error"]
+
+
+def test_design_can_change_the_current_model_and_moving_parts_are_not_turned(world):
+    chat = new(world)
+    use(world, chat, "build_model", name="block", script="result = box(40, 30, 20).on_bed()")
+    ev = use(world, chat, "find_design", words="hollow")
+    assert "hollow" in said(ev)
+    ev = use(world, chat, "use_design", id="chain", settings={})
+    assert kinds(ev, "model"), said(ev)
+    job = kinds(use(world, chat, "get_ready_to_print", _yes=lambda e: call(world, "/api/maker/answer", {"ask": e["ask"], "yes": True}),
+                    printer="h3c", material="PLA", goal="everyday"), "job")[0]
+    assert any("Kept the way" in n for n in job["plan"]["notes"])
+
+
+# ---- printers, filament, print jobs
+
+class Printer:
+    def __init__(self):
+        self.sent = []
+
+    def summary(self):
+        f = {"unit": 0, "slot": 0, "label": "AMS slot 1", "kind": 1, "loaded": True, "material": "PETG", "name": None, "color": "#112233",
+             "active": False, "remaining_percent": None}
+        return {"state": "RUNNING", "state_text": "Printing", "text": "Printing: cup", "busy": True, "problems": [], "developer_mode": True,
+                "filaments": [f], "filament_units": [], "speed": "standard", "light": "on", "nozzle_mm": 0.4, "hotends": {}}
+
+    def command(self, *a, **k):
+        self.sent.append(a[1])
+
+
+@pytest.fixture
+def h3c(world, monkeypatch):
+    from studio3d.easy import printer
+    printer.save_printer("Big one", "h3c", "192.168.1.9", "0ABC12345678901", "12345678", True)
+    p = Printer()
+    monkeypatch.setattr(printer, "link", lambda name: printer._get(name) and p)
+    return p
+
+
+def test_printers_can_be_seen_and_paused_but_stopping_one_needs_a_yes(world, h3c):
+    chat = new(world)
+    r = use(world, chat, "my_printers")
+    assert "PETG" in said(r) and "12345678" not in json.dumps(r)
+    assert "Big one (H3C)" in call(world, "/api/maker/facts", {"chat": chat})[1]["text"]
+    assert not use(world, chat, "printer", name="Big one", action="pause")[-1]["error"] and h3c.sent == ["pause"]
+    say = lambda yes: lambda e: call(world, "/api/maker/answer", {"ask": e["ask"], "yes": yes})
+    assert use(world, chat, "printer", _yes=say(False), name="Big one", action="cancel")[-1]["error"] and h3c.sent == ["pause"]
+    use(world, chat, "printer", _yes=say(True), name="Big one", action="cancel")
+    assert h3c.sent == ["pause", "stop"]
+
+
+def test_asking_to_print_only_leaves_a_ticket(world, h3c, monkeypatch):
+    from studio3d.easy import printer
+    chat = new(world)
+    use(world, chat, "build_model", name="cube", script="result = box(20, 20, 20).on_bed()")
+    job = kinds(use(world, chat, "get_ready_to_print", printer="h3c", material="PETG", goal="fast"), "job")[0]["job"]
+    r = use(world, chat, "ask_to_print", job=job, printer="Big one")
+    assert r[-1]["error"] and "sliced" in said(r)
+    with open(os.path.join(world.studio.out, job, "print.gcode.3mf"), "wb") as f:
+        f.write(b"x")
+    assert "busy" in said(use(world, chat, "ask_to_print", job=job, printer="Big one"))
+    idle = {**h3c.summary(), "busy": False}
+    monkeypatch.setattr(h3c, "summary", lambda: idle)
+    ev = use(world, chat, "ask_to_print", job=job, printer="Big one")
+    assert kinds(ev, "print")[0]["ticket"] and h3c.sent == []
+    assert printer.waiting(os.path.join(world.studio.out, job))
+    assert '"waiting_for_a_yes": true' in said(use(world, chat, "my_prints"))
+    assert use(world, chat, "ask_to_print", job="../" + job, printer="Big one")[-1]["error"]
+
+
+def test_filament_can_be_added_weighed_and_found(world):
+    chat = new(world)
+    sid = json.loads(said(use(world, chat, "save_spool", material="PETG", color="#ff8800", brand="SUNLU")))["id"]
+    use(world, chat, "log_spool", spool=str(sid), event="weighed", left_g=200)
+    assert json.loads(said(use(world, chat, "my_filament", material="PETG", need_g=300)))["spools"] == []
+    assert len(json.loads(said(use(world, chat, "my_filament", need_g=100)))["spools"]) == 1
+
+
+def test_tweaks_stay_in_a_safe_range():
+    from studio3d.easy import settings
+    p = settings.build("a1", "PLA", "everyday", tweaks={"nozzle_c": 205, "walls": 4, "slicer_supports": True})
+    assert p["filament"]["nozzle_temperature"] == ["205"] and p["process"]["wall_loops"] == "4" and p["process"]["enable_support"] == "1"
+    assert p["process"]["name"] != settings.build("a1", "PLA", "everyday")["process"]["name"]
+    for bad in ({"nozzle_c": 260}, {"walls": True}, {"gcode": 1}, {"slicer_supports": 1}):
+        with pytest.raises(ValueError):
+            settings.build("a1", "PLA", "everyday", tweaks=bad)
 
 
 # ---- extras
@@ -390,7 +445,7 @@ def test_keys_are_private_and_never_shown(world):
     assert call(world, "/api/maker/keys", {"service": "meshy", "key": "hello"})[0] == 400
     code, r = call(world, "/api/maker/keys", {"service": "meshy", "key": MESHY_KEY})
     assert code == 200 and r["meshy"]["connected"] and MESHY_KEY not in json.dumps(r)
-    p = os.path.join(world.tmp, "cfg", "studio3d", "maker.json")
+    p = keys._path()
     assert os.stat(p).st_mode & 0o777 == 0o600
     assert not call(world, "/api/maker/keys", {"service": "meshy", "key": ""})[1]["meshy"]["connected"]
 

@@ -61,10 +61,10 @@ def _digest(path: str) -> str:
 def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = "everyday",
             pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
             name: str | None = None, do_slice: bool = True,
-            brand: str | None = None) -> dict:
+            brand: str | None = None, tweaks: dict | None = None) -> dict:
     """Build a job folder and return its plan. Nothing is ever sent to a printer here."""
     p = settings.printer(printer)
-    preset = settings.build(printer, material, goal, brand)
+    preset = settings.build(printer, material, goal, brand, tweaks)
     mesh, notes = load(path)
     if is_laid_out(path):
         orient = fins = False
@@ -129,7 +129,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
     plan = {"job": slug, "dir": os.path.abspath(job), "source": os.path.basename(path), "printer": p["tag"],
-            "material": material.upper(), "goal": goal, "size_mm": [round(float(x), 1) for x in mesh.extents],
+            "material": material.upper(), "goal": goal, "tweaks": tweaks or {}, "size_mm": [round(float(x), 1) for x in mesh.extents],
             "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
             "settings": {"process": preset["process"]["name"], "filament": preset["filament"]["name"]},
             "notes": notes + preset["notes"], "issues": rep.issues, "warnings": rep.warnings}
