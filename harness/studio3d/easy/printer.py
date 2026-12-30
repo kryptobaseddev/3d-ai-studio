@@ -213,6 +213,105 @@ def _dry(l: Link, s: dict, value) -> None:
         "close_power_conflict": False, **({"zone_id": bay["zone"] or 0} if on else {})})
 
 
+NOZZLE_MAX, BED_MAX = 300, {"a1": 100, "h3c": 120}
+FANS = {"part": 1, "side": 2, "chamber": 3}
+HEAT_MINUTES = 15
+
+
+def hands_on(name: str, action: str, value=None) -> dict:
+    """Heating, fans and moving, for a person at the page. Only while nothing prints, within the machine's limits,
+    and heat goes off again by itself. Never give this to an agent without the person's say."""
+    l = link(name)
+    s, model = l.summary(), _get(name)["model"]
+    if s["busy"]:
+        raise PrinterError("wait until the print is over")
+    if s["problems"] and action not in ("nozzle", "bed", "fan"):
+        raise PrinterError("the printer reports a problem; look at it first")
+    fun = int(str(l.raw.get("fun") or "0"), 16)              # which newer commands this printer knows
+    extruder = (l.raw.get("device") or {}).get("extruder")
+    said = "The printer confirmed it."
+    if action in ("nozzle", "bed"):
+        most = NOZZLE_MAX if action == "nozzle" else BED_MAX.get(model, 100)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= most:
+            raise ValueError(f"{action} takes 0 (off) to {most} °C")
+        _heat(l, action, int(value), fun, extruder)
+        if value:
+            said = f"Heating to {int(value)} °C. It goes off by itself after {HEAT_MINUTES} minutes if nothing is printing."
+            _cool_later(name, l, action, fun, extruder)
+    elif action == "fan":
+        fan, percent = (value or {}).get("fan"), (value or {}).get("percent")
+        if fan not in FANS or isinstance(percent, bool) or not isinstance(percent, (int, float)) or not 0 <= percent <= 100:
+            raise ValueError(f"fan takes one of {sorted(FANS)} and a percent")
+        if fan != "part" and model.startswith("a1"):
+            raise ValueError("this printer has only the part fan")
+        if (l.raw.get("device") or {}).get("airduct"):
+            l.command("print", "set_fan", {"fan_index": FANS[fan], "speed": round(percent / 10) * 10})
+        else:
+            _gcode(l, f"M106 P{FANS[fan]} S{round(percent * 2.55)}")
+    elif action == "home":
+        l.command("print", "back_to_center", timeout=60) if fun >> 32 & 1 else _gcode(l, "G28", 60)
+    elif action == "move":
+        axis, mm = (value or {}).get("axis"), (value or {}).get("mm")
+        if axis not in ("X", "Y", "Z") or mm not in (-10, -1, 1, 10):
+            raise ValueError("move takes axis X, Y or Z, and 1 or 10 mm either way")
+        way = -mm if model.startswith("a1") and axis != "X" else mm      # on an A1 the bed or the arm moves instead
+        if fun >> 38 & 1:
+            l.command("print", "xyz_ctrl", {"axis": axis, "dir": 1 if way > 0 else -1, "mode": int(abs(way) >= 10)})
+        else:
+            _gcode(l, f"M211 S\nM211 X1 Y1 Z1\nM1002 push_ref_mode\nG91\nG1 {axis}{way:.1f} F{900 if axis == 'Z' else 3000}\nM1002 pop_ref_mode\nM211 R")
+    elif action == "load":
+        f = next((f for f in s["filaments"] if [f["unit"], f["slot"]] == list(value or []) and f["loaded"]), None)
+        if not f or f["unit"] == 254:
+            raise PrinterError("that slot is empty")
+        flat = f["unit"] * 4 + f["slot"] if f["unit"] < 16 else 0
+        l.command("print", "ams_change_filament", {"curr_temp": 210, "tar_temp": 210, "ams_id": f["unit"], "target": flat or f["unit"],
+                                                   "slot_id": f["slot"]}, timeout=30)
+        said = f"Loading {f['label'].lower()}. This takes a minute or two."
+    elif action == "unload":
+        f = next((f for f in s["filaments"] if f["active"]), None)
+        if not f or f["unit"] == 254:
+            raise PrinterError("no filament from the AMS is in the nozzle")
+        l.command("print", "ams_change_filament", {"curr_temp": 210, "tar_temp": 210, "ams_id": f["unit"], "target": 255, "slot_id": 255}, timeout=30)
+        said = "Taking the filament out of the nozzle. This takes a minute or two."
+    elif action == "calibrate":
+        l.command("print", "calibration", {"option": 1 << 1 | 1 << 2}, timeout=30)       # bed level and vibration
+        said = "Calibrating the bed and vibration. Keep the plate on and empty."
+    else:
+        raise ValueError("choose nozzle, bed, fan, home, move, load, unload or calibrate")
+    return {"done": action, "text": said}
+
+
+def _gcode(l: Link, line: str, timeout: float = 10) -> None:
+    """Only lines written in this file. Never pass on one from a person or an agent."""
+    l.command("print", "gcode_line", {"param": line + "\n"}, timeout=timeout)
+
+
+def _heat(l: Link, part: str, temp: int, fun: int, extruder: dict | None) -> None:
+    if part == "bed":
+        l.command("print", "set_bed_temp", {"temp": temp}) if fun >> 39 & 1 else _gcode(l, f"M140 S{temp}")
+    elif extruder:
+        l.command("print", "set_nozzle_temp", {"extruder_index": int(extruder.get("state") or 0) >> 4 & 0xF, "target_temp": temp})
+    else:
+        _gcode(l, f"M104 S{temp}")
+
+
+_cooling: dict[tuple, threading.Timer] = {}
+
+
+def _cool_later(name: str, l: Link, part: str, fun: int, extruder: dict | None) -> None:
+    def off():
+        try:
+            if not l.summary()["busy"]:
+                _heat(l, part, 0, fun, extruder)
+        except PrinterError:
+            pass                                             # out of reach; its own idle timeout is all that is left
+    if old := _cooling.pop((name, part), None):
+        old.cancel()
+    t = _cooling[(name, part)] = threading.Timer(HEAT_MINUTES * 60, off)
+    t.daemon = True
+    t.start()
+
+
 FILAMENT_IDS = {"PLA": ("GFL99", 190, 240), "PETG": ("GFG99", 220, 270)}   # Bambu's "Generic" entries
 
 

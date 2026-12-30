@@ -88,6 +88,12 @@ def _control(req: Request) -> dict:
     return printer.control(d["name"], d["action"], d.get("value"))
 
 
+def _hands_on(req: Request) -> dict:
+    """Heating, fans and moving. A person's button only: not a private route, not an MCP tool."""
+    d = req.json()
+    return printer.hands_on(d["name"], d["action"], d.get("value"))
+
+
 def _filament(req: Request) -> dict:
     d = req.json()
     return printer.set_filament(d["name"], int(d["unit"]), int(d["slot"]), d["material"], d["color"])
@@ -156,6 +162,7 @@ FEATURE = Feature("printers", {
     "POST /api/printer/read": _read,
     "POST /api/printer/stop": _stop,
     "POST /api/printer/control": _control,
+    "POST /api/printer/hands-on": _hands_on,
     "POST /api/printer/filament": _filament,
     "POST /api/printer/discover": _discover,
 }, tools=[
