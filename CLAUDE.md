@@ -44,8 +44,8 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   - `bambu/` — our own printer link: `state` (reports → one dict), `video` (H family camera), `link` (MQTT, FTPS, camera, certificate
     pinning), `discover`. Other code gets the live connection with `easy.printer.link(name)`: `.raw` is the merged
     `print` report, `.summary()` the tidy one, `.wait_change(version)` blocks until news. Never open a second
-    connection. Bambuddy, bambu-printer-mcp and Bambu Studio are GPL/AGPL: use facts, never code.
-    Tests: `tests/test_bambu.py` (simulated printer).
+    connection. Has a Rust twin that is used when it is there (`rust/printers`): change both. Bambuddy, bambu-printer-mcp and Bambu Studio are GPL/AGPL: use facts, never code.
+    Tests: `tests/test_bambu.py` (simulated printer), `tests/test_printers_match.py`.
   - `plate/` — the build plate editor's engine: arrange, cut, paint, and slice what's on it. `plate.change(out, id, ops)` does every change. Painting
     and packing are Rust in `harness/plate-core`, built to `plate/core.wasm` by `bin/build-plate`; the browser runs the same file. Screen:
     `web/src/features/plate`. See docs/APP.md. Tests: `tests/test_plate.py`.

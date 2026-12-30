@@ -16,6 +16,8 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from ..rust import either
+
 MODELS = {"N10": "h3c", "N10-V2": "h3c", "N2S": "a1"}
 PORTS = (2021, 1990)
 PREFIXES = {"32X": "h3c", "039": "a1"}          # how each model's serial number starts
@@ -33,6 +35,7 @@ def _serial(der: bytes) -> str | None:
     return fits[-1] if fits else None
 
 
+@either
 def identify(host: str, port: int = MQTT, timeout: float = 6, reach: float = 3) -> dict | None:
     """Ask one address what it is. Sends no password. None when it is not a Bambu printer.
 
@@ -55,6 +58,7 @@ def identify(host: str, port: int = MQTT, timeout: float = 6, reach: float = 3) 
             "model_code": serial[:3], "network_mode": None}
 
 
+@either
 def at(host: str) -> dict:
     """Identify the printer at an address a person typed."""
     try:
@@ -108,6 +112,7 @@ def parse(data: bytes, sender: str) -> dict | None:
             "model": MODELS.get(code), "model_code": code, "network_mode": h.get("devconnect.bambu.com")}
 
 
+@either
 def find(hints: tuple = ()) -> list[dict]:
     """Both ways together. An announcement wins, because it carries the name the person chose."""
     swept: list[dict] = []

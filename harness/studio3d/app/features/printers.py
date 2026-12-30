@@ -58,6 +58,13 @@ def _save(req: Request) -> dict:
     return r
 
 
+def _report(req: Request) -> Response:
+    """What the printer says, for whoever looks into a problem. Serial, codes, network, tags and names are left out."""
+    name = req.query.get("name", "")
+    model = printer._get(name)["model"]
+    return Response(printer.link(name).report().encode(), "application/json", headers={"Content-Disposition": f'attachment; filename="{model}-report.json"'})
+
+
 def _allow(req: Request) -> dict:
     """A person lets this app start prints on a printer. Every print still needs their yes."""
     d = req.json()
@@ -165,6 +172,7 @@ FEATURE = Feature("printers", {
     "POST /api/printer/remove": lambda r: printer.remove_printer(r.json()["name"]),
     "GET /api/printer/live": _live,
     "GET /api/printer/camera.mjpg": _video,
+    "GET /api/printer/report": _report,
     "POST /api/printer/save": _save,
     "POST /api/printer/allow": _allow,
     "POST /api/printer/read": _read,

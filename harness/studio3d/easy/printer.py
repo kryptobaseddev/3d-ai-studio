@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 
-from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError
+from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError, connect
 from ..bambu.state import SPEEDS, describe_filaments, print_slot
 from . import brands, colors
 from ..profiles import config_dir
@@ -110,8 +110,8 @@ def link(name: str) -> Link:
             _links.pop(name, None)
         if old:
             old[1].close()
-        new = Link(*key, Identity(p["serial"], p.get("pins"), lambda pins: _save_pins(name, p["serial"], pins)),
-                   ports={int(k): v for k, v in p.get("ports", {}).items()}).open()
+        new = connect(*key, Identity(p["serial"], p.get("pins"), lambda pins: _save_pins(name, p["serial"], pins)),
+                      ports={int(k): v for k, v in p.get("ports", {}).items()})
         with _lock:
             _links[name] = (key, new)
         return new

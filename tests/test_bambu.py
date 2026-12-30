@@ -16,15 +16,27 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 from conftest import HOME
+from studio3d import native, rust  # noqa: E402
 from studio3d.bambu import state  # noqa: E402
 from studio3d.bambu import discover as finder  # noqa: E402
 from studio3d.bambu.discover import parse  # noqa: E402
-from studio3d.bambu.storage import Store  # noqa: E402
 from studio3d.bambu.link import CAM, FTPS, MQTT, PrinterError  # noqa: E402
 from studio3d.easy import printer  # noqa: E402
 from studio3d.app.server import App  # noqa: E402
 
 SERIAL, CODE = "039TESTSERIAL01", "s3cretcode"
+
+
+@pytest.fixture(autouse=True, params=["rust", "python"])
+def language(request, monkeypatch):
+    """Everything here must hold for both versions of the connection."""
+    if request.param == "python":
+        monkeypatch.setenv("STUDIO3D_RUST", "0")
+    elif not (rust.on() and native.has("Connection")):
+        pytest.skip("the Rust part is not built")
+    return request.param
+
+
 JPEG = b"\xff\xd8" + b"picture" * 900 + b"\xff\xd9"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -46,7 +58,7 @@ class FakePrinter:
 
     def __init__(self, tmp, serial=SERIAL, code=CODE):
         self.code, self.report, self.got, self.files, self.signed_only = code, a1_report(), [], {}, False
-        self.logins, self.slow, self.full, self.rude = [], 0, False, False
+        self.logins, self.slow, self.full, self.rude, self.dies = [], 0, False, False, False
         cert, key = str(tmp / f"{serial}.pem"), str(tmp / f"{serial}.key")
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert,
                         "-days", "2", "-subj", f"/CN={serial}"], check=True, capture_output=True)
@@ -125,6 +137,9 @@ class FakePrinter:
             elif t >> 4 == 3:
                 tl = struct.unpack(">H", d[:2])[0]
                 rest = d[2 + tl:]
+                if self.dies and b"pushall" not in rest:
+                    self.got.append(rest)
+                    return
                 if t & 6:
                     c.sendall(b"\x40\x02" + rest[:2])
                     rest = rest[2:]
@@ -155,6 +170,9 @@ class FakePrinter:
                 raw, _ = data.accept()
                 say("150 go")
                 with self.ctx.wrap_socket(raw, server_side=True) as d:
+                    if not d.session_reused:                 # as strict as a real one
+                        say("522 SSL connection failed: session reuse required")
+                        continue
                     buf = b""
                     try:
                         while x := d.recv(65536):
@@ -229,6 +247,8 @@ def fake(tmp_path, monkeypatch):
     f = FakePrinter(tmp_path)
     save(f)
     yield f
+    while printer._cooling:                                 # a timer left behind would hold up the update tests
+        printer._cooling.popitem()[1].cancel()
     printer.close_all()
     f.close()
 
@@ -351,7 +371,9 @@ def test_a_slow_printer_with_a_long_serial_is_found_and_connects(tmp_path):
         f.close()
 
 
-def test_finding_works_without_announcements(monkeypatch):
+def test_finding_works_without_announcements(monkeypatch, language):
+    if language == "rust":
+        pytest.skip("rust/printers/src/discover.rs has its own")
     monkeypatch.setattr(finder, "listen", lambda: [])
     monkeypatch.setattr(finder.os.path, "exists", lambda p: True)          # as inside Docker
     asked = []
@@ -382,6 +404,47 @@ def test_status_filaments_and_updates(fake):
     s = printer.read("Small", "status")
     assert s["progress_percent"] == 7 and s["filaments"][0]["loaded"]
     assert CODE not in json.dumps(s) and printer.link("Small") is l
+
+
+def test_a_dropped_connection_comes_back(fake):
+    l = printer.link("Small")
+    v = l.version
+    for c in list(fake.clients):
+        c.shutdown(socket.SHUT_RDWR)
+    fake.clients.clear()
+    end = time.time() + 10
+    while time.time() < end and not (l.version > v and l.online):
+        time.sleep(.05)
+    assert l.online and l.version > v
+    printer.control("Small", "light", "on")
+    assert len(fake.got) == 1 and printer.link("Small") is l
+
+
+def test_a_command_is_never_sent_twice(fake, language):
+    """A second "start printing" would be worse than none."""
+    if language == "python":
+        pytest.skip("the Python version sends it again")
+    l = printer.link("Small")
+    v, fake.dies = l.version, True
+    with pytest.raises(PrinterError, match="did not confirm"):
+        l.command("print", "project_file", {}, timeout=1)
+    end = time.time() + 10
+    while time.time() < end and l.version == v:
+        time.sleep(.05)
+    time.sleep(.3)
+    assert l.online and len(fake.got) == 1
+
+
+def test_many_at_once(fake):
+    l, said = printer.link("Small"), []
+
+    def ask(n):
+        said.append(l.command("print", "x", {"n": n, "pad": "é" * n * 40})["n"])
+    ts = [threading.Thread(target=ask, args=(n,)) for n in range(40)]
+    [t.start() for t in ts]
+    fake.push({"command": "push_status", "gcode_state": "RUNNING"})
+    [t.join(20) for t in ts]
+    assert sorted(said) == list(range(40)) and l.summary()["state"] == "RUNNING"
 
 
 def test_every_printer_at_a_glance_without_waiting(fake):
@@ -648,8 +711,8 @@ def test_without_a_usb_drive_the_printers_own_storage_is_used(fake, tmp_path):
     (name, data), = fake.files.items()
     g, = fake.got
     assert data == b"sliced" * 50_000 and g["url"] == "brtc://emmc/" + name
-    with Store(printer.link("Big")) as s:
-        assert s.places() == ["emmc", "udisk"] and [f["name"] for f in s.files()] == [name]
+    s = printer.link("Big").stored()
+    assert s["places"] == ["emmc", "udisk"] and [f["name"] for f in s["files"]] == [name]
 
 
 def test_a_printer_that_never_says_goodbye_still_gets_the_file(fake, tmp_path):
@@ -701,7 +764,7 @@ def test_drying_protects_other_filament(fake):
 
 # ---- through the page and the agent tools
 
-def test_page_streams_status_and_camera(fake, tmp_path):
+def test_page_streams_status_and_camera(fake, tmp_path, language):
     s = App(0, str(tmp_path / "out"), str(tmp_path))
     door = {**HOME, "X-Engine-Secret": s.secret, "X-Person": "test"}
     threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -711,6 +774,12 @@ def test_page_streams_status_and_camera(fake, tmp_path):
             assert json.loads(r.readline()[6:])["state_text"] == "Ready"
         with urllib.request.urlopen(urllib.request.Request(base + "camera.mjpg?name=Small", headers=door), timeout=10) as r:
             assert r.headers["Content-Type"].startswith("multipart/") and b"\xff\xd8" in r.read(400)
+        if language == "rust":
+            fake.push({"command": "push_status", "subtask_name": "Birthday gift", "net": {"info": [{"ip": 33663168}]}, "upgrade_state": {"sn": SERIAL}})
+            time.sleep(.3)
+            with urllib.request.urlopen(urllib.request.Request(base + "report?name=Small", headers=door), timeout=10) as r:
+                said = r.read().decode()
+            assert json.loads(said)["gcode_state"] == "IDLE" and not any(x in said for x in ("Birthday", "33663168", SERIAL, CODE, "127.0.0.1"))
         gone = urllib.request.Request(base + "remove", b'{"name": "Small"}', {**door})
         urllib.request.urlopen(gone, timeout=10).close()
         assert printer.list_printers() == []

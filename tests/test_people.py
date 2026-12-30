@@ -138,6 +138,7 @@ def test_rights_are_given_and_taken_back(site):
     for paths in shut.values():
         for p in paths:
             assert site(p, {}, ben)[0] == 403, p
+    assert site("/api/printer/report?name=x", cookie=ben)[0] == 403
     assert site("/api/printer/camera.mjpg?name=x", cookie=ben)[0] == 403 and site("/api/chat", {}, ben)[0] == 403
     ok(site("/api/auth/people/change", {"id": uid, "prints": True}, me))
     for p in shut["prints"]:
