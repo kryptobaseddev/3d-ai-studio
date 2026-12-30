@@ -1,4 +1,4 @@
-"""Models made outside the app, by the model3d skill or an agent's studio3d_build, ready to print."""
+"""Models made outside the app, by an agent or `studio3d gen-script`, ready to print."""
 from __future__ import annotations
 
 import json

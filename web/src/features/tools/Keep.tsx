@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, UploadSimple } from "@phosphor-icons/react";
+import { ArrowDown, ArrowUp } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -6,31 +6,6 @@ import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { Button, Choices, ErrorNote, Field, Sheet } from "../../ui";
 import { catalogQuery, type Catalog, type Param, type Tool } from "./catalog";
-
-interface Added { added: { id: string; name: string }[]; failed: { name: string; why: string }[] }
-
-/** Bring in a template file, or turn a 3D file into a template. */
-export function AddTemplate({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
-  const client = useQueryClient();
-  const [got, setGot] = useState<Added | null>(null);
-  const add = useAction(async (f: File | undefined) => {
-    if (!f) return;
-    const r = await api<Added>("/api/templates/bring", f);
-    await client.invalidateQueries({ queryKey: catalogQuery.queryKey });
-    onAdded();
-    if (r.failed.length) setGot(r); else onClose();
-  });
-  return (
-    <Sheet title="Add a template" onClose={onClose}>
-      <label className="btn main drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void add.run(e.dataTransfer.files[0]); }}>
-        <UploadSimple size={20} aria-hidden />{add.busy ? "Adding" : "Choose a file"}
-        <input type="file" accept=".template,.zip,.stl,.3mf,.obj,.ply,.glb" disabled={add.busy} onChange={(e) => { void add.run(e.target.files?.[0]); e.target.value = ""; }} /></label>
-      <p className="help">A .template file, STL or 3MF</p>
-      <ErrorNote>{add.error}</ErrorNote>
-      {got && <><p>Added {got.added.length}. These didn't work:</p><ul className="notes">{got.failed.map((x) => <li key={x.name}><b>{x.name}</b>: {x.why}</li>)}</ul></>}
-    </Sheet>
-  );
-}
 
 /** Which settings sit at the top of a template's form. Tap one to move it. */
 function Top({ params, top, values, onChange }: { params: Param[]; top: Set<string>; values?: Record<string, unknown>; onChange: (s: Set<string>) => void }) {
@@ -108,7 +83,7 @@ export function EditTemplate({ tool, groups, onClose }: { tool: Tool; groups: Ca
 export function DeleteTemplate({ tool, onClose, onGone }: { tool: Tool; onClose: () => void; onGone?: () => unknown }) {
   const client = useQueryClient();
   const del = useAction(async () => {
-    await api("/api/templates/delete", { id: tool.id });
+    await api("/api/shelf/delete", { id: tool.id });
     await onGone?.();
     await client.invalidateQueries({ queryKey: catalogQuery.queryKey });
     onClose();

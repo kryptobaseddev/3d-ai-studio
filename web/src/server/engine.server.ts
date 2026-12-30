@@ -74,19 +74,13 @@ export async function forward(request: Request, person: Person): Promise<Respons
 const appUrl = (r: Request) => (process.env.STUDIO3D_URL || `${secure() ? "https" : "http"}://${r.headers.get("host")}`).replace(/\/+$/, "");
 const FOR_MCP = ["authorization", "mcp-protocol-version", "mcp-method", "mcp-name"];
 
-const badKey = () => Response.json({ error: "a valid agent key is needed" }, { status: 401, headers: { "www-authenticate": "Bearer" } });
-
-/** Agents outside the app. Their key opens this one address, as the person it belongs to. */
-export async function agents(request: Request, whoOwns: (home: string) => Promise<Person | null>): Promise<Response> {
-  const key = /^Bearer (\S{1,200})$/.exec(request.headers.get("authorization") ?? "")?.[1];
-  if (!key) return badKey();
-  const { home } = await engine<{ home: string | null }>("/private/agent-owner", { for: "nobody", body: { key } });
-  const owner = home && (await whoOwns(home));
-  if (!owner) return badKey();
+/** One MCP message from an agent of this person's. It is known by its key, or by its id when it signed in. */
+export async function agentCall(request: Request, owner: Person, agent?: string): Promise<Response> {
   const body = request.method === "POST" ? await request.arrayBuffer() : undefined;
   if (body && body.byteLength > 24 * 1024 * 1024) return Response.json({ error: "too big" }, { status: 413 });
   const h: Record<string, string> = { "X-Engine-Secret": engineSecret(), ...desk(owner), "X-App-Url": appUrl(request) };
   for (const k of FOR_MCP) { const v = request.headers.get(k); if (v) h[k] = v; }
+  if (agent) { delete h.authorization; h["X-Agent"] = agent; }
   const r = await fetch(`${engineUrl()}/mcp${new URL(request.url).searchParams.get("tools") === "all" ? "?tools=all" : ""}`, { method: request.method, body, headers: h });
   return new Response(r.status === 202 ? null : r.body, { status: r.status, headers: { "content-type": "application/json", ...(r.status === 401 && { "www-authenticate": "Bearer" }) } });
 }

@@ -17,7 +17,7 @@ services:
     volumes:
       # accounts, keys, printers, spools and prints. Private: back it up, don't share it. A Docker volume unless you name a folder
       - ${DATA_DIR:-data}:/data
-      # folders of the NAS you can put files in: models to print, and .template files, which are taken in by themselves
+      # folders of the NAS you can put files in: models and .template files. An admin brings them into the Library
       - ${MODELS_DIR:-models}:/library/models:ro
       - ${TEMPLATES_DIR:-templates}:/library/templates:ro
     networks: [proxy]

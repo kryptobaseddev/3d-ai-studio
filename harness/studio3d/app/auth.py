@@ -14,6 +14,7 @@ import os
 import secrets
 import threading
 import time
+from urllib.parse import urlparse
 
 from ..profiles import config_dir
 
@@ -80,6 +81,23 @@ def new_agent(name: str = "", home: str = MAIN) -> dict:
     return {"id": a["id"], "key": key}
 
 
+def connected(client: str, name: str = "", home: str = MAIN) -> dict:
+    """An agent that signed in and was allowed by this person. It has no key; `client` is the web address it goes by.
+    One that connects again keeps its switches."""
+    with _edit() as d:
+        a = next((a for a in _agents(d) if a.get("client") == client and _home(a) == home), None)
+        if not a:
+            a = {"id": secrets.token_hex(6), "name": plain(name) or "Agent", "home": home, "client": client, "hash": "", "made": time.time()}
+            _agents(d).append(a)
+    return {"id": a["id"]}
+
+
+def of(home: str, *, client: str = "", aid: str = "") -> dict | None:
+    """This person's agent that signed in, by its web address or its id."""
+    a = next((a for a in _agents(_read()) if a.get("client") and _home(a) == home and (a["client"] == client or a["id"] == aid)), None)
+    return a and {**a, "home": home}
+
+
 def remove_agent(aid: str, home: str = MAIN) -> None:
     with _edit() as d:
         _agents(d).remove(_one(d, aid, home))
@@ -101,7 +119,7 @@ def allow(aid: str, what: str, on: bool, home: str = MAIN) -> None:
 
 def agents(home: str = MAIN) -> list[dict]:
     """One person's agents, for their own page. Never includes a key's hash."""
-    return [{"id": a["id"], "name": a["name"], "seen": a.get("seen"), "app": a.get("app"), "did": a.get("did"),
+    return [{"id": a["id"], "name": a["name"], "seen": a.get("seen"), "app": a.get("app"), "did": a.get("did"), "site": urlparse(a.get("client") or "").hostname,
              **{k: a.get(k) is True for k in MAY}} for a in _agents(_read()) if _home(a) == home]
 
 
@@ -110,7 +128,7 @@ def agent(header: str | None) -> dict | None:
     if not header or not header.startswith("Bearer "):
         return None
     h = _hash(header[7:].strip())
-    a = next((a for a in _agents(_read()) if secrets.compare_digest(a["hash"], h)), None)
+    a = next((a for a in _agents(_read()) if a["hash"] and secrets.compare_digest(a["hash"], h)), None)
     return a and {**a, "home": _home(a)}
 
 

@@ -10,10 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAddRouteImport } from './routes/_app/add'
 import { Route as AppFindRouteImport } from './routes/_app/find'
@@ -25,8 +27,11 @@ import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiChatsRouteImport } from './routes/api/chats'
 import { Route as ApiMemoryRouteImport } from './routes/api/memory'
+import { Route as ConnectStartRouteImport } from './routes/connect_.start'
 import { Route as FilesSplatRouteImport } from './routes/files.$'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat.$chatId'
+import { Route as AppLibraryIndexRouteImport } from './routes/_app/library.index'
+import { Route as AppLibraryIdRouteImport } from './routes/_app/library.$id'
 import { Route as AppPlateIndexRouteImport } from './routes/_app/plate.index'
 import { Route as AppPlateIdRouteImport } from './routes/_app/plate.$id'
 import { Route as AppPrintsIndexRouteImport } from './routes/_app/prints.index'
@@ -43,6 +48,11 @@ import { Route as McpFilesSplatRouteImport } from './routes/mcp_.files.$'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectRoute = ConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HealthRoute = HealthRouteImport.update({
@@ -63,6 +73,11 @@ const SetupRoute = SetupRouteImport.update({
 const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -120,6 +135,11 @@ const ApiMemoryRoute = ApiMemoryRouteImport.update({
   path: '/api/memory',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConnectStartRoute = ConnectStartRouteImport.update({
+  id: '/connect_/start',
+  path: '/connect/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FilesSplatRoute = FilesSplatRouteImport.update({
   id: '/files/$',
   path: '/files/$',
@@ -128,6 +148,16 @@ const FilesSplatRoute = FilesSplatRouteImport.update({
 const AppChatChatIdRoute = AppChatChatIdRouteImport.update({
   id: '/chat/$chatId',
   path: '/chat/$chatId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLibraryIndexRoute = AppLibraryIndexRouteImport.update({
+  id: '/library/',
+  path: '/library/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLibraryIdRoute = AppLibraryIdRouteImport.update({
+  id: '/library/$id',
+  path: '/library/$id',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPlateIndexRoute = AppPlateIndexRouteImport.update({
@@ -198,10 +228,12 @@ const McpFilesSplatRoute = McpFilesSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/connect': typeof ConnectRoute
   '/health': typeof HealthRoute
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/add': typeof AppAddRoute
   '/find': typeof AppFindRoute
   '/print': typeof AppPrintRoute
@@ -212,8 +244,10 @@ export interface FileRoutesByFullPath {
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/memory': typeof ApiMemoryRoute
+  '/connect/start': typeof ConnectStartRoute
   '/files/$': typeof FilesSplatRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
+  '/library/$id': typeof AppLibraryIdRoute
   '/plate/$id': typeof AppPlateIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
   '/s/$ref': typeof AppSRefRoute
@@ -223,16 +257,19 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/stop': typeof ApiChatStopRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
+  '/library/': typeof AppLibraryIndexRoute
   '/plate/': typeof AppPlateIndexRoute
   '/prints/': typeof AppPrintsIndexRoute
   '/spools/': typeof AppSpoolsIndexRoute
   '/tools/': typeof AppToolsIndexRoute
 }
 export interface FileRoutesByTo {
+  '/connect': typeof ConnectRoute
   '/health': typeof HealthRoute
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/add': typeof AppAddRoute
   '/find': typeof AppFindRoute
   '/print': typeof AppPrintRoute
@@ -243,9 +280,11 @@ export interface FileRoutesByTo {
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/memory': typeof ApiMemoryRoute
+  '/connect/start': typeof ConnectStartRoute
   '/files/$': typeof FilesSplatRoute
   '/': typeof AppIndexRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
+  '/library/$id': typeof AppLibraryIdRoute
   '/plate/$id': typeof AppPlateIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
   '/s/$ref': typeof AppSRefRoute
@@ -255,6 +294,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat/stop': typeof ApiChatStopRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
+  '/library': typeof AppLibraryIndexRoute
   '/plate': typeof AppPlateIndexRoute
   '/prints': typeof AppPrintsIndexRoute
   '/spools': typeof AppSpoolsIndexRoute
@@ -263,10 +303,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/connect': typeof ConnectRoute
   '/health': typeof HealthRoute
   '/mcp': typeof McpRoute
   '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/add': typeof AppAddRoute
   '/_app/find': typeof AppFindRoute
   '/_app/print': typeof AppPrintRoute
@@ -277,9 +319,11 @@ export interface FileRoutesById {
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/memory': typeof ApiMemoryRoute
+  '/connect_/start': typeof ConnectStartRoute
   '/files/$': typeof FilesSplatRoute
   '/_app/': typeof AppIndexRoute
   '/_app/chat/$chatId': typeof AppChatChatIdRoute
+  '/_app/library/$id': typeof AppLibraryIdRoute
   '/_app/plate/$id': typeof AppPlateIdRoute
   '/_app/prints/$job': typeof AppPrintsJobRoute
   '/_app/s/$ref': typeof AppSRefRoute
@@ -289,6 +333,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/chat_/stop': typeof ApiChatStopRoute
   '/mcp_/files/$': typeof McpFilesSplatRoute
+  '/_app/library/': typeof AppLibraryIndexRoute
   '/_app/plate/': typeof AppPlateIndexRoute
   '/_app/prints/': typeof AppPrintsIndexRoute
   '/_app/spools/': typeof AppSpoolsIndexRoute
@@ -298,10 +343,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/connect'
     | '/health'
     | '/mcp'
     | '/setup'
     | '/welcome'
+    | '/.well-known/$'
     | '/add'
     | '/find'
     | '/print'
@@ -312,8 +359,10 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/chats'
     | '/api/memory'
+    | '/connect/start'
     | '/files/$'
     | '/chat/$chatId'
+    | '/library/$id'
     | '/plate/$id'
     | '/prints/$job'
     | '/s/$ref'
@@ -323,16 +372,19 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/chat/stop'
     | '/mcp/files/$'
+    | '/library/'
     | '/plate/'
     | '/prints/'
     | '/spools/'
     | '/tools/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/connect'
     | '/health'
     | '/mcp'
     | '/setup'
     | '/welcome'
+    | '/.well-known/$'
     | '/add'
     | '/find'
     | '/print'
@@ -343,9 +395,11 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/chats'
     | '/api/memory'
+    | '/connect/start'
     | '/files/$'
     | '/'
     | '/chat/$chatId'
+    | '/library/$id'
     | '/plate/$id'
     | '/prints/$job'
     | '/s/$ref'
@@ -355,6 +409,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/chat/stop'
     | '/mcp/files/$'
+    | '/library'
     | '/plate'
     | '/prints'
     | '/spools'
@@ -362,10 +417,12 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/connect'
     | '/health'
     | '/mcp'
     | '/setup'
     | '/welcome'
+    | '/.well-known/$'
     | '/_app/add'
     | '/_app/find'
     | '/_app/print'
@@ -376,9 +433,11 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/chats'
     | '/api/memory'
+    | '/connect_/start'
     | '/files/$'
     | '/_app/'
     | '/_app/chat/$chatId'
+    | '/_app/library/$id'
     | '/_app/plate/$id'
     | '/_app/prints/$job'
     | '/_app/s/$ref'
@@ -388,6 +447,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/chat_/stop'
     | '/mcp_/files/$'
+    | '/_app/library/'
     | '/_app/plate/'
     | '/_app/prints/'
     | '/_app/spools/'
@@ -396,14 +456,17 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  ConnectRoute: typeof ConnectRoute
   HealthRoute: typeof HealthRoute
   McpRoute: typeof McpRoute
   SetupRoute: typeof SetupRoute
   WelcomeRoute: typeof WelcomeRoute
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiChatsRoute: typeof ApiChatsRoute
   ApiMemoryRoute: typeof ApiMemoryRoute
+  ConnectStartRoute: typeof ConnectStartRoute
   FilesSplatRoute: typeof FilesSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiChatStopRoute: typeof ApiChatStopRoute
@@ -417,6 +480,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect': {
+      id: '/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof ConnectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/health': {
@@ -445,6 +515,13 @@ declare module '@tanstack/react-router' {
       path: '/welcome'
       fullPath: '/welcome'
       preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -524,6 +601,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMemoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/connect_/start': {
+      id: '/connect_/start'
+      path: '/connect/start'
+      fullPath: '/connect/start'
+      preLoaderRoute: typeof ConnectStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/files/$': {
       id: '/files/$'
       path: '/files/$'
@@ -536,6 +620,20 @@ declare module '@tanstack/react-router' {
       path: '/chat/$chatId'
       fullPath: '/chat/$chatId'
       preLoaderRoute: typeof AppChatChatIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/library/': {
+      id: '/_app/library/'
+      path: '/library'
+      fullPath: '/library/'
+      preLoaderRoute: typeof AppLibraryIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/library/$id': {
+      id: '/_app/library/$id'
+      path: '/library/$id'
+      fullPath: '/library/$id'
+      preLoaderRoute: typeof AppLibraryIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/plate/': {
@@ -641,12 +739,14 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppChatChatIdRoute: typeof AppChatChatIdRoute
+  AppLibraryIdRoute: typeof AppLibraryIdRoute
   AppPlateIdRoute: typeof AppPlateIdRoute
   AppPrintsJobRoute: typeof AppPrintsJobRoute
   AppSRefRoute: typeof AppSRefRoute
   AppSpoolsRefRoute: typeof AppSpoolsRefRoute
   AppToolsIdRoute: typeof AppToolsIdRoute
   AppToolsManageRoute: typeof AppToolsManageRoute
+  AppLibraryIndexRoute: typeof AppLibraryIndexRoute
   AppPlateIndexRoute: typeof AppPlateIndexRoute
   AppPrintsIndexRoute: typeof AppPrintsIndexRoute
   AppSpoolsIndexRoute: typeof AppSpoolsIndexRoute
@@ -662,12 +762,14 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
   AppChatChatIdRoute: AppChatChatIdRoute,
+  AppLibraryIdRoute: AppLibraryIdRoute,
   AppPlateIdRoute: AppPlateIdRoute,
   AppPrintsJobRoute: AppPrintsJobRoute,
   AppSRefRoute: AppSRefRoute,
   AppSpoolsRefRoute: AppSpoolsRefRoute,
   AppToolsIdRoute: AppToolsIdRoute,
   AppToolsManageRoute: AppToolsManageRoute,
+  AppLibraryIndexRoute: AppLibraryIndexRoute,
   AppPlateIndexRoute: AppPlateIndexRoute,
   AppPrintsIndexRoute: AppPrintsIndexRoute,
   AppSpoolsIndexRoute: AppSpoolsIndexRoute,
@@ -678,14 +780,17 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  ConnectRoute: ConnectRoute,
   HealthRoute: HealthRoute,
   McpRoute: McpRoute,
   SetupRoute: SetupRoute,
   WelcomeRoute: WelcomeRoute,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiSplatRoute: ApiSplatRoute,
   ApiChatRoute: ApiChatRoute,
   ApiChatsRoute: ApiChatsRoute,
   ApiMemoryRoute: ApiMemoryRoute,
+  ConnectStartRoute: ConnectStartRoute,
   FilesSplatRoute: FilesSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiChatStopRoute: ApiChatStopRoute,

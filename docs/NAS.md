@@ -19,7 +19,7 @@ The DXP4800 Pro and DXP8800 Ultra are Intel, so they run everything, slicing inc
 
 | Setting | What it is |
 |---|---|
-| `STUDIO3D_URL` | The address people use, such as `https://bambuly.example.com` |
+| `STUDIO3D_URL` | The address people use, such as `https://bambuly.example.com`. Claude can connect to it too, see [MCP.md](MCP.md) |
 | `STUDIO3D_ADMIN` | Your email address. Only it can make the first account, and it is always an admin. Set it when strangers can reach the address |
 | `STUDIO3D_LAN_IP` | This NAS's own address at home, used to look for printers |
 | `STUDIO3D_PROXIES` | The network the proxy is in, from `docker network inspect npm_default`. Only from there is the visitor's address believed |
@@ -47,9 +47,14 @@ These work the same in `compose.yaml`. Settings, Storage shows which are connect
 
 - **Models** (`MODELS_DIR`): put STL, 3MF, OBJ, PLY or GLB files in, folders too. They show up when you choose a file to print. Bambuly
   can only read this folder. Using a model makes a copy, so a print still works after you move the file.
-- **Templates** (`TEMPLATES_DIR`): a `.template` file put here is taken in by itself within half a minute, once. Deleting the template in
-  Bambuly doesn't touch the file, and it doesn't come back unless the file changes. One that can't be used is named in Settings.
-- **Data** (`DATA_DIR`): must belong to user 1000: `sudo chown 1000:1000 <folder>`. It holds keys and accounts, so don't share it.
+- **Templates** (`TEMPLATES_DIR`): for `.template` files. One folder is enough for both kinds, so this one can stay empty.
+
+Nothing moves into Bambuly by itself. An admin presses Add in the Library and picks from what is new in these folders, for themselves or
+for someone else. Folder names become collections. You don't need either folder: Add also takes files, whole folders and zips from the
+computer in front of you. Who may see what is decided in Bambuly, never with permissions on the NAS.
+
+- **Data** (`DATA_DIR`): must belong to user 1000: `sudo chown 1000:1000 <folder>`. It holds keys and accounts, so don't share it. The Library is in here too, in
+  `config/library` and `config/library.db`: back them up together.
 
 Bambuly runs as user 1000, so the models and templates folders must be readable by everyone or by that user (`chmod -R a+rX <folder>`).
 If Settings says one can't be opened, that is why. Make the folders before starting, or Docker makes them itself, owned by root.

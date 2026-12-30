@@ -48,7 +48,7 @@ or generative meshes must be validated (and possibly repaired) before printing.
 | Request shape | Examples | Engine |
 |---|---|---|
 | **Mechanical / functional** | brackets, enclosures, mounts, holders, gears, knobs, fixtures, jigs, adapters, stands | **Local CSG** (default) — deterministic, free, ~100% slicer-safe, parametric |
-| **Organic / decorative** | figurines, characters, animals, busts, ornate sculpture | **Generative backend** (Meshy/Tripo/etc.; mock fallback) — then validate/repair |
+| **Organic / decorative** | figurines, characters, animals, busts, ornate sculpture | **The chat's Meshy tool** (needs a Meshy key, costs credits), then validate/repair |
 | **Hybrid** | a stylized object with functional mounting features | CSG for the functional features; generative for the organic shell; combine |
 
 Default to **CSG** unless the form is genuinely organic — CSG is reproducible,

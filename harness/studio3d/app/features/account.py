@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 
+from ...shelf import store
 from .. import auth
 from ..server import in_container, lan_ip
 from ..web import Feature, Request
@@ -37,12 +38,25 @@ def _whose(req: Request) -> dict:
     return {"home": a["home"] if a else None}
 
 
+def _connected(req: Request) -> dict:
+    """The person pressed Allow for an agent that signs in."""
+    d = req.json()
+    return auth.connected(d["client"], d.get("name") or "", req.app.home)
+
+
+def _of(req: Request) -> dict:
+    a = auth.of(req.app.home, client=req.json()["client"])
+    return {"id": a["id"] if a else None}
+
+
 def _gone(req: Request) -> dict:
     """An admin removed a person. Their folder and keys go; the web server deletes the account and the chats."""
     home = req.json()["home"]
     req.app.need("admin")
     with req.app.lock:
         req.app.main.forget(home)
+        if user := req.json().get("user"):
+            store.leave(user, req.app.user)
     auth.forget(home)
     return {"gone": True}
 
@@ -55,5 +69,7 @@ FEATURE = Feature("account", {
     "POST /api/account/agent/remove": _remove_agent,
 }, private={
     "POST /private/agent-owner": _whose,
+    "POST /private/agent-connected": _connected,
+    "POST /private/agent-of": _of,
     "POST /private/person-gone": _gone,
 })

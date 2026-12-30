@@ -1,6 +1,6 @@
 # Design tools
 
-95 ready-made tools, plus templates (below). A person fills in a short form on the Templates screen; an agent uses `design_tools`, `design_tool_details` and
+95 ready-made tools, plus templates (below). A person fills in a short form in the Library; an agent uses `design_tools`, `design_tool_details` and
 `design_make` over MCP; a terminal uses `./bin/studio3d tools list|show|make`. All three run the same code.
 
 ```bash
@@ -41,13 +41,13 @@ ready-made tools everywhere: the screen, the chat, the command line and MCP. Two
 | Where | What |
 |---|---|
 | `harness/studio3d/templates/shipped/<id>/` | Ships with the app: `template.json`, `picture.webp`, `files/` |
-| `<config folder>/templates/<id>/` | The person's own. Back up this folder. `marks.json` beside them holds stars and hidden ones. |
+| `<config folder>/library/<id>/v<n>/` | A person's own, kept by the Library (docs/APP.md). `templates list` shows the ids. |
 | `something.template` | A zip of one or more of these folders, for sharing |
 
 ```bash
 ./bin/studio3d templates list
 echo '{"name": "Tea box", "base": "hinged_box", "values": {"width": 90}}' | ./bin/studio3d templates save
-./bin/studio3d templates share tea-box        # writes a .template file
+./bin/studio3d templates share <id>           # writes a .template file
 ./bin/studio3d templates add tea-box.template # or an STL, 3MF, OBJ, PLY or GLB
 ```
 

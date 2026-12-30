@@ -10,7 +10,7 @@ export interface Param {
 }
 export interface Tool {
   id: string; name: string; group: string; blurb: string; makes: "model" | "answer"; keywords?: string[]; picture?: boolean; params: Param[];
-  adjustable?: boolean; mine?: boolean; star?: boolean; hide?: boolean; seen?: number;
+  adjustable?: boolean; mine?: boolean; star?: boolean; hide?: boolean; seen?: number; from?: "app" | "mine" | "shared"; shared?: boolean; creator?: string; collection?: string;
 }
 export interface Catalog { groups: { id: string; name: string }[]; tools: Tool[] }
 

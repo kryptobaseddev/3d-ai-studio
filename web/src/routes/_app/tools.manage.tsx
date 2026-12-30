@@ -1,4 +1,3 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Manage } from "../../features/tools/Manage";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/_app/tools/manage")({ component: Manage });
+export const Route = createFileRoute("/_app/tools/manage")({ beforeLoad: () => { throw redirect({ to: "/library", search: { tab: "templates" }, replace: true }); } });

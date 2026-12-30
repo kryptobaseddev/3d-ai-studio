@@ -1,7 +1,7 @@
 # Proven CSG recipes (studio3d DSL — manifold by construction)
 
 All units mm. Read named parameters from the injected `P` dict with defaults, e.g.
-`w = P.get("width", 40)`, so the model is regenerable/tweakable from design.json.
+`w = P.get("width", 40)`, so the model is easy to change with --params.
 
 ## Parametric box with friction-fit lid
 Outer box, hollow via difference of an inner box (walls = P.get("wall",2)); lid is a
