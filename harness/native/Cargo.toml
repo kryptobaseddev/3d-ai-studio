@@ -1,6 +1,6 @@
 [package]
 name = "studio3d-native"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -11,14 +11,15 @@ name = "studio3d_native"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+bambuly-engine = { path = "../engine" }
 numpy = "0.30"
 pyo3 = { version = "0.30", features = ["abi3-py310"] }
 rayon = "1.12"
 serde_json = { version = "1", features = ["preserve_order"] }
 studio3d-spools = { path = "../../rust/spools" }
 
-[profile.release]
-lto = true
+# No whole-program optimizing: with the shape engine in, it takes minutes and gains nothing.
+[profile.release.package.studio3d-native]
 codegen-units = 1
 
 [lints.rust]

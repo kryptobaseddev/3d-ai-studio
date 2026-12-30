@@ -95,6 +95,9 @@ what changes goes in `facts()`, which travels with the message.
 a before-and-after or a live printer. It picks from our parts and never sends code. A press sends its words as the person's next message; `live` fields
 change the model directly. `show` ends the turn. It can't start a print or spend credits: those keep their own cards.
 
+**The plate:** the chat's `plate` and `plate_ready` tools use the same actions as the plate page and the outside agents (`plate.OPS`). "current" is the chat's
+own model. The page picks up changes by itself, and the person can undo them. Opening a plate from a chat takes the talk along.
+
 **Memory:** `web/src/server/ai/memory.server.ts` keeps short facts per person in `chats.db`, with the tools `remember`, `forget` and `past_chats`. They are
 told at the start of a chat, and again only after they change. The person reads and deletes them in Settings.
 

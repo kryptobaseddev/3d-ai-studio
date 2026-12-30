@@ -685,3 +685,22 @@ def test_a_design_with_colors_is_printed_in_them(world, monkeypatch):
     assert asked[0][2:] == (None, {"1": [32, 0], "2": [32, 1]}) and "Load navy." in r["content"][0]["text"]
     plain = json.loads(use(world, cid, "get_ready_to_print", printer="h3c", material="PLA", goal="everyday", one_color=True)[-1]["content"][0]["text"])
     assert "colors" not in plain
+
+
+def test_a_model_is_copied_and_painted_on_a_plate(world):
+    from studio3d import plate
+    from studio3d.maker import screen
+    cid = new(world)
+    use(world, cid, "build_model", name="cup", script="result = box(20, 20, 10).on_bed()")
+    ev = use(world, cid, "plate", source="current", ops=[{"do": "paint", "color": "#042f56", "where": {"side": "top"}}, {"do": "copy", "count": 2}])
+    assert not ev[-1]["error"], ev[-1]
+    now, card = json.loads(ev[-1]["content"][0]["text"]), kinds(ev, "plate")[0]
+    assert len(now["objects"]) == 3 and not now["problems"] and all(o["parts"][0]["painted"] for o in now["objects"])
+    assert call(world, card["picture"])[1][:4] == b"\x89PNG" and ev[-1]["content"][1]["type"] == "image"
+    assert now["id"] in screen.looking(world.studio.out, f"plate:{now['id']}") and screen.looking(world.studio.out, "plate:../x") is None
+    ready = use(world, cid, "plate_ready", id=now["id"])
+    assert not ready[-1]["error"], ready[-1]
+    r = json.loads(ready[-1]["content"][0]["text"])
+    assert len(r["colors"]) == 2 and kinds(ready, "job")[0]["job"] == r["job"]
+    assert plate.read(world.studio.out, now["id"])["job"] == r["job"]
+    assert use(world, cid, "plate", id=now["id"], ops=[{"do": "explode"}])[-1]["error"]

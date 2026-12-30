@@ -51,8 +51,6 @@ def _make(req: Request) -> dict:
     r.pop("params", None)                                     # holds paths on this computer
     if isinstance(r.get("result"), list):
         r["result"] = {x["label"]: x["value"] for x in r["result"]}
-    if len({x["color"] for x in r.get("parts", ())}) > 1:
-        r["notes"] = [*r["notes"], "Print this uses one color. To print in color, download the 3MF and open it in Bambu Studio."]
     return r
 
 
@@ -64,7 +62,7 @@ def _file(req: Request) -> Response:
     except (ValueError, FileNotFoundError):
         return Response(b'{"error": "not found"}', "application/json", 404)
     ext = os.path.splitext(path)[1]
-    kind = {".stl": "model/stl", ".glb": "model/gltf-binary", ".3mf": "model/3mf"}.get(ext) or mimetypes.guess_type(path)[0]
+    kind = {".stl": "model/stl", ".glb": "model/gltf-binary", ".3mf": "model/3mf", ".step": "model/step"}.get(ext) or mimetypes.guess_type(path)[0]
     name = f"{req.query['name']}-{os.path.basename(path)}" if "/" in req.query["file"] else req.query["name"] + ext
     show = ext in (".png", ".jpg", ".glb") and "save" not in req.query
     return Response(body, kind or "application/octet-stream",

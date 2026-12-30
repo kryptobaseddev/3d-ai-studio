@@ -10,6 +10,7 @@ import os
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 
+from .. import plate as plates
 from ..bambu.state import describe_filaments
 from ..easy import about, options, printer, settings
 from ..spools import api as spools
@@ -96,6 +97,15 @@ TOOLS = [
         "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3, "description": "direction of the main force on it"},
         "new_shape": {"type": "boolean", "description": "true puts this chat's current model in it"},
         "name": {**STR, "description": "rename it. With nothing but name or note, it isn't remade"}, "note": {**STR, "description": "the person's own note, kept with the print. Replaces the old one"}}, ["job"]),
+    _t("plate", "The build plate: arrange, copy, size, cut, color and paint models before a print, the same as the person does by hand on its page. Give "
+       "`source` to put a model on a new plate, or `id` for one there already. Without ops it only looks. All changes happen, or none. Returns "
+       "the plate, its `problems` and a picture: look at it before you reply. For coloring a model that has no color settings, or part of "
+       "it, this is the tool. The page updates by itself.\n" + plates.OPS,
+       {"id": STR, "source": {**STR, "description": "'current' for this chat's model, or print:JOB, design:NAME or file:UPLOAD. Add takes the same"},
+        "printer": {**STR, "description": "for a new plate: a saved printer's name, or its model"},
+        "ops": {"type": "array", "maxItems": 100, "items": {"type": "object"}}}),
+    _t("plate_ready", "Slice a build plate in its colors and make a print of it. Never prints: ask_to_print is next.",
+       {"id": STR, "goal": {"type": "string", "enum": list(settings.GOALS)}}, ["id"]),
     _t("ask_to_print", "Put a job from get_ready_to_print in front of the person with a Print button. It never starts a print "
        "itself. If it can't, it says why. Tell them any `warning`.",
        {"job": STR, "printer": STR, "unit": {"type": "integer"},
@@ -299,6 +309,29 @@ def ask_to_print(work, job, printer, unit=None, slot=None, slots=None):
     return {**{k: r[k] for k in ("filament", "filaments", "warning") if r.get(k)}, "status": "The person now sees a Print button. Nothing starts until they press it."}
 
 
+def plate(work, id=None, source=None, printer="h3c", ops=()):
+    from .tools import picture, seen
+    if bool(id) == bool(source):
+        raise ValueError("give the plate's id, or a source to start a new plate from")
+    here = lambda s: f"design:{work.chat}" if s == "current" else s
+    if source:
+        work.emit(type="working", text="Putting it on a plate")
+        id = plates.start(work.out, here(source), printer)["id"]
+    if ops:
+        work.emit(type="working", text="Changing the plate")
+        plates.change(work.out, id, [{**o, "source": here(o["source"])} if "source" in o else o for o in ops])
+    now, shown = plates.read(work.out, id), plates.picture(work.out, id, close=True)
+    if source or ops:
+        with open(shown, "rb") as f:
+            work.emit(type="plate", plate=id, name=now["name"], picture=seen(work, f.read(), "png"))
+    return [{"type": "text", "text": json.dumps(now)}, picture(shown)]
+
+
+def plate_ready(work, id, goal="everyday"):
+    work.emit(type="working", text="Getting the plate ready to print")
+    return work._made_ready(plates.ready(work, id, goal))
+
+
 # ---- filament
 
 def my_filament(work, material=None, need_g=None):
@@ -346,7 +379,7 @@ def saved_settings(work, action, name=None, printer=None, material=None, goal="e
     return options.save(name, printer, material, goal, changes or {}, brand)
 
 
-RUN = {"print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design,
+RUN = {"plate": plate, "plate_ready": plate_ready, "print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design,
        "save_template": save_template, "my_printers": my_printers, "printer": use_printer,
        "set_slot": set_slot, "my_filament": my_filament, "save_spool": save_spool, "log_spool": log_spool,
        "my_prints": my_prints, "change_print": change_print, "ask_to_print": ask_to_print}

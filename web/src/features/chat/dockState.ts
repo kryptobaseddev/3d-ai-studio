@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-interface Dock { open: boolean; busy: boolean; say: string }
-let now: Dock = { open: false, busy: false, say: "" };
+interface Dock { open: boolean; busy: boolean; say: string; carry: string }
+let now: Dock = { open: false, busy: false, say: "", carry: "" };
 const heard = new Set<() => void>();
 export const setDock = (d: Partial<Dock>) => { now = { ...now, ...d }; heard.forEach((f) => f()); };
 const listen = (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; };
@@ -20,6 +20,8 @@ export function onScreen(path: string, search: Record<string, unknown>): Seen | 
   const text = (k: string) => (typeof search[k] === "string" ? search[k] : undefined);
   const print = area === "prints" ? ref : area === "print" ? text("job") ?? text("from") : undefined;
   if (print) return { at: `print:${print}`, label: "This print", ideas: ["Make it stronger", "Make it print faster", "Use fewer supports", "What could go wrong?"] };
+  if (area === "plate" && ref) return { at: `plate:${ref}`, label: "This plate", ideas: ["Fill the plate with copies", "Paint the top another color", "Make it bigger", "Get it ready to print"] };
+  if (area === "plate") return { at: "plates", label: "Your plates", ideas: ANY };
   if (area === "print" && text("upload")) return { at: `file:${text("upload")}`, label: "This file", ideas: ["Which settings suit this?", "Will this print well?", "Make it bigger"] };
   if (area === "tools" && ref && ref !== "manage") return { at: `design:${ref}`, label: "This template", ideas: ["Make one for me", "Which sizes should I use?"] };
   if ((area === "spools" || area === "s") && ref) return { at: `spool:${ref}`, label: "This spool", ideas: ["What is this good for?", "Is there enough for my last print?", "Best settings for this?"] };
