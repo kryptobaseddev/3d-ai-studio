@@ -3,6 +3,8 @@
 //! A strip is walked along the surface from the middle of the drawing, left and right, turning with the
 //! surface about the drawing's own up direction. Every point is then dropped onto the surface from its place on that strip.
 
+use rayon::prelude::*;
+
 type V3 = [f64; 3];
 
 fn add(a: V3, b: V3, k: f64) -> V3 {
@@ -36,7 +38,7 @@ struct Tri {
 struct Node {
     lo: V3,
     hi: V3,
-    /// Triangles `from..to` in a leaf; otherwise the children are the next node and `right`.
+    /// Triangles `from..to` in a leaf; otherwise the children are the next node and the one `right` places on.
     from: usize,
     to: usize,
     right: usize,
@@ -50,71 +52,72 @@ struct Surface {
 
 const LEAF: usize = 4;
 
+/// The tree over `tris`, the first of which is number `from` of all of them.
+fn tree(tris: &mut [Tri], from: usize) -> Vec<Node> {
+    let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    for t in tris.iter() {
+        for p in [t.a, add(t.a, t.e1, 1.0), add(t.a, t.e2, 1.0)] {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+    }
+    let to = from + tris.len();
+    let mut out = vec![Node {
+        lo,
+        hi,
+        from,
+        to,
+        right: 0,
+    }];
+    if tris.len() > LEAF {
+        let size = sub(hi, lo);
+        let k = if size[0] >= size[1] && size[0] >= size[2] {
+            0
+        } else if size[1] >= size[2] {
+            1
+        } else {
+            2
+        };
+        let mid = tris.len() / 2;
+        let middle = |t: &Tri| 3.0 * t.a[k] + t.e1[k] + t.e2[k];
+        tris.select_nth_unstable_by(mid, |a, b| middle(a).total_cmp(&middle(b)));
+        let (a, b) = tris.split_at_mut(mid);
+        let (left, right) = if a.len() > 4000 {
+            rayon::join(|| tree(a, from), || tree(b, from + mid))
+        } else {
+            (tree(a, from), tree(b, from + mid))
+        };
+        out[0].right = 1 + left.len();
+        out.extend(left);
+        out.extend(right);
+    }
+    out
+}
+
 impl Surface {
     fn new(v: &[V3], f: &[[i64; 3]], at: V3, reach: f64) -> Self {
-        let mut tris = Vec::new();
-        for t in f {
+        let near = |t: &[i64; 3]| {
             let p = t.map(|i| v[i as usize]);
-            let near = (0..3).all(|k| {
-                let (lo, hi) = (p[0][k].min(p[1][k]).min(p[2][k]), p[0][k].max(p[1][k]).max(p[2][k]));
-                hi >= at[k] - reach && lo <= at[k] + reach
-            });
+            let outside =
+                (0..3).any(|k| p.iter().all(|q| q[k] < at[k] - reach) || p.iter().all(|q| q[k] > at[k] + reach));
             let (e1, e2) = (sub(p[1], p[0]), sub(p[2], p[0]));
             let n = cross(e1, e2);
-            if near && dot(n, n) > 0.0 {
-                tris.push(Tri {
-                    a: p[0],
-                    e1,
-                    e2,
-                    n: unit(n),
-                });
-            }
-        }
-        let mut s = Surface {
-            nodes: Vec::with_capacity(tris.len()),
-            tris,
+            (!outside && dot(n, n) > 0.0).then(|| Tri {
+                a: p[0],
+                e1,
+                e2,
+                n: unit(n),
+            })
         };
-        if !s.tris.is_empty() {
-            s.split(0, s.tris.len());
-        }
-        s
-    }
-
-    fn split(&mut self, from: usize, to: usize) -> usize {
-        let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
-        for t in &self.tris[from..to] {
-            for p in [t.a, add(t.a, t.e1, 1.0), add(t.a, t.e2, 1.0)] {
-                for k in 0..3 {
-                    lo[k] = lo[k].min(p[k]);
-                    hi[k] = hi[k].max(p[k]);
-                }
-            }
-        }
-        let here = self.nodes.len();
-        self.nodes.push(Node {
-            lo,
-            hi,
-            from,
-            to,
-            right: 0,
-        });
-        if to - from > LEAF {
-            let size = sub(hi, lo);
-            let k = if size[0] >= size[1] && size[0] >= size[2] {
-                0
-            } else if size[1] >= size[2] {
-                1
-            } else {
-                2
-            };
-            let mid = (to - from) / 2;
-            let middle = |t: &Tri| 3.0 * t.a[k] + t.e1[k] + t.e2[k];
-            self.tris[from..to].select_nth_unstable_by(mid, |a, b| middle(a).total_cmp(&middle(b)));
-            self.split(from, from + mid);
-            let right = self.split(from + mid, to);
-            self.nodes[here].right = right;
-        }
-        here
+        let mut tris: Vec<Tri> = f.par_iter().filter_map(near).collect();
+        let nodes = if tris.is_empty() {
+            Vec::new()
+        } else {
+            tree(&mut tris, 0)
+        };
+        Surface { tris, nodes }
     }
 
     /// Every (height, facing, face) on the line through `o` along `d`, no further than `reach` from `o`.
@@ -143,7 +146,7 @@ impl Surface {
             }
             if b.right != 0 {
                 todo.push(i + 1);
-                todo.push(b.right);
+                todo.push(i + b.right);
                 continue;
             }
             for (j, t) in (b.from..).zip(&self.tris[b.from..b.to]) {
@@ -249,8 +252,7 @@ pub fn lay(v: &[V3], f: &[[i64; 3]], at: V3, out: V3, up: V3, points: &[V3]) -> 
     });
     strip.extend(walk(&m, (start, out), up, far, step, reach));
 
-    let mut found = Vec::with_capacity(points.len());
-    for q in points {
+    let place = |hits: &mut Vec<(f64, f64, usize)>, q: &V3| {
         let i = strip.partition_point(|s| s.s <= q[0]).clamp(1, strip.len().max(2) - 1);
         let (o, n) = if strip.len() > 1 {
             let (a, b) = (&strip[i - 1], &strip[i]);
@@ -260,12 +262,13 @@ pub fn lay(v: &[V3], f: &[[i64; 3]], at: V3, out: V3, up: V3, points: &[V3]) -> 
             (start, out)
         };
         let o = add(o, up, q[1]);
-        found.push((o, n, m.drop(o, n, reach, &mut hits)));
-    }
+        (o, n, m.drop(o, n, reach, hits))
+    };
+    let found: Vec<_> = points.par_iter().map_init(Vec::new, place).collect();
     // a point past the edge of the model goes on at the height of the nearest one that is not
     let known: Vec<usize> = (0..points.len()).filter(|&i| found[i].2.is_some()).collect();
     let some: Vec<usize> = known.iter().step_by(known.len() / 1500 + 1).copied().collect();
-    let mut place = Vec::with_capacity(points.len());
+    let mut laid = Vec::with_capacity(points.len());
     let (mut hit, mut thick) = (Vec::with_capacity(points.len()), Vec::with_capacity(points.len()));
     for (q, (o, n, d)) in points.iter().zip(&found) {
         let h = d.map(|x| x.0).unwrap_or_else(|| {
@@ -275,9 +278,9 @@ pub fn lay(v: &[V3], f: &[[i64; 3]], at: V3, out: V3, up: V3, points: &[V3]) -> 
                 .and_then(|&i| found[i].2)
                 .map_or(0.0, |x| x.0)
         });
-        place.push(add(*o, *n, h + q[2]));
+        laid.push(add(*o, *n, h + q[2]));
         hit.push(d.is_some());
         thick.push(d.map_or(f64::INFINITY, |x| x.1));
     }
-    (place, hit, thick)
+    (laid, hit, thick)
 }

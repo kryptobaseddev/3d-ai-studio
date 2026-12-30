@@ -67,7 +67,7 @@ def _item(x, name: str) -> dict:
         if out["look"] == "relief" and out["style"] == "level":
             raise ValueError(f"{name}: a relief can be raised or cut in, not level")
     else:
-        text = Param("text", "text", f"{name}, text", max=200, required=True).read(x.get("text"))
+        text = Param("text", "text", f"{name}, text", "", max=200).read(x.get("text") or "")
         if not text.replace("|", "").strip():
             raise ValueError(f"{name}: type some words first")
         out |= {"text": text, "font": one_of("font", "bold", [v for v, *_ in S.FONT_CHOICES])}
@@ -110,20 +110,28 @@ class Model:
         self.area = np.linalg.norm(n, axis=1)
         self.n = n / np.maximum(self.area, 1e-300)[:, None]
         self.mid = self.tri.mean(1)
+        self.reach = np.linalg.norm(self.tri - self.mid[:, None], axis=2).max(1)      # of each triangle from its middle
         self.size = np.array(S.size(self.solid))
 
     def along(self, o, d) -> tuple[np.ndarray, np.ndarray]:
         """Where one line crosses the surface: distance from ``o`` along ``d``, and the face."""
-        e1, e2 = self.tri[:, 1] - self.tri[:, 0], self.tri[:, 2] - self.tri[:, 0]
+        # only triangles whose shadow along the line covers the point; the exact sum is for those
+        a = np.eye(3)[np.abs(d).argmin()]
+        b = np.cross(d, a)
+        c = np.cross(d, b)
+        flat = np.abs((self.mid - o) @ np.column_stack([b, c]) / np.linalg.norm(b)).max(1) <= self.reach + 1e-6
+        near = np.flatnonzero(flat)
+        tri = self.tri[near]
+        e1, e2 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
         p = np.cross(d, e2)
         det = np.einsum("ij,ij->i", e1, p)
         k = 1 / np.where(np.abs(det) < 1e-14, np.inf, det)
-        s = o - self.tri[:, 0]
+        s = o - tri[:, 0]
         u = np.einsum("ij,ij->i", s, p) * k
         q = np.cross(s, e1)
         w = q @ d * k
         i = np.flatnonzero((np.abs(det) >= 1e-14) & (u >= -1e-9) & (w >= -1e-9) & (u + w <= 1 + 1e-9))
-        return (np.einsum("ij,ij->i", e2, q) * k)[i], i
+        return (np.einsum("ij,ij->i", e2, q) * k)[i], near[i]
 
     def facing(self, at, out, radius: float) -> np.ndarray:
         """The way the surface faces round a point, evened out over a patch, so a small bump doesn't tilt a whole word."""
@@ -330,7 +338,7 @@ class Laid:
         if not hit[len(edge):].any():
             raise ValueError("this is not on the model; move it back")
         depth = thick[len(edge):][hit[len(edge):]]
-        room = float(np.percentile(depth, 5)) if np.isfinite(depth).any() else math.inf
+        room = float(np.sort(depth)[len(depth) // 20])          # a few places at an edge don't count
         if style != "raised" and d > room - .4:
             self.warnings.append("This goes all the way through the model." if d >= room else "Very little is left behind this. Make it less deep.")
         hold = min(HOLD, room / 2)

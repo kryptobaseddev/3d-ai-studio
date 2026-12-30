@@ -41,10 +41,7 @@ def _catalog(req: Request) -> dict:
 def _make(req: Request) -> dict:
     d = req.json()
     t = T.get(str(d.get("tool")))
-    params = dict(d.get("params") or {})
-    for p in t.params:
-        if p.type in core.FILES and params.get(p.name):
-            params[p.name] = req.app.upload_path(str(params[p.name]))
+    params = core.with_paths(t, d.get("params"), req.app.upload_path)
     name = d.get("name")
     with req.app.lock:
         r = T.make(t.id, params, out=root(req.app), name=None if name in (None, "", t.id) else str(name)[:60], look=bool(d.get("look")))
@@ -121,13 +118,11 @@ def _piece(req: Request) -> dict:
 def _t_make(call: Call, tool: str | None = None, params: dict | None = None, name: str | None = None, change: str | None = None) -> list:
     if not tool and not change:
         raise ValueError("give tool, or change")
-    out, params = os.path.join(call.app.out, "_designs"), dict(params or {})
+    out = os.path.join(call.app.out, "_designs")
     if not tool:
         with open(os.path.join(core.folder_of(out, change), "design.json"), encoding="utf-8") as f:
             tool = json.load(f)["tool"]
-    for p in T.get(tool).params:
-        if p.type in core.FILES and params.get(p.name):
-            params[p.name] = call.file(str(params[p.name]))
+    params = core.with_paths(T.get(tool), params, call.file)
     with call.app.lock:
         r = T.make(tool, params, out=out, name=name, change=change)
     files = r.get("files") or {}

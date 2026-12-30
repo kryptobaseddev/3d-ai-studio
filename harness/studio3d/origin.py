@@ -82,9 +82,18 @@ def why_not(made: dict | None, how: str = "file") -> str | None:
     return {"meshy": SCULPTED, "resized": RESIZED}.get(how, PLAIN)
 
 
+def base(made: dict | None) -> dict | None:
+    """How the model itself was made, under any words and pictures that were added to it."""
+    while made and (d := made.get("design")) and d["tool"] == "add_to_model":
+        made = of(d["params"]["model"])
+    return made
+
+
 def adjustable(made: dict | None) -> bool:
-    """The mark on a model. A finished shape kept as a template can only be resized, so it still counts as fixed."""
+    """The mark on a model. A finished shape kept as a template can only be resized, so it still counts as fixed,
+    and so does one that only had words added to it."""
     from . import templates
+    made = base(made)
     return why_not(made) is None and not (made.get("design") and templates.is_shape(made["design"]["tool"]))
 
 

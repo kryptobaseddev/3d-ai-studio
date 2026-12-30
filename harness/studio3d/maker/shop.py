@@ -106,14 +106,12 @@ def use_design(work, id, settings):
     from .. import tools as T
     from ..tools import core
     t = T.get(id)
-    given = dict(settings)
-    for p in t.params:
-        if p.type in core.FILES and given.get(p.name):
-            given[p.name] = _file(work, str(given[p.name]))
     try:
         now = work.info().get("design")
     except ValueError:
         now = None
+    before = {x["picture"] for x in (now or {}).get("params", {}).get("items") or [] if x.get("picture")}
+    given = core.with_paths(t, settings, lambda name: name if name in before else _file(work, name))
     if now and now["tool"] == id:
         given = {**now["params"], **given}
     work.emit(type="working", text=f"Making the {t.name.lower()}")

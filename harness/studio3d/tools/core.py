@@ -333,7 +333,7 @@ def make(tool_id: str, params: dict | None = None, out: str = "output/tools", na
     mark = os.path.join(folder, "model.stl.as-is")
     if look:
         pass
-    elif t.free and len({x.piece for x in b.parts}) == 1:
+    elif t.free and len({x.piece for x in b.parts}) == 1 and not (t.id == "add_to_model" and pipeline.is_laid_out(p["model"])):
         if os.path.exists(mark):
             os.remove(mark)
     else:
