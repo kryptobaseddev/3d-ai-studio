@@ -1,0 +1,7 @@
+.add-stage { cursor: grab; }
+.add-stage canvas { touch-action: none; }
+.add-grip { translate: -50% -50%; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--on-accent); cursor: nwse-resize; touch-action: none; }
+.add-grip::before { content: ""; grid-area: 1 / 1; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); box-shadow: 0 1px 4px #0006; }
+.add-grip svg { grid-area: 1 / 1; z-index: 1; }
+.add-items { display: flex; align-items: center; gap: 8px; } .add-items > .btn { flex: none; } .add-items > .scroll-row { flex: 1; min-width: 0; }
+.add-panel .look { font-size: .9375rem; }

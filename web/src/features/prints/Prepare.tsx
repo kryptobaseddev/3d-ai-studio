@@ -1,4 +1,4 @@
-import { ArrowLeft, UploadSimple } from "@phosphor-icons/react";
+import { ArrowLeft, TextT, UploadSimple } from "@phosphor-icons/react";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -88,7 +88,7 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
   const seen = again ? { url: `/files/${again.job}/print.stl?view=${again.made}`, kind: "stl" as const }
     : search.upload && /\.(stl|glb|3mf)$/i.test(file) ? { url: `/api/upload?name=${encodeURIComponent(file)}`, kind: file.split(".").pop()!.toLowerCase() as "stl" } : undefined;
   return (
-    <Page title={again?.name ?? nice(file)} action={again && <Link className="btn quiet" to="/prints/$job" params={{ job: again.job }}><ArrowLeft size={20} aria-hidden /><span>Back to the print</span></Link>}>
+    <Page title={again?.name ?? nice(file)} action={again && <Link className="btn quiet" to="/prints/$job" params={{ job: again.job }}><ArrowLeft size={20} aria-hidden /><span>Back to the print</span></Link> || search.upload && <Link className="btn quiet" to="/add" search={{ from: `file:${search.upload}` }}><TextT size={20} aria-hidden /><span>Add text or an image</span></Link>}>
       <div className="split">
         {seen && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={seen.url} kind={seen.kind} /></Suspense></div>}
         <form className="card prepare" onSubmit={(e) => { e.preventDefault(); form.setFieldValue("spool", spool ? slotId(spool) : ""); void form.handleSubmit(); }}>

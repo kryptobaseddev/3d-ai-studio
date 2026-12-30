@@ -178,7 +178,7 @@ def app(tmp_path, files, monkeypatch):
 def ask(ws, path, body=None, **query):
     from studio3d.app.web import Request
     way = "POST" if body is not None else "GET"
-    r = Request(ws, path, query, {}, json.dumps(body or {}).encode())
+    r = Request(method=way, path=path, query=query, headers={}, body=json.dumps(body or {}).encode(), person="me", app=ws)
     return next(h for f in ws.features if (h := f.find(way, path)))(r)
 
 

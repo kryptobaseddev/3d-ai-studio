@@ -1,4 +1,4 @@
-import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, PaperPlaneTilt, PencilSimple, Printer, SlidersHorizontal, Trash, Wall } from "@phosphor-icons/react";
+import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, PaperPlaneTilt, PencilSimple, Printer, SlidersHorizontal, TextT, Trash, Wall } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState, type ReactNode } from "react";
@@ -54,6 +54,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
       <Button icon={<Export size={20} />} onClick={() => setSheet("export")}>Export</Button>
       <Menu label="More for this print" items={[
         ...(j.fins?.file !== undefined ? [{ label: "Place fins", icon: <Wall size={20} aria-hidden />, run: () => setSheet("fins") }] : []),
+        { label: "Add text or an image", icon: <TextT size={20} aria-hidden />, run: () => void navigate({ to: "/add", search: { from: `print:${id}` } }) },
         { label: "Rename or add a note", icon: <PencilSimple size={20} aria-hidden />, run: () => setSheet("edit") },
         { label: j.hidden ? "Show in My prints again" : "Hide from My prints", icon: j.hidden ? <Eye size={20} aria-hidden /> : <EyeSlash size={20} aria-hidden />, run: () => void tidy.hide.run() },
         { label: "Delete", icon: <Trash size={20} aria-hidden />, danger: true, run: tidy.ask }]} /></div>}>
