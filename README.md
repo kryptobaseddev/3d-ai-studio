@@ -48,7 +48,7 @@ Print something small first.
 You need Docker, on a computer or a NAS. Everything is in one image, Bambu Studio's slicer too, and [compose.yaml](compose.yaml) is the only file.
 
 ```bash
-curl -LO https://raw.githubusercontent.com/kryptobaseddev/3d-ai-studio/main/compose.yaml
+curl -LO https://raw.githubusercontent.com/kryptobaseddev/bambuly/main/compose.yaml
 docker compose up -d
 ```
 
