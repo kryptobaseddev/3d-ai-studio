@@ -38,3 +38,7 @@ const server = serve({
 await server.ready();
 console.log(JSON.stringify({ ok: true, url: process.env.STUDIO3D_URL || `${cert ? "https" : "http"}://localhost:${port}/` }));
 for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => process.exit(0));
+// a phone that drops its connection mid-answer must never stop the app for everyone else
+const left = (e) => e?.code === "ECONNRESET" || e?.name === "AbortError" || e?.code === "ERR_STREAM_PREMATURE_CLOSE";
+process.on("unhandledRejection", (e) => { if (!left(e)) console.error(e); });
+process.on("uncaughtException", (e) => { if (left(e)) return; console.error(e); process.exit(1); });

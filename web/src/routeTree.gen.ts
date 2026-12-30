@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as McpRouteImport } from './routes/mcp'
+import { Route as SetupRouteImport } from './routes/setup'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppFindRouteImport } from './routes/_app/find'
@@ -45,6 +46,11 @@ const HealthRoute = HealthRouteImport.update({
 const McpRoute = McpRouteImport.update({
   id: '/mcp',
   path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WelcomeRoute = WelcomeRouteImport.update({
@@ -152,6 +158,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/health': typeof HealthRoute
   '/mcp': typeof McpRoute
+  '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
   '/find': typeof AppFindRoute
   '/print': typeof AppPrintRoute
@@ -175,6 +182,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/health': typeof HealthRoute
   '/mcp': typeof McpRoute
+  '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
   '/find': typeof AppFindRoute
   '/print': typeof AppPrintRoute
@@ -201,6 +209,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/health': typeof HealthRoute
   '/mcp': typeof McpRoute
+  '/setup': typeof SetupRoute
   '/welcome': typeof WelcomeRoute
   '/_app/find': typeof AppFindRoute
   '/_app/print': typeof AppPrintRoute
@@ -228,6 +237,7 @@ export interface FileRouteTypes {
     | '/'
     | '/health'
     | '/mcp'
+    | '/setup'
     | '/welcome'
     | '/find'
     | '/print'
@@ -251,6 +261,7 @@ export interface FileRouteTypes {
   to:
     | '/health'
     | '/mcp'
+    | '/setup'
     | '/welcome'
     | '/find'
     | '/print'
@@ -276,6 +287,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/health'
     | '/mcp'
+    | '/setup'
     | '/welcome'
     | '/_app/find'
     | '/_app/print'
@@ -302,6 +314,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   HealthRoute: typeof HealthRoute
   McpRoute: typeof McpRoute
+  SetupRoute: typeof SetupRoute
   WelcomeRoute: typeof WelcomeRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ApiChatRoute: typeof ApiChatRoute
@@ -332,6 +345,13 @@ declare module '@tanstack/react-router' {
       path: '/mcp'
       fullPath: '/mcp'
       preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/welcome': {
@@ -515,6 +535,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   HealthRoute: HealthRoute,
   McpRoute: McpRoute,
+  SetupRoute: SetupRoute,
   WelcomeRoute: WelcomeRoute,
   ApiSplatRoute: ApiSplatRoute,
   ApiChatRoute: ApiChatRoute,

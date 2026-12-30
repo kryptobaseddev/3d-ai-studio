@@ -28,6 +28,18 @@ export async function engineRaw(path: string, c: Call = {}): Promise<Response> {
 }
 const ask = (path: string, c: Call) => fetch(engineUrl() + path, { method: c.method ?? (c.body === undefined ? "GET" : "POST"), signal: c.signal, headers: headers(c), body: c.body === undefined ? undefined : JSON.stringify(c.body) });
 
+/** Pass a stream on. When the browser leaves, or the engine stops, it just ends: neither may bring the server down. */
+function relay(from: ReadableStream<Uint8Array>) {
+  const r = from.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(c) {
+      try { const { done, value } = await r.read(); if (done) c.close(); else c.enqueue(value); }
+      catch { try { c.close(); } catch { /* already closed */ } }
+    },
+    cancel: () => r.cancel().catch(() => {}),
+  });
+}
+
 const PASS = ["content-type", "content-length", "content-disposition", "cache-control"];
 /** Hand a browser's request to the engine and stream the answer back. */
 export async function forward(request: Request, person: string): Promise<Response> {
@@ -44,11 +56,11 @@ export async function forward(request: Request, person: string): Promise<Respons
   try {
     r = await fetch(engineUrl() + u.pathname + u.search, { method: request.method, headers: h, signal: request.signal, body: change ? request.body : undefined, duplex: "half" } as RequestInit);
   } catch (e) {
-    if (request.signal.aborted) return new Response(null, { status: 499 });
+    if (request.signal.aborted || (e as Error).name === "AbortError") return new Response(null, { status: 499 });
     console.error(e);
     return Response.json({ error: "The app is still starting. Try again in a moment." }, { status: 503 });
   }
-  return new Response(r.body, { status: r.status, headers: Object.fromEntries(PASS.flatMap((k) => { const v = r.headers.get(k); return v ? [[k, v]] : []; })) });
+  return new Response(r.body && relay(r.body), { status: r.status, headers: Object.fromEntries(PASS.flatMap((k) => { const v = r.headers.get(k); return v ? [[k, v]] : []; })) });
 }
 
 /** Agents outside the app. Their key opens this one address and the engine checks it. */

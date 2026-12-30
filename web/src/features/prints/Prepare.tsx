@@ -53,7 +53,7 @@ function Choose({ search, home: h }: { search: Search; home: NonNullable<Awaited
     const material = slot ? slot.material!.toUpperCase() : v.material;
     const brand = v.brand || h.brands.find((b) => slot?.name?.toUpperCase().includes(b.toUpperCase())) || null;
     localStorage.setItem(KEY, JSON.stringify({ goal: v.goal, on: v.on, material }));
-    const j = await call(Job, "/api/prepare", { upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null });
+    const j = await call(Job.pick({ job: true }), "/api/prepare", { upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null });
     await qc.invalidateQueries({ queryKey: jobs.queryKey });
     await navigate({ to: "/prints/$job", params: { job: j.job }, search: { slot: slot ? slotId(slot) : undefined }, replace: true });
   });
@@ -69,6 +69,8 @@ function Choose({ search, home: h }: { search: Search; home: NonNullable<Awaited
   const [other, setOther] = useState(false);
   const showLoaded = loaded.length > 0 && !other;
   const spool = showLoaded ? loaded.find((s) => slotId(s) === v.spool) ?? loaded.find((s) => s.material?.toUpperCase() === v.material) ?? loaded[0] : undefined;
+  // several slots with the same filament are one choice
+  const same = [...loaded.reduce((m, s) => { const k = `${s.material} ${s.name} ${s.color}`; return m.set(k, [...(m.get(k) ?? []), s]); }, new Map<string, Slot[]>()).values()];
   const file = search.upload ?? search.download ?? "";
   const seen = search.upload && /\.(stl|glb|3mf)$/i.test(file);
   return (
@@ -76,11 +78,11 @@ function Choose({ search, home: h }: { search: Search; home: NonNullable<Awaited
       <div className="split">
         {seen && <div className="job-view"><Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/api/upload?name=${encodeURIComponent(file)}`} kind={file.split(".").pop()!.toLowerCase() as "stl"} /></Suspense></div>}
         <form className="card prepare" onSubmit={(e) => { e.preventDefault(); form.setFieldValue("spool", spool ? slotId(spool) : ""); void form.handleSubmit(); }}>
-          <form.Field name="on">{(f) => <Options label="Which printer?" value={f.state.value} onChange={(x) => { f.handleChange(x); form.setFieldValue("spool", ""); setOther(false); }}
-            options={places.map((p) => ({ value: p.id, label: p.id, about: p.saved ? `Bambu Lab ${p.model}` : undefined }))} />}</form.Field>
+          <form.Field name="on">{(f) => <Options tight label="Which printer?" value={f.state.value} onChange={(x) => { f.handleChange(x); form.setFieldValue("spool", ""); setOther(false); }}
+            options={places.map((p) => ({ value: p.id, label: p.id, about: p.saved && p.id !== p.model ? `Bambu Lab ${p.model}` : undefined }))} />}</form.Field>
           {showLoaded ? <div className="stack">
-            <Options label="Which filament?" value={spool ? slotId(spool) : null} onChange={(x) => form.setFieldValue("spool", x)}
-              options={loaded.map((s) => ({ value: slotId(s), label: s.name || s.material!, about: s.label, lead: <i className="swatch" style={{ background: s.color ?? undefined }} /> }))} />
+            <Options tight label="Which filament?" value={spool ? slotId(same.find((g) => g.includes(spool))![0]) : null} onChange={(x) => form.setFieldValue("spool", x)}
+              options={same.map((g) => ({ value: slotId(g[0]), label: g[0].name || g[0].material!, about: g.length > 1 ? `Slots ${g.map((s) => s.label.replace(/^Slot /, "")).join(", ")}` : g[0].label, lead: <i className="swatch" style={{ background: g[0].color ?? undefined }} /> }))} />
             <div><Button kind="quiet" onClick={() => setOther(true)}>I will load something else</Button></div></div>
             : <form.Field name="material">{(f) => <Options label="Which filament?" value={f.state.value} onChange={f.handleChange} options={h.materials.map((m) => ({ value: m, label: m, about: ABOUT[m] }))} />}</form.Field>}
           <form.Field name="goal">{(f) => <Options label="What matters most?" value={f.state.value} onChange={f.handleChange} options={Object.entries(h.goals).map(([value, g]) => ({ value, ...g }))} />}</form.Field>
