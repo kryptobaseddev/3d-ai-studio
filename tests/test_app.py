@@ -172,3 +172,23 @@ def test_two_step_sign_in(site):
         assert site("/api/auth/two-factor/verify-backup-code", backup, half)[0] == expected
     assert site("/api/auth/two-factor/disable", pw, me)[0] == 200
     assert "twoFactorRedirect" not in json.loads(site("/api/auth/sign-in/email", ME)[1])
+
+
+def test_a_shared_link_and_an_installed_app_have_their_pictures(tmp_path, monkeypatch):
+    """Someone who is not signed in, such as a messaging app, sees the picture; a phone finds every icon the manifest names."""
+    import io
+    from PIL import Image
+    monkeypatch.setenv("STUDIO3D_URL", "https://bambuly.example.com/")
+    with serving(tmp_path) as go:
+        page = go("/welcome")[1].decode()
+        assert '<meta property="og:image" content="https://bambuly.example.com/share.jpg"' in page and 'content="summary_large_image"' in page
+        status, picture, headers = go("/share.jpg")
+        assert status == 200 and headers["Content-Type"] == "image/jpeg" and len(picture) < 300_000
+        assert Image.open(io.BytesIO(picture)).size == (1200, 630)
+        icons = json.loads(go("/app.webmanifest")[1])["icons"]
+        assert {i["purpose"] for i in icons} == {"any", "maskable", "monochrome"}
+        for i in icons:
+            if i["type"] == "image/png":
+                assert "x".join(map(str, Image.open(io.BytesIO(go(i["src"])[1])).size)) == i["sizes"]
+        for link in ("/favicon.ico", "/icon-180.png"):
+            assert f'href="{link}"' in page and go(link)[0] == 200

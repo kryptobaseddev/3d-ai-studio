@@ -12,7 +12,7 @@ function manifest(): Plugin {
   const text = JSON.stringify({
     id: "/", name: brand.name, short_name: brand.name, description: brand.tagline, start_url: "/", scope: "/", display: "standalone",
     background_color: "#121315", theme_color: "#121315",
-    icons: [icon("/icon-192.png", "192x192"), icon("/icon-512.png", "512x512"), icon("/icon-maskable.png", "512x512", "maskable"), icon("/icon.svg", "any")],
+    icons: [icon("/icon-192.png", "192x192"), icon("/icon-512.png", "512x512"), icon("/icon-maskable.png", "512x512", "maskable"), icon("/icon-mono.png", "512x512", "monochrome"), icon("/icon.svg", "any")],
     shortcuts: [{ name: "Printing", url: "/printing" }, { name: "Find a model", url: "/find" }, { name: "Printers", url: "/printers" }],
   });
   return {
