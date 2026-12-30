@@ -1,0 +1,40 @@
+import { ArrowUp, Paperclip, Stop, X } from "@phosphor-icons/react";
+import { useState } from "react";
+import { api } from "../../lib/api";
+import { useAction } from "../../lib/hooks";
+import { ErrorNote } from "../../ui";
+import "./chat.css";
+
+interface Props { text: string; setText: (s: string) => void; placeholder: string; label: string; send: (text: string, attachments: string[]) => Promise<unknown>; busy?: boolean; stop?: () => void }
+export function Composer({ text, setText, placeholder, label, send: post, busy, stop }: Props) {
+  const [files, setFiles] = useState<{ id: string; name: string; url?: string }[]>([]);
+  const attach = useAction(async (list: FileList | File[]) => {
+    for (const f of list) {
+      const { attachment } = await api<{ attachment: string }>("/api/maker/attach", f);
+      setFiles((o) => [...o, { id: attachment, name: f.name, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined }]);
+    }
+  });
+  const send = useAction(async () => {
+    if (!text.trim() && !files.length) return;
+    await post(text.trim(), files.map((f) => f.id));
+    setText(""); setFiles([]);
+  });
+  return (
+    <form className="composer" onSubmit={(e) => { e.preventDefault(); void send.run(); }}
+      onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void attach.run(e.dataTransfer.files); }}>
+      <ErrorNote>{attach.error ?? send.error}</ErrorNote>
+      {files.length > 0 && <ul className="attached">{files.map((f) => <li key={f.id}>{f.url ? <img src={f.url} alt={f.name} /> : <span>{f.name}</span>}
+        <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((o) => o.filter((x) => x !== f))}><X size={16} /></button></li>)}</ul>}
+      <textarea aria-label={label} placeholder={placeholder} rows={1} value={text}
+        onChange={(e) => setText(e.target.value)} onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void attach.run(e.clipboardData.files); } }}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches) { e.preventDefault(); void send.run(); } }} />
+      <div className="composer-row">
+        <label className="btn quiet"><Paperclip size={20} aria-hidden /><span>{attach.busy ? "Adding" : "Add a photo or file"}</span><input type="file" multiple disabled={attach.busy} accept="image/*,.stl,.3mf,.glb" onChange={(e) => { if (e.target.files) void attach.run([...e.target.files]); e.target.value = ""; }} /></label>
+        {busy
+          ? <button type="button" className="send" aria-label="Stop" onClick={() => stop?.()}><Stop size={20} weight="fill" /></button>
+          : <button type="submit" className="send" aria-label="Send" disabled={send.busy || attach.busy || (!text.trim() && !files.length)}><ArrowUp size={22} weight="bold" /></button>}
+      </div>
+    </form>
+  );
+}
+

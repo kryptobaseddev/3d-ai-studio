@@ -1,25 +1,33 @@
-import { Copy, DeviceMobile, GearSix, Robot, Trash } from "@phosphor-icons/react";
-import { useState } from "react";
+import { Copy, DeviceMobile, DownloadSimple, Robot, Trash } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { encode } from "uqr";
-import { api, brand } from "../../lib/api";
-import { features, type Feature } from "../../lib/feature";
-import { useAction, useApi } from "../../lib/hooks";
-import { Button, ErrorNote, Page, Skeleton } from "../../ui";
+import { z } from "zod";
+import { api, brand, load } from "../../lib/api";
+import { useAction } from "../../lib/hooks";
+import { waiting } from "../../lib/install";
+import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
+import { Connect } from "../chat/Connect";
 
-interface Account { devices: { id: string; name: string; made: number }[]; agent: boolean; phone_url: string | null; open_to_network: boolean; container: boolean; https: boolean }
+const Account = z.object({
+  devices: z.array(z.object({ id: z.string(), name: z.string(), made: z.number() })), agent: z.boolean(), password: z.boolean(),
+  phone_url: z.string().nullable(), open_to_network: z.boolean(), container: z.boolean(), https: z.boolean(),
+});
+type Account = z.infer<typeof Account>;
 
-function Settings() {
-  const { data, error, reload } = useApi<Account>("/api/account");
+export function Settings() {
+  const { data, error, refetch } = useQuery(load("/api/account", Account));
+  const reload = () => void refetch();
   return (
     <Page title="Settings">
       <ErrorNote>{error?.message}</ErrorNote>
       {!data ? <Skeleton height={160} /> : (
         <div className="split">
           <div className="stack">
-            {features.map((f) => f.Settings && <f.Settings key={f.id} />)}
+            <Connect />
             <Agent on={data.agent} reload={reload} />
           </div>
-          <div className="stack"><Phone account={data} /><Devices account={data} reload={reload} /></div>
+          <div className="stack"><Phone account={data} /><Install /><Password on={data.password} reload={reload} /><Devices account={data} reload={reload} /></div>
         </div>
       )}
     </Page>
@@ -41,7 +49,7 @@ function Phone({ account }: { account: Account }) {
     <section className="card">
       <h2>Add a phone</h2>
       {!code ? <>
-        <p className="soft">Scan a code once and the phone stays signed in.</p>
+        <p className="soft">Scan a code with the phone's camera and it is signed in. No typing.</p>
         <ErrorNote>{add.error}</ErrorNote>
         <div><Button kind="main" icon={<DeviceMobile size={20} />} busy={add.busy} onClick={() => void add.run()}>Show the code</Button></div>
       </> : <>
@@ -93,4 +101,35 @@ function Agent({ on, reload }: { on: boolean; reload: () => void }) {
   );
 }
 
-export default { id: "settings", title: "Settings", path: "/settings", icon: GearSix, Screen: Settings } satisfies Feature;
+function Password({ on, reload }: { on: boolean; reload: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState({ current: "", password: "" });
+  const save = useAction(async () => { await api("/api/account/password", v); setOpen(false); setV({ current: "", password: "" }); reload(); });
+  const box = (k: keyof typeof v, label: string, auto: string, help?: string) => <Field label={label} help={help}>{(id, h) =>
+    <input id={id} aria-describedby={h} type="password" autoComplete={auto} required minLength={k === "password" ? 8 : undefined} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />}</Field>;
+  return (
+    <section className="card">
+      <h2>Password</h2>
+      {!open ? <><p className="soft">{on ? "Used to sign in on a new phone or computer." : "Not set yet. With one, you can sign in on any device without a code."}</p><div><Button kind={on ? "plain" : "main"} onClick={() => setOpen(true)}>{on ? "Change it" : "Set a password"}</Button></div></>
+        : <form className="stack" onSubmit={(e) => { e.preventDefault(); void save.run(); }}>{on && box("current", "Current password", "current-password")}{box("password", "New password", "new-password", "At least 8 characters.")}
+          <ErrorNote>{save.error}</ErrorNote><div className="row"><Button kind="main" type="submit" busy={save.busy}>Save</Button><Button kind="quiet" onClick={() => setOpen(false)}>Not now</Button></div></form>}
+    </section>
+  );
+}
+
+/** Putting the app on a home screen differs per browser, so say what to press on this one. */
+function Install() {
+  const [ask, setAsk] = useState(waiting);
+  useEffect(() => { const f = () => setAsk(waiting); addEventListener("installable", f); return () => removeEventListener("installable", f); }, []);
+  if (matchMedia("(display-mode: standalone)").matches) return null;
+  const ua = navigator.userAgent;
+  const how = /iPhone|iPad/.test(ua) ? "In Safari, tap Share, then Add to Home Screen." : /Android/.test(ua) ? "In Chrome, open the menu, then Add to Home screen." : /Mac/.test(ua) && !/Chrome|Firefox/.test(ua) ? "In Safari, open the File menu, then Add to Dock." : "In Chrome or Edge, use the install button at the end of the address bar.";
+  return (
+    <section className="card">
+      <h2>Keep it as an app</h2>
+      <p className="soft">It gets its own icon and opens without the browser around it.{!ask && ` ${how}`}</p>
+      {ask ? <div><Button icon={<DownloadSimple size={20} />} onClick={() => void ask.prompt()}>Install</Button></div>
+        : !isSecureContext && <p className="soft">On this address some browsers only make a shortcut. The full app needs a secure (https) address.</p>}
+    </section>
+  );
+}

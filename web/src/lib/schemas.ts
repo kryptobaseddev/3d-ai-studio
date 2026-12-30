@@ -1,0 +1,48 @@
+import { z } from "zod";
+import { load } from "./api";
+
+// What the server sends, checked on arrival. Unknown extra fields are ignored.
+
+export const Slot = z.object({
+  unit: z.number(), slot: z.number(), kind: z.number().nullish(), label: z.string(), loaded: z.boolean(), active: z.boolean().nullish(),
+  material: z.string().nullish(), name: z.string().nullish(), color: z.string().nullish(), remaining_percent: z.number().nullish(),
+});
+export type Slot = z.infer<typeof Slot>;
+
+export const Live = z.object({
+  online: z.boolean().nullish(), state: z.string(), state_text: z.string(), busy: z.boolean(), job: z.string().nullable(),
+  progress_percent: z.number().nullable(), minutes_left: z.number().nullable(), layer: z.number().nullable(), layers: z.number().nullable(),
+  temps: z.record(z.string(), z.tuple([z.number(), z.number().nullable()])), speed: z.string().nullable(), light: z.string().nullable(),
+  developer_mode: z.boolean().nullable(), filaments: z.array(Slot),
+  problems: z.array(z.object({ code: z.string(), help: z.string() })),
+  filament_units: z.array(z.object({ unit: z.number(), kind: z.number().nullish(), zones: z.array(z.object({ slots: z.array(z.number()).nullable(), humidity_percent: z.number().nullable(), drying_minutes_left: z.number().nullable() })) })),
+});
+export type Live = z.infer<typeof Live>;
+
+export const Saved = z.object({ name: z.string(), model: z.string(), allow_start: z.boolean() });
+export type Saved = z.infer<typeof Saved>;
+export const printers = load("/api/printers", z.object({ printers: z.array(Saved), materials: z.array(z.string()) }));
+
+export const Found = z.object({ printers: z.array(z.object({ saved: z.boolean(), name: z.string(), serial: z.string(), host: z.string(), model: z.string().nullable() })) });
+export type Found = z.infer<typeof Found>["printers"][number];
+
+const Ask = z.object({ ticket: z.string(), printer: z.string(), filament: z.object({ label: z.string().nullish(), material: z.string().nullish(), color: z.string().nullish() }).nullish() });
+export type Ask = z.infer<typeof Ask>;
+export const Job = z.object({
+  job: z.string(), source: z.string(), printer: z.string(), material: z.string(), goal: z.string(), made: z.number(), size_mm: z.array(z.number()),
+  slice: z.object({ sliced: z.boolean(), reason: z.string().nullish(), print_time: z.string().nullish(), filament_g: z.number().nullish() }),
+  files: z.object({ preview: z.string().nullish() }), settings: z.object({ process: z.string(), filament: z.string() }),
+  notes: z.array(z.string()), issues: z.array(z.string()), waiting: Ask.nullish(),
+});
+export type Job = z.infer<typeof Job>;
+export const jobs = load("/api/jobs", z.object({ jobs: z.array(Job) }));
+
+export const home = load("/api/home", z.object({
+  goals: z.record(z.string(), z.object({ label: z.string(), about: z.string() })), materials: z.array(z.string()), brands: z.array(z.string()), models: z.array(z.string()),
+  printers: z.array(Saved), downloads: z.array(z.object({ name: z.string() })), can_open_studio: z.boolean(), can_open_connect: z.boolean(),
+}));
+
+export const PrintSearch = z.object({
+  upload: z.string().optional(), download: z.string().optional(), printer: z.string().optional(), material: z.string().optional(), goal: z.string().optional(),
+});
+export const Uploaded = z.object({ upload: z.string() });

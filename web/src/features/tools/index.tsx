@@ -1,9 +1,10 @@
 import { ArrowLeft, DownloadSimple, MagnifyingGlass, Printer, Wrench } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useDeferredValue, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import type { Feature } from "../../lib/feature";
-import { useAction, useApi, useRoute } from "../../lib/hooks";
-import { A, Button, Empty, ErrorNote, Field, Page, Skeleton, Switch } from "../../ui";
+import { useAction } from "../../lib/hooks";
+import { Button, Empty, ErrorNote, Field, Page, Skeleton, Switch } from "../../ui";
 import "./tools.css";
 
 const Viewer = lazy(() => import("../../ui/Viewer"));
@@ -17,12 +18,10 @@ interface Tool { id: string; name: string; group: string; blurb: string; keyword
 interface Catalog { groups: { id: string; name: string }[]; tools: Tool[] }
 interface Made { name?: string; files?: Record<string, string>; parts?: { name: string; file: string; color?: string }[]; size_mm?: number[]; notes?: string[]; warnings?: string[]; upload?: string; result?: Record<string, unknown> | string }
 
-function Tools() {
-  const { path } = useRoute();
-  const { data, error } = useApi<Catalog>("/api/tools");
-  const id = decodeURIComponent(path.split("/")[2] ?? "");
-  if (error) return <Page title="Tools"><ErrorNote>{error.message}</ErrorNote></Page>;
-  if (!data) return <Page title="Tools"><Skeleton rows={4} height={96} /></Page>;
+export function Tools({ id }: { id?: string }) {
+  const { data, error } = useQuery({ queryKey: ["/api/tools"], queryFn: () => api<Catalog>("/api/tools"), staleTime: Infinity });
+  if (error) return <Page title="Templates"><ErrorNote>{error.message}</ErrorNote></Page>;
+  if (!data) return <Page title="Templates"><Skeleton rows={4} height={96} /></Page>;
   const tool = data.tools.find((t) => t.id === id);
   return tool ? <OneTool key={id} tool={tool} /> : <Browse catalog={data} />;
 }
@@ -37,15 +36,15 @@ function Browse({ catalog }: { catalog: Catalog }) {
   }), [catalog, words.join(" "), group]);
   const groups = catalog.groups.filter((g) => hits.some((t) => t.group === g.id));
   return (
-    <Page title="Tools" intro="Pick one, change a few numbers, print it.">
-      <div className="search"><MagnifyingGlass size={20} aria-hidden /><input type="search" aria-label="Search tools" placeholder="Box, name tag, gear" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      {!words.length && <div className="chips" role="group" aria-label="Kinds of tool">
+    <Page title="Templates" intro="Pick one, fill in your sizes and words, print it.">
+      <div className="search"><MagnifyingGlass size={20} aria-hidden /><input type="search" aria-label="Search templates" placeholder="Box, name tag, gear" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      {!words.length && <div className="chips" role="group" aria-label="Kinds of template">
         {[{ id: "", name: "All" }, ...catalog.groups].map((g) => <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => setGroup(g.id)}>{g.name}</button>)}
       </div>}
-      {!hits.length && <Empty icon={<Wrench />} title="No tool for that yet">Ask for it in <A to={`/?say=${encodeURIComponent(q)}`}>Make</A> instead. It can design things from words.</Empty>}
+      {!hits.length && <Empty icon={<Wrench />} title="No template for that yet">Ask for it in <Link to="/" search={{ say: q }}>Home</Link> instead. It can design things from words.</Empty>}
       {groups.map((g) => (
         <section key={g.id} className="stack"><h2>{g.name}</h2>
-          <div className="tool-list">{hits.filter((t) => t.group === g.id).map((t) => <A key={t.id} to={`/tools/${t.id}`}><b>{t.name}</b><span>{t.blurb}</span></A>)}</div>
+          <div className="tool-list">{hits.filter((t) => t.group === g.id).map((t) => <Link key={t.id} to="/tools/$id" params={{ id: t.id }}><b>{t.name}</b><span>{t.blurb}</span></Link>)}</div>
         </section>))}
     </Page>
   );
@@ -72,7 +71,7 @@ function OneTool({ tool }: { tool: Tool }) {
   const show = (p: Param) => <Control key={p.name} p={p} value={v[p.name]} set={(x) => setV((o) => ({ ...o, [p.name]: x }))} />;
   const url = (f: string) => `/api/tools/file?name=${encodeURIComponent(made?.name ?? "")}&file=${encodeURIComponent(f)}&v=${n}`;
   return (
-    <Page title={tool.name} intro={tool.blurb} action={<A className="btn quiet" to="/tools"><ArrowLeft size={20} />All tools</A>}>
+    <Page title={tool.name} intro={tool.blurb} action={<Link className="btn quiet" to="/tools"><ArrowLeft size={20} />All templates</Link>}>
       <div className="split">
         <form className="card" onSubmit={(e) => { e.preventDefault(); void make.run(); }}>
           {main.map(show)}
@@ -87,7 +86,7 @@ function OneTool({ tool }: { tool: Tool }) {
             : <dl className="stats">{Object.entries(made.result).map(([k, x]) => <div key={k}><dt>{k.replace(/_/g, " ")}</dt><dd>{typeof x === "object" ? JSON.stringify(x) : String(x)}</dd></div>)}</dl>}</section>}
           {made && [...(made.warnings ?? []), ...(made.notes ?? [])].length > 0 && <ul className="notes">{[...(made.warnings ?? []), ...(made.notes ?? [])].map((x) => <li key={x}>{x}</li>)}</ul>}
           {made?.files && <div className="row">
-            {made.upload && <A className="btn main" to={`/print?upload=${encodeURIComponent(made.upload)}`}><Printer size={20} />Print this</A>}
+            {made.upload && <Link className="btn main" to="/print" search={{ upload: made.upload }}><Printer size={20} />Print this</Link>}
             {(["3mf", "stl"] as const).map((k) => made.files![k] && <a key={k} className="btn" href={url(made.files![k])} download><DownloadSimple size={20} />{k.toUpperCase()}</a>)}
           </div>}
         </div>
@@ -122,5 +121,3 @@ function Control({ p, value, set }: { p: Param; value: unknown; set: (v: unknown
     </Field>
   );
 }
-
-export default { id: "tools", title: "Tools", path: "/tools", icon: Wrench, order: 2, Screen: Tools } satisfies Feature;

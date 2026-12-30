@@ -29,13 +29,17 @@ PRINTERS = {
 
 GOALS = {
     "everyday": {"layer": 0.2, "walls": 3, "infill": "15%", "label": "Everyday",
-                 "why": "3 walls and light infill suit most prints."},
+                 "why": "3 walls and light infill suit most prints.",
+               "about": "A good all-rounder. Start here if you are not sure."},
     "strong": {"layer": 0.2, "walls": 5, "infill": "25%", "label": "Strong",
-               "why": "Walls carry most of the load, so this adds walls before infill."},
+               "why": "Walls carry most of the load, so this adds walls before infill.",
+               "about": "Extra walls, for hooks, brackets and things that carry weight."},
     "fast": {"layer": 0.24, "walls": 2, "infill": "10%", "label": "Fast",
-             "why": "Thicker layers and less infill mean less to print."},
-    "pretty": {"layer": 0.16, "walls": 3, "infill": "15%", "label": "Pretty", "slow_outer": 100,
-               "why": "Thinner layers and a slower outer wall hide the lines."},
+             "why": "Thicker layers and less infill mean less to print.",
+               "about": "Done sooner, with rougher layers. Good for trying a size."},
+    "pretty": {"layer": 0.16, "walls": 3, "infill": "15%", "label": "Good looking", "slow_outer": 100,
+               "why": "Thinner layers and a slower outer wall hide the lines.",
+               "about": "Finer layers that hide the lines. Takes the longest."},
 }
 
 MATERIALS = {

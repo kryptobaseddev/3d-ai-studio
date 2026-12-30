@@ -1,6 +1,7 @@
 """Who may use the app.
 
-People: a one-time code signs a phone or browser in, then a cookie keeps it signed in.
+People: the first visitor chooses a password. It, or a one-time code (the QR code in Settings), signs a
+phone or browser in, then a cookie keeps it signed in.
 Agents: a separate key that opens the MCP endpoint only. It is never accepted by the API, so an
 agent cannot approve a print, spend money or read a saved access code.
 Only hashes are stored.
@@ -71,22 +72,93 @@ def new_code(minutes: float | None = 10) -> str:
     return f"{code[:4]}-{code[4:]}"
 
 
+def _slow_down() -> float:
+    now = time.time()
+    _fails[:] = [t for t in _fails if now - t < 600]
+    if len(_fails) >= 20:
+        raise TooManyTries("Too many wrong tries. Wait ten minutes and try again.")
+    return now
+
+
+def _session(d: dict, name: str) -> str:
+    token = secrets.token_urlsafe(32)
+    d["sessions"].append({"id": secrets.token_hex(4), "hash": _hash(token), "name": (name or "Browser")[:60], "made": time.time()})
+    return token
+
+
+def _stretch(password: str, salt: str) -> str:
+    return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1).hex()
+
+
+def _set(d: dict, password: str) -> None:
+    if len(password or "") < 8:
+        raise ValueError("Use at least 8 characters.")
+    if len(password) > 200:
+        raise ValueError("That password is too long.")
+    salt = secrets.token_hex(16)
+    d["password"] = {"salt": salt, "hash": _stretch(password, salt)}
+
+
+def _right(d: dict, password: str) -> bool:
+    p = d.get("password")
+    return bool(p) and secrets.compare_digest(p["hash"], _stretch((password or "")[:200], p["salt"]))
+
+
+def has_password() -> bool:
+    return bool(_read().get("password"))
+
+
+def is_new() -> bool:
+    """Nobody has a way in yet, so the first person to open the app sets it up."""
+    d = _read()
+    return not d.get("password") and not d["sessions"]
+
+
+def set_up(password: str, name: str) -> str:
+    with _edit() as d:
+        if d.get("password") or d["sessions"]:
+            raise PermissionError("This app is already set up. Sign in instead.")
+        _set(d, password)
+        d["codes"] = []
+        return _session(d, name)
+
+
+def change_password(password: str, current: str | None) -> None:
+    with _lock:
+        now = _slow_down()
+        with _edit() as d:
+            if d.get("password") and not _right(d, current or ""):
+                _fails.append(now)
+                raise PermissionError("The current password is not right.")
+            _set(d, password)
+
+
+def sign_in_password(password: str, name: str) -> str:
+    with _lock:
+        now = _slow_down()
+        with _edit() as d:
+            if _right(d, password):
+                return _session(d, name)
+        _fails.append(now)
+    raise PermissionError("That password is not right.")
+
+
+def reset() -> None:
+    """For a forgotten password: signs everyone out, and the next visitor chooses a new one. Saved printers stay."""
+    with _edit() as d:
+        d.update(codes=[], sessions=[], password=None)
+
+
 def sign_in(code: str, name: str) -> str:
     """Swap a code for a session. A code works once."""
-    now = time.time()
     with _lock:
-        _fails[:] = [t for t in _fails if now - t < 600]
-        if len(_fails) >= 20:
-            raise TooManyTries("Too many wrong codes. Wait ten minutes and try again.")
+        now = _slow_down()
         h = _hash("".join(c for c in (code or "").upper() if c in ALPHABET))
         with _edit() as d:
             hit = next((c for c in _live(d) if secrets.compare_digest(c["hash"], h)), None)
             if hit:
                 d["codes"].remove(hit)
-                token = secrets.token_urlsafe(32)
-                d["sessions"].append({"id": secrets.token_hex(4), "hash": _hash(token),
-                                      "name": (name or "Browser")[:60], "made": now})
-                return token
+                return _session(d, name)
         _fails.append(now)
     raise PermissionError("That code did not work. Check it, or make a new one.")
 

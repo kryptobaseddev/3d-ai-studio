@@ -227,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
     def _session_route(self, change: bool):
         if not change:
             s = self._session()
-            return self._json({"signed_in": bool(s), "name": BRAND["name"], "device": s and s["id"]})
+            return self._json({"signed_in": bool(s), "new": auth.is_new(), "password": auth.has_password(), "name": BRAND["name"], "device": s and s["id"]})
         body = self._body(4096)
         if body is None:
             return
@@ -239,11 +239,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"signed_in": False}, headers={"Set-Cookie": cookie.format("", 0)})
         try:
             d = json.loads(body or b"{}")
-            token = auth.sign_in(str(d.get("code", "")), str(d.get("device", "")))
+            device, word = str(d.get("device", "")), str(d.get("password", ""))
+            token = (auth.set_up(word, device) if d.get("new") else auth.sign_in_password(word, device) if word
+                     else auth.sign_in(str(d.get("code", "")), device))
         except auth.TooManyTries as e:
             return self._json({"error": str(e)}, 429)
         except (PermissionError, ValueError, AttributeError) as e:
-            return self._json({"error": str(e) if isinstance(e, PermissionError) else "bad request"}, 403)
+            return self._json({"error": "bad request" if isinstance(e, (json.JSONDecodeError, AttributeError)) else str(e)}, 403)
         self._json({"signed_in": True}, headers={"Set-Cookie": cookie.format(token, auth.SESSION_DAYS * 86400)})
 
     def _mcp(self):
@@ -304,9 +306,8 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
     scheme = "https" if app.secure else "http"
     base = os.environ.get("STUDIO3D_URL") or f"{scheme}://127.0.0.1:{app.server_address[1]}"
     info = {"ok": True, "url": base + "/"}
-    if not auth.devices():
-        code = auth.new_code(None)                       # good until someone uses it
-        info.update(code=code, sign_in=f"{base}/#code={code}")
+    if auth.is_new():
+        info["next"] = "open the address and choose a password"
     print(json.dumps(info), flush=True)
     for f in app.features:
         if f.start:
