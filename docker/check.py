@@ -1,6 +1,6 @@
 """Uses a finished image the way a person does, and stops with an error at the first thing that doesn't work.
 
-    python3 docker/check.py ghcr.io/kryptobaseddev/bambuly:edge
+    python3 docker/check.py ghcr.io/kryptobaseddev/bambuly:latest
 
 It starts its own container on its own port with its own empty data, locked down like compose.yaml, and removes them afterwards."""
 import json

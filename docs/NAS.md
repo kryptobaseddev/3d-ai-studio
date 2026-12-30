@@ -33,7 +33,7 @@ Put them in a file called `.env` beside `compose.yaml`, one `NAME=value` on a li
 | `KEEP_DAYS` | Days to keep added zips and downloads nobody used, 30 if empty. `0`: until you press Clear in Settings |
 | `BACKUP_DIR` | A folder for the copies made before each update. Empty: the Docker volume `bambuly_backups` |
 | `BAMBULY_MEMORY` | The most memory it may use, `3g` if empty. Slicing an 80 mm solid ball (a 3 to 4 hour print) took 1.2 to 1.6 GB, a 150 mm one (14 hours) 5.4 GB. Give `8g` for prints that size |
-| `BAMBULY_VERSION` | `latest` if empty: each release. `edge` for every change, `sha-…` or a version such as `1.0.0` to stay on one |
+| `BAMBULY_VERSION` | `latest` if empty: each release. `sha-…` or a version such as `1.0.0` to stay on one |
 | `DOCKER_SOCKET` | Where Docker listens, when it isn't `/var/run/docker.sock`, as with rootless Docker |
 | `APP_PORT` | Another port than 8765 |
 | `APP_BIND` | `127.0.0.1`: only this machine can open it. Empty: your home network can, after signing in |

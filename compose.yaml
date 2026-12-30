@@ -45,6 +45,7 @@ services:
     image: *image
     container_name: bambuly-updater
     platform: *platform
+    depends_on: [bambuly]                             # or both would fill the new, empty volume at the same moment, and one fails
     deploy: {replicas: "${UPDATER:-1}"}               # UPDATER=0 in .env: no updater, and nothing here may control Docker
     restart: unless-stopped
     entrypoint: [/app/rust/target/release/studio3d-updater]
