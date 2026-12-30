@@ -116,8 +116,11 @@ breaks is the address: your phone asks the internet where `bambuly.example.com` 
 
 1. In the router, or in a DNS server on the NAS such as AdGuard Home or Pi-hole, add a local DNS record: your Bambuly address, pointing to the
    NAS's own address.
-2. Let the router hand out only that DNS server. With a second one such as `1.1.1.1`, devices ask that one now and then and leave the house again.
-3. Test it: unplug the internet, then open Bambuly on Wi-Fi. The address, sign-in and certificate are the same, so the installed app just works.
+2. Set up a second local DNS server on another device, with the same record. If there is only one and it stops, nothing in the house can look up
+   new addresses.
+3. Let the router hand out those two and no public one. With a public one such as `1.1.1.1` in the list, devices ask that one now and then and
+   leave the house again. Keep the public one until both local servers work.
+4. Test it: unplug the internet, then open Bambuly on Wi-Fi. The address, sign-in and certificate are the same, so the installed app just works.
 
 A phone with "Private DNS" or iCloud Private Relay switched on goes around this. Turn that off for your home Wi-Fi. The certificate still needs the
 internet to renew, a few times a year.
