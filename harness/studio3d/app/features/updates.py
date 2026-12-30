@@ -1,7 +1,8 @@
 """Is there a newer version, and the Update button. docs/UPDATES.md has the whole picture.
 
 Looking is a few small questions to the image's registry, with no account. Updating is done by a helper beside the app
-(rust/updater), because whoever controls Docker controls the machine. All this module can do is tell it "fetch" and "install"."""
+(rust/updater), because whoever controls Docker controls the machine. All this module can do is tell it "fetch" and "install".
+Going back to a backup (backups.py) waits and stops the app in the same way, so it goes through here too."""
 from __future__ import annotations
 
 import json
@@ -130,6 +131,7 @@ class Updates:
         self.checked: float | None = None
         self.problem: str | None = None
         self.state, self.why, self.stop = "idle", None, threading.Event()
+        self.back: str | None = None          # the backup it goes back to; None for an update
 
     def look(self) -> None:
         with self.looking:
@@ -155,16 +157,17 @@ class Updates:
         src = (new or {}).get("source") or ""
         return {"here": mine if mine.get("revision") else None, "new": {"revision": new["revision"], "at": new.get("at")} if new else None,
                 "changes": f"{src}/compare/{mine['revision'][:12]}...{new['revision'][:12]}" if new and src.startswith("https://github.com/") else None,
-                "checked": self.checked, "problem": self.problem, "button": h is not None, "state": self.state, "percent": (h or {}).get("percent") or 0,
-                "why": self.why, "failed": last["to"] if last else None}
+                "checked": self.checked, "problem": self.problem, "button": h is not None, "state": "idle" if self.back else self.state, "percent": (h or {}).get("percent") or 0,
+                "why": None if self.back else self.why, "failed": last["to"] if last else None}
 
-    def begin(self, main) -> None:
+    def begin(self, main, back: str | None = None) -> None:
         with self.lock:
             if self.state != "idle":
                 return
+            self.back = back
             if not helper():
                 raise RuntimeError("the update helper isn't running; see docs/UPDATES.md")
-            self.state, self.why = "downloading", None
+            self.state, self.why = "waiting" if back else "downloading", None
             self.stop.clear()
         threading.Thread(target=self._go, args=(main,), daemon=True).start()
 
@@ -183,12 +186,12 @@ class Updates:
 
     def _run(self, main) -> str | None:
         """Returns why it didn't happen. When it does happen, this program is gone before the end."""
-        s = helper("fetch")
-        while s and s["state"] == "fetching":
+        s = helper("status" if self.back else "fetch")
+        while s and s["state"] in ("fetching", "copying"):               # a backup being made comes first
             if self.stop.wait(1):
                 return None
-            s = helper()
-        if not s or s["state"] != "ready":
+            s = helper("fetch" if s["state"] == "copying" and not self.back else "status")
+        if not s or not self.back and s["state"] != "ready":
             return _sentence((s or {}).get("why") or "the update helper stopped")
         self.state, end = "waiting", time.monotonic() + MOST_WAIT
         while True:
@@ -214,9 +217,9 @@ class Updates:
             if self.stop.is_set():
                 return None
             self.state, self.why = "installing", None
-        s = helper("install")
-        end = time.monotonic() + 120
-        while s and s["state"] == "installing" and time.monotonic() < end:       # it stops us long before
+        s = helper(f"restore {self.back}" if self.back else "install")
+        end = time.monotonic() + (1800 if self.back else 120)                    # it reads the whole backup before it stops us
+        while s and s["state"] in ("installing", "restoring") and time.monotonic() < end:       # it stops us long before
             time.sleep(0.5)
             s = helper()
         return _sentence((s or {}).get("why") or "the update helper did not finish")
