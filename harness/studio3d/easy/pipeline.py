@@ -138,7 +138,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     if into and os.path.isfile(os.path.join(job, "plan.json")):
         with open(os.path.join(job, "plan.json"), encoding="utf-8") as f:
             was = json.load(f)
-        first, said = was.get("source") or first, was.get("name") or about.plain(was.get("source") or slug)
+        first, said = was.get("source") or first, about.kept_name(slug, was)
     _keep_source(path, job)
     for stale in ("print.gcode.3mf", "ticket.json", "fins.stl"):   # never leave an old slice beside a new model
         if os.path.exists(os.path.join(job, stale)):

@@ -26,6 +26,12 @@ def first_name(path: str, name: str | None = None) -> str:
     return said
 
 
+def kept_name(slug: str, plan: dict) -> str:
+    """The name a print had. One called only 'model' takes its folder's name, if that says more."""
+    said = plan.get("name") or plain(plan.get("source") or slug)
+    return first_name(slug, slug) if said.lower() in DULL and slug.lower() not in DULL else said
+
+
 def read(job_dir: str, plan: dict | None = None) -> dict:
     try:
         with open(os.path.join(job_dir, FILE), encoding="utf-8") as f:
@@ -35,7 +41,7 @@ def read(job_dir: str, plan: dict | None = None) -> dict:
     if plan is None:
         with open(os.path.join(job_dir, "plan.json"), encoding="utf-8") as f:
             plan = json.load(f)
-    name = d.get("name") or plan.get("name") or plain(plan.get("source") or os.path.basename(os.path.abspath(job_dir)))
+    name = d.get("name") or kept_name(os.path.basename(os.path.abspath(job_dir)), plan)
     return {"name": name, "note": d.get("note") or ""}
 
 

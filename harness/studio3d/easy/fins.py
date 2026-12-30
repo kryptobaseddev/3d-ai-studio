@@ -145,9 +145,21 @@ def draw(part: str, lines: list, layer: float, material: str, choices: dict | No
     r = subprocess.run([shutil.which("node"), ENGINE, "draw"], input=json.dumps({"part": os.path.abspath(part), "lines": lines, "options": o}),
                        capture_output=True, text=True, timeout=120)
     try:
-        return [{**w, "reason": w["reason"].replace(" — ", ": ")} if "reason" in w else w for w in json.loads(r.stdout)]
+        drawn = json.loads(r.stdout)
     except ValueError:
         raise RuntimeError((r.stderr or "the fin engine gave no answer")[-300:]) from None
+    return [{**w, "reason": w["reason"].replace(" — ", ": ")} if "reason" in w else w if ok else {"reason": "both ends must be on the underside of the part"}
+            for w, ok in zip(drawn, _under(part, lines), strict=True)]
+
+
+def _under(part: str, lines: list) -> np.ndarray:
+    """Which lines have both ends on an underside. The engine doesn't ask, and would draw a loose wall beside the part."""
+    mesh = trimesh.load(part, force="mesh")
+    down = np.flatnonzero((mesh.face_normals[:, 2] < -0.05) & (mesh.triangles_center[:, 2] > 0.05))
+    if not len(down):
+        return np.zeros(len(lines), bool)
+    _, away, _ = trimesh.proximity.closest_point(mesh.submesh([down], append=True), np.asarray(lines, float).reshape(-1, 3))
+    return (away.reshape(-1, 2) < 0.3).all(axis=1)
 
 
 def solid(wall: dict) -> trimesh.Trimesh:
