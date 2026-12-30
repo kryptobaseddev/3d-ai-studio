@@ -5,3 +5,6 @@ export function ago(seconds: number) {
   if (m < 60 * 24) return `${Math.round(m / 60)} h ago`;
   return new Date(seconds * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
+export const duration = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
+/** "phone_stand-v2.stl" as a person would say it. */
+export const nice = (file: string) => file.replace(/\.(gcode\.)?[a-z0-9]{2,4}$/i, "").replace(/[_+]+/g, " ").trim() || file;

@@ -644,13 +644,47 @@ def cmd_plan(args) -> int:
 
 
 def cmd_app(args) -> int:
-    """The web app: `serve` runs it, `pair` prints a sign-in code for a phone or browser."""
-    from .app import auth
-    if args.action == "pair":
-        return _emit({"code": auth.new_code(10), "good_for_minutes": 10})
+    """The web app: `serve` runs it, `open` starts it if needed and opens it here, `reset` is for a forgotten password."""
+    from .profiles import config_dir
+    if args.action == "reset":
+        for end in ("", "-wal", "-shm"):
+            p = os.path.join(config_dir(), "accounts.db" + end)
+            if os.path.exists(p):
+                os.remove(p)
+        return _emit({"ok": True, "next": "restart the app, then create your account again. Printers, prints and keys are kept"})
+    if args.action == "open":
+        return _app_open(args)
     from .app.server import serve
-    serve(args.port, args.out, args.host)
-    return 0
+    try:
+        return serve(args.port, args.out, args.host)
+    except RuntimeError as e:
+        return _emit({"error": str(e)}, ok=False)
+
+
+def _app_open(args) -> int:
+    import subprocess
+    import time
+    import urllib.request
+    import webbrowser
+    base = f"http://localhost:{args.port}"
+
+    def up() -> bool:
+        try:
+            with urllib.request.urlopen(base + "/health", timeout=2) as r:
+                return r.status == 200
+        except OSError:
+            return False
+    if not up():
+        subprocess.Popen([sys.executable, "-m", "studio3d.cli", "app", "serve", "--port", str(args.port), "--host", args.host,
+                          "--out", args.out], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        for _ in range(60):
+            time.sleep(0.5)
+            if up():
+                break
+        else:
+            return _emit({"error": "the app did not start; run `studio3d app serve` to see why"}, ok=False)
+    webbrowser.open(base)
+    return _emit({"ok": True, "url": base})
 
 
 def cmd_easy(args) -> int:
@@ -660,8 +694,7 @@ def cmd_easy(args) -> int:
     try:
         if a == "serve":
             from .app.server import serve
-            serve(args.port, args.out, args.host)
-            return 0
+            return serve(args.port, args.out, args.host)
         if a == "prepare":
             pull = [float(x) for x in args.pull.split(",")] if args.pull else None
             return _emit(pipeline.prepare(args.target, args.printer, args.material, args.goal, pull=pull,
@@ -946,7 +979,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--json", help="the same values as one JSON object")
     sp.set_defaults(func=cmd_spools)
     ap = sub.add_parser("app", help="the web app for phone and desktop, with its MCP endpoint")
-    ap.add_argument("action", choices=["serve", "pair"])
+    ap.add_argument("action", choices=["serve", "open", "reset"])
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets phones on your network reach it")
     ap.add_argument("--out", default="output/easy")

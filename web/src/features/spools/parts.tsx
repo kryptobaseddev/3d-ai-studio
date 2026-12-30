@@ -51,10 +51,10 @@ export function SpoolForm({ start, mode, brands, submit, onSubmit }: { start: St
         {text("Brand", "brand", { list: "spool-brands", defaultValue: s.brand ?? "", placeholder: "If you know it" })}
       </div>
       <div className="pair">
-        <Field label="Colour">{(id) => <input id={id} name="color" type="color" defaultValue={(s.color ?? "#808080").toLowerCase()} />}</Field>
-        {two && <Field label="Second colour">{(id) => <input id={id} name="second" type="color" defaultValue={(s.more_colors?.[0] ?? "#ffffff").toLowerCase()} />}</Field>}
+        <Field label="Color">{(id) => <input id={id} name="color" type="color" defaultValue={(s.color ?? "#808080").toLowerCase()} />}</Field>
+        {two && <Field label="Second color">{(id) => <input id={id} name="second" type="color" defaultValue={(s.more_colors?.[0] ?? "#ffffff").toLowerCase()} />}</Field>}
       </div>
-      <Switch label="Mixed colours" checked={two} onChange={setTwo} />
+      <Switch label="Mixed colors" checked={two} onChange={setTwo} />
       <Switch label="See-through" checked={clear} onChange={setClear} />
       <div className="pair">
         {mode === "many" && text("How many the same", "count", { type: "number", inputMode: "numeric", min: 1, max: 50, defaultValue: 1 })}

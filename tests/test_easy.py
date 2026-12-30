@@ -254,6 +254,35 @@ def test_a_code_works_once_and_guessing_is_slowed(page):
     assert page("/api/session", {"code": auth.new_code()})[0] == 429
 
 
+def test_the_first_visitor_sets_a_password_and_nobody_else_can(page):
+    say = lambda **k: page("/api/session", k)
+    assert json.loads(page("/api/session")[1])["new"] is True
+    assert say(new=True, password="short")[0] == 403
+    assert say(new=True, password="correct horse")[0] == 200
+    assert json.loads(page("/api/session")[1])["new"] is False
+    assert say(new=True, password="someone else")[0] == 403
+    assert say(password="wrong horse")[0] == 403 and say(password="correct horse")[0] == 200
+    assert "correct horse" not in open(auth._path()).read()
+    auth.reset()
+    assert auth.is_new() and auth.devices() == []
+
+
+def test_a_signed_in_app_is_never_up_for_grabs(page, me):
+    assert page("/api/session", {"new": True, "password": "correct horse"})[0] == 403
+    assert page("/api/account/password", {"password": "correct horse"}, me)[0] == 200
+    assert page("/api/account/password", {"password": "battery staple"}, me)[0] == 400
+    assert page("/api/account/password", {"password": "battery staple", "current": "correct horse"}, me)[0] == 200
+
+
+def test_the_page_may_run_only_its_own_scripts():
+    import base64
+    import hashlib
+    from studio3d.app.server import page_csp
+    csp = page_csp(b'<script>go()</script><script type="module" src="/a.js"></script>')
+    assert f"script-src 'self' 'sha256-{base64.b64encode(hashlib.sha256(b'go()').digest()).decode()}';" in csp
+    assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
+
+
 def test_signed_out_device_loses_access(page, me):
     sid = auth.devices()[0]["id"]
     assert page("/api/account/remove", {"id": sid}, me)[0] == 200
