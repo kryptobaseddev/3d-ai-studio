@@ -19,6 +19,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 studio3d-find = { path = "../../rust/find" }
 studio3d-printers = { path = "../../rust/printers" }
 studio3d-prints = { path = "../../rust/prints" }
+studio3d-ready = { path = "../../rust/ready" }
 studio3d-settings = { path = "../../rust/settings" }
 studio3d-spools = { path = "../../rust/spools" }
 

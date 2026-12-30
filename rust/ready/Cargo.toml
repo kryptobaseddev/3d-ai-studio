@@ -1,0 +1,16 @@
+[package]
+name = "studio3d-ready"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Getting a model ready to print: its colors and places on the plate."
+
+[dependencies]
+roxmltree = "0.21"
+serde_json = { version = "1", features = ["preserve_order"] }
+studio3d-spools = { path = "../spools" }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true

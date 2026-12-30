@@ -1527,6 +1527,7 @@ dependencies = [
  "studio3d-find",
  "studio3d-printers",
  "studio3d-prints",
+ "studio3d-ready",
  "studio3d-settings",
  "studio3d-spools",
 ]
@@ -1541,6 +1542,7 @@ dependencies = [
  "serde_json",
  "socket2",
  "studio3d-prints",
+ "studio3d-ready",
  "studio3d-settings",
  "studio3d-spools",
  "zip 9.10.1",
@@ -1554,6 +1556,16 @@ dependencies = [
  "serde_json",
  "sha2",
  "studio3d-spools",
+]
+
+[[package]]
+name = "studio3d-ready"
+version = "0.1.0"
+dependencies = [
+ "roxmltree",
+ "serde_json",
+ "studio3d-spools",
+ "zip 9.10.1",
 ]
 
 [[package]]

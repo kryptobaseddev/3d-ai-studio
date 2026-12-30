@@ -1,0 +1,186 @@
+"""Getting a model ready to print: Rust (rust/ready) and Python must read, write and answer the same. READY_SEEDS for more."""
+import json
+import os
+import random
+import time
+import zipfile
+
+import numpy as np
+import pytest
+
+from studio3d import native, rust
+from studio3d.easy import colors, sources
+
+SEEDS = int(os.environ.get("READY_SEEDS", "400"))
+pytestmark = pytest.mark.skipif(not (rust.on() and native.has("Plate")), reason="the Rust part is not built")
+
+
+@pytest.fixture
+def both(monkeypatch):
+    """What a function gives in Python and in Rust: its answer, or that it said no and why."""
+    def ask(fn, *, words=True):
+        got = []
+        for way in "01":
+            monkeypatch.setenv("STUDIO3D_RUST", way)
+            try:
+                got.append(("ok", fn()))
+            except Exception as e:  # noqa: BLE001
+                got.append(("no", str(e) if words else ""))
+        return got
+    return ask
+
+
+HEX = ["#ffffff", "042F56", "#FF000080", " #abcdef ", "red", "#12345", "", None, 5, "#gggggg"]
+
+
+def test_colors_and_free_spots(both):
+    for seed in range(SEEDS * 5):
+        r = random.Random(seed)
+        a, b = r.choice(HEX), r.choice(HEX)
+        for fn in (lambda: colors.clean(a), lambda: colors.far(a, b)):
+            x, y = both(fn)
+            assert x[0] == y[0] and (x[1] == pytest.approx(y[1]) if isinstance(x[1], float) else x[1] == y[1]), (a, b)
+        boxes = [[x0 := r.uniform(0, 250), y0 := r.uniform(0, 250), x0 + r.uniform(1, 200), y0 + r.uniform(1, 200)] for _ in range(r.randint(1, 4))]
+        size = (r.choice([46, 36, 200.5, 400]), r.choice([46, 36, 120.25]))
+        bed = r.choice([(330, 320, 325), (256, 256, 256)])
+        x, y = both(lambda: colors.room(boxes, bed, size))
+        assert (x[1] and list(x[1])) == (y[1] and list(y[1])), (boxes, size)
+
+
+def test_downloads(both, tmp_path):
+    for i, n in enumerate(["a.stl", "B.3MF", "c.gcode.3mf", "d.txt", "é.glb", "old.stl", "e.obj"]):
+        (tmp_path / n).write_text("x")
+        os.utime(tmp_path / n, (time.time() - i * 100 - (99 * 86400 if n == "old.stl" else 0),) * 2)
+    (tmp_path / "folder.stl").mkdir()
+    (tmp_path / "gone.stl").symlink_to(tmp_path / "nothing")
+    for limit in (12, 2):
+        a, b = both(lambda: sources.recent_downloads(str(tmp_path), limit=limit))
+        assert [x["name"] for x in a[1]] == [x["name"] for x in b[1]] == ["a.stl", "B.3MF", "é.glb", "e.obj"][:limit]
+        assert [x["path"] for x in a[1]] == [x["path"] for x in b[1]] and [x["modified"] for x in a[1]] == pytest.approx([x["modified"] for x in b[1]])
+    assert [x[1] for x in both(lambda: sources.recent_downloads(str(tmp_path / "none")))] == [[], []]
+
+
+# ---- files like the ones slicers and model sites make
+
+def paint(r, deep=0):
+    """A painted triangle, split now and then. Read from the last digit to the first."""
+    if deep < 3 and r.random() < .3:
+        n = r.randint(1, 3)
+        return "".join(paint(r, deep + 1) for _ in range(n + 1)) + f"{n | r.choice([0, 4, 8]):X}"
+    state = r.choice([0, 1, 2, 2, 3, 4, 9, 17, 18, 40])
+    if state < 3:
+        return f"{state << 2:X}"
+    rest = state - 3
+    return f"{rest % 15:X}" + "F" * (rest // 15) + "C"
+
+
+def move(r):
+    kind = r.random()
+    if kind < .2:
+        return ""
+    m = np.eye(3) if kind < .5 else np.array([[r.uniform(-2, 2) for _ in range(3)] for _ in range(3)])
+    if .5 <= kind < .6:
+        m = np.diag([-1.0, 1, 1])                                 # a mirror
+    return f' transform="{" ".join(f"{x:.6g}" for x in [*m.ravel(), r.uniform(-50, 200), r.uniform(-50, 200), 0])}"'
+
+
+NOT = ' printable="0"'
+
+
+def model(r, path):
+    core, prod = colors.CORE, colors.PATH[1:].split("}")[0]
+    ids, objects, others = [], [], {}
+
+    def mesh():
+        n = r.randint(3, 8)
+        v = "".join(f'<vertex x="{r.uniform(-9, 9):.5f}" y="{r.uniform(-9, 9):.5f}" z="{r.uniform(0, 9):.5f}"/>' for _ in range(n))
+        t = "".join('<triangle v1="{}" v2="{}" v3="{}"{}/>'.format(*r.sample(range(n), 3), f' paint_color="{paint(r)}"' if r.random() < .3 else "") for _ in range(r.randint(1, 9)))
+        return f"<mesh><vertices>{v}</vertices><triangles>{t}</triangles></mesh>"
+    for i in range(1, r.randint(2, 6)):
+        if ids and r.random() < .5:
+            parts = "".join(f'<component objectid="{r.choice(ids)}"{move(r)}/>' for _ in range(r.randint(1, 3)))
+            if r.random() < .5:
+                name = f"3D/Objects/o{i}.model"
+                others[name] = f'<?xml version="1.0"?><model xmlns="{core}"><resources><object id="7" type="model">{mesh()}</object></resources></model>'
+                parts += f'<component p:path="/{name}" objectid="7"{move(r)}/>'
+            objects.append(f'<object id="{i}"><components>{parts}</components></object>')
+        else:
+            objects.append(f'<object id="{i}" type="model">{mesh()}</object>')
+        ids.append(i)
+    items = "".join(f'<item objectid="{r.choice(ids)}"{move(r)}{r.choice(["", "", "", NOT])}/>\n' for _ in range(r.randint(1, 4)))
+    text = (f'<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xmlns="{core}" xmlns:p="{prod}"><!-- a note --><metadata name="Title">É &amp; b</metadata>'
+            f'<resources>{"".join(objects)}</resources><build>{items}</build></model>')
+    config = "".join(
+        f'<object id="{i}">'
+        + (f'<metadata key="name" value="Tag &amp; &lt;é&gt; {i}"/>' if r.random() < .5 else "")
+        + (f'<metadata key="extruder" value="{r.choice([1, 2, 3, 0, "x", ""])}"/>' if r.random() < .8 else "")
+        + "".join(f'<part id="{r.choice([7, *ids])}" subtype="{r.choice(["normal_part"] * 40 + ["negative_part"])}"><metadata key="extruder" value="{r.choice([1, 2, 4, 0])}"/></part>' for _ in range(r.randint(0, 3)))
+        + "</object>" for i in ids if r.random() < .8)
+    config = f"<config>{config}{'<plate/>' * r.choice([0, 1, 1, 2])}</config>"
+    if (hurt := r.random()) < .15:                                # as a broken download, or one that wants to do harm
+        text = r.choice([text.replace("</build>", ""), text.replace('v1="', 'v1="9', 1), text.replace("<model", "<!DOCTYPE x><model", 1), text.replace('objectid="', 'objectid="5', 1),
+                         text.replace(' x="', ' y2="', 1), text.replace('paint_color="', 'paint_color="3', 1), text.replace('transform="', 'transform="1 ', 1)])
+    with zipfile.ZipFile(path, "w") as z:
+        if not .15 < hurt < .17:
+            z.writestr(colors.MODEL, text)
+        for n, t in others.items():
+            z.writestr(n, t)
+        z.writestr("3D/_rels/3dmodel.model.rels", "<Relationships/>")
+        z.writestr("Metadata/plate_1.png", b"not needed")
+        if r.random() < .9:
+            z.writestr(colors.PARTS, config)
+        if r.random() < .8:
+            z.writestr(colors.MAIN, json.dumps({"filament_colour": [r.choice(HEX[:3] * 9 + HEX) for _ in range(r.randint(1, 6))]}))
+        if r.random() < .3:
+            z.writestr(colors.OURS, r.choice(['{"colors": ["#112233", "#445566", "#778899"]}', "{", '{"colors": 5}']))
+        if r.random() < .5:
+            z.writestr("Metadata/plate_1.json", r.choice([json.dumps({"bbox_objects": [{"name": "x"}, {"name": "wipe_tower", "bbox": [r.uniform(0, 300) for _ in range(4)]}]}), "{", "{}"]))
+
+
+def shape(p):
+    return ([(np.array(m.vertices), np.array(m.faces), np.array(w)) for m, w in p.parts], p.colors, p.plates, set(p.used), [len(g) for g in p.groups])
+
+
+def same(a, b, near=1e-6):
+    assert a[1:] == b[1:]
+    for (v, f, w), (x, g, y) in zip(a[0], b[0], strict=True):
+        assert np.allclose(v, x, atol=near) and np.array_equal(f, g) and np.array_equal(w, y)
+
+
+def config(path):
+    with zipfile.ZipFile(path) as z:
+        root = colors._xml(z.read(colors.PARTS))
+        return sorted(z.namelist()), [(o.get("id"), [(m.get("key"), m.get("value")) for m in o.findall("metadata")], [(p.get("id"), p.find("metadata").get("value")) for p in o.findall("part")]) for o in root]
+
+
+def test_random_colored_files(both, tmp_path):
+    path, read = str(tmp_path / "in.3mf"), 0
+    for seed in range(SEEDS):
+        r = random.Random(seed)
+        model(r, path)
+        a, b = both(lambda: colors.Plate(path), words=False)
+        assert a[0] == b[0], (seed, a, b)
+        assert both(lambda: colors.several(path))[0] == both(lambda: colors.several(path))[1], seed
+        x, y = both(lambda: colors.tower_in(path))
+        assert x == y, seed
+        if a[0] == "no":
+            continue
+        read += 1
+        assert [type(p[1]).__name__ for p in (a, b)] == ["Plate", "_RustPlate"]
+        try:
+            same(shape(a[1]), shape(b[1]))
+            by = [r.uniform(-100, 100) for _ in range(3)]
+            for one in (False, True, False):                      # writing changes nothing it holds
+                outs = []
+                for n, (_, p) in enumerate((a, b)):
+                    out = str(tmp_path / f"out{n}.3mf")
+                    p.write(out, by, one)
+                    outs.append(out)
+                assert config(outs[0]) == config(outs[1])
+                # each version can read what the other wrote
+                (_, x), (_, y) = both(lambda: colors.Plate(outs[1]))[0], both(lambda: colors.Plate(outs[0]))[1]
+                same(shape(x), shape(y), 1e-5)
+                assert not one or x.used == {1}
+        except AssertionError as e:
+            raise AssertionError(f"seed {seed}: {e}") from e
+    assert read > SEEDS * .6
