@@ -3,8 +3,9 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
-import type { z } from "zod";
-import { call } from "../../lib/api";
+import { z } from "zod";
+import { ApiError, call } from "../../lib/api";
+import { look } from "../../lib/reach";
 import { useAction } from "../../lib/hooks";
 import { home, Job, jobs, type Changes, Uploaded, type PrintSearch, type Slot } from "../../lib/schemas";
 import { nice } from "../../lib/text";
@@ -25,6 +26,27 @@ const ABOUT: Record<string, string> = { PLA: "Easiest to print. For things that 
 const KEY = "print-choices";
 const last = (): Partial<Record<"goal" | "on" | "material", string>> => { try { return JSON.parse(localStorage.getItem(KEY) ?? "{}"); } catch { return {}; } };
 const slotId = (s: Slot) => `${s.unit}-${s.slot}`;
+
+const Made = Job.pick({ job: true });
+const How = z.object({ state: z.enum(["unknown", "working", "done", "failed"]), job: z.string().nullish(), error: z.string().nullish() });
+/** Getting it ready can take minutes. The app keeps the work under its own id, so after a dropped connection or a restart this asks how
+ * it went instead of starting over. Sending it again with the same id is safe: it is only ever done once. */
+async function prepare(body: Record<string, unknown>): Promise<z.infer<typeof Made>> {
+  const work = crypto.randomUUID().replaceAll("-", "").slice(0, 20), post = () => call(Made, "/api/prepare", { ...body, work });
+  const lost = (e: unknown) => e instanceof ApiError && [0, 502, 503, 504].includes(e.status);
+  try { return await post(); } catch (e) { if (!lost(e)) throw e; }
+  for (let i = 0; i < 300; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    if (!(await look())) continue;
+    try {
+      const h = await call(How, `/api/prepare?work=${work}`);
+      if (h.state === "done" && h.job) return { job: h.job };
+      if (h.state === "failed") throw new ApiError(h.error || "It couldn't be made ready.", 400);
+      if (h.state === "unknown") return await post();
+    } catch (e) { if (!lost(e)) throw e; }
+  }
+  throw new ApiError("It took too long. Look in My prints.", 0);
+}
 
 export function Prepare({ search }: { search: Search }) {
   const { data, error } = useQuery(home);
@@ -68,7 +90,7 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
     const material = slot ? slot.material!.toUpperCase() : v.material;
     const brand = brandOf(v.brand, slot);
     localStorage.setItem(KEY, JSON.stringify({ goal: v.goal, on: v.on, material }));
-    const j = await call(Job.pick({ job: true }), "/api/prepare", { job: again?.job, upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, changes, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null });
+    const j = await prepare({ job: again?.job, upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, changes, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null });
     await qc.invalidateQueries({ queryKey: jobs.queryKey });
     await navigate({ to: "/prints/$job", params: { job: j.job }, search: { slot: slot ? slotId(slot) : undefined }, replace: true });
   });

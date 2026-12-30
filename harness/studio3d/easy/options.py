@@ -13,7 +13,7 @@ import os
 import time
 from functools import lru_cache
 
-from .. import rust
+from .. import keep, rust
 from ..rust import either
 from . import settings
 
@@ -363,9 +363,7 @@ def saved() -> dict:
 
 def _write(d: dict) -> None:
     os.makedirs(os.path.dirname(_path()), exist_ok=True)
-    with open(_path() + ".new", "w", encoding="utf-8") as f:
-        json.dump(d, f, indent=1)
-    os.replace(_path() + ".new", _path())
+    keep.write_json(_path(), d, indent=1)
 
 
 @either

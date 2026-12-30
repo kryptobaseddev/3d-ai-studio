@@ -5,6 +5,7 @@ import json
 import os
 import re
 
+from .. import keep
 from ..rust import either
 
 FILE = "about.json"
@@ -62,7 +63,5 @@ def write(job_dir: str, name: str | None = None, note: str | None = None) -> dic
             raise ValueError("keep the note under 2000 letters")
         now["note"] = str(note).strip()
     path = os.path.join(job_dir, FILE)
-    with open(path + ".new", "w", encoding="utf-8") as f:
-        json.dump(now, f)
-    os.replace(path + ".new", path)
+    keep.write_json(path, now)
     return now

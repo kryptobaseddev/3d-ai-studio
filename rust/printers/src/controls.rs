@@ -1,10 +1,11 @@
 //! Everyday controls, and the ones for a person who stands at the printer.
 
 use crate::{
+    keep::COOLING,
     link::Link,
     saved::{Printers, hold, refuse},
     state,
-    tickets::not_held,
+    tickets::{not_held, now},
 };
 use serde_json::{Value, json};
 use std::{
@@ -20,6 +21,10 @@ use studio3d_spools::{
 const USUAL: Duration = Duration::from_secs(10);
 const LONG: Duration = Duration::from_secs(30);
 const HEAT_MINUTES: u64 = 15;
+const HEAT_FOR: Duration = Duration::from_secs(HEAT_MINUTES * 60);
+/// how often heat is switched off again when the printer is out of reach, and after how long
+const TRIES: u32 = 30;
+const AGAIN: Duration = Duration::from_secs(60);
 const NOZZLE_MAX: i64 = 300;
 
 fn send(l: &Link, kind: &str, command: &str, body: Value, wait: Duration) -> Res<()> {
@@ -214,13 +219,13 @@ pub fn hands_on(me: &Arc<Printers>, name: &str, action: &str, value: &Value) -> 
             };
             m.heat(&l, action, v as i64)?;
             if v == 0.0 {
-                hold(&me.table).cooling.remove(&(name.into(), action.into()));
+                cooled(me, name, action, None)?;
             } else {
                 said = format!(
                     "Heating to {} °C. It goes off by itself after {HEAT_MINUTES} minutes if nothing is printing.",
                     v as i64
                 );
-                cool_later(me, name, action);
+                cool_later(me, name, action, HEAT_FOR, TRIES)?;
             }
         }
         "fan" => {
@@ -300,26 +305,72 @@ pub fn hands_on(me: &Arc<Printers>, name: &str, action: &str, value: &Value) -> 
     Ok(json!({"done": action, "text": said}))
 }
 
-fn cool_later(me: &Arc<Printers>, name: &str, part: &str) {
+/// Switches heat off after a while, also when the app restarts in between.
+fn cool_later(me: &Arc<Printers>, name: &str, part: &str, wait: Duration, tries: u32) -> Res<()> {
     let (key, mine) = ((name.to_string(), part.to_string()), me.turn.fetch_add(1, Relaxed));
     hold(&me.table).cooling.insert(key.clone(), mine);
-    let me = me.clone();
+    let owner = me.clone();
     thread::spawn(move || {
-        thread::sleep(Duration::from_secs(HEAT_MINUTES * 60));
-        if hold(&me.table).cooling.get(&key) != Some(&mine) {
+        thread::sleep(wait);
+        let me = owner;
+        let still = || hold(&me.table).cooling.get(&key) == Some(&mine);
+        if !still() {
             return; // heated again, or switched off
         }
-        // out of reach: the printer's own idle timeout is all that is left
-        if let Ok(l) = me.link(&key.0)
-            && !truthy(&l.summary()["busy"])
-        {
-            Machine::of(&l).heat(&l, &key.1, 0).ok();
-        }
-        let mut t = hold(&me.table);
-        if t.cooling.get(&key) == Some(&mine) {
-            t.cooling.remove(&key);
+        let off = me.link(&key.0).and_then(|l| match truthy(&l.summary()["busy"]) {
+            true => Ok(()),
+            false => Machine::of(&l).heat(&l, &key.1, 0),
+        });
+        let done = match off {
+            Ok(()) | Err(Fail::Value(_)) => cooled(&me, &key.0, &key.1, Some(mine)), // or no longer a saved printer
+            Err(_) if tries < 2 => cooled(&me, &key.0, &key.1, Some(mine)),
+            // out of reach just now, or switched off
+            Err(_) if still() => cool_later(&me, &key.0, &key.1, AGAIN, tries - 1),
+            Err(_) => Ok(()),
+        };
+        if let Err(e) = done {
+            eprintln!("{COOLING} could not be written: {e:?}");
         }
     });
+    let at = now() + wait.as_secs_f64();
+    let ours = || hold(&me.table).cooling.get(&(name.into(), part.into())) == Some(&mine);
+    me.note(COOLING, name, ours, |old| {
+        let mut parts = old.and_then(|o| o.as_object().cloned()).unwrap_or_default();
+        parts.insert(part.into(), json!(at));
+        Some(parts.into())
+    })
+}
+
+/// Heat is off, so nothing is left to do. With `mine`, only when nobody heated again since.
+fn cooled(me: &Printers, name: &str, part: &str, mine: Option<u64>) -> Res<()> {
+    let forget = || {
+        let (mut t, key) = (hold(&me.table), (name.to_string(), part.to_string()));
+        let ours = mine.is_none() || t.cooling.get(&key) == mine.as_ref();
+        if ours {
+            t.cooling.remove(&key);
+        }
+        ours
+    };
+    me.note(COOLING, name, forget, |old| {
+        let mut parts = old?.as_object().cloned()?;
+        parts.shift_remove(part);
+        (!parts.is_empty()).then(|| parts.into())
+    })
+}
+
+/// After a restart: heat that was on gets its time back.
+pub fn recover(me: &Arc<Printers>) {
+    for (name, parts) in me.notes(COOLING) {
+        for (part, at) in parts.as_object().into_iter().flatten() {
+            let Some(at) = at.as_f64().filter(|_| ["nozzle", "bed"].contains(&part.as_str())) else {
+                continue;
+            };
+            let wait = Duration::from_secs_f64((at - now()).clamp(1.0, HEAT_FOR.as_secs_f64()));
+            if let Err(e) = cool_later(me, &name, part, wait, TRIES) {
+                eprintln!("{COOLING} could not be written: {e:?}");
+            }
+        }
+    }
 }
 
 /// Tells the printer what is loaded in a slot.

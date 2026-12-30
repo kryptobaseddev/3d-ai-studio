@@ -227,9 +227,13 @@ def test_random_controls_and_requests_do_the_same(tmp_path, monkeypatch):
                     if said[4][0] == "ok":
                         with store.db() as c:
                             said.append([(*x[:3], json.loads(x[3])) for x in c.execute("SELECT printer, title, state, usage FROM prints")])
+                for file in ("sending.json", "cooling.json"):           # what a restart would find
+                    path = os.path.join(printer.config_dir(), file)
+                    kept = json.load(open(path)) if os.path.exists(path) else {}
+                    said.append({k: sorted(v) for k, v in kept.items()})
                 orders = [{k: v for k, v in g.items() if k not in ("sequence_id", "project_id", "task_id", "subtask_id")} for g in fake.got]
                 got.append([said, orders, [(k, len(v)) for k, v in fake.files.items()]])
-                done.add((name, args[0] if name in ("control", "hands_on") else "", said[-1][0] if name != "request_start" else said[4][0]))
+                done.add((name, args[0] if name in ("control", "hands_on") else "", said[0][0] if name != "request_start" else said[4][0]))
                 printer.hold(False)
             for a, b in zip(*(["\n".join(map(json.dumps, [*g[0], *g[1], g[2]])).split("\n") for g in got]), strict=True):
                 assert a == b, f"seed {seed}: {name} {args}"

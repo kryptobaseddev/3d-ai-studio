@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.request
 
+from .. import keep
 from ..profiles import config_dir
 
 # the chat always uses the newest Opus. This one is for when Claude's list can't be read; chat.server.ts has the same
@@ -33,10 +34,7 @@ def _load() -> dict:
 
 
 def _save(cfg: dict) -> None:
-    fd = os.open(_path(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, indent=2)
-    os.chmod(_path(), 0o600)
+    keep.write_json(_path(), cfg, 0o600, indent=2)
 
 
 class Refused(ValueError):

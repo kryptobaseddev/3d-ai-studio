@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-from .. import origin
+from .. import keep, origin
 from ..easy import about, printer as printers, settings
 from ..spec import slugify
 from . import core, files
@@ -77,9 +77,7 @@ def _save(out: str, p: dict) -> dict:
     p["changed"] = time.time()
     path = _at(out, p["id"])
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".new", "w", encoding="utf-8") as f:
-        json.dump(p, f)
-    os.replace(path + ".new", path)
+    keep.write_json(path, p)
     return p
 
 

@@ -5,6 +5,7 @@
 
 use crate::{
     ftp,
+    keep::SENDING,
     saved::{Printers, Table, broke, hold, refuse},
     state::{list, print_slot},
     storage::Store,
@@ -19,7 +20,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use studio3d_spools::{
-    Ctx, Fail, Res, no,
+    Ctx, Fail, Res, keep, no,
     py::{int, or_text, repr, text, truthy},
 };
 
@@ -42,7 +43,7 @@ fn denied<T>(why: impl Into<String>) -> Res<T> {
     Err(Fail::Denied(why.into()))
 }
 
-fn now() -> f64 {
+pub fn now() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -78,7 +79,7 @@ fn ticket(job: &Path) -> Res {
 }
 
 fn save_ticket(job: &Path, t: &Value) -> Res<()> {
-    fs::write(job.join("ticket.json"), t.to_string()).map_err(broke)
+    keep::write(&job.join("ticket.json"), t.to_string(), keep::USUAL).map_err(broke)
 }
 
 fn old(t: &Value) -> bool {
@@ -129,6 +130,59 @@ pub fn unfinished(me: &Arc<Printers>) -> Res {
     let all = me.now()?;
     let busy = list(&all).iter().find(|p| truthy(&p["busy"]));
     Ok(json!(busy.map(|p| format!("the print on {}", text(&p["name"])))))
+}
+
+// ---- after a restart
+
+/// While this lives, the file on the disk says that a print is being sent. The person gets an answer when it ends, so only
+/// a restart leaves the note behind.
+struct Noted<'a> {
+    me: &'a Printers,
+    name: &'a str,
+    what: Value,
+}
+
+impl Noted<'_> {
+    fn step(&mut self, step: &str) -> Res<()> {
+        self.what["step"] = step.into();
+        self.me.note(SENDING, self.name, || true, |_| Some(self.what.clone()))
+    }
+}
+
+impl Drop for Noted<'_> {
+    fn drop(&mut self) {
+        if let Err(e) = self.me.note(SENDING, self.name, || true, |_| None) {
+            eprintln!("{SENDING} could not be written: {e:?}");
+        }
+    }
+}
+
+/// A print that was being sent is not forgotten. Nothing is ever sent again by itself.
+pub fn recover(me: &Printers) {
+    let mut left = me.notes(SENDING);
+    left.retain(|_, x| x.is_object());
+    hold(&me.table).left = left;
+}
+
+/// Prints a restart interrupted while they were sent. `started` is "no", or "unclear" when the printer may have got the
+/// command.
+pub fn cut_off(me: &Printers) -> Res {
+    let (left, mut out) = (hold(&me.table).left.clone(), vec![]);
+    for (name, x) in &left {
+        let s = me.up(name).map(|l| l.summary()).unwrap_or_default();
+        let sent = x["step"] == "start";
+        if sent && truthy(&s["busy"]) && s["job"] == x["title"] {
+            seen_cut_off(me, name)?; // it did start, and shows as printing
+            continue;
+        }
+        out.push(json!({"printer": name, "job": x["job"], "title": x["title"], "at": x["at"], "started": if sent { "unclear" } else { "no" }}));
+    }
+    Ok(out.into())
+}
+
+pub fn seen_cut_off(me: &Printers, name: &str) -> Res<()> {
+    let was = || hold(&me.table).left.shift_remove(name).is_some();
+    me.note(SENDING, name, was, |_| None)
 }
 
 // ---- which slot
@@ -512,7 +566,7 @@ fn slot_key(f: &Value) -> String {
     }
 }
 
-/// Tells the filament records which spools this print will use.
+/// Tells the filament records which spools this print will use, before it starts, so a restart in between can't lose it.
 fn count(ctx: &Ctx, printer: &Value, title: &Value, sliced: &Path, colored: &[(i64, Value)]) -> Result<(), String> {
     let fed = |n: i64| {
         colored
@@ -525,10 +579,15 @@ fn count(ctx: &Ctx, printer: &Value, title: &Value, sliced: &Path, colored: &[(i
         .into_iter()
         .map(|(n, g)| json!({"slot": fed(n), "grams": g}))
         .collect();
+    expect(ctx, printer, title, used.into())
+}
+
+/// What the next print on this printer will use, in place of what was expected before.
+fn expect(ctx: &Ctx, printer: &Value, title: &Value, usage: Value) -> Result<(), String> {
     let ask = Map::from_iter([
         ("printer".into(), printer.clone()),
         ("title".into(), title.clone()),
-        ("usage".into(), used.into()),
+        ("usage".into(), usage),
     ]);
     studio3d_settings::call(ctx, "track.expect", &ask)
         .map(drop)
@@ -596,6 +655,12 @@ pub fn start(me: &Arc<Printers>, job: &Path) -> Res {
     let built_in = s["storage"] == "built-in";
     let base = if built_in { Some("brtc://emmc/") } else { place(&model) };
     let base = base.ok_or_else(|| Fail::Denied("starting prints on this model is not supported".into()))?;
+    let mut note = Noted {
+        me: me.as_ref(),
+        name: &name,
+        what: json!({"printer": t["printer"], "job": folder, "title": title, "at": now()}),
+    };
+    note.step("file")?;
     let path = sliced.to_string_lossy();
     if built_in {
         Store::open(l.printer()).and_then(|mut s| s.upload(&path, &remote))
@@ -616,11 +681,20 @@ pub fn start(me: &Arc<Printers>, job: &Path) -> Res {
         "vibration_cali": true, "layer_inspect": false, "timelapse": false,
         "use_ams": colored.iter().any(|(_, f)| f["unit"] != 254), "ams_mapping": flat, "ams_mapping2": pairs});
     let how = how.as_object().cloned().unwrap_or_default();
-    l.command("print", "project_file", &how, Duration::from_secs(30))
-        .map_err(Fail::Printer)?;
-    // the print is running; counting filament must not say otherwise
-    if let Err(e) = count(&me.ctx, &t["printer"], &title, &sliced, &colored) {
-        eprintln!("filament use will not be counted: {e}");
+    let told = |r: Result<(), String>| {
+        // counting filament must not stop a print
+        if let Err(e) = r {
+            eprintln!("filament use will not be counted: {e}");
+        }
+    };
+    told(count(&me.ctx, &t["printer"], &title, &sliced, &colored));
+    note.step("start")?;
+    if let Err(why) = l.command("print", "project_file", &how, Duration::from_secs(30)) {
+        // a clear no takes it back. Without an answer it may well be printing; no print is ever called nothing
+        if !why.contains("did not confirm") {
+            told(expect(&me.ctx, &t["printer"], &json!(""), json!([])));
+        }
+        return Err(Fail::Printer(why));
     }
     let labels = colored
         .iter()

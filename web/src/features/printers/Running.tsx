@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
+import { useReach } from "../../lib/reach";
 import { now, type Live } from "../../lib/schemas";
 import { duration, nice } from "../../lib/text";
 import { Button, Choices, ErrorNote, Sheet, Skeleton } from "../../ui";
@@ -33,9 +34,10 @@ export function PrintButtons({ name, s }: { name: string; s: Live }) {
     await qc.invalidateQueries({ queryKey: now.queryKey });
   });
   const stop = useAction(async () => { await api("/api/printer/control", { name, action: "cancel" }); setAsk(false); await qc.invalidateQueries({ queryKey: now.queryKey }); });
+  const { away } = useReach();
   if (s.developer_mode === false) return null;
   return (
-    <>
+    <fieldset className="bare" disabled={!!away}>
       <div className="row">
         {s.state === "RUNNING" && <Button icon={<Pause size={20} />} busy={act.busy} onClick={() => act.run("pause")}>Pause</Button>}
         {s.state === "PAUSE" && <Button kind="main" icon={<Play size={20} />} busy={act.busy} onClick={() => act.run("resume")}>Resume</Button>}
@@ -47,7 +49,7 @@ export function PrintButtons({ name, s }: { name: string; s: Live }) {
       <ErrorNote>{act.error}</ErrorNote>
       {ask && <Sheet title="Stop this print?" onClose={() => setAsk(false)}><p>It can't be continued afterwards.</p><ErrorNote>{stop.error}</ErrorNote>
         <Button kind="danger" busy={stop.busy} onClick={() => stop.run()}>Stop print</Button></Sheet>}
-    </>
+    </fieldset>
   );
 }
 

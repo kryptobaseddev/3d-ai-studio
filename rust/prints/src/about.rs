@@ -3,9 +3,9 @@
 use crate::{broken, gone, json_file};
 use regex::Regex;
 use serde_json::Value;
-use std::{fs, path::Path, process, sync::LazyLock};
+use std::{path::Path, sync::LazyLock};
 use studio3d_spools::{
-    Res, no,
+    Res, keep, no,
     py::{Obj, at, or_text, text, truthy},
 };
 
@@ -92,9 +92,6 @@ pub fn write(job: &Path, name: &Value, note: &Value) -> Res<Obj> {
         }
         now.insert("note".into(), note.trim().into());
     }
-    let part = job.join(format!("{FILE}.{}.new", process::id()));
-    fs::write(&part, Value::Object(now.clone()).to_string())
-        .and_then(|()| fs::rename(&part, job.join(FILE)))
-        .map_err(broken)?;
+    keep::write(&job.join(FILE), Value::Object(now.clone()).to_string(), keep::USUAL).map_err(broken)?;
     Ok(now)
 }

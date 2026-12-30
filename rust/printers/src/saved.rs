@@ -10,15 +10,13 @@ use serde_json::{Map, Value, json};
 use std::{
     collections::HashMap,
     fs,
-    io::Write,
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex, MutexGuard, atomic::AtomicU64},
     thread,
     time::{Duration, Instant},
 };
 use studio3d_spools::{
-    Ctx, Fail, Res, no,
+    Ctx, Fail, Res, keep, no,
     py::{self, Obj, at, text, truthy},
 };
 
@@ -29,6 +27,8 @@ pub struct Printers {
     pub ctx: Ctx,
     /// held while bambu.json is read and written again
     file: Mutex<()>,
+    /// held while a note for after a restart is changed; taken before `table`, never after
+    pub noting: Mutex<()>,
     /// never held while waiting on a printer
     pub table: Mutex<Table>,
     pub turn: AtomicU64,
@@ -47,6 +47,8 @@ pub struct Table {
     pub held: bool,
     pub sending: u32,
     pub sent: Option<Instant>,
+    /// prints a restart cut off while they were sent. Nothing is ever sent again by itself
+    pub left: Obj,
 }
 
 type Key = [String; 3];
@@ -63,26 +65,13 @@ pub fn broke(e: impl std::fmt::Display) -> Fail {
     Fail::Broken(e.to_string())
 }
 
-/// Writes a file that only this person can read. It is whole or not there at all.
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    let part = path.with_extension("part");
-    fs::remove_file(&part).ok();
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&part)?;
-    f.write_all(text.as_bytes())?;
-    f.sync_all()?;
-    fs::rename(&part, path)
-}
-
 impl Printers {
     pub fn of(ctx: &Ctx) -> Arc<Self> {
         let new = || {
             Arc::new(Self {
                 ctx: ctx.clone(),
                 file: Mutex::default(),
+                noting: Mutex::default(),
                 table: Mutex::default(),
                 turn: AtomicU64::new(1),
             })
@@ -124,6 +113,13 @@ impl Printers {
                 Ok(Value::Null)
             }
             "unfinished" => tickets::unfinished(self),
+            "recover" => {
+                tickets::recover(self);
+                controls::recover(self);
+                Ok(Value::Null)
+            }
+            "cut_off" => tickets::cut_off(self),
+            "seen_cut_off" => tickets::seen_cut_off(self, &name_).map(|()| Value::Null),
             "match" => tickets::matches(get("s"), get("plan"), get("slots")).map(Value::from),
             "request_start" => tickets::request(self, &name_, &job, get("slot"), get("slots")),
             "waiting" => Ok(tickets::waiting(&job)),
@@ -164,7 +160,7 @@ impl Printers {
         let ps = cfg.entry("printers").or_insert_with(|| json!({}));
         let out = how(ps.as_object_mut().ok_or_else(|| broke("the printer file is damaged"))?)?;
         let text = serde_json::to_string_pretty(&cfg).map_err(broke)?;
-        write_private(&self.path(), &text).map_err(|e| broke(format!("the printer file: {e}")))?;
+        keep::write(&self.path(), &text, keep::PRIVATE).map_err(|e| broke(format!("the printer file: {e}")))?;
         Ok(out)
     }
 
@@ -260,6 +256,12 @@ impl Printers {
         let new = Arc::new(Link::open(printer, Duration::from_secs(12)).map_err(Fail::Printer)?);
         hold(&self.table).links.insert(name.into(), (key, new.clone()));
         Ok(new)
+    }
+
+    /// The connection when there is one. Never waits.
+    pub fn up(&self, name: &str) -> Option<Arc<Link>> {
+        let t = hold(&self.table);
+        t.links.get(name).map(|(_, l)| l.clone()).filter(|l| l.online())
     }
 
     /// Every saved printer at a glance. Never waits: one that isn't connected is tried in the background.

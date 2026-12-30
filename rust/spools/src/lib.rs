@@ -5,6 +5,7 @@
 
 pub mod ams;
 pub mod catalog;
+pub mod keep;
 pub mod py;
 pub mod store;
 mod tags;

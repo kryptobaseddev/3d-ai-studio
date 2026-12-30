@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 
+from .. import keep
 from ..maker import keys
 from ..rust import either
 from . import inbox, link, sites, thingiverse
@@ -20,10 +21,9 @@ class Place:
 
     def remember(self, upload: str, source: dict) -> None:
         """Keep creator, license and page with the model, so credit is never lost."""
-        keep = {k: source.get(k) for k in ("site", "title", "creator", "page", "licence")}
+        kept = {k: source.get(k) for k in ("site", "title", "creator", "page", "licence")}
         os.makedirs(self.notes, exist_ok=True)
-        with open(os.path.join(self.notes, upload + ".json"), "w", encoding="utf-8") as f:
-            json.dump(keep, f)
+        keep.write_json(os.path.join(self.notes, upload + ".json"), kept)
 
     def source(self, upload: str) -> dict:
         try:

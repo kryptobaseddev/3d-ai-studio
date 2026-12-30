@@ -12,7 +12,7 @@ use crate::{
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf, sync::Arc};
 use studio3d_spools::{
-    Ctx, Fail, Res, no,
+    Ctx, Fail, Res, keep, no,
     py::{Obj, at, or_text, repr, round, short, text, truthy},
 };
 
@@ -539,11 +539,9 @@ pub fn saved(ctx: &Ctx) -> Res<Obj> {
 }
 
 fn write(ctx: &Ctx, d: Obj) -> Res<()> {
-    let new = path(ctx).with_extension("json.new");
     let raw = serde_json::to_vec_pretty(&d).map_err(|e| Fail::Broken(e.to_string()))?;
     fs::create_dir_all(&ctx.config)
-        .and_then(|()| fs::write(&new, raw))
-        .and_then(|()| fs::rename(&new, path(ctx)))
+        .and_then(|()| keep::write(&path(ctx), raw, keep::USUAL))
         .map_err(|e| Fail::Broken(format!("your settings could not be saved: {e}")))
 }
 

@@ -1,0 +1,289 @@
+"""The app stops in the middle of things and comes back: killed, not asked. Needs Node and a build of web/."""
+import http.cookiejar
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, "..", "harness"), HERE]
+from fakes import claude  # noqa: E402
+from fakes.claude import text, tool  # noqa: E402
+from studio3d import keep  # noqa: E402
+from studio3d.app.server import Web  # noqa: E402
+from studio3d.maker import keys  # noqa: E402
+from test_app import ME, ROOT, pytestmark  # noqa: E402, F401
+from test_chat import HOOK, SLIDER, Person, custom, errors, read, words  # noqa: E402
+from test_people import SOLID  # noqa: E402
+
+
+class Home:
+    """The whole app as `app serve` starts it, on one address, that can be killed and started again."""
+
+    def __init__(self, tmp, env):
+        self.tmp, self.env = tmp, env
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.me = Person(f"http://127.0.0.1:{self.port}", "me")
+        self.p = None
+        self.start()
+
+    def start(self):
+        self.log = open(self.tmp / "log", "a")
+        self.p = subprocess.Popen([sys.executable, "-m", "studio3d.cli", "app", "serve", "--port", str(self.port), "--out", str(self.tmp / "out")],
+                                  env=self.env, stdout=self.log, stderr=self.log)
+        until(self.up, 30, self.said)
+
+    def up(self):
+        try:
+            return self.me.ask("/health")[1].get("engine")
+        except OSError:
+            return False
+
+    def said(self):
+        return (self.tmp / "log").read_text()
+
+    def kill(self):
+        self.p.send_signal(signal.SIGKILL)
+        self.p.wait()
+        until(lambda: not port_open(self.port), 10)                  # nothing of it stays behind and holds the address
+
+    def again(self):
+        self.kill()
+        self.start()
+
+
+def port_open(port):
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def until(f, seconds=20, said=lambda: ""):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if r := f():
+            return r
+        time.sleep(0.05)
+    raise AssertionError(f"that never happened\n{said()}")
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "MESHY_API_KEY", "STUDIO3D_BAMBU"):
+        monkeypatch.delenv(k, raising=False)
+    fake = claude.start()
+    keys.save("claude", claude.KEY)
+    h = Home(tmp_path, {**os.environ, "PYTHONPATH": os.path.join(ROOT, "harness"), "ANTHROPIC_BASE_URL": fake.url, "STUDIO3D_MESHY_URL": "http://127.0.0.1:9"})
+    h.fake = fake
+    assert h.me.ask("/api/auth/sign-up/email", ME)[0] == 200
+    yield h
+    h.p.terminate()
+    h.p.wait(15)
+    fake.shutdown()
+
+
+def begin(me, chat, what, until_):
+    """Send a message and leave as soon as `until_` is true of something that came back."""
+    class Gone(Exception):
+        pass
+
+    def on(e):
+        if until_(e):
+            raise Gone
+    with pytest.raises(Gone):
+        me.say(chat, what, on=on)
+
+
+def carry_on(me, chat):
+    run = me.ask("/api/chat/continue", {"chat": chat})[1]["runId"]
+    with me.open(f"/api/chat?runId={run}&offset=-1") as r:
+        return read(r)
+
+
+def test_an_answer_cut_off_in_its_words_is_written_again(home):
+    me, chat = home.me, home.me.new()
+    home.fake.slow, home.fake.script = 0.1, [[text("one two three four five six seven eight nine ten")], [text("one two done")], [text("Fine.")]]
+    begin(me, chat, "count", lambda e: e["type"] == "TEXT_MESSAGE_CONTENT")
+    home.again()
+    got = me.ask(f"/api/chat?threadId={chat}")[1]                    # still signed in, and the question is there
+    assert got["cutOff"] == {"again": True} and got["activeRun"] is None and "count" in json.dumps(got["messages"])
+    ev = carry_on(me, chat)
+    assert not errors(ev) and words(ev) == "one two done"
+    assert home.fake.seen[1][0]["messages"] == home.fake.seen[0][0]["messages"]        # nothing was added or said twice
+    got = me.ask(f"/api/chat?threadId={chat}")[1]
+    assert got["cutOff"] is None and "one two done" in json.dumps(got["messages"])
+    assert me.ask("/api/chat/continue", {"chat": chat})[1] == {"runId": None}
+    home.fake.slow = 0
+    assert words(me.say(chat, "thanks", run="r2")) == "Fine."
+
+
+SLOW = "def build():\n    n = 0\n    while True:\n        n += 1\n    return box(10, 10, 10).on_bed()\n"
+
+
+def test_a_dropped_connection_never_sends_a_message_twice(home):
+    """The page sends the same message again with the last thing it heard. That is the same answer, or gone, never a new one."""
+    me, chat = home.me, home.me.new()
+    home.fake.slow, home.fake.script = 0.05, [[text("one two three four five six")], [text("not this")]]
+    ids = []
+
+    def resend():
+        body = {"threadId": chat, "runId": "r1", "state": {}, "tools": [], "context": [], "forwardedProps": {},
+                "messages": [{"id": "m-r1", "role": "user", "content": "count", "parts": [{"type": "text", "content": "count"}]}]}
+        return me.open("/api/chat", body, {"X-Run-Id": "r1", "Last-Event-ID": ids[-1]})
+    begin(me, chat, "count", lambda e: e["type"] == "TEXT_MESSAGE_CONTENT")
+    with me.open("/api/chat?runId=r1&offset=-1") as r:
+        ids.append(next(x for x in r if x.startswith(b"id: "))[4:].strip().decode())
+    with resend() as r:
+        assert words(read(r)).endswith("six")
+    assert len(home.fake.seen) == 1
+    home.again()
+    with pytest.raises(urllib.error.HTTPError) as e:
+        resend()
+    assert e.value.code == 410 and len(home.fake.seen) == 1
+    assert json.dumps(me.ask(f"/api/chat?threadId={chat}")[1]["messages"]).count('"count"') == 1
+
+
+def test_the_installed_app_has_what_it_needs_to_open_alone(home):
+    with home.me.open("/sw.js") as r:
+        first = r.read().decode().split("\n", 1)[0]
+    shell, files = json.JSONDecoder().raw_decode(first[first.index("SHELL = ") + 8:])[0], json.JSONDecoder().raw_decode(first[first.index("FILES = ") + 8:])[0]
+    assert "script-src 'self' 'sha256-" in shell["csp"] and "unsafe-inline'" not in shell["csp"].split("style-src")[0]
+    for f in files:
+        with home.me.open(f) as r:
+            assert r.status == 200, f
+    needs = set(re.findall(r'(?:src|href)="(/assets/[^"]+)"', shell["html"]))
+    assert needs and needs <= set(files) and "@" not in shell["html"].split("<body>")[1].split("<script")[0]
+
+
+def test_a_tool_that_may_have_run_is_not_run_again(home):
+    me, chat = home.me, home.me.new()
+    home.fake.script = [[text("Building."), tool("t1", "build_model", name="Slow", script=SLOW)], [text("I looked. Shall I build it again?")]]
+    begin(me, chat, "a box", lambda e: e["type"] == "CUSTOM" and e["name"] == "working")
+    home.again()
+    ev = carry_on(me, chat)
+    assert not errors(ev) and words(ev).startswith("I looked")
+    asked, answered = home.fake.seen[1][0]["messages"][-2:]
+    assert [b["type"] for b in asked["content"]] == ["thinking", "text", "tool_use"] and asked["content"][0]["signature"] == "sig-1"
+    assert "unclear if it finished" in json.dumps(answered) and len(home.fake.seen) == 2
+    assert not [e for e in me.ask(f"/api/maker/made?chat={chat}")[1]["events"] if e["type"] == "model"]
+
+
+def test_what_a_tool_finished_is_handed_over_after_the_restart(home):
+    """The tool was done, and the app stopped before Claude heard about it."""
+    me, chat = home.me, home.me.new()
+    home.fake.script = [[tool("t1", "build_model", name="Desk hook", script=HOOK, sliders=[SLIDER]), tool("t2", "build_model", name="Slow", script=SLOW)],
+                        [text("Your hook is ready.")]]
+    begin(me, chat, "two things", lambda e: e["type"] == "CUSTOM" and e["name"] == "model" and e["value"]["call"] == "t1")
+    until(lambda: "result" in json.loads((home.tmp / "out" / "_maker" / chat / "calls" / "t1.json").read_text()))
+    home.again()
+    ev = carry_on(me, chat)
+    assert words(ev) == "Your hook is ready."
+    one, two = [b for b in home.fake.seen[1][0]["messages"][-1]["content"] if b["type"] == "tool_result"]
+    assert one["tool_use_id"] == "t1" and [b["type"] for b in one["content"]] == ["text", "image"] and "Desk hook" in one["content"][0]["text"]
+    assert two["tool_use_id"] == "t2" and "The app restarted" in json.dumps(two)
+    assert len([e for e in me.ask(f"/api/maker/made?chat={chat}")[1]["events"] if e["type"] == "model"]) == 1
+
+
+def test_a_new_message_after_a_restart_works_too_and_it_stops_trying(home):
+    me, chat = home.me, home.me.new()
+    home.fake.script = [[tool("t1", "build_model", name="Slow", script=SLOW)], [text("Hello.")]]
+    begin(me, chat, "a box", lambda e: e["type"] == "CUSTOM" and e["name"] == "working")
+    home.again()
+    ev = me.say(chat, "never mind", run="r2")
+    assert not errors(ev) and words(ev) == "Hello."
+    home.fake.slow, home.fake.script = 0.2, [[text("a b c d e f g h i j k")] for _ in range(4)]
+    begin(me, chat, "again", lambda e: e["type"] == "TEXT_MESSAGE_CONTENT")
+    for more in (True, True, False):
+        home.again()
+        assert me.ask(f"/api/chat?threadId={chat}")[1]["cutOff"] == {"again": more}
+        assert me.ask("/api/chat/continue", {"chat": chat})[1]["runId"]                  # a person can still ask for it
+
+
+def test_a_model_being_made_ready_is_finished_after_a_restart(home):
+    me, out = home.me, home.tmp / "out"
+    status, r = me.ask("/api/upload", SOLID, {"X-File-Name": "corner.stl", "Content-Type": "application/octet-stream"})
+    assert status == 200
+    asked = {"upload": r["upload"], "printer": "a1", "material": "PLA", "goal": "everyday"}
+    assert me.ask("/api/prepare?work=abcdefgh01")[1]["state"] == "unknown"
+    home.kill()
+    # what the app leaves when it is killed halfway, and one that already stopped it twice
+    os.makedirs(out / "_work", exist_ok=True)
+    left = {"state": "working", "asked": asked, "at": time.time(), "tries": 1, "user": "", "name": "", "may": ["prints"]}
+    keep.write_json(str(out / "_work" / "abcdefgh01.json"), left)
+    keep.write_json(str(out / "_work" / "abcdefgh02.json"), {**left, "tries": 2})
+    (out / "_work" / "abcdefgh03.json").write_text('{"state": "wor')
+    home.start()
+    how = lambda n: me.ask(f"/api/prepare?work=abcdefgh0{n}")[1]
+    until(lambda: how(1)["state"] == "done", 60, home.said)
+    assert [j["job"] for j in me.ask("/api/jobs")[1]["jobs"]] == [how(1)["job"]]
+    assert how(2)["state"] == "failed" and "gave up" in how(2)["error"]
+    # the same work sent twice is done once
+    made = me.ask("/api/jobs")[1]["jobs"][0]["made"]
+    assert me.ask("/api/prepare", {**asked, "work": "abcdefgh01"})[1]["job"] == how(1)["job"]
+    assert me.ask("/api/jobs")[1]["jobs"][0]["made"] == made
+    assert me.ask("/api/prepare", {**asked, "work": "../../../x"})[0] == 400
+
+
+def test_the_web_server_is_started_again_without_the_engine(home):
+    def web():
+        r = subprocess.run(["pgrep", "-P", str(home.p.pid), "-f", "serve.mjs"], capture_output=True, text=True)
+        return int(r.stdout.split()[0]) if r.stdout.strip() else None
+    was = web()
+    os.kill(was, signal.SIGKILL)
+    until(lambda: web() not in (None, was) and home.up(), 20, home.said)
+    assert home.p.poll() is None and home.me.ask("/api/jobs")[0] == 200
+
+
+def test_a_web_server_that_hangs_is_replaced(tmp_path):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    # answers three times and then never again; the second start is fine
+    script = tmp_path / "s.py"
+    script.write_text(f"""
+import http.server, os, time
+first = not os.path.exists({str(tmp_path / 'seen')!r}); open({str(tmp_path / 'seen')!r}, 'a').write('x')
+n = 0
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        global n
+        n += 1
+        if first and n > 2: time.sleep(99)
+        self.send_response(200); self.end_headers()
+    def log_message(self, *a): pass
+http.server.HTTPServer.allow_reuse_address = True
+http.server.HTTPServer(('127.0.0.1', {port}), H).serve_forever()
+""")
+    w = Web([sys.executable, str(script)], dict(os.environ), f"http://127.0.0.1:{port}/health")
+    w.EVERY, w.MISSES, w.WAIT = 0.2, 2, 0.5
+    import threading
+    t = threading.Thread(target=w.run)
+    t.start()
+    try:
+        until(lambda: (tmp_path / "seen").exists() and (tmp_path / "seen").read_text() == "xx", 20)
+    finally:
+        until(lambda: w._run)
+        time.sleep(0.5)
+        w.close()
+        t.join(10)
+    assert not t.is_alive()
+
+
+def test_a_file_is_whole_even_when_writing_it_fails(tmp_path):
+    p = tmp_path / "x.json"
+    keep.write_json(str(p), {"a": 1}, 0o600)
+    assert oct(p.stat().st_mode & 0o777) == "0o600"
+    with pytest.raises(TypeError):
+        keep.write_json(str(p), {"a": object()})
+    with pytest.raises(TypeError):
+        keep.write(str(p), None)
+    assert json.loads(p.read_text()) == {"a": 1} and os.listdir(tmp_path) == ["x.json"]

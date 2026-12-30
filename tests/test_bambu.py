@@ -58,6 +58,7 @@ class FakePrinter:
 
     def __init__(self, tmp, serial=SERIAL, code=CODE):
         self.code, self.report, self.got, self.files, self.signed_only = code, a1_report(), [], {}, False
+        self.answers = {}                                   # command: what to answer, None for nothing; or a function that gives it
         self.logins, self.slow, self.full, self.rude, self.dies = [], 0, False, False, False
         cert, key = str(tmp / f"{serial}.pem"), str(tmp / f"{serial}.key")
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert,
@@ -149,7 +150,9 @@ class FakePrinter:
                 else:
                     self.got.append(body)
                     bad = {"result": "failed", "reason": "mqtt message verify failed"} if self.signed_only else {"result": "success"}
-                    self.push({**body, **bad}, kind)
+                    bad = self.answers.get(body["command"], bad)
+                    if bad := bad() if callable(bad) else bad:
+                        self.push({**body, **bad}, kind)
 
     def ftp(self, c):
         say = lambda x: c.sendall((x + "\r\n").encode())  # noqa: E731
@@ -575,6 +578,142 @@ def test_only_the_person_can_read_the_file(fake):
         printer.allow("Nope", True)
     printer.read("Small", "status")
     assert printer.load_config()["printers"]["Small"]["pins"].keys() == {"8883"}
+
+
+def forget():
+    """What a restart does to what is only in memory."""
+    while printer._cooling:
+        printer._cooling.popitem()[1].cancel()
+
+
+def notes(file):
+    path = os.path.join(printer.config_dir(), file)
+    if not os.path.exists(path):
+        return {}
+    assert os.stat(path).st_mode & 0o777 == 0o600
+    return json.load(open(path))
+
+
+def leave(file, name, value):
+    """As a program that was killed left it."""
+    json.dump({name: value}, open(os.open(os.path.join(printer.config_dir(), file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w"))
+
+
+def wait_for(ok, seconds=10):
+    end = time.time() + seconds
+    while not ok():
+        assert time.time() < end, "waited too long"
+        time.sleep(0.05)
+
+
+def test_heat_goes_off_even_when_the_app_restarts_in_between(fake):
+    printer.hands_on("Small", "nozzle", 200)
+    printer.hands_on("Small", "bed", 60)
+    kept = notes("cooling.json")["Small"]
+    assert all(0 < printer.HEAT_MINUTES * 60 - (kept[x] - time.time()) < 20 for x in ("nozzle", "bed"))
+    forget()
+    leave("cooling.json", "Small", {"nozzle": time.time() - 500, "bed": kept["bed"]})        # it was away for a while
+    fake.got.clear()
+    printer.recover()
+    wait_for(lambda: fake.got)
+    assert fake.got[0]["param"].strip() == "M104 S0"
+    wait_for(lambda: "nozzle" not in notes("cooling.json").get("Small", {}))
+    assert printer.unfinished() == "the heating to go off" and len(fake.got) == 1            # the bed's turn comes later
+    printer.hands_on("Small", "bed", 0)
+    assert "Small" not in notes("cooling.json") and printer.unfinished() is None
+
+
+def test_heat_is_tried_again_when_the_printer_is_out_of_reach(fake):
+    printer.read("Small", "status")
+    leave("cooling.json", "Small", {"nozzle": 5})
+    printer.close_all()
+    cfg = printer.load_config()
+    cfg["printers"]["Small"]["ports"] = {MQTT: 1}
+    printer._write(cfg)
+    printer.recover()
+    wait_for(lambda: notes("cooling.json")["Small"]["nozzle"] > time.time() + 50)
+    assert printer.unfinished() == "the heating to go off"
+    printer.remove_printer("Small")
+    printer.recover()                                       # nobody can switch it off any more
+    leave("cooling.json", "Small", {"nozzle": 5})
+    printer.recover()
+    wait_for(lambda: notes("cooling.json") == {})
+
+
+def test_heat_is_left_alone_when_a_print_runs_after_the_restart(fake):
+    printer.hands_on("Small", "nozzle", 200)
+    forget()
+    leave("cooling.json", "Small", {"nozzle": time.time()})
+    fake.report["gcode_state"] = "RUNNING"
+    printer.close_all()
+    fake.got.clear()
+    printer.recover()
+    wait_for(lambda: "Small" not in notes("cooling.json"))
+    assert fake.got == []
+
+
+@pytest.mark.parametrize("step,started", [("file", "no"), ("start", "unclear")])
+def test_a_print_cut_off_while_it_was_sent_is_told_and_never_sent_again(fake, step, started):
+    leave("sending.json", "Small", {"printer": "Small", "job": "thing", "title": "thing", "at": 5, "step": step})
+    assert printer.cut_off() == []                          # only the app itself looks, when it starts
+    printer.recover()
+    assert [(x["printer"], x["title"], x["started"]) for x in printer.cut_off()] == [("Small", "thing", started)]
+    assert fake.got == [] and fake.files == {}
+    printer.seen_cut_off("Small")
+    printer.recover()
+    assert printer.cut_off() == []
+
+
+def test_a_cut_off_print_that_did_start_needs_no_word(fake):
+    leave("sending.json", "Small", {"printer": "Small", "job": "thing", "title": "thing", "at": 5, "step": "start"})
+    printer.recover()
+    fake.report.update(gcode_state="RUNNING", subtask_name="thing")
+    printer.close_all()
+    printer.link("Small").wait_change(0, 5)
+    wait_for(lambda: printer.cut_off() == [])
+    assert notes("sending.json") == {}
+
+
+@pytest.mark.parametrize("no,left", [({"result": "failed", "reason": "no"}, ("", [])), (None, ("thing", [{"slot": "0:0", "grams": 7.0}]))])
+def test_filament_is_expected_before_the_start_and_taken_back_on_a_no(fake, tmp_path, monkeypatch, language, no, left):
+    from studio3d.spools import store
+
+    def expected():
+        with store.db() as c:
+            return [(x["title"], json.loads(x["usage"])) for x in c.execute("SELECT * FROM prints WHERE state='expected'")]
+    j = job(tmp_path)
+    with zipfile.ZipFile(j / "print.gcode.3mf", "w") as z:
+        z.writestr("Metadata/slice_info.config", '<config><plate><metadata key="index" value="1"/><filament id="1" used_g="7"/></plate></config>')
+    seen = []
+
+    def answer():
+        sending = notes("sending.json")["Small"]
+        seen.append((sending["printer"], sending["job"], sending["title"], sending["step"], len(fake.files)))
+        return no
+    fake.answers["project_file"] = answer
+    printer.approve(str(j), printer.request_start("Small", str(j))["ticket"])
+    if language == "python":                                # its answer never comes; half a minute is long enough to wait once
+        l = printer.link("Small")
+        ask = l.command
+        monkeypatch.setattr(l, "command", lambda kind, command, body, timeout: ask(kind, command, body, 2))
+    with pytest.raises(PrinterError, match="refused: no" if no else "did not confirm"):
+        printer.start(str(j))
+    assert seen == [("Small", "thing", "thing", "start", 1)] and notes("sending.json") == {}
+    assert expected() == [left]                             # without an answer it may well be printing, so it still counts
+    with pytest.raises((PermissionError, PrinterError)):
+        printer.start(str(j))                               # one yes, one attempt
+    assert len(seen) == 1 and not [f for f in os.listdir(j) if f.endswith(".new")]
+
+
+def test_a_print_that_is_cut_off_while_its_file_goes_over(fake, tmp_path):
+    fake.full = True
+    j = str(job(tmp_path))
+    printer.approve(j, printer.request_start("Small", j)["ticket"])
+    with pytest.raises(PrinterError):
+        printer.start(j)
+    assert notes("sending.json") == {} and fake.got == []   # the person got an answer, so there is nothing to tell later
+    with pytest.raises(PermissionError, match="has not approved"):
+        printer.start(j)
 
 
 def test_newer_printers_get_the_newer_commands(fake):

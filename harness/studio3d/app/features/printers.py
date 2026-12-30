@@ -109,6 +109,17 @@ def _filament(req: Request) -> dict:
     return printer.set_filament(d["name"], int(d["unit"]), int(d["slot"]), d["material"], d["color"])
 
 
+def _cut_off(req: Request) -> dict:
+    """Prints that were being sent when the app stopped. The page links to a print only when it is this person's."""
+    return {"prints": [{**x, "job": x["job"] if x["job"] and os.path.isfile(os.path.join(req.app.out, os.path.basename(x["job"]), "plan.json")) else None}
+                       for x in printer.cut_off()]}
+
+
+def _seen_cut_off(req: Request) -> dict:
+    printer.seen_cut_off(str(req.json()["printer"]))
+    return {"seen": True}
+
+
 def _discover(req: Request) -> dict:
     """Everything found on the network, or the one printer at an address. Never needs the access code."""
     host = req.json().get("host")
@@ -178,7 +189,9 @@ FEATURE = Feature("printers", {
     "POST /api/printer/hands-on": _hands_on,
     "POST /api/printer/filament": _filament,
     "POST /api/printer/discover": _discover,
-}, tools=[
+    "GET /api/printer/cut-off": _cut_off,
+    "POST /api/printer/cut-off": _seen_cut_off,
+}, start=lambda app: printer.recover(), tools=[
     Tool("printers_list", "The person's saved printers and what each is doing now. They add printers and type access codes themselves, on the app's Printers page.",
          _t_list, kind="read"),
     Tool("printer_status", "Everything one printer reports: state, progress, minutes left, layer, temperatures, problems with "

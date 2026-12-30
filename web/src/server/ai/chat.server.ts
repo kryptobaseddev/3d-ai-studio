@@ -6,9 +6,9 @@ import { createAnthropicChat } from "@tanstack/ai-anthropic";
 import { whoIs } from "../auth.server";
 import { engine, engineRaw } from "../engine.server";
 import { refusal, type Person } from "../rights";
-import { addCost, listChats, loadChat, saveChat, startChat } from "./store.server";
+import { addCost, doing, listChats, loadChat, saveChat, setDoing, startChat } from "./store.server";
 import { forget, forgetAll, memories, memoryTools, recall } from "./memory.server";
-import { endedWithShow, showTool, toolbox } from "./tools.server";
+import { endedWithShow, open as unanswered, settled, showTool, toolbox } from "./tools.server";
 import { siteSearchTool } from "../find.server";
 
 /** The engine names the newest Opus for each message. This one shapes the request, and steps in if a new one refuses it. */
@@ -20,6 +20,8 @@ const PRICE: Record<string, typeof OPUS_5 | undefined> = { "claude-opus-5-5": OP
 const ROUNDS = 40;
 
 const running = new Map<string, { runId: string; abort: AbortController }>();
+/** Answers begun since this server started, so a page whose connection dropped can pick one up. */
+const begun = new Set<string>();
 const no = (error: string, status: number) => Response.json({ error }, { status });
 
 async function person(request: Request) {
@@ -98,9 +100,14 @@ function claude(key: string, use: Use, who: Person) {
 }
 
 function keep(id: string, use: Use, told: () => void): ChatMiddleware {
+  let whole: readonly ModelMessage[] | undefined;
+  const back = () => { if (whole) saveChat(id, whole); };
   return {
     name: "keep",
-    onConfig(ctx, c) { if (ctx.phase === "beforeModel") saveChat(id, c.messages); },
+    onConfig(ctx, c) { if (ctx.phase === "beforeModel") saveChat(id, whole = [...c.messages]); },
+    // what it asked for is written down before it happens, so after a restart nothing is done twice
+    onBeforeToolCall(ctx) { if (unanswered(ctx.messages).length) saveChat(id, ctx.messages); },
+    onAbort: back, onError: back,
     onUsage(ctx, u) {
       const price = PRICE[use.id];
       if (!price) return;                                // newer than the prices known here
@@ -145,39 +152,90 @@ async function* told(stream: AsyncIterable<StreamChunk>, ended: () => boolean, d
   } finally { done(); }
 }
 
-/** A new message. The answer keeps going if the phone locks or the page closes; opening the chat again picks it up. */
+type Settings = { key: string; model: Use | null };
+const settings = async () => {
+  const s = await engine<Settings & { key: string | null }>("/api/maker/claude-key", { for: "nobody" });
+  if (!s.key) throw new Error("Claude isn't connected yet. Add a Claude API key in Settings.");
+  return s as Settings;
+};
+
+/** Let Claude answer. It keeps going if the phone locks or the page closes; opening the chat again picks it up. */
+async function reply(id: string, who: Person, runId: string, abort: AbortController, done: () => void, messages: ModelMessage[], s: Settings, box: Awaited<ReturnType<typeof toolbox>>, tries: number, told_: () => void) {
+  const use = { ...(s.model ?? KNOWN) };
+  let shown = false;
+  const stream = chat({
+    adapter: claude(s.key, use, who), messages, threadId: id, runId, abortController: abort,
+    systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who.id, id), siteSearchTool()], reasoning: { level: EFFORT, summary: false },
+    // the adapter sends `fallbacks` for this model but its types do not list it yet
+    modelOptions: { max_tokens: 64_000, ...({ fallbacks: "default" } as object) }, promptCache: "short",
+    agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, use, told_)],
+  });
+  setDoing(id, { at: Date.now(), tries });
+  return toServerSentEventsResponse(told(stream as AsyncIterable<StreamChunk>, () => abort.signal.aborted || shown, () => { setDoing(id, null); done(); }),
+    { abortController: abort, durability: { adapter: memoryStream({ runId }) } });
+}
+
+/** One answer at a time in each chat. */
+function begin(id: string, runId: string) {
+  const abort = new AbortController();
+  running.set(id, { runId, abort });
+  begun.add(runId);
+  if (begun.size > 300) begun.delete(begun.values().next().value!);
+  return { abort, done: () => { if (running.get(id)?.abort === abort) running.delete(id); } };
+}
+
+/** A new message. */
 export const send = answer(async (request, who) => {
   if (!who.may.includes("chat")) return refusal("chat");
+  // After a dropped connection the page sends the same message again, with the last thing it heard. That is never a new message.
+  if (request.headers.has("last-event-id")) {
+    const run = request.headers.get("x-run-id") ?? "";
+    return begun.has(run) ? resumeServerSentEventsResponse({ adapter: memoryStream(request) }) : no("that answer was cut off", 410);
+  }
   const p = await chatParamsFromRequest(request);
   const id = p.threadId;
   if (!CHAT.test(id)) throw new Error("unknown chat");
   const { text, files } = newest(p.messages);
   if (running.has(id)) return no("still working on the last message; wait or press stop", 409);
-  const abort = new AbortController();
-  running.set(id, { runId: p.runId, abort });
-  const done = () => { if (running.get(id)?.abort === abort) running.delete(id); };
+  const { abort, done } = begin(id, p.runId);
   try {
-    const old = loadChat(id, who.id);
-    const [{ key, model }, box, facts] = await Promise.all([
-      engine<{ key: string | null; model: Use | null }>("/api/maker/claude-key", { for: "nobody" }), toolbox(id, who),
+    const old = await settled(loadChat(id, who.id).messages, id, who, abort.signal);       // the last answer may have been cut off by a restart
+    const [s, box, facts] = await Promise.all([settings(), toolbox(id, who),
       engine<{ text: string }>("/api/maker/facts", { for: who, body: { chat: id, attachments: files.map((f) => f.id), at: p.forwardedProps?.at } })]);
-    if (!key) throw new Error("Claude isn't connected yet. Add a Claude API key in Settings.");
     startChat(id, who.id, text || (files[0]?.name ? decodeURIComponent(files[0].name.slice(1)) : "From a photo"));
     const known = recall(who.id, id);
     const message: ModelMessage = { role: "user", content: [
       ...files.map(({ id: a, photo, name }): ContentPart => ({ type: photo ? "image" : "document", source: { type: "url", value: `/api/maker/file?attachment=${a}${photo ? "" : name}` } } as ContentPart)),
       { type: "text", content: `[App: ${facts.text}${known.text}]` },
       ...(text ? [{ type: "text", content: text } as ContentPart] : [])] };
-    const use = { ...(model ?? KNOWN) };
-    let shown = false;
-    const stream = chat({
-      adapter: claude(key, use, who), messages: [...old.messages, message], threadId: id, runId: p.runId, abortController: abort,
-      systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who.id, id), siteSearchTool()], reasoning: { level: EFFORT, summary: false },
-      // the adapter sends `fallbacks` for this model but its types do not list it yet
-      modelOptions: { max_tokens: 64_000, ...({ fallbacks: "default" } as object) }, promptCache: "short",
-      agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, use, known.told)],
-    });
-    return toServerSentEventsResponse(told(stream as AsyncIterable<StreamChunk>, () => abort.signal.aborted || shown, done), { abortController: abort, durability: { adapter: memoryStream(request) } });
+    return await reply(id, who, p.runId, abort, done, [...old, message], s, box, 0, known.told);
+  } catch (e) { done(); throw e; }
+});
+
+const SOON = 60 * 60_000, MOST = 2;
+/** Was an answer cut off by a restart? `again` means it may carry on without asking: not long ago, and not over and over. */
+function cutOff(id: string) {
+  const d = running.has(id) ? null : doing(id);
+  return d && { again: d.tries < MOST && Date.now() - d.at < SOON };
+}
+
+/** Carry on with an answer a restart cut off. Two pages may ask at once: both get the same run. */
+export const carryOn = answer(async (request, who) => {
+  if (!who.may.includes("chat")) return refusal("chat");
+  const { chat: id } = (await request.json()) as { chat: string };
+  const { messages } = loadChat(id, who.id), now = running.get(id), was = doing(id);
+  if (now) return Response.json({ runId: now.runId });
+  if (!was) return Response.json({ runId: null });
+  const runId = `again-${crypto.randomUUID()}`, { abort, done } = begin(id, runId);
+  try {
+    // counted before it starts, so one that stops the app each time is not tried forever
+    setDoing(id, { at: was.at, tries: was.tries + 1 });
+    const old = await settled(messages, id, who, abort.signal);
+    if (old.at(-1)?.role === "assistant" || endedWithShow(old)) { setDoing(id, null); done(); return Response.json({ runId: null }); }      // it had just finished
+    const [s, box] = await Promise.all([settings(), toolbox(id, who)]);
+    const r = await reply(id, who, runId, abort, done, old, s, box, was.tries + 1, () => {});
+    void (async () => { for await (const _ of r.body as unknown as AsyncIterable<Uint8Array>); })().catch(() => {});         // the page joins it by its id
+    return Response.json({ runId });
   } catch (e) { done(); throw e; }
 });
 
@@ -193,13 +251,14 @@ export const open = answer(async (request, who) => {
   const id = q.get("threadId") ?? "";
   const { messages, known, usd } = loadChat(id, who.id);
   const run = running.get(id);
-  return Response.json({ messages: modelMessagesToUIMessages(messages), activeRun: run ? { runId: run.runId } : null, interrupts: null, known, usd });
+  return Response.json({ messages: modelMessagesToUIMessages(messages), activeRun: run ? { runId: run.runId } : null, interrupts: null, known, usd, cutOff: cutOff(id) });
 });
 
 export const stop = answer(async (request, who) => {
   const { chat: id } = (await request.json()) as { chat: string };
   loadChat(id, who.id);
-  running.get(id)?.abort.abort(RUN_CANCEL_REASON);
+  const run = running.get(id);
+  if (run) run.abort.abort(RUN_CANCEL_REASON); else setDoing(id, null);
   await engine("/api/maker/stop", { for: who, body: { chat: id } });
   return Response.json({ stopped: true });
 });

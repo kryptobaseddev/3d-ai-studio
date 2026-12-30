@@ -8,6 +8,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
@@ -133,11 +134,11 @@ def new(w):
     return call(w, "/api/maker/new", {})[1]["chat"]
 
 
-def use(w, chat, name, /, _yes=None, **inputs):
+def use(w, chat, name, /, _yes=None, _call=None, **inputs):
     """Run a tool the way the web server does. Returns what happened, ending with the result."""
     port, got = w.studio.server_address[1], []
     req = urllib.request.Request(f"http://127.0.0.1:{port}/api/maker/tool", json.dumps(
-        {"chat": chat, "call": "t1", "tool": name, "inputs": inputs}).encode(), {**HOME, "X-Engine-Secret": w.studio.secret, "X-Private": "1"})
+        {"chat": chat, "call": _call, "again": True} if _call else {"chat": chat, "call": "t1", "tool": name, "inputs": inputs}).encode(), {**HOME, "X-Engine-Secret": w.studio.secret, "X-Private": "1"})
     with urllib.request.urlopen(req, timeout=90) as r:
         for line in r:
             e = json.loads(line)
@@ -244,6 +245,19 @@ def test_meshy_spends_only_after_a_yes(world, yes):
     c = kinds(ev, "model")[0]
     assert c["ready"] and max(c["size_mm"]) == pytest.approx(80, abs=3)
     assert c["size_mm"][2] == max(c["size_mm"])       # standing up, not lying down
+
+
+def test_paid_work_a_restart_cut_off_is_picked_up_and_never_paid_twice(world):
+    keys.save("meshy", MESHY_KEY)
+    chat = new(world)
+    aid = call(world, "/api/maker/attach", raw=photo(), headers={"X-File-Name": "dog.jpg"})[1]["attachment"]
+    use(world, chat, "sculpt", _yes=lambda e: call(world, "/api/maker/answer", {"ask": e["ask"], "yes": True}), attachment=aid, longest_mm=80)
+    kept, = (Path(d, n) for d, _, names in os.walk(world.studio.out) if d.endswith("calls") for n in names)
+    kept.write_text(json.dumps({"tool": "sculpt", "at": 1}))                    # as if the app stopped before it was done
+    r = use(world, chat, "", _call=kept.stem)
+    assert "already paid" in json.dumps(r) and "charged twice" in json.dumps(r) and len(world.fake.meshy) == 1
+    r = use(world, chat, "", _call="never-began")
+    assert "nothing was done" in json.dumps(r)
 
 
 def test_a_picture_is_approved_before_it_becomes_a_model(world):
