@@ -10,6 +10,7 @@ import math
 import numpy as np
 import trimesh
 
+from .. import native
 from ..validate import _overhang_analysis
 
 
@@ -39,6 +40,27 @@ def guess_pull(mesh: trimesh.Trimesh) -> np.ndarray | None:
     return np.asarray(frame)[:3, order[2]]
 
 
+def _measure(mesh: trimesh.Trimesh, turns: list[np.ndarray], limit_deg: float):
+    """For each turn: (move onto the middle of the plate, size, overhang area, area on the plate)."""
+    fast = native.call("score_turns", native.points(mesh.vertices), native.faces(mesh.faces), native.points(mesh.face_normals),
+                       native.points(mesh.area_faces), [T[:3, :3].tolist() for T in turns], float(limit_deg))
+    if fast is not None:
+        for lo, hi, over, contact in fast:
+            shift = np.eye(4)
+            shift[:3, 3] = [-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]]
+            yield shift, np.subtract(hi, lo), round(over, 1), contact
+        return
+    for T in turns:
+        m = mesh.copy()
+        m.apply_transform(T)
+        shift = np.eye(4)
+        lo, hi = m.bounds
+        shift[:3, 3] = [-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]]
+        m.apply_transform(shift)
+        flat = (m.triangles[:, :, 2].max(axis=1) < 0.05)
+        yield shift, m.extents, _overhang_analysis(m, limit_deg)["overhang_area_mm2"], float(m.area_faces[flat].sum())
+
+
 def choose(mesh: trimesh.Trimesh, bed=(256, 256, 256), pull=None, goal: str = "everyday",
            limit_deg: float = 50.0) -> dict:
     """Return {transform, pull, pull_source, score terms, candidates}. Never mutates the mesh."""
@@ -59,19 +81,10 @@ def choose(mesh: trimesh.Trimesh, bed=(256, 256, 256), pull=None, goal: str = "e
     area = float(mesh.area) or 1.0
     diag = float(np.linalg.norm(mesh.extents)) or 1.0
     rows = []
-    for i, down in enumerate(_candidates(mesh)):
-        T = trimesh.geometry.align_vectors(down, [0, 0, -1]) if i else np.eye(4)
-        m = mesh.copy()
-        m.apply_transform(T)
-        shift = np.eye(4)
-        lo, hi = m.bounds
-        shift[:3, 3] = [-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]]
-        m.apply_transform(shift)
-        e = m.extents
+    turns = [trimesh.geometry.align_vectors(down, [0, 0, -1]) if i else np.eye(4)
+             for i, down in enumerate(_candidates(mesh))]
+    for i, (T, (shift, e, over, contact)) in enumerate(zip(turns, _measure(mesh, turns, limit_deg))):
         fits = bool(e[2] <= bed[2] and ((e[0] <= bed[0] and e[1] <= bed[1]) or (e[1] <= bed[0] and e[0] <= bed[1])))
-        over = _overhang_analysis(m, limit_deg)["overhang_area_mm2"]
-        flat = (m.triangles[:, :, 2].max(axis=1) < 0.05)
-        contact = float(m.area_faces[flat].sum())
         across = abs(float((T[:3, :3] @ pull)[2])) if pull is not None else 0.0
         # tall on a small footprint wobbles and gets knocked over
         tippy = min(1.0, float(e[2]) / (4.0 * math.sqrt(contact) + 1e-6)) if contact > 1 else 1.0

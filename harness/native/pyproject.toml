@@ -1,0 +1,13 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "studio3d-native"
+version = "0.1.0"
+description = "The slow number work of studio3d, in Rust"
+requires-python = ">=3.10"
+dependencies = ["numpy>=2.0"]
+
+[tool.maturin]
+strip = true
