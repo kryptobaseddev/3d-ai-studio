@@ -114,6 +114,47 @@ def _engine(path: str, out: str, layer: float, material: str, mode: str, choices
     return got["stats"]
 
 
+MOST_OWN = 60
+
+
+def lines_of(given) -> list:
+    """Fins a person placed: pairs of points on the underside, in mm, with the part as it lies on the plate."""
+    if not isinstance(given, list) or len(given) > MOST_OWN:
+        raise ValueError(f"place up to {MOST_OWN} fins")
+    try:
+        at = np.asarray(given, float).reshape(len(given), 2, 3)
+    except (TypeError, ValueError):
+        raise ValueError("a fin is two points, each x, y and z") from None
+    if not np.isfinite(at).all() or np.abs(at).max(initial=0) > 1000:
+        raise ValueError("a fin's points must be on the plate")
+    return at.round(3).tolist()
+
+
+def draw(part: str, lines: list, layer: float, material: str, choices: dict | None = None) -> list[dict]:
+    """One fin under each line on the part in this STL file: {triangles, length, height, tines} or {reason}."""
+    c = {"fin_gap": gap_for(layer, material), **(choices or {})}
+    if not lines:
+        return []
+    if not shutil.which("node"):
+        raise ValueError("placing fins by hand needs Node on the computer that runs this app")
+    o = {"layerHeight": layer, "gap": float(c["fin_gap"]), "tines": c.get("fin_teeth") != "0", "bottomAnchors": c.get("fin_foot_lines") == "1",
+         "tineDensity": float(c.get("fin_grip", "0").rstrip("%")) / 100, "plateOnly": c.get("fin_plate_only") == "1"}
+    for key, name in (("fin_side_gap", "sideClearance"), ("fin_foot_gap", "bottomGap")):
+        if key in c:
+            o[name] = float(c[key])
+    r = subprocess.run([shutil.which("node"), ENGINE, "draw"], input=json.dumps({"part": os.path.abspath(part), "lines": lines, "options": o}),
+                       capture_output=True, text=True, timeout=120)
+    try:
+        return [{**w, "reason": w["reason"].replace(" — ", ": ")} if "reason" in w else w for w in json.loads(r.stdout)]
+    except ValueError:
+        raise RuntimeError((r.stderr or "the fin engine gave no answer")[-300:]) from None
+
+
+def solid(wall: dict) -> trimesh.Trimesh:
+    at = np.asarray(wall["triangles"], float).reshape(-1, 3)
+    return trimesh.Trimesh(at, np.arange(len(at)).reshape(-1, 3), process=True)
+
+
 MODES = {"automatic": ("auto", "full"), "fewer": ("auto",), "every overhang": ("full",)}
 
 
@@ -171,7 +212,7 @@ def best_fins(mesh: trimesh.Trimesh, layer: float = 0.2, material: str = "PLA", 
     if choices.get("fin_braces") == "1" and not braces:
         warnings.append("No side of this part suits a brace.")
     count = 0 if fins is None else int(st.get("braces", 0) + st.get("props", 0)) or (0 if braces else 1)
-    return {"mesh": mesh if fins is None else trimesh.util.concatenate([mesh, fins]),
+    return {"mesh": mesh if fins is None else trimesh.util.concatenate([mesh, fins]), "part": mesh, "walls": fins,
             "fins": count, "braces": braces, "screw_holes": steps, "teeth": int(st.get("tines", 0)) + int(st.get("swayTines", 0)),
             "covered": round(cov, 3), "uncovered_mm2": round(need - held, 1), "engine": "printfins",
             "fin_volume_mm3": 0.0 if fins is None else round(abs(float(fins.volume)), 1), "foot": bool(st.get("padTriangles")), "warnings": warnings}
