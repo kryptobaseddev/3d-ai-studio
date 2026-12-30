@@ -26,14 +26,14 @@
 .preview { display: grid; place-items: center; padding: 24px; border-radius: var(--r); background: var(--sunk); } .preview img { width: min(320px, 100%); height: auto; }
 @media (max-width: 899px) { .preview { padding: 8px; } .preview img { max-height: 24dvh; } }
 .live { position: relative; } .live > .pill { animation: late .2s .5s both; } @keyframes late { from { opacity: 0; } } .live > .pill { position: absolute; z-index: 1; top: 12px; left: 12px; }
-@media (max-width: 899px) {                          /* the model stays in view while its settings move under it */
-  .live-page .tool-out { display: contents; } .live-page .tool-out > * { order: 2; }
-  .live-page .tool-out > .live { order: -1; position: sticky; z-index: 2; top: var(--top); background: var(--bg); padding: 8px 0; } .live-page .live :is(.job-view, .viewer) { height: 34dvh; min-height: 0; }
+@media (max-width: 899px) {                          /* the model and the tabs stay in view while the settings move under them */
+  .live-page .tool-out, .live-page > .model-panel, .live-page form.card { display: contents; } .live-page form.card > *, .live-page > .model-panel > * { min-width: 0; }
+  .live-page .live { position: sticky; z-index: 2; top: var(--top); background: var(--bg); } .live-page .live :is(.job-view, .viewer) { height: clamp(170px, 32dvh, 320px); min-height: 0; }
+  .live-page .tabs { position: sticky; z-index: 2; top: calc(var(--top) + clamp(170px, 32dvh, 320px)); box-shadow: 0 0 0 8px var(--bg); }
 }
 .model-bar { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 899px) {                          /* printing and asking are always a thumb away, and take the round chat button's place */
   .model-bar { position: sticky; bottom: var(--tabs); z-index: 3; flex-wrap: nowrap; margin: 0 -16px; padding: 8px 16px; background: var(--bg); border-top: 1px solid var(--line); }
-  .model-bar > .btn { padding: 0 12px; } .model-bar > .main { flex: 1; } .model-bar .menu [role=menu] { top: auto; bottom: calc(100% + 6px); }
+  .model-bar > .btn { padding: 0 10px; } .model-bar > .main { flex: 1; min-width: 0; } .model-bar .dots { width: 44px; } .model-bar .menu [role=menu] { top: auto; bottom: calc(100% + 6px); }
   :root:has(.model-bar) .dock-open { display: none; }
-  .live-page form.card { padding: 0; background: none; box-shadow: none; border: 0; }
 }

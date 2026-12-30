@@ -12,6 +12,22 @@
 
 Each design gets an STL (all pieces laid out on the plate), one STL per piece, a color 3MF for Bambu Studio, a GLB and a picture.
 
+The app's form is live: each change asks for a `look`, which builds the design and writes only the GLB (about 0.05 s for most tools). The STL and 3MF
+are written when someone prints or downloads. An `example` on a setting is what the app fills in at first, so there is something to see; agents never
+get it by default.
+
+**Lettering:** 25 fonts in `tools/data/fonts/`, unchanged from Google Fonts, with their licenses beside them. They ship with the app so a design looks the
+same on every computer. To add one, put `<id>.ttf` there with its license and add it to `FONT_CHOICES` in `shapes.py`.
+
+## Fixed and Custom
+
+- **Fixed:** a finished shape, such as a downloaded STL. It can be resized, cut and added to, but it has no settings.
+- **Custom:** built from settings, so it can be changed again. `origin.adjustable()` decides, from how the file was made.
+- **Template:** a Custom model kept as a starting point. A 3D file kept as a template stays Fixed.
+
+The words are only in `web/src/ui/Kind.tsx`; in code the field is `adjustable`. A person can ask for a Custom copy of a fixed model:
+`measure.suits` says first how well it would rebuild.
+
 ## Templates
 
 A template is a design kept as data, so it can be shipped, saved, shared and brought in without running anyone's code. It shows up beside the
