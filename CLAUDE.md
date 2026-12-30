@@ -32,21 +32,24 @@ benchmark. A static React + three.js app previews results.
   - `spec.py` — `ModelSpec` + `PRINTER_PROFILES`
   - `maker/` — the chat: words, photos and sliders to a printable model, with optional Meshy and Blender. Read
     `docs/MAKER.md` first. Paid steps need the person's yes; never give an agent a way to answer. The conversation itself is
-    TanStack AI in `web/src/server/ai/`. Tests: `tests/test_maker.py`, `tests/test_chat.py` (needs the built screens).
+    TanStack AI in `web/src/server/ai/`. `maker/engines/` runs Sculta and Blender with no window; the app fetches both.
+    Tests: `tests/test_maker.py`, `tests/test_engines.py`, `tests/test_chat.py` (needs the built screens).
   - `tools/` — 94 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
     definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
   - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.
+  - `../engine/`: the exact Rust engine that builds template recipes and STEP files. Read `docs/ENGINE.md`. Tests: `tests/test_exact.py`.
   - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed. Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
-    `fins` (snap-off supports), `pipeline` (the job), `sources`, `printer` (saved printers, controls,
+    `fins` (snap-off supports), `pipeline` (the job), `colors` (prints in several colors), `sources`, `printer` (saved printers, controls,
     print tickets). Screens and API are in `app/`. `printer.approve` and `start` may only be called
-    from the page, and in the `print_request` tool behind `call.may("prints")`, a switch only a signed-in person can flip. Never from the CLI or the chat. `printer.hands_on` (heat, fans, moving, loading) is only for a person at the page. Tests: `tests/test_easy.py`.
+    from the page, and in the `print_request` tool behind `call.may("prints")`, a switch only a signed-in person can flip. Never from the CLI or the chat.
+    `printer.hands_on` (heat, fans, moving, loading) is for a person at the page only: no tool, no private route. Tests: `tests/test_easy.py`.
   - `bambu/` — our own printer link: `state` (reports → one dict), `video` (H family camera), `link` (MQTT, FTPS, camera, certificate
     pinning), `discover`. Other code gets the live connection with `easy.printer.link(name)`: `.raw` is the merged
     `print` report, `.summary()` the tidy one, `.wait_change(version)` blocks until news. Never open a second
     connection. Bambuddy, bambu-printer-mcp and Bambu Studio are GPL/AGPL: use facts, never code.
     Tests: `tests/test_bambu.py` (simulated printer).
-  - `find/`: search model sites and bring a model in with its creator and licence (docs/FIND.md)
+  - `find/`: search model sites and bring a model in with its creator and license (docs/FIND.md)
 - **Loading model (hybrid, optimized for ~0 always-on cost):**
   - `skills/` — ONLY the native user-invocable entry points: `model3d`, `grill-me`.
     (Skills live at repo root, NOT in `.claude-plugin/` — only plugin.json/marketplace.json go there.)
@@ -109,7 +112,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
   AP214 STEP (no OCP on 3.14; structurally verified, CAD import not round-trip-confirmed).
 - `spools/` — filament inventory (SQLite in the config dir, or `STUDIO3D_SPOOLS_DB`). Printer data comes only from
   `easy.printer.link()`; `track.py` follows prints while the app runs. Never guess an unnamed spool; ask.
-  `spools/catalog/`: SUNLU, ELEGOO and Bambu Lab types, named colours, spool weights, barcodes. The three brand files are built by
+  `spools/catalog/`: SUNLU, ELEGOO and Bambu Lab types, named colors, spool weights, barcodes. The three brand files are built by
   `scripts/build_filament_catalog.py`; corrections go in `fixes.json`. Temperatures are not there: they belong to `easy/brands.py`.
 - `print_ready` now fails when `n_components > expected_components` (detached/levitating parts).
 

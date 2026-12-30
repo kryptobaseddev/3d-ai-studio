@@ -121,7 +121,7 @@ def test_words_are_not_mistaken_for_links():
     assert all(" " not in s["url"] for s in sites.listing("phone stand & clip"))
 
 
-# ---- licences
+# ---- licenses
 
 @pytest.mark.parametrize("text,sell,change", [
     ("Creative Commons - Attribution", True, True), ("Creative Commons - Attribution - Non-Commercial - No Derivatives", False, False),

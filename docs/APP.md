@@ -23,7 +23,7 @@ Running it on a NAS: [NAS.md](NAS.md).
 **A screen:** a component in `web/src/features/<area>/` and a file in `web/src/routes/_app/` (everything under `_app` needs a
 login). Add it to `web/src/nav.ts` if it belongs on the bar; five is the most a phone fits. Read data with
 `useQuery(load("/api/…", zodSchema))`, change things with `useAction(() => call(schema, "/api/…", body))` from `web/src/lib`.
-Shared parts are in `web/src/ui`; colours and spacing are the variables at the top of `web/src/styles.css`.
+Shared parts are in `web/src/ui`; colors and spacing are the variables at the top of `web/src/styles.css`.
 
 **An API route:** `harness/studio3d/app/features/<id>.py` with `FEATURE = Feature("<id>", {"GET /api/<id>": handler})`. A handler
 takes a `Request` and returns JSON data or a `Response`. End a route with `/*` to take everything below it, and use `*` as the
@@ -65,6 +65,24 @@ Changes look like `{"process": {"wall_loops": 4}, "filament": {"nozzle_temperatu
 (`every`, `search`, `kind`), `/check` says what a change does, `/saved`, `/save`, `/undo` and `/delete` handle named sets, and
 `POST /api/prepare` takes `changes` and `saved`. The chat has the same under `/private/print-settings`, except delete.
 
+## Printing in several colors
+
+`easy/colors.py` reads Bambu Studio's kind of 3MF: a filament number on each part, and paint on single triangles. `pipeline.prepare_plate(file,
+filaments)` prints one as it is laid out (`arrange=True` centers it); `prepare` calls it for any 3MF that names two or more colors. The plan has
+`colors`, `color_cost` and `tower` (the spot of the slicer's small tower). `printer.match` gives each color a loaded slot of its own, the nearest
+color first, and the approval card lets a person change it. Files we write name their colors in `Metadata/bambuly.config`.
+
+## The Rust engine
+
+Python is being replaced by Rust one area at a time. `rust/engine` is a small server that `app/front.py` starts between the web
+server and the Python engine. It checks the secret and passes every route that has not moved on to Python, unchanged.
+
+- `bin/build-native` builds it, and the Docker image has it. `studio3d doctor` shows if it is there.
+- Without it, or with `STUDIO3D_RUST=0`, the web server talks to Python directly. If it stops, it is started again.
+- `tests/test_front.py` asks every route both ways and compares. New routes are picked up by themselves.
+
+Until an area has moved, add to it in Python as described above.
+
 ## The Rust part
 
 `harness/native` is an optional Rust package for the slow number work. `bin/build-native` builds it for this computer; the Docker
@@ -78,7 +96,7 @@ missing or fails. `tests/test_native.py` puts the same models through both. If y
 | `draw` | `_draw` in tools/export.py, dots in easy/pipeline.py | preview pictures |
 | `score_turns` | `_measure` in easy/strength.py | choosing which way up to print |
 | `broken_edges` | `_non_manifold_edge_count` in validate.py | mesh check |
-| `mesh_xml` | `_mesh_xml` in tools/export.py | colour 3MF |
+| `mesh_xml` | `_mesh_xml` in tools/export.py | color 3MF |
 
 Not worth moving: shape building, booleans and ray casting (manifold3d and Embree are compiled already), slicing (Bambu Studio),
 and anything that waits for a printer or a web service. To add one: measure first, keep the Python, add both to the test, then

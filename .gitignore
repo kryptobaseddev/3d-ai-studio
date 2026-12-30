@@ -5,9 +5,12 @@ __pycache__/
 .pytest_cache/
 harness/native/target/
 harness/engine/target/
+rust/target/
 # node / web
 web/node_modules/
 web/dist/
+web/dist-next/
+web/dist-old/
 web/public/output/
 # generated model bundles (keep the folder, ignore contents)
 output/*/

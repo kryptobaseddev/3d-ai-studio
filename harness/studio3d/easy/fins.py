@@ -4,7 +4,7 @@
 its author's real prints. `add_fins`, below it, is our own simpler version for computers without Node.
 
 A fin is a thin wall on the bed that stops one layer short of the overhang. Small
-teeth bridge that gap every few millimetres, so the contact is perforated: it holds
+teeth bridge that gap every few millimeters, so the contact is perforated: it holds
 while printing and snaps off after. Dimensions follow the approach Slant 3D describes
 publicly (0.2 mm gap, 0.4-0.8 mm teeth one layer tall, a wide foot).
 
@@ -286,6 +286,11 @@ def _held(mesh, s: FinSpec, fins) -> tuple[float, float]:
     pts, _ = trimesh.sample.sample_surface(mesh.submesh([idx], append=True, repair=False), 1500, seed=0)
     _, dist, _ = trimesh.proximity.closest_point(fins, pts)
     return total, total * float(np.mean(dist <= 6.5))             # it spaces walls up to 12 mm apart
+
+
+def overhang(mesh: trimesh.Trimesh) -> float:
+    """How much of the part hangs too flat over the air to print, in mm²."""
+    return _held(mesh, FinSpec(), None)[0]
 
 
 def add_fins(mesh: trimesh.Trimesh, spec: FinSpec | None = None) -> dict:

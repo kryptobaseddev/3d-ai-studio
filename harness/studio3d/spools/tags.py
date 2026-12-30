@@ -5,7 +5,7 @@ tag with no app; so does Android. The optional second record follows the simple 
 format, so other people's readers can use the tag too.
 
 Bambu's own tags are signed by Bambu. Nobody else can make one the printer accepts, so our
-tags are for people and phones: they never make the AMS recognise a spool by itself.
+tags are for people and phones: they never make the AMS recognize a spool by itself.
 """
 from __future__ import annotations
 

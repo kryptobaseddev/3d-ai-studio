@@ -81,7 +81,7 @@ The Spools screen shows what is in each printer slot, every spool you own and ho
 - **Labels:** print QR labels and scan them with any phone camera.
 - **NFC tags (optional):** NTAG215 stickers holding the same link. iPhone XS and later and most Android phones open them with no
   app. The app can write them itself only in Chrome on Android over HTTPS; elsewhere use a free tag-writing app. Bambu signs its
-  own tags, so home-made ones never make the AMS recognise a spool.
+  own tags, so home-made ones never make the AMS recognize a spool.
 - **Agents** use `filament_catalog`, `filament_find_code`, `spools_list`, `spools_save`, `spools_place`, `spools_log` and `spools_print_done`.
 - **Not tested yet:** real printers and real NFC tags. Slot reading follows published H3C and A1 sample reports.
 

@@ -26,6 +26,9 @@ WORKDIR /native
 COPY harness/engine/ /engine/
 COPY harness/native/ ./
 RUN maturin build --release --locked --out /wheels
+WORKDIR /rust
+COPY rust/ ./
+RUN cargo build --release --locked
 
 # Bambu Studio 02.09.02.62 (AGPL-3.0, github.com/bambulab/BambuStudio), unpacked by the LinuxServer.io project.
 FROM --platform=linux/amd64 linuxserver/bambustudio@sha256:249ce317403dae972aa567d92472ab04dae87e057cfbe62c6d8b262e08ba72c1 AS studio-amd64
@@ -39,7 +42,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-venv ca-certificates openssl ffmpeg tini libstdc++6 libatomic1 \
       fontconfig fonts-dejavu-core fonts-dancingscript fonts-comfortaa fonts-lobster fonts-open-sans \
-      $([ "$TARGETARCH" = amd64 ] && echo libgtk-3-0t64 libwebkit2gtk-4.1-0 libgl1 libegl1 libsecret-1-0 libhwy1t64 \
+      $([ "$TARGETARCH" = amd64 ] && echo libgtk-3-0t64 libsm6 libxi6 libxfixes3 libxrender1 libxkbcommon0 libwebkit2gtk-4.1-0 libgl1 libegl1 libsecret-1-0 libhwy1t64 \
         libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 libgstreamer-gl1.0-0) \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
@@ -54,6 +57,7 @@ RUN python3 -m venv /opt/blender-link && /opt/blender-link/bin/pip install --no-
 COPY . .
 RUN [ "$TARGETARCH" != amd64 ] || ln -s /app/docker/bambu-studio /usr/local/bin/bambu-studio
 COPY --from=web /out web/
+COPY --from=native /rust/target/release/studio3d-engine rust/target/release/
 RUN mkdir -p /data/config /data/work && chown -R ubuntu:ubuntu /data
 USER ubuntu
 ENV HOME=/home/ubuntu \

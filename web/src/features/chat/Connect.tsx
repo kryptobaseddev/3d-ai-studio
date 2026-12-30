@@ -13,8 +13,10 @@ const SERVICES = {
 type Service = keyof typeof SERVICES;
 
 const State = z.object({ connected: z.boolean(), needs: z.string().nullish() });
-export const status = load("/api/maker/status", z.object({ claude: State, meshy: State, blender: State }));
+const Engine = z.object({ ready: z.boolean(), possible: z.boolean(), version: z.string().nullable(), state: z.string(), text: z.string() });
+export const status = load("/api/maker/status", z.object({ claude: State, meshy: State, blender: State.extend({ engine: Engine, app: z.boolean() }) }));
 const Tested = z.object({ ok: z.boolean(), text: z.string(), model: z.string().optional() });
+const Said = z.object({ said: Tested.optional() });
 
 /** Asks the service itself, for free. "Connected" is only ever said by this. */
 function useTest(service: Service | "blender", on: boolean) {
@@ -47,19 +49,42 @@ export function Connect({ only, done }: { only?: Service; done?: () => void }) {
     <section className="card">
       <h2>Design help</h2>
       {(Object.keys(SERVICES) as Service[]).map((s) => <One key={s + data[s].connected} s={s} on={data[s].connected} reload={reload} />)}
-      <Blender on={data.blender.connected} reload={reload} />
+      <Modeller engine={data.blender.engine} reload={reload} />
+      {(data.blender.app || data.blender.connected) && <Blender on={data.blender.connected} reload={reload} />}
     </section>
   );
 }
 
-function Blender({ on, reload }: { on: boolean; reload: () => Promise<void> }) {
-  const test = useTest("blender", on);
-  const turn = useAction(async (v: boolean) => { await api("/api/maker/blender", { on: v }); await reload(); if (v) await test.refetch(); });
+/** Blender without its window. The app fetches it and sets it up. */
+function Modeller({ engine, reload }: { engine: z.infer<typeof Engine>; reload: () => Promise<void> }) {
+  const going = engine.state === "working";
+  const set = useAction(async (on: boolean) => { await api("/api/maker/engine", { on }); await reload(); });
+  useQuery({ ...status, refetchInterval: 1500, enabled: going });
+  if (!engine.possible) return null;
   return (
     <div className="stack">
-      <Switch label="Blender" checked={on} onChange={(v) => void turn.run(v)} />
-      {on && <Health test={test} />}
-      {on && test.data?.ok === false && <div className="row"><Button busy={test.isFetching} onClick={() => void test.refetch()}>Test again</Button><Out href="https://www.mcp-for-blender.com">Get the add-on</Out></div>}
+      <div className="switch"><span><b>Blender</b>
+        {going ? <small className="health" role="status"><CircleNotch className="spin" size={18} aria-hidden />{engine.text}</small>
+          : engine.ready ? <small className="health good" role="status"><CheckCircle size={18} weight="fill" aria-hidden />{`Ready, Blender ${engine.version}`}</small>
+          : engine.state === "failed" ? <small className="health bad" role="status"><WarningCircle size={18} weight="fill" aria-hidden />{engine.text}</small>
+          : <small className="soft">Free, uses about 1 GB</small>}</span>
+        {!going && (engine.ready ? <Button kind="quiet" busy={set.busy} onClick={() => void set.run(false)}>Remove</Button>
+          : <Button busy={set.busy} onClick={() => void set.run(true)}>{engine.state === "failed" ? "Try again" : "Set up"}</Button>)}</div>
+      <ErrorNote>{set.error}</ErrorNote>
+    </div>
+  );
+}
+
+/** The person's own Blender, with its window open. Switching this on puts the add-on in by itself. */
+function Blender({ on, reload }: { on: boolean; reload: () => Promise<void> }) {
+  const test = useTest("blender", on);
+  const [said, setSaid] = useState<z.infer<typeof Tested>>();
+  const turn = useAction(async (v: boolean) => { setSaid(undefined); setSaid(Said.parse(await api("/api/maker/blender", { on: v })).said); await reload(); if (v) await test.refetch(); });
+  return (
+    <div className="stack">
+      <Switch label="Work in my open Blender" help="Claude can also change what is open in your own Blender. The app adds what Blender needs, and asks you before the first change." checked={on} onChange={(v) => void turn.run(v)} />
+      {turn.busy ? <small className="health" role="status"><CircleNotch className="spin" size={18} aria-hidden />Setting up</small> : on ? <Health test={test} /> : said && !said.ok && <small className="health bad" role="status"><WarningCircle size={18} weight="fill" aria-hidden />{said.text}</small>}
+      {on && test.data?.ok === false && <div className="row"><Button busy={test.isFetching} onClick={() => void test.refetch()}>Test again</Button></div>}
       <ErrorNote>{turn.error}</ErrorNote>
     </div>
   );

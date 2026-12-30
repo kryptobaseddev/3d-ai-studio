@@ -9,6 +9,8 @@ import json
 import os
 import re
 
+from ..easy import about
+
 SCREENS = {"prints": "My prints, the list of every print made ready", "printers": "the Printers screen", "printing": "the Printing screen, with what "
            "every printer is doing now", "spools": "the Filament screen, with every spool and printer slot", "designs": "the list of ready-made designs",
            "find": "the search for models on other sites", "settings": "Settings"}
@@ -27,10 +29,11 @@ def plan(out: str, job: str) -> dict:
 def _print(out: str, job: str) -> str:
     p = plan(out, job)
     s = p["slice"]
-    about = {"job": job, **{k: p[k] for k in ("name", "printer", "material", "goal", "size_mm", "issues") if p.get(k)},
+    said = about.read(os.path.join(out, job), p)
+    facts = {"job": job, **{k: p[k] for k in ("printer", "material", "goal", "size_mm", "issues") if p.get(k)}, **{k: v for k, v in said.items() if v},
              "changed_settings": {k: v for k, v in (p.get("changes") or {}).items() if v},
              "sliced": {k: s[k] for k in ("print_time", "filament_g") if s.get(k) is not None} if s.get("sliced") else f"no: {s.get('reason')}"}
-    return "a print that is ready, " + json.dumps(about)
+    return "a print that is ready, " + json.dumps(facts)
 
 
 def looking(out: str, at) -> str | None:

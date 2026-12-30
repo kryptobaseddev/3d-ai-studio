@@ -141,7 +141,7 @@ def test_swap_is_noticed_and_never_charged_to_the_old_spool():
     store.add({"material": "PETG", "color": "#000080"})
     r = store.sync("H3C", h3c({0: tray(0, "PETG", "FFFFFFFF")}))
     assert r["which_spool_is_in"] == ["Slot 1"]
-    assert store.overview()["printers"][0]["slots"][0]["maybe"] == [1, 2]       # nearest colour first
+    assert store.overview()["printers"][0]["slots"][0]["maybe"] == [1, 2]       # nearest color first
     assert "warning" not in store.place(1, "H3C", "Slot 1")
     assert store.sync("H3C", h3c({0: tray(0, "PETG", "FFFFFFFF")}))["which_spool_is_in"] == []
     assert store.sync("H3C", h3c({0: tray(0, "PETG", "000080FF")}))["which_spool_is_in"] == ["Slot 1"]
@@ -228,7 +228,7 @@ def white_petg(left=1000):
 def test_our_own_print_is_counted_once_when_it_ends():
     s = white_petg()
     run("FINISH")                                       # what the printer still says from last time
-    track.expect("H3C", "hook", "32:0", 40)
+    track.expect("H3C", "hook", [{"slot": "32:0", "grams": 40}])
     run("FINISH"), run("PREPARE"), run("RUNNING", pct=50)
     assert store.get(s)["left_g"] == 1000
     run("FINISH", pct=100), run("FINISH", pct=100)
@@ -237,14 +237,14 @@ def test_our_own_print_is_counted_once_when_it_ends():
 
 def test_a_stopped_print_counts_only_what_was_printed():
     s = white_petg()
-    track.expect("H3C", "hook", "32:0", 40)
+    track.expect("H3C", "hook", [{"slot": "32:0", "grams": 40}])
     run("RUNNING", pct=25), run("FAILED", pct=25)
     assert store.get(s)["left_g"] == 990
 
 
 def test_print_from_elsewhere_asks_instead_of_guessing():
     s = white_petg()
-    track.expect("H3C", "never-started", "32:0", 500)
+    track.expect("H3C", "never-started", [{"slot": "32:0", "grams": 500}])
     run("RUNNING", "benchy", 10), run("FINISH", "benchy", 100)
     q = track.questions()
     assert (q[0]["title"], q[0]["spools"], q[0]["done"]) == ("benchy", [s], 1) and store.get(s)["left_g"] == 1000
@@ -470,6 +470,6 @@ def test_getting_ready_uses_nothing():
     s = white_petg()
     run("PREPARE", "tag", 55), run("RUNNING", "tag", 60, ("32:2",)), run("FINISH", "tag", 100, ())
     assert track.questions() == [] and store.get(s)["left_g"] == 1000
-    track.expect("H3C", "hook", "32:0", 40)
+    track.expect("H3C", "hook", [{"slot": "32:0", "grams": 40}])
     run("PREPARE", pct=55), run("FAILED", pct=55)
     assert store.get(s)["left_g"] == 1000

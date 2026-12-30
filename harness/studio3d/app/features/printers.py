@@ -188,7 +188,7 @@ FEATURE = Feature("printers", {
          {"printer": text(), "action": one_of(printer.CONTROLS),
           "value": text(". ".join(f"{k}: {v}" for k, v in printer.CONTROLS.items() if v))},
          ("printer", "action"), "careful"),
-    Tool("printer_set_slot", "Tell a printer which generic filament and colour is in a slot. Only when the person said what is in it.",
+    Tool("printer_set_slot", "Tell a printer which generic filament and color is in a slot. Only when the person said what is in it.",
          _t_slot, {"printer": text(), "unit": whole("from printer_status filaments"), "slot": whole(),
                    "material": one_of(sorted(printer.FILAMENT_IDS)), "color": text("#rrggbb")},
          ("printer", "unit", "slot", "material", "color")),

@@ -75,14 +75,14 @@ def _check(call: Call, file: str, slice: bool = False, pieces: int = 1) -> dict:
 
 
 FEATURE = Feature("knowledge", {}, tools=[
-    Tool("list_skills", "List the guides: print-readiness rules, how to write model scripts, 3D modelling foundations, printer setup.",
+    Tool("list_skills", "List the guides: print-readiness rules, how to write model scripts, 3D modeling foundations, printer setup.",
          lambda call: _list("skills"), kind="read"),
     Tool("load_skill", "Read one guide. Read cad-authoring before writing a script for build_model.", lambda call, id: _read("skills", id),
          {"id": text()}, ("id",), "read"),
     Tool("list_agents", "List specialist roles (spec analyst, model author, checker, critic) whose instructions you can give to a helper agent.",
          lambda call: _list("agents"), kind="read"),
     Tool("load_agent", "Read one specialist role's full instructions.", lambda call, id: _read("agents", id), {"id": text()}, ("id",), "read"),
-    Tool("look_up", "Search the printing and modelling rules: wall sizes, clearances for fits, script recipes, errors and their fixes.",
+    Tool("look_up", "Search the printing and modeling rules: wall sizes, clearances for fits, script recipes, errors and their fixes.",
          _look_up, {"question": text(), "count": whole(minimum=1, maximum=10)}, ("question",), "read"),
     Tool("design_reference", "Proportions, silhouette cues and a script recipe for a subject such as an animal or figure, in a style. "
          "Without a subject, lists the subjects and styles.", _reference, {"subject": text(), "style": text()}, kind="read"),
