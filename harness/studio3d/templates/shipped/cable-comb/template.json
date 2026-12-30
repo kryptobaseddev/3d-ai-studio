@@ -54,7 +54,7 @@
   {
    "name": "color",
    "type": "color",
-   "label": "Colour",
+   "label": "Color",
    "default": "#212529"
   }
  ],

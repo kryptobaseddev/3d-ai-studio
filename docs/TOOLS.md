@@ -10,7 +10,7 @@
 ./bin/studio3d tools make --change tea-hinged-box --params '{"height": 40}'
 ```
 
-Each design gets an STL (all pieces laid out on the plate), one STL per piece, a colour 3MF for Bambu Studio, a GLB and a picture.
+Each design gets an STL (all pieces laid out on the plate), one STL per piece, a color 3MF for Bambu Studio, a GLB and a picture.
 
 ## Templates
 
@@ -106,7 +106,7 @@ The last column names the STL Buddy tools whose job each one does. The code and 
 | Tool | What it does | Covers |
 |---|---|---|
 | `picture_keychain` | A picture as a keychain. | Keychain Maker, Photo to Charm |
-| `charm` | A small picture charm for a bracelet, zip or shoe. | Photo to Charm |
+| `charm` | A small picture charm for a bracelet, zipper or shoe. | Photo to Charm |
 | `picture_ornament` | A picture as a hanging ornament. | Christmas Ornament Maker |
 | `earrings` | A matching pair, one mirrored. | Earring Maker |
 | `magnet` | A picture with a hole on the back for a round magnet. | Magnet Maker, Image to Badge Reel |
@@ -125,9 +125,9 @@ The last column names the STL Buddy tools whose job each one does. The code and 
 | `lithophane` | A photo that appears when light shines through it. | Lithophane Maker, Image to Lampshade, Lithophane Card Builder |
 | `filament_art` | A shaded picture made by stacking thin layers of a few filaments. | Filament Art Factory, Lithophane Maker |
 | `cookie_cutter` | A cutter in any shape, with an optional stamp for the details. | Cookie Cutter Factory |
-| `stained_glass` | A picture as coloured see-through panes with dark lines between them. | Photo to Stained Glass |
+| `stained_glass` | A picture as colored see-through panes with dark lines between them. | Photo to Stained Glass |
 | `papel_picado` | A picture or words cut out of a thin banner with a scalloped edge. | Photo to Papel Picado |
-| `svg_to_model` | Gives a flat drawing or logo thickness, keeping its colours. | SVG to STL |
+| `svg_to_model` | Gives a flat drawing or logo thickness, keeping its colors. | SVG to STL |
 | `picture_to_model` | Turns a drawing or logo into a raised model. For a full 3D figure from a photo, use the Make screen. | Image to STL |
 
 ### Home and storage
@@ -199,14 +199,14 @@ The last column names the STL Buddy tools whose job each one does. The code and 
 | `mold` | A two-part mold around your model for casting soap, wax, plaster or silicone. | Mold Maker |
 | `flat_base` | Slices the bottom flat so a model stands up, and can add dangling legs to sit on a shelf. | Shelf Sitter Maker |
 | `make_flexi` | Cuts joints into a long, flat-bottomed model so it wiggles. | Flexi Cutter |
-| `split_colors` | Turns a painted 3MF into one solid part for each colour. | Color Splitter |
+| `split_colors` | Turns a painted 3MF into one solid part for each color. | Color Splitter |
 
 ### Sell your prints
 
 | Tool | What it does | Covers |
 |---|---|---|
 | `print_cost` | What a print really costs you, and what to charge. | 3D Print Cost Calculator |
-| `shop_profit` | What you keep from an online sale after fees, postage and costs. | Etsy Profit Calculator |
+| `shop_profit` | What you keep from an online sale after fees, shipping and costs. | Etsy Profit Calculator |
 | `sales_plan` | How many prints to sell each week to reach a goal, and if your printers can keep up. | Business Planner |
 | `listing_text` | A title, tags and description for a shop listing, within Etsy's limits. | Etsy Listing Generator |
 | `listing_photo` | Cleans up a product photo: square, brighter, with a plain background if you like. | Listing Photo Enhancer |
@@ -218,4 +218,4 @@ STL Buddy's Image Creator draws a picture from words, which needs a paid image s
 ## Not tested yet
 
 Nothing here has been printed. Fits are checked in the computer: threads turn, hinges close, drawers slide, the maze has a way out. The default gaps
-suit a tuned 0.4 mm nozzle, and most tools have a gap setting. The colour 3MF has not been opened in Bambu Studio.
+suit a tuned 0.4 mm nozzle, and most tools have a gap setting. The color 3MF has not been opened in Bambu Studio.

@@ -28,10 +28,10 @@ def print_cost(p):
     parts, total = _cost(p)
     m = lambda v: f"{p.currency}{v:,.2f}"
     return {"result": [{"label": k, "value": m(v)} for k, v in parts.items()] + [{"label": "Cost", "value": m(total), "main": True}, {"label": f"Price for {p.margin:g}% profit", "value": m(total / (1 - p.margin / 100)), "main": True}],
-            "numbers": {"cost": round(total, 2), "price": round(total / (1 - p.margin / 100), 2)}, "notes": ["Shop fees and postage are not included. The Shop profit tool adds them."]}
+            "numbers": {"cost": round(total, 2), "price": round(total / (1 - p.margin / 100), 2)}, "notes": ["Shop fees and shipping are not included. The Shop profit tool adds them."]}
 
 
-@tool("shop_profit", "Shop profit", "sell", "What you keep from an online sale after fees, postage and costs.",
+@tool("shop_profit", "Shop profit", "sell", "What you keep from an online sale after fees, shipping and costs.",
       [num("price", "Sale price", 25, .2, 100000, None), num("shipping_paid", "Postage the buyer pays", 5, 0, 10000, None), num("cost", "Cost to make it", 8, 0, 100000, None), num("shipping_cost", "Postage you pay", 5, 0, 10000, None),
        num("listing_fee", "Listing fee", .20, 0, 100, None, step=.01, advanced=True), num("sale_fee", "Sale fee", 6.5, 0, 50, "%", advanced=True, step=.1), num("pay_fee", "Payment fee", 3, 0, 50, "%", advanced=True, step=.1), num("pay_fixed", "Payment fee, fixed part", .25, 0, 100, None, step=.01, advanced=True), num("ads", "Advertising fee", 0, 0, 50, "%", help="Etsy takes 12 or 15% when its own off-site ad makes the sale.", advanced=True), num("target", "Profit you want", 30, 0, 80, "%"), CUR],
       "etsy fees calculator margin break even", ("Etsy Profit Calculator",), "answer")
@@ -86,11 +86,11 @@ def listing_text(p):
     desc = "\n\n".join(x for x in (f"{cap(p.item.strip())}, 3D printed to order.", "Why you'll like it:\n" + "\n".join(f"- {cap(f)}" for f in feats) if feats else "", ("A good gift for " + (", ".join(who[:-1]) + " and " + who[-1] if len(who) > 1 else who[0]) + ".") if who else "",
                                    "\n".join(x for x in (f"Size: {p.size}" if p.size else "", f"Material: {p.material}" if p.material else "") if x), "Fine layer lines are a normal part of 3D printing. Keep it out of hot cars and direct sun.") if x)
     return {"result": [{"label": "Title", "value": title}, {"label": "Tags", "value": ", ".join(tags[:13])}, {"label": "Description", "value": desc}], "numbers": {"title_length": len(title), "tags": tags[:13]},
-            "notes": ["Say in the listing if you did not design the model yourself, and check that its licence allows selling prints.", "Ask the assistant to rewrite this in your own voice."]}
+            "notes": ["Say in the listing if you did not design the model yourself, and check that its license allows selling prints.", "Ask the assistant to rewrite this in your own voice."]}
 
 
 @tool("listing_photo", "Listing photo", "sell", "Cleans up a product photo: square, brighter, with a plain background if you like.",
-      [upload("image", "image", "Photo"), pick("background", "Background", "keep", [("keep", "Keep it"), ("plain", "Plain colour")]), color("background_color", "Background colour", "#f4f1ea", show_if={"background": ["plain"]}), num("brightness", "Brightness", 100, 50, 160, "%", step=5), num("space", "Space around it", 12, 0, 40, "%", step=1, show_if={"background": ["plain"]}), whole("pixels", "Picture size", 2000, 500, 3000)],
+      [upload("image", "image", "Photo"), pick("background", "Background", "keep", [("keep", "Keep it"), ("plain", "Plain color")]), color("background_color", "Background color", "#f4f1ea", show_if={"background": ["plain"]}), num("brightness", "Brightness", 100, 50, 160, "%", step=5), num("space", "Space around it", 12, 0, 40, "%", step=1, show_if={"background": ["plain"]}), whole("pixels", "Picture size", 2000, 500, 3000)],
       "product mockup enhance background etsy", ("Listing Photo Enhancer",), "answer")
 def listing_photo(p):
     import numpy as np
@@ -117,4 +117,4 @@ def listing_photo(p):
     else:
         out = ImageOps.fit(rgb, (n, n), Image.LANCZOS)
     out = out.filter(ImageFilter.UnsharpMask(2, 60, 3))
-    return {"photo": out, "result": [{"label": "Size", "value": f"{n} x {n} pixels"}], "notes": ["Buyers should see the real thing, so check that the colours still match your print."]}
+    return {"photo": out, "result": [{"label": "Size", "value": f"{n} x {n} pixels"}], "notes": ["Buyers should see the real thing, so check that the colors still match your print."]}
