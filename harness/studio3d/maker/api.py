@@ -26,7 +26,7 @@ import shutil
 from urllib.parse import unquote
 
 from .. import origin
-from . import asks, engines, keys, prompt, tools
+from . import asks, engines, keys, measure, prompt, shape, tools
 from .room import Room
 
 FILE = re.compile(r"v\d+/(model\.stl|model\.glb|color\.3mf|preview\.png|views\.png)|seen/[0-9a-f]{40}\.(png|jpg|webp)")
