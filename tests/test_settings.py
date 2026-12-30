@@ -153,6 +153,8 @@ def test_bambus_own_filament_uses_bambus_own_profile():
     assert brands.in_slot("H3C", {"material": "PLA", "filament_id": "GFA20"}) == "Bambu PLA Palette"
     assert brands.in_slot("H3C", {"material": "PLA", "filament_id": "GFL99"}) is None
     assert brands.in_slot("H3C", {"material": "PETG", "filament_id": "GFG99"}, {"brand": "SUNLU", "line": "PETG", "name": "Ceramic"}) == "SUNLU PETG"
+    assert brands.in_slot("H3C", {"material": "PETG"}, {"id": 2, "brand": "SUNLU", "line": None}) == "SUNLU PETG"
+    assert brands.same("Acme PLA, spool 7", "Acme PLA") and not brands.same("SUNLU PETG", "SUNLU PLA")
     boxed = {"id": 3, "brand": "Bambu Lab", "line": "PLA Palette", "label": {"nozzle": [{"speed": None, "c": [190, 230]}]}}
     assert brands.in_slot("H3C", {"material": "PLA"}, boxed) == "Bambu PLA Palette"
     assert settings.build("a1", "PLA", "everyday", "Bambu Lab")["filament"]["inherits"].startswith("Bambu PLA Basic @BBL A1")

@@ -335,3 +335,16 @@ def test_mcp_lists_easy_tools_and_none_of_them_starts_a_print():
     actions = next(t for t in a["result"]["tools"] if t["name"] == "printer_control")["inputSchema"]["properties"]["action"]["enum"]
     assert not {"approve", "start", "request-print"} & set(actions)
     assert "makerworld.com" in b["result"]["content"][0]["text"]
+
+
+def test_letters_standing_on_a_plate_are_not_an_overhang(tmp_path):
+    plate, a, b = (trimesh.creation.box(e) for e in ((60, 16, 2.6), (6, 8, 1), (6, 8, 1)))
+    plate.apply_translation([0, 0, 1.3])
+    a.apply_translation([-10, 0, 3.1])
+    b.apply_translation([10, 0, 3.1])
+    path = str(tmp_path / "tag.stl")
+    trimesh.util.concatenate([plate, a, b]).export(path)
+    plan = pipeline.prepare(path, "h3c", "PETG", out=str(tmp_path), do_slice=False)
+    assert not plan["warnings"] and not any("overhang" in n for n in plan["notes"])
+    apart = trimesh.util.concatenate([plate, a.copy().apply_translation([0, 0, 5])])
+    assert fins.joined(apart).body_count == 2                     # a real gap stays one
