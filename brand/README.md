@@ -6,7 +6,8 @@ Open [the guide](index.html) in a browser; it works offline. It includes a model
 
 - [Nozzle B](identity/mark.svg) is the master. Use [ink](identity/mark-ink.svg) or [white](identity/mark-white.svg) for one-color work. Preserve the gap under the nozzle.
 - Use the [light](identity/lockup-on-light.svg) or [dark](identity/lockup-on-dark.svg) signature. Both include the outlined wordmark. The app gets its name and tagline from `harness/studio3d/app/brand.json`.
-- The app's [icons](../web/public/) include an optically adjusted 16 px favicon, a three-size ICO, an SVG tile, an opaque Apple icon and regular and maskable PWA icons.
+- The app's [icons](../web/public/) include an optically adjusted 16 px favicon, a three-size ICO, an SVG tile, an opaque Apple icon and regular, maskable and one-color PWA icons.
+- [Share picture](social/share.html) is the source of what a shared link shows: `web/public/share.jpg` for the app and [github.jpg](social/github.jpg) for this repository's social preview, which is set by hand in GitHub's settings.
 - [Nozzle B STL](print/nozzle-b.stl) is one closed solid. Import in millimeters at 50.5 × 54 × 3. Its [render](print/nozzle-b.jpg) illustrates the design. Check the slicer preview for the intended material and printer. No physical print was tested.
 
 ## Implementation

@@ -3,17 +3,17 @@ from __future__ import annotations
 
 import glob
 import json
-import mimetypes
 import os
 import shutil
 import time
 from urllib.parse import unquote
 
-from ... import origin
+from ... import origin, rust
 from ...easy import about, brands, fins, pipeline, printer, settings, sources
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, number, one_of, text, whole, yes
 
+TYPES = {"stl": "model/stl", "glb": "model/gltf-binary", "3mf": "model/3mf", "zip": "application/zip", "png": "image/png", "jpg": "image/jpeg"}
 JOB_FILES = {"print.stl", "part.stl", "fins.stl", "print.glb", "plate.3mf", "print.gcode.3mf", "bambu-settings.zip", "preview.png", "camera.jpg"}
 
 
@@ -32,6 +32,13 @@ def _jobs(req: Request) -> dict:
 
 
 def _all_jobs(out: str) -> list[dict]:
+    jobs = listed(out)
+    return listed.python(out) if jobs is None else jobs
+
+
+@rust.either
+def listed(out: str) -> list[dict] | None:
+    """Rust answers None when one was made with a template from the library, which only Python can look up so far."""
     jobs = []
     with os.scandir(out) as it:
         for e in it:
@@ -131,7 +138,7 @@ def _file(req: Request) -> Response:
     except (ValueError, FileNotFoundError):
         return Response(b'{"error": "not found"}', "application/json", 404)
     show = name.endswith((".png", ".jpg")) or "view" in req.query
-    return Response(body, mimetypes.guess_type(name)[0] or "application/octet-stream",
+    return Response(body, TYPES[name.rpartition(".")[2]],
                     headers={} if show else {"Content-Disposition": f'attachment; filename="{job}-{name}"'})
 
 
