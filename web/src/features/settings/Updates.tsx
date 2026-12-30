@@ -1,5 +1,6 @@
-import { ArrowClockwise, ArrowSquareOut, CheckCircle, CircleNotch, Copy, DownloadSimple } from "@phosphor-icons/react";
+import { ArrowClockwise, CheckCircle, CircleNotch, Copy, DownloadSimple } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { brand, call, load } from "../../lib/api";
@@ -55,8 +56,8 @@ export function Updates() {
         <div className="row">
           {fresh && (data.button || !data.changes ? <Button kind="main" icon={<DownloadSimple size={20} />} busy={install.busy} onClick={() => void install.run()}>{failed ? "Try again" : "Update"}</Button>
             : <Button kind="main" onClick={() => setHow(true)}>How to update</Button>)}
-          {fresh && data.changes && <a className="btn plain" href={data.changes} target="_blank" rel="noreferrer"><ArrowSquareOut size={20} aria-hidden /><span>What changed</span></a>}
           {!fresh && <Button icon={<ArrowClockwise size={20} />} busy={check.busy} onClick={() => void check.run()}>Check now</Button>}
+          <Link to="/whats-new" className="btn plain"><span>What's new</span></Link>
         </div>
       </>}
       {how && data.changes && <How repo={data.changes.split("/compare/")[0]!} onClose={() => setHow(false)} />}

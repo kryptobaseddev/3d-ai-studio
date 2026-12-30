@@ -90,6 +90,41 @@ def is_newer(new: dict, old: dict) -> bool:
     return not (a and b) or a > b
 
 
+# ---- what changed
+
+RAW = "https://raw.githubusercontent.com"
+MOST_NOTES = 256 << 10
+
+
+def releases(text: str) -> list[dict]:
+    """CHANGELOG.md as data. Lines written any other way are left out: a newer version's file comes from the internet."""
+    found: list[dict] = []
+    for line in text.splitlines():
+        if m := re.fullmatch(r"## (\d{4}-\d\d-\d\d) (\d\d:\d\d) (.+)", line):
+            found.append({"at": f"{m[1]}T{m[2]}:00Z", "title": m[3].strip(), "items": []})
+        elif found and (m := re.fullmatch(r"- (New|Better|Fixed): (?:\*\*(.+?)\*\* ?)?(.*)", line)):
+            found[-1]["items"].append({"kind": m[1].lower(), "name": m[2], "text": m[3].strip()})
+    return [r for r in found if _time(r["at"]) and r["items"]]
+
+
+def _ours() -> list[dict]:
+    try:
+        with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+            return releases(f.read())
+    except (OSError, ValueError):
+        return []
+
+
+def _theirs(new: dict) -> list[dict]:
+    """The list as it is in exactly the version that is on offer."""
+    repo = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?", new.get("source") or "")
+    if not repo or not re.fullmatch(r"[0-9a-f]{40}", new["revision"]):
+        raise ValueError("no address for its changes")
+    r = urllib.request.Request(f"{RAW}/{repo[1]}/{new['revision']}/CHANGELOG.md", headers={"User-Agent": "update-check"})
+    with urllib.request.urlopen(r, timeout=8) as x:
+        return releases(x.read(MOST_NOTES).decode("utf-8", "replace"))
+
+
 # ---- the helper
 
 def helper(word: str = "status") -> dict | None:
@@ -132,6 +167,7 @@ class Updates:
         self.problem: str | None = None
         self.state, self.why, self.stop = "idle", None, threading.Event()
         self.back: str | None = None          # the backup it goes back to; None for an update
+        self.notes: tuple[str, list[dict]] = ("", [])           # the newer version's changes, by its commit
 
     def look(self) -> None:
         with self.looking:
@@ -141,6 +177,19 @@ class Updates:
                 print(f"looking for a newer version failed: {e}", file=sys.stderr)
                 self.problem = "Couldn't ask for the newest version. Try again later."
             self.checked = time.time()
+
+    def changes(self) -> dict:
+        """Every version and what it brought. Asked for only when someone wants to read it, so it never holds up looking or updating."""
+        new, ours = self.new if is_newer(self.new, here()) else None, _ours()
+        if new and self.notes[0] != new["revision"]:
+            try:
+                self.notes = new["revision"], _theirs(new)
+            except (OSError, ValueError) as e:
+                print(f"reading what the newer version changes failed: {e}", file=sys.stderr)
+        read = bool(new) and self.notes[0] == new["revision"]
+        known = {r["at"] for r in ours}
+        return {"update": ("read" if read else "unread") if new else None,
+                "coming": [r for r in self.notes[1] if r["at"] not in known] if read else [], "releases": ours}
 
     def every(self) -> None:
         time.sleep(20)                       # the app's own start comes first
@@ -238,6 +287,10 @@ def _show(req: Request) -> dict:
     return _it.show()
 
 
+def _changes(req: Request) -> dict:
+    return _it.changes()
+
+
 def _check(req: Request) -> dict:
     _it.look()
     return _it.show()
@@ -261,15 +314,16 @@ def _start(app) -> None:
 
 def _t_status(call) -> dict:
     s = _it.show()
-    return {k: s[k] for k in ("here", "new", "changes", "checked", "problem", "state")} | {"to_update": f"An admin presses Update at {call.page('/settings')}. There is no tool for it."}
+    return {k: s[k] for k in ("here", "new", "changes", "checked", "problem", "state")} | {"brings": _it.changes()["coming"], "to_update": f"An admin presses Update at {call.page('/settings')}. There is no tool for it."}
 
 
 # Installing has no private route and no tool: only an admin at the page may replace the app.
 FEATURE = Feature("updates", {
     "GET /api/updates": _show,
+    "GET /api/updates/changes": _changes,
     "POST /api/updates/check": _check,
     "POST /api/updates/install": _install,
     "POST /api/updates/cancel": _cancel,
 }, start=_start, tools=[
-    Tool("app_version", "Which version of this app runs, and if there is a newer one. Installing it is a button only an admin can press.", _t_status, kind="read", needs="admin"),
+    Tool("app_version", "Which version of this app runs, if there is a newer one, and what that brings. Installing it is a button only an admin can press.", _t_status, kind="read", needs="admin"),
 ])
