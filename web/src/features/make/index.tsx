@@ -15,7 +15,7 @@ const IDEAS = ["A hook for headphones that clips on a 25 mm desk", "A box for 40
 function Make() {
   const chat = useChat();
   const { query } = useRoute();
-  const { data: status } = useApi<Status>("/api/maker/status");
+  const { data: status, error: statusError, reload } = useApi<Status>("/api/maker/status");
   const [text, setText] = useState(query.get("say") ?? "");
   const models = chat.items.filter((i): i is Item & { type: "model" } => i.type === "model");
   const latest = models.at(-1);
@@ -24,7 +24,8 @@ function Make() {
   const empty = chat.items.length === 0;
   useEffect(() => { if (query.has("say")) go("/", true); }, [query]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [chat.items.length, chat.busy]);
-  const off = status && !status.claude.connected;
+  const off = !!status && !status.claude.connected;
+  if (empty && !status && !statusError) return null;
 
   const composer = <Composer text={text} setText={setText} chat={chat} disabled={!!off} />;
   if (empty) return (
@@ -32,9 +33,9 @@ function Make() {
       <h1>What should we make?</h1>
       <p className="soft">Describe it, or add a photo or sketch. You get a model you can turn, tweak and print.</p>
       <Asks />
-      {off && <Connect />}
-      {composer}
+      {off ? <Connect only="claude" done={reload} /> : composer}
       {!off && <ul className="ideas">{IDEAS.map((i) => <li key={i}><button type="button" onClick={() => setText(i)}>{i}</button></li>)}</ul>}
+      {off && <p className="soft">No key? <A to="/tools">Tools</A> and <A to="/prints">Prints</A> work without one.</p>}
       <History open={chat.open} />
     </div>
   );
@@ -144,4 +145,4 @@ function Sliders({ params, chat }: { params: Param[]; chat: Chat }) {
   );
 }
 
-export default { id: "make", title: "Make", path: "/", icon: ChatCircleDots, order: 1, Screen: Make, Settings: Connect } satisfies Feature;
+export default { id: "make", title: "Make", path: "/", icon: ChatCircleDots, order: 1, Screen: Make, Settings: () => <Connect /> } satisfies Feature;

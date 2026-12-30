@@ -53,7 +53,9 @@ benchmark. A static React + three.js app previews results.
     `list_agents`/`load_agent`, `studio3d_reference`/`styles`/`subjects`. The entry-point
     skills tell the agent to `load_skill`/`load_agent` from here. Smoke-test:
     `python3 ~/.claude/skills/plugin-creator/scripts/smoke_test_mcp.py … python3 mcp/server.py`.
-- `web/` — React 19 + Vite 8 + three.js viewer (versions are pinned & coupled:
+- `harness/studio3d/app/` — the web app's server: sign-in, API, `/mcp`. One module per area in `features/`. Contract and
+  rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
+- `web/` — React 19 + Vite 8 + three.js screens, one folder per area in `src/features/` (versions are pinned & coupled:
   fiber@9 needs react ≥19 <19.3 — do not bump react past 19.2 without bumping the quad)
 - `examples/` — print-safe DSL scripts (also used as test fixtures)
 - `tests/test_studio3d.py` — pytest end-to-end
@@ -74,7 +76,7 @@ PYTHONPATH=harness ./.venv/bin/python -m pytest tests -q     # tests (64)
 ./bin/studio3d profile add --name my-a1 --printer "Bambu Lab A1" --ams true --colors "#000,#fff"
 ./bin/studio3d import some.stl --name thing                   # import to modify
 ./bin/studio3d history --bundle clip                          # change history
-cd web && npm install && npm run dev                          # live viewer (port 5173)
+cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # the app (port 8765)
 ```
 
 ## CLI commands
@@ -118,5 +120,5 @@ does this blind. **A model that validates can still miss intent — always look.
   by 0.01mm. Don't "fix" by disabling validation.
 - STL loses vertex sharing (triangle soup) → looks non-watertight on reload; always
   `merge_vertices()` after loading STL, or hand meshes around as PLY/GLB.
-- The web app's `output/manifest.json` is **our** schema, not Vite's build manifest.
+- `output/manifest.json` is **our** schema, not Vite's build manifest.
 - CLI emits one JSON object on stdout (logs → stderr) so agents can parse results.
