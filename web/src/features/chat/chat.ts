@@ -2,6 +2,7 @@ import type { ContentPart } from "@tanstack/ai";
 import { fetchServerSentEvents, useChat as useTanStackChat, type UIMessage } from "@tanstack/ai-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { z } from "zod";
 import { api, ApiError } from "../../lib/api";
 import type { Licence } from "../find/types";
 import type { Param as Setting } from "../tools/catalog";
@@ -55,6 +56,16 @@ function cards(news: News[]): Item[] {
 
 const inputs = (p: { input?: unknown; arguments: string }): unknown => { if (p.input !== undefined) return p.input; try { return JSON.parse(p.arguments); } catch { return undefined; } };
 
+const Pages = z.object({ results: z.array(z.object({ site: z.string(), title: z.string(), creator: z.string().nullable(), page: z.string().startsWith("https://") })) });
+/** What a site search answered. It is kept as text, sometimes inside a part. */
+function pages(content: unknown): z.infer<typeof Pages>["results"] {
+  try {
+    const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((c: { content?: string }) => c.content ?? "").join("") : content;
+    const r = Pages.safeParse(typeof text === "string" ? JSON.parse(text) : text);
+    return r.success ? r.data.results : [];
+  } catch { return []; }
+}
+
 /** The words and the cards, in the order they happened. */
 export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
   const calls = new Set(messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-call" ? [p.id] : []))));
@@ -65,6 +76,7 @@ export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
     after.set(at, [...(after.get(at) ?? []), e]);
   }
   const said = new Map(messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-result" ? [[p.toolCallId, JSON.stringify(p.content)] as const] : []))));
+  const sites = new Map(messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-result" ? [[p.toolCallId, p.content] as const] : []))));
   const out = messages.flatMap((m): Item[] => {
     if (m.role === "user") {
       const text = m.parts.flatMap((p) => (p.type === "text" && !p.content.startsWith("[App: ") ? [p.content] : [])).join("\n");
@@ -75,6 +87,10 @@ export function lines(messages: readonly UIMessage[], news: News[]): Item[] {
       if (p.type === "text" && p.content.trim()) return [{ key: `${m.id}-${i}`, type: "text", text: p.content }];
       if (p.type !== "tool-call") return [];
       if (p.name === "show") { const show = Show.safeParse(inputs(p)); return show.success ? [{ key: p.id, type: "show", show: show.data }] : []; }
+      if (p.name === "search_model_sites") {              // these sites only let people download, except Thingiverse
+        const results = pages(sites.get(p.id)).map((r) => ({ ...r, id: r.page, can_import: r.site === "thingiverse" }));
+        return results.length ? [{ key: p.id, type: "found", found: { words: String((inputs(p) as { words?: unknown })?.words ?? ""), results, sites: [] } }] : [];
+      }
       if (p.name === "remember") return said.get(p.id)?.includes("kept") ? [{ key: p.id, type: "learned", text: String((inputs(p) as { text?: unknown })?.text ?? "") }] : [];
       return cards(after.get(p.id) ?? []);
     });

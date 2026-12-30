@@ -597,12 +597,27 @@ def test_a_zip_of_models_asks_which(world):
 def test_the_chat_finds_models_and_never_reads_a_site_that_forbids_it(world):
     chat = new(world)
     ev = use(world, chat, "find_models", words="phone stand")
-    card = next(e for e in ev if e["type"] == "found")
-    assert {"MakerWorld", "Printables", "Thingiverse"} <= {s["name"] for s in card["sites"]} and card["results"] == []
-    assert "Thingiverse" in json.loads(ev[-1]["content"][0]["text"])["note"]
+    said = json.loads(ev[-1]["content"][0]["text"])
+    assert {"MakerWorld", "Printables", "Thingiverse"} <= set(said["search_pages"]) and "Thingiverse" in said["note"]
+    assert not [e for e in ev if e["type"] == "found"]                  # nothing to show yet
     ev = use(world, chat, "find_models", words="https://makerworld.com/en/models/123-dock")
     said = json.loads(ev[-1]["content"][0]["text"])
     assert said["can_import"] is False and next(e for e in ev if e["type"] == "found")["sites"][0]["url"].endswith("/models/123-dock")
+    assert "only lets people" in use(world, chat, "get_model", link="https://makerworld.com/en/models/123-dock")[-1]["content"][0]["text"]
+
+
+def test_a_linked_zip_asks_which_model(world, monkeypatch):
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as f:
+        for n in ("a.stl", "b.stl"):
+            f.writestr(n, trimesh.creation.box((10, 10, 10)).export(file_type="stl"))
+    from studio3d.find import inbox, link
+    monkeypatch.setattr(link, "fetch", lambda address, folder: inbox.put("set.zip", z.getvalue(), folder))
+    chat = new(world)
+    said = json.loads(use(world, chat, "get_model", link="https://example.com/set.zip")[-1]["content"][0]["text"])
+    assert said["choose"] == ["a.stl", "b.stl"]
+    r = json.loads(use(world, chat, "use_file", file=said["file"], inside="b.stl")[-1]["content"][0]["text"])
+    assert r["check"]["size_mm"] == [10, 10, 10]
 
 
 def test_rebuild_keeps_the_shape_when_the_skin_is_full_of_holes():

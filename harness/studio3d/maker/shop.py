@@ -58,12 +58,12 @@ TOOLS = [
        {"name": STR, "blurb": STR, "group": {"type": "string", "enum": ["names", "pictures", "home", "parts", "play", "wear", "change"]},
         "ask": {"type": "array", "items": STR, "description": "settings to ask for each time"},
         "guide": {"type": "boolean"}, "recipe": {"type": "object"}, "params": {"type": "array", "items": {"type": "object"}}}),
-    _t("find_models", "Look for models other people made, on the model sites, or see what a pasted link to one is. The person sees the results as cards. "
+    _t("find_models", "Look for models on Thingiverse that can be brought in at once, or see what any pasted link to a model is. The person sees the results as cards. "
        "Gives each one's id, creator and license, and the `files` of a single model.",
        {"words": {**STR, "description": "what to look for in a few plain words, or the address they pasted"}, "page": {"type": "integer", "minimum": 1},
         "sort": {"type": "string", "enum": ["relevant", "popular", "newest", "makes"]}}, ["words"]),
-    _t("get_model", "Bring in one model from a site and make it the current model, with its creator and license kept. Give the link, or `model` and `file` from "
-       "find_models. Only when they picked it or gave the link. Returns four views and a print check, like use_file.", {"link": STR, "model": STR, "file": STR}),
+    _t("get_model", "Bring in one model from Thingiverse, or from the address of a model file anywhere on the web, and make it the current model, with its creator and license kept. Give the link, or `model` and `file` from "
+       "find_models. Only when they picked it or gave the link. Returns four views and a print check, like use_file, or what to choose from.", {"link": STR, "model": STR, "file": STR}),
     _t("my_library", "The person's own models and the ones others here share. words searches it. id gives one's facts and its `source`, for "
        "open_model and plate. keep puts a model in the library, when they ask: 'current', or print:JOB. Only the person can share it with others, "
        "in the Library.", {"words": STR, "id": STR, "keep": STR, "name": STR, "collection": {**STR, "description": "a folder name, such as Hooks"}}),
@@ -178,7 +178,8 @@ def find_models(work, words, page=1, sort="relevant"):
 
 
 def get_model(work, link=None, model=None, file=None):
-    return work.use_upload(incoming.fetch(work, link, model, file))
+    got = incoming.fetch(work, link, model, file)
+    return work.use_upload(got) if isinstance(got, str) else got
 
 
 def my_library(work, words="", id=None, keep=None, name=None, collection=""):

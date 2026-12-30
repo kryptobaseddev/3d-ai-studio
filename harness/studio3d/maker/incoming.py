@@ -12,7 +12,7 @@ import secrets
 import zipfile
 
 from ..find import api as find
-from ..find import thingiverse
+from ..find import sites
 
 ID = re.compile(r"[0-9a-f]{12}")
 GONE = "that file was cleared away; ask the person to add it again"
@@ -133,39 +133,39 @@ def about_3mf(path: str) -> str | None:
 def search(work, words: str, page: int = 1, sort: str = "relevant") -> dict:
     work.emit(type="working", text="Looking for models")
     r = find.run("search", {"query": words, "page": page, "sort": sort}, work.out)
-    if "link" in r or "model" in r:                                    # a pasted address
+    if "site" in r:                                                    # a pasted address
         m = r.get("model")
-        if not m:
-            work.emit(type="found", words=words[:200], results=[], sites=[{"name": r["name"], "url": r["page"], "tip": r["tip"]}])
-            return {"link": {k: r[k] for k in ("site", "name", "page")}, "can_import": False, "do": r["tip"]}
-        work.emit(type="found", words=m["title"], results=[_card(m)], sites=[])
-        return {**_card(m), "license": (m.get("licence") or {}).get("plain"), "files": [{k: f[k] for k in ("id", "name", "size")} for f in m["files"][:60]]}
+        if m:
+            work.emit(type="found", words=m["title"], results=[_card(m)], sites=[])
+            return {**_card(m), "license": (m.get("licence") or {}).get("plain"), "files": [{k: f[k] for k in ("id", "name", "size")} for f in m["files"][:60]]}
+        if r["can_import"]:
+            return {"link": r["page"], "can_import": True, "next": "get_model with this link. It works if it is the address of a file"}
+        work.emit(type="found", words=words[:200], results=[], sites=[{"name": r["name"], "url": r["page"], "tip": r["tip"]}])
+        return {"link": r["page"], "site": r["name"], "can_import": False, "they_do": r["tip"]}
     hits = r["results"][:12]
-    sites = [{"name": s["name"], "url": s["url"], "tip": s["tip"]} for s in r["sites"] if s["searches"] and not (s["inside"] and r["connected"] and not r["problem"])]
-    work.emit(type="found", words=words[:200], results=[_card(x) for x in hits], sites=sites)
-    return {"results": [{**{k: x.get(k) for k in ("site", "id", "title", "creator", "page", "makes")}, "can_import": x.get("can_import", True),
+    if hits:
+        work.emit(type="found", words=words[:200], results=[_card(x) for x in hits], sites=[])
+    return {"results": [{**{k: x.get(k) for k in ("site", "id", "title", "creator", "page", "makes")}, "can_import": True,
                          "license": (x.get("licence") or {}).get("plain")} for x in hits],
-            "more": r["more"], "problem": r["problem"], "search_these_yourselves": [s["name"] for s in sites],
-            **({} if r["connected"] else {"note": "Results need Thingiverse connected, once, in Settings. It is free."})}
+            "more": r["more"], "problem": r["problem"], "search_pages": {s["name"]: s["url"] for s in r["sites"] if s["searches"]},
+            **({} if r["connected"] else {"note": "Thingiverse isn't connected, so it gave nothing. Connecting it once, in Settings, is free."})}
 
 
 def _card(m: dict) -> dict:
-    return {**{k: m.get(k) for k in FOUND}, "can_import": m.get("can_import", True)}
+    return {**{k: m.get(k) for k in FOUND}, "can_import": True}
 
 
-def fetch(work, link: str | None = None, model: str | None = None, file: str | None = None) -> str:
-    """Bring one in. Returns its name in _uploads."""
+def fetch(work, link: str | None = None, model: str | None = None, file: str | None = None) -> str | dict:
+    """Bring one in. Returns its name in _uploads, or what there is to choose from."""
+    if link and file and not model:                                    # a page, and the file they chose on it
+        model = sites.read_link(link)["id"]
+    if not link and not (model and file):
+        raise ValueError("give a link, or model and file")
     work.emit(type="working", text="Getting the model")
-    if link and not model:
-        m = re.fullmatch(r"(?:https?://)?(?:www\.)?thingiverse\.com/thing:(\d+)\b.*", link.strip())
-        if not m:
-            return find.run("import", {"link": link}, work.out)["upload"]
-        model = m[1]
-    if not model:
-        raise ValueError("give a link, or the model's id")
-    if not file:
-        files = thingiverse.model(model)["files"]
-        if len(files) != 1:
-            raise ValueError(f"choose a file: {json.dumps([{k: f[k] for k in ('id', 'name')} for f in files[:60]])}" if files else "that model has no file that can be printed")
-        file = files[0]["id"]
-    return find.run("import", {"model": model, "file": file}, work.out)["upload"]
+    r = find.run("import", {"model": model, "file": file} if model and file else {"link": link}, work.out)
+    if not (c := r.get("choose")):
+        return r["upload"]
+    if "files" in c:
+        return {"choose": [{k: f[k] for k in ("id", "name")} for f in c["files"][:60]], "model": c["model"], "next": "get_model with model and file"}
+    a = _point(work.root, {"name": c["file"], "zip": c["file"], "inside": c["inside"]})
+    return {"choose": c["inside"][:60], "file": a["attachment"], "next": "use_file with file and inside"}

@@ -9,7 +9,7 @@ import type { Chat, Found } from "./chat";
 export function FoundCard({ found, over, chat }: { found: Found; over: boolean; chat: Chat }) {
   const [all, setAll] = useState(false), [went, setWent] = useState<string>();
   const rows = all ? found.results : found.results.slice(0, 4);
-  const tip = found.sites.find((s) => s.name === went)?.tip;
+  const tip = went && (found.sites.find((s) => s.name === went)?.tip ?? `On ${went}, sign in if it asks, and download the 3MF or STL. Don't choose Open in Bambu Studio.`);
   if (!rows.length && (over || !found.sites.length)) return null;
   return (
     <section className="card show finds" aria-label={`Models for ${found.words}`}>
@@ -17,9 +17,9 @@ export function FoundCard({ found, over, chat }: { found: Found; over: boolean; 
         <li key={r.site + r.id}>
           <a href={r.page} target="_blank" rel="noopener noreferrer" aria-label={`${r.title} on ${SITE[r.site] ?? r.site}`}>
             {r.picture ? <img src={picture(r.picture)} alt="" loading="lazy" /> : <span className="blank"><Cube size={26} aria-hidden /></span>}</a>
-          <span><b>{r.title}</b><small>by {r.creator ?? "unknown"}, {SITE[r.site] ?? r.site}</small><LicenceNote l={r.licence ?? null} /></span>
+          <span><b>{r.title}</b><small>{r.creator && `by ${r.creator}, `}{SITE[r.site] ?? r.site}</small>{r.licence !== undefined && <LicenceNote l={r.licence} />}</span>
           {!over && (r.can_import ? <Button disabled={chat.busy} aria-label={`Use ${r.title}`} onClick={() => void chat.send(`Use this one: ${r.title}\n${r.page}`, [])}>Use</Button>
-            : <a className="btn" href={r.page} target="_blank" rel="noopener noreferrer" onClick={() => setWent(found.sites.find((s) => s.name === SITE[r.site])?.name)}>Open</a>)}
+            : <a className="btn" href={r.page} target="_blank" rel="noopener noreferrer" onClick={() => setWent(SITE[r.site] ?? r.site)}>Open</a>)}
         </li>))}</ul>}
       {found.results.length > rows.length && <Button kind="quiet" onClick={() => setAll(true)}>Show {found.results.length - rows.length} more</Button>}
       {!over && found.sites.length > 0 && <div className="row">{found.sites.map((s) => (
