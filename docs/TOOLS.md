@@ -36,6 +36,9 @@ echo '{"name": "Tea box", "base": "hinged_box", "values": {"width": 90}}' | ./bi
 
 To ship one: make it in the app, share it, unzip it into `shipped/` and run `tests/test_templates.py`.
 
+A model built in the chat can be kept as a template too. It holds the chat's script, runs in the sandbox, and stays in this copy of the app: it can't be
+shared, and a template file with a script in it is refused.
+
 **A template file is untrusted.** Sums are read by a small parser with a fixed list of words, never run. Only known file names come out of the
 zip, with size limits; pictures are redrawn; steps, triangles and time are capped; and each template is test-built before it is kept.
 

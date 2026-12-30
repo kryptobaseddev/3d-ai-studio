@@ -36,6 +36,7 @@ benchmark. A static React + three.js app previews results.
   - `tools/` — 94 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
     definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
   - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.
+  - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed. Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job), `sources`, `printer` (saved printers, controls,
     print tickets). Screens and API are in `app/`. `printer.approve` and `start` may only be called

@@ -1,13 +1,12 @@
 """Each chat's models and cards. The words are kept by the web server; this keeps what the tools made.
 
-A tool run reports what happens as it goes: working{text}, model{...}, ask{ask,text,cost}, answered{ask,yes},
-job{...}, print{job,ticket,printer,filament}. Each carries `call`, the tool call it belongs to, so the page can
+A tool run reports what happens as it goes: working{text}, model{...}, ask{ask,text,cost,picture}, answered{ask,yes},
+picture{url,text}, job{...}, print{job,ticket,printer,filament}. Each carries `call`, the tool call it belongs to, so the page can
 put the card in the right place, and can still do so after a reload.
 """
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import os
 import queue
@@ -17,7 +16,7 @@ import threading
 import time
 
 from . import asks
-from .tools import Work
+from .tools import Work, seen
 
 CHAT = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 QUIET = 15          # seconds between signs of life while a tool works
@@ -83,19 +82,22 @@ class Chat:
         ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(b["source"]["media_type"])
         if not ext:
             return {"type": "text", "text": "[a picture in a format that can't be shown]"}
-        name = f"seen/{hashlib.sha256(data).hexdigest()[:40]}.{ext}"
-        path = os.path.join(self.work.dir, name)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        if not os.path.exists(path):
-            with open(path, "wb") as f:
-                f.write(data)
-        return {"type": "image", "url": f"/api/maker/file?chat={self.id}&name={name}"}
+        return {"type": "image", "url": seen(self.work, data, ext)}
 
     def adjust(self, values: dict) -> dict:
         if not self.turn.acquire(blocking=False):
             raise ValueError("still working on the last message; wait or press stop")
         try:
-            return self.work.card(self.work.adjust(values))
+            return self.work.card(self.work.by_hand(values))
+        finally:
+            self.turn.release()
+
+    def open(self, source: str, params: dict | None = None) -> dict:
+        """Bring in a model the person already has, for a page that is about to talk about it."""
+        if not self.turn.acquire(blocking=False):
+            raise ValueError("still working on the last message; wait or press stop")
+        try:
+            return self.work.card(self.work.open(source, params))
         finally:
             self.turn.release()
 

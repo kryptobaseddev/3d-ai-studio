@@ -1,0 +1,2 @@
+.slide { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 14px; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); font-size: .9375rem; }

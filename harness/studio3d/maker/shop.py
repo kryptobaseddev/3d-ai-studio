@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from ..bambu.state import describe_filaments
 from ..easy import about, options, printer, settings
 from ..spools import api as spools
-from . import asks, shape
+from . import asks, screen, shape
 
 NUM, STR = {"type": "number"}, {"type": "string"}
 
@@ -42,8 +42,8 @@ TOOLS = [
        "If the current model already came from this design, its other settings are kept. Returns four views and a print check.",
        {"id": STR, "settings": {"type": "object"}}, ["id", "settings"]),
     _t("save_template", "Keep something as one of the person's own templates, to reuse from the Templates screen. Only when they ask. Give just "
-       "a name to keep the current model, if it came from a ready-made design. To make a new kind of shape reusable, call with `guide` "
-       "true first, then give recipe and params.",
+       "a name to keep the current model with its settings, whether it came from a design or your script. Only templates from a design or a "
+       "recipe can be shared with other people: for that, call with `guide` true first, then give recipe and params.",
        {"name": STR, "blurb": STR, "group": {"type": "string", "enum": ["names", "pictures", "home", "parts", "play", "wear", "change"]},
         "ask": {"type": "array", "items": STR, "description": "settings to ask for each time"},
         "guide": {"type": "boolean"}, "recipe": {"type": "object"}, "params": {"type": "array", "items": {"type": "object"}}}),
@@ -77,7 +77,14 @@ TOOLS = [
     _t("saved_settings", "Settings the person keeps under a name. list shows them, save keeps or replaces one, undo goes back to "
        "the version before. Save only when the person asks or agrees. Only the person can delete one.",
        {"action": {"type": "string", "enum": ["list", "save", "undo"]}, "name": STR, **SETUP, "changes": CHANGES}, ["action"]),
-    _t("my_prints", "Recent print jobs with the settings used and what the slicer said. Read it before fixing a bad print.", {}),
+    _t("my_prints", "Recent print jobs with the settings used and what the slicer said. Read it before fixing a bad print. Give a job to see "
+       "that one print whole: its picture, its supports, which way it faces and every note.", {"job": STR}),
+    _t("change_print", "Remake a print in place with something changed, and slice it again. Everything you leave out stays as it is. "
+       "The page they have open shows the result by itself. Never prints; a Print button that was waiting has to be asked for again.",
+       {"job": STR, **SETUP, "changes": CHANGES, "reset": {"type": "boolean", "description": "drop earlier single settings and use only the changes given here"},
+        "fins": {"type": "boolean", "description": "false leaves out the snap-off supports"},
+        "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3, "description": "direction of the main force on it"},
+        "new_shape": {"type": "boolean", "description": "true puts this chat's current model in it"}}, ["job"]),
     _t("ask_to_print", "Put a job from get_ready_to_print in front of the person with a Print button. It never starts a print "
        "itself. If it can't, it says why and what the person can do instead.",
        {"job": STR, "printer": STR, "unit": {"type": "integer"},
@@ -110,7 +117,7 @@ def use_design(work, id, settings):
     if now and now["tool"] == id:
         given = {**now["params"], **given}
     work.emit(type="working", text=f"Making the {t.name.lower()}")
-    r = _make(work, id, given)
+    r = make(work, id, given)
     return r if t.makes == "answer" else work._show(r)
 
 
@@ -121,9 +128,16 @@ def save_template(work, name="", blurb="", group=None, ask=None, guide=False, re
             return {"guide": f.read()}
     if recipe:
         return {"saved": X.save(name, recipe=recipe, params=params, group=group, blurb=blurb)}
-    d = work.info().get("design")
+    now = work.info()
+    d = now.get("design")
     if not d:
-        raise ValueError("this model didn't come from a ready-made design. Write it as a recipe instead; call with guide true to learn how")
+        from .tools import as_params
+        if not os.path.isfile(work.path(now, "script.py")):
+            raise ValueError("this is a plain shape with no settings. Rebuild it with build_model and sliders first, or keep it as it is from the Templates screen")
+        with open(work.path(now, "script.py"), encoding="utf-8") as f:
+            script = f.read()
+        ps = [{**p, "advanced": p["name"] not in ask} if ask is not None else p for p in as_params(now["sliders"])]
+        return {"saved": X.save(name, script=script, params=ps, group=group, blurb=blurb)}
     return {"saved": X.save(name, base=d["tool"], values=d["params"], ask=ask, group=group, blurb=blurb)}
 
 
@@ -141,10 +155,10 @@ def _file(work, ref: str) -> str:
 def remake(work, now: dict, values: dict) -> dict:
     """Sliders on a ready-made design."""
     d = now["design"]
-    return _make(work, d["tool"], {**d["params"], **values}, now["name"])
+    return make(work, d["tool"], {**d["params"], **values}, now["name"])
 
 
-def _make(work, tool: str, params: dict, name: str | None = None):
+def make(work, tool: str, params: dict, name: str | None = None, **more):
     from .. import tools as T
     from ..easy import pipeline
     out = os.path.join(work.dir, "design")
@@ -162,12 +176,14 @@ def _make(work, tool: str, params: dict, name: str | None = None):
     t = T.get(tool)
     sliders = [{"key": p.name, "label": p.label, "value": r["params"][p.name], "min": p.min, "max": p.max, "unit": p.unit or ""}
                for p in t.params if p.type in ("number", "integer") and not p.advanced and not p.show_if
-               and p.min is not None and p.max is not None and r["params"][p.name] is not None][:6]
+               and p.min is not None and p.max is not None and r["params"][p.name] is not None][:6]      # the few Claude hears about each time
     info = work._keep(mesh, name or r["name"].replace("-", " "), "design", max(1, int(mesh.body_count)), notes, sliders=sliders,
                       design={"tool": tool, "params": r["params"]}, colors=colors,
-                      parts=[{k: p[k] for k in ("name", "color", "size_mm")} for p in r["parts"]][:12])
+                      parts=[{k: p[k] for k in ("name", "color", "size_mm")} for p in r["parts"]][:12], **more)
     if pipeline.is_laid_out(made):
         pipeline.keep_as_laid(work.path(info))
+    if r["files"].get("glb"):                                     # the one with its colours
+        shutil.copyfile(os.path.join(r["dir"], r["files"]["glb"]), work.path(info, "model.glb"))
     if colors > 1:
         shutil.copyfile(os.path.join(r["dir"], r["files"]["3mf"]), work.path(info, "color.3mf"))
     return info
@@ -191,13 +207,15 @@ def my_printers(work):
 
 
 def use_printer(work, name, action, value=None):
-    from .tools import picture
+    from .tools import picture, seen
     if action == "status":
         s = printer.summary(name)
         return {k: s[k] for k in ("state", "text", "problems", "speed", "light", "nozzle_mm", "filaments", "filament_units")}
     if action == "camera":
         work.emit(type="working", text=f"Looking at {name}")
         p = printer.read(name, "camera", os.path.join(work.dir, "camera.jpg"))["path"]
+        with open(p, "rb") as f:
+            work.emit(type="picture", url=seen(work, f.read(), "jpg"), text=f"{name}'s camera")
         return [{"type": "text", "text": f"{name}'s camera, just now"}, picture(p)]
     ask = {"resume": f"Resume the print on {name}?", "cancel": f"Cancel the print on {name}? This can't be undone.",
            "dry": f"Dry filament on {name}? It heats to 65°C for 12 hours, so take any PLA out first."}.get(action)
@@ -213,7 +231,12 @@ def set_slot(work, printer, unit, slot, material, color):
 _printer = printer      # `printer` is also an input name
 
 
-def my_prints(work):
+def my_prints(work, job=None):
+    from .tools import picture
+    if job:
+        p = screen.plan(work.out, job)
+        shown = os.path.join(work.out, job, "preview.png")
+        return [{"type": "text", "text": json.dumps({k: v for k, v in p.items() if k not in ("dir", "files")})}, *([picture(shown)] if os.path.isfile(shown) else [])]
     jobs = []
     for e in os.scandir(work.out):
         try:
@@ -226,6 +249,30 @@ def my_prints(work):
         except (OSError, ValueError):
             continue
     return {"jobs": [j for _, j in sorted(jobs, key=lambda x: -x[0])[:8]]}
+
+
+def change_print(work, job, printer=None, material=None, goal=None, brand=None, changes=None, reset=False, fins=None, pull=None, new_shape=False):
+    from ..easy import pipeline
+    p = screen.plan(work.out, job)
+    asked = p.get("asked") or {}
+    printer, same = printer or p["printer"].lower(), material in (None, p["material"])
+    old = {} if reset else dict(p.get("changes") or {})
+    if not same or printer != p["printer"].lower():          # what suits one filament or printer can harm another
+        old.pop("filament", None)
+    material, check = material or p["material"], None
+    if new_shape:
+        now = work.info()
+        check, path = work._fit_to_print(now, printer, material), work._copy(now)
+    else:
+        path = os.path.join(work.out, "_uploads", os.path.basename(p.get("source") or ""))
+        if not os.path.isfile(path):
+            raise ValueError("the file this print was made from is gone. Bring it in with open_model, then call this again with new_shape true")
+    work.emit(type="working", text="Making the print again")
+    with work.lock:
+        plan = pipeline.prepare(path, printer, material, goal or p["goal"], pull=pull or asked.get("pull"), fins=asked.get("fins", True) if fins is None else fins,
+                                out=work.out, brand=brand or (asked.get("brand") if same else None), name=job,
+                                changes={k: {**old.get(k, {}), **(changes or {}).get(k, {})} for k in options.KINDS})
+    return work._made_ready(plan, check)
 
 
 def ask_to_print(work, job, printer, unit=None, slot=None):
@@ -282,4 +329,4 @@ def saved_settings(work, action, name=None, printer=None, material=None, goal="e
 
 RUN = {"print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design, "save_template": save_template, "my_printers": my_printers, "printer": use_printer,
        "set_slot": set_slot, "my_filament": my_filament, "save_spool": save_spool, "log_spool": log_spool,
-       "my_prints": my_prints, "ask_to_print": ask_to_print}
+       "my_prints": my_prints, "change_print": change_print, "ask_to_print": ask_to_print}

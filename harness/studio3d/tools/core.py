@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace  # noqa: F401
 import numpy as np
 import trimesh
 
+from .. import origin
 from ..easy import pipeline, settings
 from ..spec import slugify
 from . import shapes as S
@@ -381,4 +382,5 @@ def hand_over(folder: str, uploads: str) -> str:
             shutil.copyfile(a, b)
         elif os.path.exists(b):
             os.remove(b)
+    origin.note(os.path.join(uploads, name), origin.of_folder(folder))
     return name

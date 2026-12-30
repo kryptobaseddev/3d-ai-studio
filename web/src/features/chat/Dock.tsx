@@ -1,0 +1,76 @@
+import { ArrowsOutSimple, ChatCircleDots, CircleNotch, NotePencil, X } from "@phosphor-icons/react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { brand } from "../../lib/api";
+import { Sheet } from "../../ui";
+import { Lines, newest, Stage, View } from ".";
+import { begin, useChat, type Attachment } from "./chat";
+import { Composer } from "./Composer";
+import { onScreen, setDock, useDock, type Seen } from "./dock";
+
+const KEY = "dock-chat";
+const SMALL = "(max-width: 767px)";
+
+/** The chat beside every page. It knows what the page shows, and the page follows what it changes. */
+export function Dock() {
+  const place = useRouterState({ select: (s) => s.location });
+  const { open, busy, say } = useDock();
+  const [id, setId] = useState<string | null>(null);
+  const [used, setUsed] = useState(false);
+  const [text, setText] = useState("");
+  const panel = useRef<HTMLElement>(null), button = useRef<HTMLButtonElement>(null);
+  const away = place.pathname === "/" || place.pathname.startsWith("/chat/");      // the chat is the page there
+  const shown = open && !away;
+  const seen = useMemo(() => onScreen(place.pathname, place.search as Record<string, unknown>), [place.pathname, place.search]);
+  const pick = (chat: string | null) => { setId(chat); if (chat) localStorage.setItem(KEY, chat); else localStorage.removeItem(KEY); };
+  const close = () => { setDock({ open: false }); requestAnimationFrame(() => button.current?.focus()); };
+
+  useEffect(() => { setId(localStorage.getItem(KEY)); }, []);
+  useEffect(() => { if (say) { setText(say); setDock({ say: "" }); } }, [say]);
+  useEffect(() => { if (matchMedia(SMALL).matches) setDock({ open: false }); }, [place.pathname]);        // a link in the chat leads to a page behind it
+  useEffect(() => {
+    if (!shown) return;
+    setUsed(true);
+    const root = document.documentElement, small = matchMedia(SMALL);
+    const behind = document.querySelectorAll<HTMLElement>(".top, #main");
+    const fit = () => behind.forEach((e) => { e.inert = small.matches; });
+    root.dataset.dock = ""; fit(); small.addEventListener("change", fit);
+    requestAnimationFrame(() => (small.matches ? panel.current : panel.current?.querySelector("textarea"))?.focus());         // no keyboard popping up on a phone
+    return () => { delete root.dataset.dock; behind.forEach((e) => { e.inert = false; }); small.removeEventListener("change", fit); };
+  }, [shown]);
+
+  if (away) return null;
+  const start = async (t: string, files: Attachment[]) => pick(await begin(t, files, seen?.at));
+  const box = { label: `Ask ${brand.name}`, placeholder: "Ask or tell me what to change", text, setText };
+  return <>
+    {!open && <button ref={button} type="button" className="dock-open" aria-label={busy ? `${brand.name} is working. Open the chat` : `Ask ${brand.name}`} onClick={() => setDock({ open: true })}>
+      {busy ? <CircleNotch className="spin" size={26} aria-hidden /> : <ChatCircleDots size={28} weight="fill" aria-hidden />}</button>}
+    {(open || used) && <aside ref={panel} className="dock" tabIndex={-1} hidden={!open} aria-label={`Chat with ${brand.name}`} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented && !(e.target as Element).closest("dialog")) close(); }}>
+      <header><h2>{brand.name}</h2>
+        {id && <button type="button" className="shut" aria-label="New chat" title="New chat" onClick={() => pick(null)}><NotePencil size={22} aria-hidden /></button>}
+        {id && <Link to="/chat/$chatId" params={{ chatId: id }} className="shut" aria-label="Open as a page" title="Open as a page"><ArrowsOutSimple size={22} aria-hidden /></Link>}
+        <button type="button" className="shut" aria-label="Close" onClick={close}><X size={22} aria-hidden /></button></header>
+      {id ? <Talk key={id} id={id} seen={seen} box={box} open={open} gone={() => pick(null)} />
+        : <><div className="lines"><Ideas seen={seen} pick={(t) => void start(t, [])} /></div><Sees seen={seen} /><Composer {...box} send={start} /></>}
+    </aside>}
+  </>;
+}
+
+const Sees = ({ seen }: { seen: Seen | null }) => (seen?.label ? <p className="sees">{seen.label}</p> : null);
+const Ideas = ({ seen, pick }: { seen: Seen | null; pick: (t: string) => void }) => (
+  <ul className="ideas">{(seen?.ideas ?? []).map((t) => <li key={t}><button type="button" onClick={() => pick(t)}>{t}</button></li>)}</ul>);
+
+function Talk({ id, seen, box, open, gone }: { id: string; seen: Seen | null; box: { label: string; placeholder: string; text: string; setText: (s: string) => void }; open: boolean; gone: () => void }) {
+  const chat = useChat(id, seen?.at);
+  const [big, setBig] = useState(false);
+  const latest = newest(chat.items);
+  useEffect(() => { setDock({ busy: chat.busy }); return () => setDock({ busy: false }); }, [chat.busy]);
+  useEffect(() => { if (chat.gone) gone(); }, [chat.gone]);
+  return <>
+    {latest && open && <div className="dock-view"><View m={latest.model} /></div>}
+    <Lines chat={chat} open={() => setBig(true)} />
+    <Sees seen={seen} />
+    <Composer {...box} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
+    {big && latest && <Sheet title="Your model" onClose={() => setBig(false)}><Stage m={latest.model} chat={chat} /></Sheet>}
+  </>;
+}
