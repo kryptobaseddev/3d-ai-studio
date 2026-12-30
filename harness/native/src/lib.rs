@@ -2,6 +2,7 @@
 
 mod lay;
 mod mesh;
+mod printer;
 mod raster;
 mod recipe;
 mod records;
@@ -166,6 +167,8 @@ fn lay_on<'py>(
 
 #[pymodule]
 fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<printer::Connection>()?;
+    m.add_class::<printer::Camera>()?;
     m.add("VERSION", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(draw, m)?)?;
     m.add_function(wrap_pyfunction!(score_turns, m)?)?;

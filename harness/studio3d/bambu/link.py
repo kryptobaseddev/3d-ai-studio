@@ -3,9 +3,12 @@
 Printers use their own certificates, which no computer trusts by default. We remember the
 certificate seen first, check that it names the printer's serial number, and from then on refuse
 anything else. The check runs inside the TLS handshake, so the access code never reaches a stranger.
+
+`connect` gives a connection that runs in Rust (rust/printers) when that part is there, else the Python one here.
 """
 from __future__ import annotations
 
+import contextlib
 import ftplib
 import hashlib
 import json
@@ -18,6 +21,7 @@ import sys
 import threading
 import time
 
+from .. import native, rust
 from . import state as st
 from . import video
 
@@ -171,6 +175,9 @@ class Link:
         with self._cv:
             return {**st.summary(self.raw, self.serial), "online": self.online, "seconds_old": round(time.time() - self.seen)}
 
+    def report(self) -> str:
+        raise PrinterError("saving a report needs Bambuly's Rust part")
+
     def wait_change(self, version: int, timeout: float = 25) -> int:
         with self._cv:
             self._cv.wait_for(lambda: self.version != version, timeout)
@@ -178,13 +185,13 @@ class Link:
 
     # -- commands
 
-    def command(self, kind: str, command: str, body: dict | None = None, qos: int = 1, timeout: float = 10) -> dict:
+    def command(self, kind: str, command: str, body: dict | None = None, timeout: float = 10) -> dict:
         """Send and wait for the printer's own answer, so 'done' means the printer said so."""
         if not self.online:
             raise PrinterError("the printer is not connected right now")
         if st.developer_mode(self.raw) is False:
             raise PrinterError(NEEDS_DEV)
-        seq = self._send(kind, command, body or {}, qos)
+        seq = self._send(kind, command, body or {}, 1)
         with self._cv:
             self._cv.wait_for(lambda: seq in self._replies, timeout)
             r = self._replies.pop(seq, None)
@@ -236,6 +243,12 @@ class Link:
             print(f"upload: {type(e).__name__}: {e}", file=sys.stderr)
             raise PrinterError("the connection broke while sending the file. Nothing was started. Try again") from None
 
+    def stored(self) -> dict:
+        """The printer's storages, and the files in its own."""
+        from .storage import Store
+        with Store(self) as s:
+            return {"places": s.places(), "files": s.files()}
+
     # -- camera
 
     def frames(self):
@@ -275,6 +288,84 @@ class Link:
             return next(frames)
         finally:
             frames.close()
+
+
+class RustLink:
+    """The same connection, run by Rust. It has what `Link` has."""
+
+    def __init__(self, host: str, serial: str, code: str, ident: Identity, ports: dict | None = None, timeout: float = 12):
+        with _said():
+            self._c = native.module().Connection(host, serial, code, ports or {}, ident.pins, ident._save, timeout)
+
+    @property
+    def raw(self) -> dict:
+        return json.loads(self._c.raw())
+
+    def report(self) -> str:
+        """What the printer says, as text, with everything personal left out."""
+        return self._c.report()
+
+    @property
+    def online(self) -> bool:
+        return self._c.online
+
+    @property
+    def version(self) -> int:
+        return self._c.version
+
+    def close(self) -> None:
+        self._c.close()
+
+    def summary(self) -> dict:
+        s = json.loads(self._c.summary())
+        s["hotends"] = {int(k): v for k, v in s["hotends"].items()}
+        return s
+
+    def wait_change(self, version: int, timeout: float = 25) -> int:
+        return self._c.wait_change(version, timeout)
+
+    def command(self, kind: str, command: str, body: dict | None = None, timeout: float = 10) -> dict:
+        with _said():
+            return json.loads(self._c.command(kind, command, json.dumps(body or {}), timeout))
+
+    def upload(self, path: str, remote: str) -> None:
+        with _said():
+            self._c.upload(path, remote)
+
+    def keep(self, path: str, name: str) -> None:
+        with _said():
+            self._c.keep(path, name)
+
+    def stored(self) -> dict:
+        with _said():
+            return json.loads(self._c.stored())
+
+    def video(self, model: str):
+        with _said():
+            camera = self._c.pictures(model)
+        try:
+            while True:
+                with _said():
+                    img = camera.picture()
+                yield img
+        finally:
+            camera.close()
+
+    snapshot = Link.snapshot
+
+
+@contextlib.contextmanager
+def _said():
+    try:
+        yield
+    except RuntimeError as e:
+        raise PrinterError(str(e)) from None
+
+
+def connect(host: str, serial: str, code: str, ident: Identity, ports: dict | None = None) -> Link | RustLink:
+    if rust.on() and native.has("Connection"):
+        return RustLink(host, serial, code, ident, ports)
+    return Link(host, serial, code, ident, ports).open()
 
 
 def _exactly(s, n: int) -> bytes:

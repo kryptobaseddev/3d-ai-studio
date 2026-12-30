@@ -1,4 +1,4 @@
-import { Camera, Drop, Plus, Printer } from "@phosphor-icons/react";
+import { Camera, DownloadSimple, Drop, Plus, Printer } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
@@ -32,7 +32,7 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
   const { live: s, error } = useLive(p.name);
   const [camera, setCamera] = useState(false);
   const [slot, setSlot] = useState<Slot>();
-  const [ask, setAsk] = useState<"remove">();
+  const [ask, setAsk] = useState<"remove" | "report">();
   const act = useAction((action: string, value?: string) => api("/api/printer/control", { name: p.name, action, value }));
   const remove = useAction(async () => { await api("/api/printer/remove", { name: p.name }); await Promise.all([printers.queryKey, ["/api/home"], ["nearby"]].map((queryKey) => qc.invalidateQueries({ queryKey }))); });
   const may = useMay();
@@ -65,8 +65,10 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
         {may("admin") && <Start p={p} s={s} />}
       </>}
       <ErrorNote>{act.error}</ErrorNote>
-      {may("admin") && <div><Button kind="quiet" onClick={() => setAsk("remove")}>Disconnect</Button></div>}
+      {may("admin") && <div className="row">{s && <Button kind="quiet" onClick={() => setAsk("report")}>Save a report</Button>}<Button kind="quiet" onClick={() => setAsk("remove")}>Disconnect</Button></div>}
       {slot && <SetSlot printer={p.name} slot={slot} materials={materials} onClose={() => setSlot(undefined)} />}
+      {ask === "report" && <Sheet title="Save a report" onClose={() => setAsk(undefined)}><p>A file with what the printer says about itself right now, to help find a problem. Serial number, access code, network, spool tags and file names are left out.</p>
+        <a className="btn main" href={`/api/printer/report?name=${encodeURIComponent(p.name)}`} download onClick={() => setAsk(undefined)}><DownloadSimple size={20} aria-hidden /><span>Save</span></a></Sheet>}
       {ask === "remove" && <Sheet title={`Disconnect ${p.name}?`} onClose={() => setAsk(undefined)}><p>The app forgets this printer and its access code. Nothing on the printer changes, and you can connect it again.</p>
         <ErrorNote>{remove.error}</ErrorNote><Button kind="danger" busy={remove.busy} onClick={() => remove.run()}>Disconnect</Button></Sheet>}
     </section>

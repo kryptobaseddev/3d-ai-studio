@@ -11,10 +11,15 @@ import time
 
 import pytest
 
+from studio3d import native, rust
 from studio3d.bambu import video
+from studio3d.bambu.link import RTSP, PrinterError
+from studio3d.easy import printer
+from test_bambu import FakePrinter, h3c_report, save
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("openssl"), reason="needs ffmpeg and openssl")
 CODE = "s3cretcode"
+SERIAL = "32XTESTCAMERA01"
 
 
 @pytest.fixture(scope="module")
@@ -44,7 +49,7 @@ def rtp(nals, seq=0):
 @pytest.fixture
 def camera(tmp_path, nals):
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", tmp_path / "k", "-out", tmp_path / "c", "-days", "2",
-                    "-subj", "/CN=x"], check=True, capture_output=True)
+                    "-subj", f"/CN={SERIAL}"], check=True, capture_output=True)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(tmp_path / "c", tmp_path / "k")
     srv = socket.create_server(("127.0.0.1", 0))
@@ -119,3 +124,36 @@ def test_wrong_code_is_said_plainly(camera):
     connect, port, *_ = camera
     with pytest.raises(video.VideoError, match="refused the access code"):
         next(video.pictures(video.Rtsp(connect, "127.0.0.1", port, "bblp", "wrong")))
+
+
+@pytest.fixture(params=["rust", "python"])
+def big(request, camera, tmp_path, monkeypatch):
+    """A whole H3C with this camera, through the app's own connection."""
+    if request.param == "python":
+        monkeypatch.setenv("STUDIO3D_RUST", "0")
+    elif not (rust.on() and native.has("Connection")):
+        pytest.skip("the Rust part is not built")
+    f = FakePrinter(tmp_path, serial=SERIAL)
+    f.report = h3c_report(ipcam={"rtsp_url": "rtsps://192.0.2.1:322/streaming/live/1"})
+    f.ports[RTSP] = camera[1]
+    yield f
+    printer.close_all()
+    f.close()
+
+
+def test_the_whole_way(big, camera):
+    save(big, "Big", "h3c", serial=SERIAL)
+    pics = printer.link("Big").video("h3c")
+    got = [next(pics) for _ in range(5)]
+    pics.close()
+    assert all(p[:2] == b"\xff\xd8" and len(p) > 3000 for p in got)
+    assert all(url.startswith("rtsps://127.0.0.1:322/") for _, url, _ in camera[2])
+    assert camera[2][-2][1].endswith("/moved/1/track1") and CODE not in str(camera[2])
+
+
+def test_the_camera_can_refuse(big):
+    """The printer took the code, its camera doesn't."""
+    big.code = "another"
+    save(big, "Big", "h3c", code="another", serial=SERIAL)
+    with pytest.raises(PrinterError, match="refused the access code"):
+        printer.link("Big").snapshot("h3c")

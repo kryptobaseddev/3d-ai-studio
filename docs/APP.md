@@ -140,7 +140,8 @@ server and the Python engine. It checks the secret and passes every route that h
 Until an area has moved, add to it in Python as described above.
 
 **Moved so far:** filament (`rust/spools`), print settings (`rust/settings`: goals, single settings, saved sets, the files for
-the slicer), finding models (`rust/find`) and My Prints (`rust/prints`: the list, files, names and notes, hiding, uploads). The engine answers those screens itself. The rest of the app, which is still Python, reaches the same Rust functions
+the slicer), finding models (`rust/find`) and My Prints (`rust/prints`: the list, files, names and notes, hiding, uploads). The engine answers those screens itself.
+The connection to a printer (`rust/printers`) is in Rust too, but still runs inside the Python part; see below. The rest of the app, which is still Python, reaches the same Rust functions
 through `harness/native`: `@either` in `rust.py` marks each function that has a Rust twin.
 
 - Change both. `tests/test_spools.py`, `test_settings.py` and `test_find.py` run against each version, and the `_match` tests make the same
@@ -152,8 +153,20 @@ through `harness/native`: `@either` in `rust.py` marks each function that has a 
 - After adding a built-in design tool, run `scripts/print_tables.py` too: My Prints reads the list to mark a model Fixed or Custom.
 - The list goes to Python when a print was made with a template from the library, until the library moves.
 - A person's own folder comes from `X-Home`, checked in `moved.rs` as `app/people.py` does. Rights are the web server's job (`rights.ts`).
-- Still Python: getting a model ready, deleting (it waits for that), printing, asking a printer, reading a photo of a barcode, reading the grams out of a sliced file, and a zip an agent sends.
+- Still Python: getting a model ready, deleting (it waits for that), printing, saved printers and their controls, reading a photo of a barcode, reading the grams out of a sliced file, and a zip an agent sends.
 - `STUDIO3D_RUST=0` goes back to Python for all of it. Both use the same files.
+
+**The connection to a printer** (`rust/printers`): finding printers, live reports, commands, sending files and the camera. `connect` in
+`bambu/link.py` gives a `RustLink`, or the Python `Link` when Rust is off. Saved printers, controls and print tickets are still in
+`easy/printer.py`.
+
+- Every connection goes through `Door` in `tls.rs`, which checks the printer's certificate before anything is sent.
+- It uses OpenSSL, built in, because that is what was proven on a real H3C and A1. Building it needs Perl and a C compiler.
+- A command is sent once. If the printer doesn't answer, the person is told to look; it is never sent again by itself.
+- `tests/test_bambu.py` and `test_video.py` run a simulated printer against both versions; `test_printers_match.py` compares how both read
+  random reports (`PRINTER_SEEDS` for more).
+- "Save a report" on the Printers screen gives a real report with everything personal left out (`report.rs`). Text from a field we don't know
+  is left out too, so add a new field's name there only when it can't tell who or where someone is.
 
 ## The Rust part
 

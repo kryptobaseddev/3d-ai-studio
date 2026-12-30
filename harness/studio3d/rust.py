@@ -1,4 +1,5 @@
-"""Hands filament records (rust/spools), print settings (rust/settings), finding models (rust/find) and My Prints (rust/prints) to Rust, through the
+"""Hands filament records (rust/spools), print settings (rust/settings), finding models (rust/find), My Prints (rust/prints)
+and finding printers (rust/printers) to Rust, through the
 app's Rust part (harness/native).
 
 It is all or nothing for a running program: two copies of SQLite in one program can undo each other's file locks, so
