@@ -10,6 +10,7 @@ import { LivePill } from "../features/printers/LivePill";
 import { nav } from "../nav";
 import { Away } from "../lib/Away";
 import { kept } from "../lib/kept";
+import { stillOn } from "../lib/notify";
 import { usePlace } from "../lib/place";
 import { look, openedAway, reach, useReach, useWatch } from "../lib/reach";
 import { moveOn, useNewest } from "../lib/updated";
@@ -59,6 +60,12 @@ function Shell() {
   }, [router]);
   usePlace(me.id, useRouterState({ select: (s) => s.location.pathname + s.location.searchStr }), useDock().open);
   useWatch(useQueryClient());
+  useEffect(() => { void stillOn(me.id); }, [me.id, me.session]);
+  useEffect(() => {              // a notification was tapped while the app was open
+    const go = (e: MessageEvent<{ go?: string }>) => { const u = e.data?.go && new URL(e.data.go); if (u && u.origin === location.origin) router.history.push(u.pathname + u.search); };
+    navigator.serviceWorker?.addEventListener("message", go);
+    return () => navigator.serviceWorker?.removeEventListener("message", go);
+  }, [router]);
   useNewest(path);
   const { away } = useReach();
   useEffect(() => { known = me; void kept.me(me); }, [me]);

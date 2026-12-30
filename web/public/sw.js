@@ -49,3 +49,21 @@ self.addEventListener("fetch", (e) => {
   else if (FILES.includes(u.pathname)) e.respondWith(caches.match(e.request, { cacheName: APP }).then((hit) => hit ?? fetch(e.request)));
   else if (e.request.destination === "image" && PICTURE.test(u.pathname)) e.respondWith(picture(e));
 });
+
+// A print finished or stopped (server/notify.server.ts). Safari shows these and opens the page by itself; the rest is for other browsers.
+self.addEventListener("push", (e) => {
+  if (!e.data) return;
+  const { title, navigate, ...n } = e.data.json().notification;
+  e.waitUntil(self.registration.showNotification(title, { ...n, icon: "/icon-192.png", badge: "/icon-mono.png", data: { navigate } }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const to = e.notification.data?.navigate;
+  if (!to) return;
+  e.waitUntil((async () => {
+    const open = (await self.clients.matchAll({ type: "window" })).find((c) => !/^\/(welcome|setup|connect)/.test(new URL(c.url).pathname));
+    if (!open) return self.clients.openWindow(to);
+    await open.focus().catch(() => {});
+    open.postMessage({ go: to });               // the page steps there itself, so nothing on it is lost
+  })());
+});

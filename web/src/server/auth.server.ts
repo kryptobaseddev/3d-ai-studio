@@ -94,3 +94,5 @@ export async function whoAsks(client: string) {
   return r ? { name: r.name ?? "", site: new URL(client).host } : null;
 }
 export const whoOwns = async (home: string) => personAt((await open()).db, home);
+/** The accounts' database, for what belongs to a login. */
+export const accounts = async () => (await open()).db;

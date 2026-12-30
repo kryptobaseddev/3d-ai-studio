@@ -273,6 +273,21 @@ app is opened by its icon within three days, it goes back there, with Home behin
 - All of it is a `draft:` in localStorage, and goes when they sign out. The installed app asks the browser to keep its storage. Settings shows how
   much is used, under "On this device".
 
+## Notifications
+
+Settings, Notifications: this device is told when a print finishes, stops early, or has been paused by a problem for two minutes.
+
+- **Noticing** is in the engine: `spools/track.py` hands every report to `notices.look`. `notices.step` decides and is a pure function; its cases are in
+  `tests/fakes/notices.json`, for a Rust version too. What is known about each printer and what is still to be sent are in `notices.json` in the settings
+  folder. A print someone canceled is no news.
+- **Sending** is in the web server (`server/notify.server.ts`), which asks the engine every five seconds. It goes through the browser maker's own
+  service (Apple, Google, Mozilla or Microsoft), locked so that only the device can read it (`push.server.ts`). What can't be sent is tried again for 12 hours.
+- **Who hears it:** whoever started the print in the app, or else everyone who may use the printers. A device belongs to a login, so signing out,
+  blocking someone or taking the printers away ends it. `lib/notify.ts` tells the server at each start that the device is still the one.
+- The app's keys for this are in `push-keys.json`. If that file is lost, each device signs up again the next time the app is opened there.
+- iPhones only allow it in the installed app, over https. The server needs to reach `*.push.apple.com`.
+- There is no tool for agents: it is a switch on a person's own device.
+
 ## Tests
 
 `python -m pytest tests`. `tests/test_app.py` and `tests/test_chat.py` run the real built server, so build `web/` first.

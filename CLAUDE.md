@@ -59,6 +59,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   can reach it. Contract and rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
   Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or
   tool must say which right it needs. Tests: `tests/test_people.py`.
+- Phone notifications about prints: `notices.py` notices (called by `spools/track.py`), `web/src/server/{notify,push}.server.ts` sends. Read docs/APP.md, "Notifications". Tests: `tests/test_notices.py`.
 - Restarts and being offline (`keep.py`, `app/work.py`, `web/src/lib/{reach,kept,draft}.ts`, `web/shell.mjs`): the app may be killed at any moment.
   Write files with `keep`, start other programs with `helper`, never repeat a printer command, paid step or chat tool by itself. Read docs/APP.md, "Restarts, crashes and being away". Tests: `tests/test_restart.py`.
 - `rust/updater/` — the Update button's helper, a container of its own and the only part with the Docker socket. The app may only say "fetch" and "install", and "copy" and "restore" for backups, to it
