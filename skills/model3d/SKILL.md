@@ -167,10 +167,10 @@ Real extras the user can run:
   knob and regenerate deterministically.
 - `studio3d certify <bundle> --approve` — record human sign-off in the certificate.
 
-The user can watch every change **live** in the viewer (3D view, print-readiness report,
-and a parametric **Customizer** that surfaces the knobs):
+The user can see each design in the app, under Prints, and print it from there. A new version replaces the old picture
+within seconds:
 ```bash
-cd web && npm install && npm run dev    # http://localhost:5173 — auto-refreshes
+./bin/studio3d app serve    # http://127.0.0.1:8765, build the screens once first: cd web && npm ci && npm run build
 ```
 
 ## Guardrails

@@ -18,10 +18,30 @@ React + three.js preview UI.
 
 ## Easy printing for Bambu H3C and A1
 
+**With Docker** (nothing else to install; Bambu Studio's slicer is inside):
+
 ```bash
-./bin/studio3d easy serve        # then open http://127.0.0.1:8765
+docker compose up -d --build
+docker compose logs app            # shows a sign-in link, once
+docker compose exec app studio3d app pair   # a new code, any time
+```
+
+The image is for Intel and AMD, because Bambu Lab makes no ARM Linux version. Apple silicon Macs run it through
+Rosetta: OrbStack does this by itself, and Docker Desktop has a switch for it. To use it from a phone, copy
+`.env.example` to `.env` and set `APP_BIND` and `STUDIO3D_URL`.
+
+**Without Docker** (uses the Bambu Studio on this computer, and can open it for you):
+
+```bash
+cd web && npm ci && npm run build && cd ..
+./bin/studio3d app serve                       # add --host 0.0.0.0 for phones
 ./bin/studio3d easy prepare hook.stl --printer h3c --material PETG --goal strong
 ```
+
+Finding printers by themselves needs the second way, or typing the printer's IP address in the first. Don't put the app
+on the open internet; for use away from home, reach it through a private network such as Tailscale and list the name in
+`STUDIO3D_HOSTS`. **Agents:** Settings has a button that makes a key and the command to connect over MCP. How the app
+is put together: [docs/APP.md](docs/APP.md).
 
 Pick a model, pick what matters (everyday, strong, fast, pretty), press one button. It turns the part to its
 strongest low-support direction, adds thin snap-off fins under overhangs, writes tuned Bambu Studio presets,
@@ -160,7 +180,7 @@ validation/repair gate.
             report.json · spec.json · provenance.json
                   │
                   ▼
-        output/manifest.json  →  web/ (React + three.js static viewer)
+        output/manifest.json  →  the app's Prints screen
 ```
 
 ## Components
@@ -190,7 +210,7 @@ harness/studio3d/              the Python harness
   generative.py                Meshy backend + mock fallback
   spec.py · cli.py
 examples/                      print-safe DSL example parts (owl, twist-vase, …)
-web/                           React 19 + Vite + three.js viewer (Z-up, live polling)
+web/                           React 19 + Vite + three.js app screens (see docs/APP.md)
 tests/                         pytest end-to-end suite (48 tests)
 output/                        generated bundles (one evolving folder per design)
 ```
@@ -323,24 +343,10 @@ Creality K-series/Ender V3, Elegoo, Anycubic, Formlabs) with exact build volumes
 nozzles, AMS color capacity, and slicer quality presets. The active profile targets
 generation to that printer.
 
-### Live preview
+### Preview
 
-`cd web && npm run dev` serves the viewer at http://localhost:5173; it **polls the
-output folder** and a dev middleware serves models directly, so regenerating a design
-updates the 3D view live during a session — no rebuild, no copy step.
-
-## Preview in the browser
-
-```bash
-cd web
-npm install
-npm run sync     # copy output/ bundles into the app
-npm run dev      # http://localhost:5173   (or: npm run build && npm run preview)
-```
-
-The viewer is a static React + three.js app (`@react-three/fiber` + `drei`): a model
-gallery, an auto-fit 3D view on a print-bed grid, downloadable STL/3MF/GLB, and a live
-print-readiness report (D1/D3) driven entirely by `output/manifest.json` — no backend.
+Run the app (`./bin/studio3d app serve`, see the top of this page). New and changed designs appear in **Prints**, under
+"Made by your agents", within a few seconds.
 
 ## Print-readiness (the 4-dimension benchmark)
 

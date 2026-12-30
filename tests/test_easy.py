@@ -228,6 +228,17 @@ def test_page_prepares_a_download(page, me):
     assert [j["job"] for j in jobs] == [job] and "dir" not in jobs[0]
 
 
+def test_agents_designs_show_up_and_can_be_printed(page, me, tmp_path):
+    d = tmp_path / "out" / "_builds" / "clip"
+    d.mkdir(parents=True)
+    hook().export(d / "model.stl")
+    (d / "report.json").write_text('{"print_ready": true}')
+    assert "clip" in [x["id"] for x in json.loads(page("/api/designs", cookie=me)[1])["designs"]]
+    assert json.loads(page("/api/designs/use", {"id": "clip"}, me)[1]) == {"upload": "clip.stl"}
+    assert (tmp_path / "out" / "_uploads" / "clip.stl").exists()
+    assert page("/api/designs/use", {"id": "../clip"}, me)[0] == 400
+
+
 def test_nothing_works_before_signing_in(page):
     for path, body in (("/api/home", None), ("/files/x/print.stl", None), ("/api/print/approve", {"job": "x", "ticket": "y"}),
                        ("/api/account/code", {}), ("/api/account/agent", {"on": True})):
@@ -277,6 +288,27 @@ def test_agent_key_opens_mcp_and_nothing_else(page, me):
         assert page(p, {}, key)[0] == 401
     page("/api/account/agent", {"on": False}, me)
     assert page("/mcp", ask, headers=h)[0] == 401
+
+
+def test_agent_cannot_choose_where_files_go(monkeypatch):
+    from studio3d.app import mcp_http
+    seen = {}
+    monkeypatch.setattr(mcp_http._load(), "call_tool", lambda name, args: seen.update(args) or "ok")
+    mcp_http.answer(json.dumps({"id": 1, "method": "tools/call", "params": {
+        "name": "easy_printer", "arguments": {"name": "A", "save": "/etc/x", "out": "/etc"}}}).encode())
+    assert seen == {"name": "A"}
+
+
+def test_a_print_an_agent_asked_for_waits_until_answered(tmp_path):
+    import time
+    from studio3d.easy import printer
+    t = {"id": "t1", "printer": "Big", "made": time.time(), "approved": False, "filament": {"label": "Slot 2"}}
+    printer._save_ticket(str(tmp_path), t)
+    assert printer.waiting(str(tmp_path)) == {"ticket": "t1", "printer": "Big", "filament": {"label": "Slot 2"}}
+    printer.refuse(str(tmp_path))
+    assert printer.waiting(str(tmp_path)) is None
+    printer._save_ticket(str(tmp_path), {**t, "made": time.time() - printer.TICKET_TTL - 1})
+    assert printer.waiting(str(tmp_path)) is None
 
 
 def test_mcp_lists_easy_tools_and_none_of_them_starts_a_print():

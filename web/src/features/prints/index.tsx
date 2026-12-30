@@ -51,8 +51,29 @@ function List() {
           </A>))}
         </div>
       )}
+      <Designs />
       {finding && <Find onClose={() => setFinding(false)} />}
     </Page>
+  );
+}
+
+interface Design { id: string; ready: boolean; issues: string[]; made: number; picture: boolean }
+/** Models an agent made outside the app's own chat. */
+function Designs() {
+  const { data, reload } = useApi<{ designs: Design[] }>("/api/designs");
+  useEffect(() => { const t = setInterval(() => void reload(), 5000); return () => clearInterval(t); }, [reload]);
+  const use = useAction(async (id: string) => go(`/print?upload=${encodeURIComponent((await api<{ upload: string }>("/api/designs/use", { id })).upload)}`));
+  if (!data?.designs.length) return null;
+  return (
+    <section className="stack">
+      <h2>Made by your agents</h2><ErrorNote>{use.error}</ErrorNote>
+      <div className="grid">{data.designs.map((d) => (
+        <button key={d.id} type="button" className="tile" disabled={use.busy} onClick={() => void use.run(d.id)}>
+          {d.picture ? <img src={`/api/designs/picture?id=${d.id}&t=${d.made}`} alt="" loading="lazy" /> : <div className="blank"><Cube size={32} /></div>}
+          <b>{d.id.replace(/[-_]/g, " ")}</b><span>{d.ready ? "Passed the print check" : d.issues[0] ?? "Needs a look before printing"}</span><span>{ago(d.made)}</span>
+        </button>))}
+      </div>
+    </section>
   );
 }
 
