@@ -39,7 +39,7 @@ services:
     logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
 
   # Replaces Bambuly, and itself, when you press Update. A container can't replace itself while it runs, so this is a second, tiny one from
-  # the same image. It may control Docker, so it has no network, and Bambuly can only tell it "fetch" and "install". See docs/UPDATES.md.
+  # the same image. It may control Docker, so it has no network, and Bambuly can only ask for an update or a backup. See docs/UPDATES.md.
   # On unless you set UPDATER=0. Without it Bambuly works the same, and shows the commands instead of the button.
   updater:
     image: *image
@@ -58,8 +58,8 @@ services:
       UPDATE_CONTAINER: bambuly
     volumes:
       - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
-      - ${DATA_DIR:-${APP_DATA:-data}}:/data          # the same as above: it is copied before every update
-      - ${BACKUP_DIR:-backups}:/backups               # the last three copies
+      - ${DATA_DIR:-${APP_DATA:-data}}:/data          # the same as above: it is copied every night and before every update
+      - ${BACKUP_DIR:-backups}:/backups               # the backups
       - updates:/run/updates
     cap_drop: [ALL]
     cap_add: [DAC_OVERRIDE, CHOWN, FOWNER]
