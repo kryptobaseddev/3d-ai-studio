@@ -32,7 +32,8 @@ export const now = { ...load("/api/printers/now", z.object({ printers: z.array(G
 export const Found = z.object({ printers: z.array(z.object({ saved: z.boolean(), name: z.string(), serial: z.string(), host: z.string(), model: z.string().nullable() })) });
 export type Found = z.infer<typeof Found>["printers"][number];
 
-const Ask = z.object({ ticket: z.string(), printer: z.string(), warning: z.string().nullish(), filament: z.object({ label: z.string().nullish(), material: z.string().nullish(), color: z.string().nullish() }).nullish() });
+const Ask = z.object({ ticket: z.string(), printer: z.string(), warning: z.string().nullish(), filament: z.object({ label: z.string().nullish(), material: z.string().nullish(), color: z.string().nullish() }).nullish(),
+  filaments: z.array(z.object({ filament: z.number(), wants: z.string(), slot: z.array(z.number()), label: z.string(), color: z.string().nullish(), near: z.boolean() })).optional() });
 export type Ask = z.infer<typeof Ask>;
 /** Settings a person changed, on top of the usual ones. */
 export const Changes = z.object({ process: z.record(z.string(), z.string()).default({}), filament: z.record(z.string(), z.string()).default({}), fins: z.record(z.string(), z.string()).default({}) });
@@ -43,6 +44,8 @@ export const Job = z.object({
   slice: z.object({ sliced: z.boolean(), reason: z.string().nullish(), print_time: z.string().nullish(), filament_g: z.number().nullish() }),
   files: z.object({ preview: z.string().nullish() }), settings: z.object({ process: z.string(), filament: z.string() }),
   asked: z.object({ brand: z.string().nullish(), fins: z.boolean(), pull: z.array(z.number()).nullish(), own_fins: z.array(z.array(z.array(z.number()))).optional() }).nullish(), fins: z.object({ fins: z.number(), braces: z.number().nullish(), own: z.number().optional(), file: z.boolean().optional() }).nullish(), tuned_for: z.string().nullish(),
+  colors: z.array(z.object({ filament: z.number(), color: z.string(), material: z.string(), tuned_for: z.string().nullish(), grams: z.number().nullish() })).optional(),
+  color_cost: z.object({ changes: z.number(), minutes: z.number().optional(), grams: z.number().optional() }).nullish(),
   changes: Changes.optional(), issues: z.array(z.string()), warnings: z.array(z.string()).default([]), waiting: Ask.nullish(), hidden: z.boolean(),
 });
 export type Job = z.infer<typeof Job>;
