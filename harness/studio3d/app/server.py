@@ -18,6 +18,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlparse
 
+from ..easy import printer
 from ..profiles import config_dir
 from . import BRAND, auth, mcp_http
 from .web import Feature, Request, Response
@@ -121,12 +122,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, r: Response):
         self.send_response(r.status)
-        for k, v in {"Content-Type": r.ctype, "Content-Length": str(len(r.body)), "Cache-Control": "no-store",
+        size = {} if r.stream is not None else {"Content-Length": str(len(r.body))}
+        for k, v in {"Content-Type": r.ctype, **size, "Cache-Control": "no-store",
                      "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin",
                      "Content-Security-Policy": CSP, **r.headers}.items():
             self.send_header(k, v)
         self.end_headers()
-        if self.command != "HEAD":
+        if r.stream is not None:
+            self.close_connection = True
+            try:
+                for part in r.stream if self.command != "HEAD" else ():
+                    self.wfile.write(part)
+                    self.wfile.flush()
+            except (OSError, RuntimeError):
+                pass                                     # the browser left, or the source ended
+            finally:
+                getattr(r.stream, "close", lambda: None)()
+        elif self.command != "HEAD":
             self.wfile.write(r.body)
 
     def _json(self, obj, status: int = 200, headers: dict | None = None):
@@ -285,5 +297,4 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
     except KeyboardInterrupt:
         pass
     finally:
-        from ..easy import printer
         printer.close_all()

@@ -79,7 +79,8 @@ def _get(name: str) -> dict:
 # ---- talking to the printer
 
 _links: dict[str, tuple] = {}
-_lock = threading.Lock()
+_lock = threading.Lock()                       # for the tables; never held while waiting on a printer
+_opening: dict[str, threading.Lock] = {}       # so one switched-off printer never holds up another
 
 
 def link(name: str) -> Link:
@@ -87,15 +88,19 @@ def link(name: str) -> Link:
     p = _get(name)
     key = (p["host"], p["serial"], p["access_code"])
     with _lock:
-        old = _links.get(name)
-        if old and old[0] == key and old[1].online:
-            return old[1]
+        mine = _opening.setdefault(name, threading.Lock())
+    with mine:
+        with _lock:
+            old = _links.get(name)
+            if old and old[0] == key and old[1].online:
+                return old[1]
+            _links.pop(name, None)
         if old:
             old[1].close()
-            del _links[name]
         new = Link(*key, Identity(p["serial"], p.get("pins"), lambda pins: _save_pins(name, p["serial"], pins)),
                    ports={int(k): v for k, v in p.get("ports", {}).items()}).open()
-        _links[name] = (key, new)
+        with _lock:
+            _links[name] = (key, new)
         return new
 
 
@@ -107,10 +112,11 @@ def close_all() -> None:
 
 
 def _save_pins(name: str, serial: str, pins: dict) -> None:
-    cfg = load_config()
-    if cfg["printers"].get(name, {}).get("serial") == serial:
-        cfg["printers"][name]["pins"] = pins
-        _write(cfg)
+    with _lock:
+        cfg = load_config()
+        if cfg["printers"].get(name, {}).get("serial") == serial:
+            cfg["printers"][name]["pins"] = pins
+            _write(cfg)
 
 
 def read(name: str, what: str, save_path: str | None = None) -> dict:
@@ -295,10 +301,22 @@ def request_start(name: str, job_dir: str, slot: list | None = None) -> dict:
         raise PermissionError(f"this job was made for the {plan['printer']}, not {name} ({p['model'].upper()})")
     f = _choose(_ready(link(name)), plan["material"], slot)
     t = {"id": secrets.token_hex(8), "printer": name, "sha256": _sha(sliced), "made": time.time(), "approved": False,
-         "material": plan["material"], "slot": [f["unit"], f["slot"]]}
+         "material": plan["material"], "slot": [f["unit"], f["slot"]],
+         "filament": {k: f.get(k) for k in ("label", "material", "color")}}
     _save_ticket(job_dir, t)
-    return {"ticket": t["id"], "printer": name, "filament": {k: f.get(k) for k in ("label", "material", "color")},
+    return {"ticket": t["id"], "printer": name, "filament": t["filament"],
             "status": "waiting for a person to approve it on the local page"}
+
+
+def waiting(job_dir: str) -> dict | None:
+    """A print someone (often an agent) asked for, that a person has not answered yet."""
+    try:
+        t = _ticket(job_dir)
+    except (PermissionError, ValueError):
+        return None
+    if t["approved"] or time.time() - t["made"] > TICKET_TTL:
+        return None
+    return {"ticket": t["id"], "printer": t["printer"], "filament": t.get("filament")}
 
 
 def approve(job_dir: str, ticket_id: str) -> dict:

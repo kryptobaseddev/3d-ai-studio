@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 
 @dataclass
@@ -28,6 +28,7 @@ class Response:
     ctype: str = "application/octet-stream"
     status: int = 200
     headers: dict = field(default_factory=dict)
+    stream: Iterable[bytes] | None = None     # sent piece by piece instead of body; closed when the browser leaves
 
 
 Handler = Callable[[Request], "dict | list | Response"]

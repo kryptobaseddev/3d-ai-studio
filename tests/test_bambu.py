@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 
 import pytest
 
@@ -16,8 +17,8 @@ from studio3d.bambu import state  # noqa: E402
 from studio3d.bambu.discover import parse  # noqa: E402
 from studio3d.bambu.link import CAM, FTPS, MQTT, PrinterError  # noqa: E402
 from studio3d.easy import printer  # noqa: E402
-from studio3d.app.features.printers import FEATURE  # noqa: E402
-from studio3d.app.web import Request  # noqa: E402
+from studio3d.app import auth  # noqa: E402
+from studio3d.app.server import App  # noqa: E402
 
 SERIAL, CODE = "039TESTSERIAL01", "s3cretcode"
 JPEG = b"\xff\xd8" + b"picture" * 900 + b"\xff\xd9"
@@ -260,6 +261,27 @@ def test_status_filaments_and_updates(fake):
     assert CODE not in json.dumps(s) and printer.link("Small") is l
 
 
+def test_a_silent_printer_does_not_hold_up_another(fake):
+    with socket.create_server(("127.0.0.1", 0)) as silent:          # accepts, then says nothing
+        save(fake, "Off")
+        cfg = printer.load_config()
+        cfg["printers"]["Off"]["ports"] = {str(MQTT): silent.getsockname()[1]}
+        printer._write(cfg)
+
+        def try_it():
+            try:
+                printer.link("Off")
+            except PrinterError:
+                pass
+        t = threading.Thread(target=try_it, daemon=True)
+        t.start()
+        time.sleep(0.3)
+        began = time.monotonic()
+        printer.read("Small", "status")
+        assert time.monotonic() - began < 3 and t.is_alive()
+    t.join(15)
+
+
 def test_wrong_code_and_wrong_serial_are_explained(fake):
     save(fake, "Bad", code="nope")
     with pytest.raises(PrinterError, match="access code"):
@@ -420,20 +442,22 @@ def test_drying_protects_other_filament(fake):
 
 # ---- through the page and the agent tools
 
-def ask(route, query=None, **body):
-    method, path = route.split()
-    return FEATURE.find(method, path)(Request(method, path, query or {}, {}, json.dumps(body).encode(), None))
-
-
-def test_screen_gets_live_status_and_camera(fake):
-    a = ask("GET /api/printers/live", {"name": "Small"})
-    assert a["state_text"] == "Ready"
-    threading.Timer(0.2, fake.push, [{"command": "push_status", "mc_percent": 9, "gcode_state": "RUNNING"}]).start()
-    b = ask("GET /api/printers/live", {"name": "Small", "after": str(a["version"])})
-    assert b["progress_percent"] == 9 and b["version"] > a["version"]
-    assert ask("GET /api/printers/camera", {"name": "Small"}).body == JPEG
-    ask("POST /api/printers/remove", name="Small")
-    assert ask("GET /api/printers")["printers"] == []
+def test_page_streams_status_and_camera(fake, tmp_path):
+    s = App(0, str(tmp_path / "out"), str(tmp_path))
+    cookie = {"Cookie": f"{auth.COOKIE}={auth.sign_in(auth.new_code(), 'test')}"}
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{s.server_address[1]}/api/printer/"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(base + "live?name=Small", headers=cookie), timeout=10) as r:
+            assert json.loads(r.readline()[6:])["state_text"] == "Ready"
+        with urllib.request.urlopen(urllib.request.Request(base + "camera.mjpg?name=Small", headers=cookie), timeout=10) as r:
+            assert r.headers["Content-Type"].startswith("multipart/") and b"\xff\xd8" in r.read(400)
+        gone = urllib.request.Request(base + "remove", b'{"name": "Small"}', {**cookie, "X-App": "1"})
+        urllib.request.urlopen(gone, timeout=10).close()
+        assert printer.list_printers() == []
+    finally:
+        s.shutdown()
+        s.server_close()
 
 
 def test_agents_can_read_but_only_request_prints(fake):

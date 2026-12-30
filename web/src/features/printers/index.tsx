@@ -9,7 +9,7 @@ import "./printers.css";
 interface Saved { name: string; model: string; allow_start: boolean }
 interface Slot { unit: number; slot: number; kind: number; label: string; loaded: boolean; active: boolean; material?: string; name?: string; color?: string; remaining_percent?: number | null }
 interface Live {
-  version: number; online: boolean; state: string; state_text: string; busy: boolean; job: string | null; progress_percent: number | null; minutes_left: number | null;
+  online: boolean; state: string; state_text: string; busy: boolean; job: string | null; progress_percent: number | null; minutes_left: number | null;
   layer: number | null; layers: number | null; temps: Record<string, [number, number | null]>; speed: string | null; light: string | null; developer_mode: boolean | null;
   filaments: Slot[]; problems: { code: string; level: string; help: string }[];
   filament_units: { unit: number; kind: number; name: string; zones: { slots: number[] | null; humidity_percent: number | null; drying_minutes_left: number }[] }[];
@@ -19,57 +19,54 @@ interface Found { name: string; serial: string; host: string; model: string | nu
 const time = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 const q = encodeURIComponent;
 
+/** The server sends the status each time it changes. */
 function useLive(name: string) {
   const [live, setLive] = useState<Live>();
   const [error, setError] = useState<string>();
   useEffect(() => {
-    const stop = new AbortController();
-    void (async () => {
-      let after = -1;
-      while (!stop.signal.aborted) {
-        try {
-          const d = await api<Live>(`/api/printers/live?name=${q(name)}&after=${after}`, undefined, { signal: stop.signal });
-          after = d.version; setLive(d); setError(undefined);
-          await new Promise((r) => setTimeout(r, document.hidden ? 10000 : 1000));
-        } catch (e) {
-          if (stop.signal.aborted) return;
-          after = -1; setError((e as Error).message);
-          await new Promise((r) => setTimeout(r, 15000));
-        }
-      }
-    })();
-    return () => stop.abort();
+    let es: EventSource, timer = 0, gone = false;
+    const start = () => {
+      es = new EventSource(`/api/printer/live?name=${q(name)}`);
+      es.onmessage = (e) => { setLive(JSON.parse(e.data)); setError(undefined); };
+      es.onerror = async () => {
+        es.close();
+        // a stream can't say why it failed, so ask once in the ordinary way
+        try { setLive(await api<Live>("/api/printer/read", { name, what: "status" })); if (!gone) { setError(undefined); timer = window.setTimeout(start, 2000); } }
+        catch (e) { if (!gone) { setError((e as Error).message); timer = window.setTimeout(start, 15000); } }
+      };
+    };
+    start();
+    return () => { gone = true; es.close(); clearTimeout(timer); };
   }, [name]);
   return { live, error };
 }
 
-function CameraView({ name }: { name: string }) {
+/** The A1 sends video. The H3C gives one picture at a time. */
+function CameraView({ name, model }: { name: string; model: string }) {
+  const video = model.startsWith("a1");
   const [src, setSrc] = useState<string>();
   const [error, setError] = useState<string>();
   useEffect(() => {
-    const stop = new AbortController();
-    let url = "";
-    void (async () => {
-      while (!stop.signal.aborted) {
-        try {
-          const r = await fetch(`/api/printers/camera?name=${q(name)}`, { signal: stop.signal });
-          if (!r.ok) throw new Error((await r.json()).error);
-          const next = URL.createObjectURL(await r.blob());
-          setSrc(next); if (url) URL.revokeObjectURL(url); url = next;
-          await new Promise((done) => setTimeout(done, 1500));
-        } catch (e) { if (!stop.signal.aborted) setError((e as Error).message); return; }
-      }
-    })();
-    return () => { stop.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [name]);
+    let gone = false, timer = 0;
+    const next = async () => {
+      try {
+        const { image } = await api<{ image: string }>("/api/printer/read", { name, what: "camera" });
+        if (gone) return;
+        setSrc(video ? `/api/printer/camera.mjpg?name=${q(name)}&t=${Date.now()}` : `${image}?t=${Date.now()}`);
+        if (!video) timer = window.setTimeout(next, 3000);
+      } catch (e) { if (!gone) setError((e as Error).message); }
+    };
+    void next();
+    return () => { gone = true; clearTimeout(timer); };
+  }, [name, video]);
   if (error) return <ErrorNote>{error}</ErrorNote>;
-  return src ? <img className="cam" src={src} alt={`Live view from ${name}`} /> : <div className="skeleton cam" role="status" aria-label="Loading the camera" />;
+  return src ? <img className="cam" src={src} alt={`Live view from ${name}`} onError={() => setError("The camera stopped. Hide it and open it again.")} /> : <div className="skeleton cam" role="status" aria-label="Loading the camera" />;
 }
 
 function SetSlot({ printer, slot, materials, onClose }: { printer: string; slot: Slot; materials: string[]; onClose: () => void }) {
   const [material, setMaterial] = useState(materials.includes(slot.material ?? "") ? slot.material! : materials[0]);
   const [color, setColor] = useState(slot.color ?? "#ffffff");
-  const save = useAction(async () => { await api("/api/printers/filament", { name: printer, unit: slot.unit, slot: slot.slot, material, color }); onClose(); });
+  const save = useAction(async () => { await api("/api/printer/filament", { name: printer, unit: slot.unit, slot: slot.slot, material, color }); onClose(); });
   return (
     <Sheet title={`What is in ${slot.label.toLowerCase()}?`} onClose={onClose}>
       <Choices label="Filament" value={material} options={materials.map((m) => ({ value: m, label: m }))} onChange={setMaterial} />
@@ -85,8 +82,8 @@ function Card({ printer: p, materials, onChanged }: { printer: Saved; materials:
   const [camera, setCamera] = useState(false);
   const [slot, setSlot] = useState<Slot>();
   const [ask, setAsk] = useState<"cancel" | "remove">();
-  const act = useAction((action: string, value?: string) => api("/api/printers/control", { name: p.name, action, value }));
-  const remove = useAction(async () => { await api("/api/printers/remove", { name: p.name }); onChanged(); });
+  const act = useAction((action: string, value?: string) => api("/api/printer/control", { name: p.name, action, value }));
+  const remove = useAction(async () => { await api("/api/printer/remove", { name: p.name }); onChanged(); });
   const can = s?.developer_mode !== false;
   const bay = s?.filament_units.flatMap((u) => (u.kind === 6 ? u.zones : [])).find((z) => z.slots?.length === 2);
   const damp = s?.filament_units.flatMap((u) => u.zones).find((z) => z.humidity_percent !== null)?.humidity_percent;
@@ -94,7 +91,7 @@ function Card({ printer: p, materials, onChanged }: { printer: Saved; materials:
     <section className="card" aria-label={p.name}>
       <header className="p-head"><div><h2>{p.name}</h2><p className="soft">{p.model.toUpperCase()}{s && `, ${s.state_text.toLowerCase()}`}</p></div>
         <Button icon={<Camera size={20} />} aria-pressed={camera} onClick={() => setCamera(!camera)}>{camera ? "Hide camera" : "Camera"}</Button></header>
-      {camera && <CameraView name={p.name} />}
+      {camera && <CameraView name={p.name} model={p.model} />}
       {error && <ErrorNote>{error}</ErrorNote>}
       {!s && !error && <Skeleton rows={2} height={56} />}
       {s && <>
@@ -141,7 +138,7 @@ function Add({ onClose, onSaved }: { onClose: () => void; onSaved: () => void })
   const [f, set] = useState(blank);
   const [found, setFound] = useState<Found[]>();
   const [picked, setPicked] = useState<"found" | "typed">();
-  const find = useAction(async () => setFound((await api<{ printers: Found[] }>("/api/printers/discover", {})).printers));
+  const find = useAction(async () => setFound((await api<{ printers: Found[] }>("/api/printer/discover", {})).printers));
   const save = useAction(async () => { await api("/api/printer/save", f); onSaved(); });
   const field = (k: keyof typeof blank, label: string, help?: string) => <Field label={label} help={help}>{(id, h) =>
     <input id={id} aria-describedby={h} required value={f[k]} autoComplete="off" autoCapitalize="off" spellCheck={false} type={k === "access_code" ? "password" : "text"} onChange={(e) => set({ ...f, [k]: e.target.value })} />}</Field>;
