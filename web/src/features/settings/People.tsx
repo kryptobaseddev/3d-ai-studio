@@ -86,7 +86,7 @@ function Person({ p, onClose }: { p: Member; onClose: () => void }) {
   if (code) return <Sheet title="A new password" onClose={onClose}><Link code={code} name={p.name} /></Sheet>;
   if (sure) return (
     <Sheet title={`Remove ${p.name}?`} onClose={onClose}>
-      <p>Their account, chats, prints, models, templates and agents are deleted for good. To keep them, block {p.name} instead.</p>
+      <p>Their account, chats, prints, agents and everything they haven't shared are deleted for good. What they shared stays, under your account. To keep it all, block {p.name} instead.</p>
       <ErrorNote>{remove.error}</ErrorNote>
       <div className="row"><Button kind="danger" busy={remove.busy} onClick={() => void remove.run()}>Remove for good</Button><Button onClick={() => setSure(false)}>Keep</Button></div>
     </Sheet>
