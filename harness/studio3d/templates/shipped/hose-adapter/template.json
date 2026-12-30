@@ -92,7 +92,7 @@
   {
    "name": "color",
    "type": "color",
-   "label": "Colour",
+   "label": "Color",
    "default": "#6c757d"
   }
  ],

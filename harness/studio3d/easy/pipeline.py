@@ -17,6 +17,7 @@ from .. import native, origin
 from ..spec import slugify
 from ..validate import heal, validate
 from . import about, settings, strength
+from . import fins as finning
 from .fins import best_fins, joined
 
 EXTS = (".stl", ".3mf", ".obj", ".ply", ".glb")
@@ -108,9 +109,10 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
             pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
             name: str | None = None, do_slice: bool = True,
             brand: str | None = None, changes: dict | None = None,
-            saved: str | None = None, into: str | None = None) -> dict:
+            saved: str | None = None, into: str | None = None, own_fins: list | None = None) -> dict:
     """Build a job folder and return its plan. Nothing is ever sent to a printer here.
-    `name` or `into` (a job's folder name) makes that job again in place."""
+    `name` or `into` (a job's folder name) makes that job again in place.
+    `own_fins` are lines a person placed (fins.lines_of); left out, a job made again keeps the ones it had."""
     if saved:                                             # settings kept under a name; anything given here goes on top
         from . import options
         kept = options.recall(saved)
@@ -122,7 +124,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     preset = settings.build(printer, material, goal, brand, changes)
     mesh, notes = load(path)
     mesh = joined(mesh)
-    asked_fins = fins
+    asked_fins, asked_orient = fins, orient
     if is_laid_out(path):
         orient = fins = False
         notes.append("Kept the way it was designed to print.")
@@ -132,13 +134,13 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
         slug = _free_slug(out, slug, path)
     job = os.path.join(out, slug)
     os.makedirs(job, exist_ok=True)
-    first = os.path.basename(path)
+    first, was, stood = os.path.basename(path), {}, None
     if into and os.path.isfile(os.path.join(job, "plan.json")):
         with open(os.path.join(job, "plan.json"), encoding="utf-8") as f:
             was = json.load(f)
         first, said = was.get("source") or first, was.get("name") or about.plain(was.get("source") or slug)
     _keep_source(path, job)
-    for stale in ("print.gcode.3mf", "ticket.json"):   # never leave an old slice beside a new model
+    for stale in ("print.gcode.3mf", "ticket.json", "fins.stl"):   # never leave an old slice beside a new model
         if os.path.exists(os.path.join(job, stale)):
             os.remove(os.path.join(job, stale))
 
@@ -185,6 +187,28 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
         except ValueError as e:
             fin_info = {"fins": 0, "warnings": [str(e)]}
             notes.append(f"No fins added: {e}.")
+    part, pose = fin_info.pop("part", mesh), _pose(mesh)
+    if own_fins is None:
+        own_fins, stood = (was.get("asked") or {}).get("own_fins") or [], (was.get("asked") or {}).get("pose")
+    own_fins = finning.lines_of(own_fins)
+    if own_fins and stood and stood != pose:
+        own_fins = []
+        notes.append("The fins you placed were left out, because the part now lies differently. Place them again.")
+    part.export(os.path.join(job, "part.stl"))
+    walls = fin_info.pop("walls", None)
+    walls = None if model is mesh else walls              # left out when they held too little
+    if walls is not None:                                 # the automatic ones, to show beside the part
+        walls.export(os.path.join(job, "fins.stl"))
+    fin_info["file"] = walls is not None
+    if own_fins:
+        walls = finning.draw(os.path.join(job, "part.stl"), own_fins, preset["layer_mm"], preset["material"], preset.get("fins"))
+        good = [finning.solid(w) for w in walls if "triangles" in w]
+        if good:
+            model = trimesh.util.concatenate([model, *good])
+            notes.append(f"Added the {len(good)} fin{'s' * (len(good) > 1)} you placed.")
+        if len(good) < len(walls):
+            fin_info["warnings"] = [*fin_info.get("warnings", []), f"{len(walls) - len(good)} of the fins you placed no longer fit and were left out."]
+        fin_info.update(own=len(good), fins=fin_info["fins"] + len(good))
     if any(model.extents[i] > p["bed"][i] for i in range(3)):
         raise ValueError("the part with its fins is too big for this printer")
 
@@ -203,7 +227,8 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
     plan = {"job": slug, "dir": os.path.abspath(job), "source": first, "name": said, "printer": p["tag"],
-            "asked": {"brand": brand, "fins": asked_fins, "pull": list(pull) if pull is not None else None},
+            "asked": {"brand": brand, "fins": asked_fins, "pull": list(pull) if pull is not None else None, "orient": asked_orient,
+                      **({"own_fins": own_fins, "pose": pose} if own_fins else {})},
             "material": material.upper(), "goal": goal, "changes": preset.get("changed") or {}, "tuned_for": preset["known"], "size_mm": [round(float(x), 1) for x in mesh.extents],
             "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
             "settings": {"process": preset["process"]["name"], "filament": preset["filament"]["name"]},
@@ -213,6 +238,11 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     with open(os.path.join(job, "plan.json"), "w", encoding="utf-8") as f:
         json.dump(plan, f, indent=2)
     return plan
+
+
+def _pose(mesh: trimesh.Trimesh) -> str:
+    """The same for the same part lying the same way, so placed fins are only used where they were placed."""
+    return hashlib.sha256(np.round(np.sort(mesh.triangles_center, axis=0), 1).astype(np.float32).tobytes()).hexdigest()[:16]
 
 
 def draw_preview(mesh: trimesh.Trimesh, path: str, width: int = 720) -> None:

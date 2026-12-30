@@ -21,7 +21,7 @@ FESTIVE = ["tree", "stocking", "sweater", "mitten", "gingerbread", "circle", "st
 
 
 def colors(base=BASE, ink=INK):
-    return [color("base_color", "Main colour", base), color("ink_color", "Lettering colour", ink)]
+    return [color("base_color", "Main color", base), color("ink_color", "Lettering color", ink)]
 
 
 def backing(c: C, margin: float) -> C:
@@ -138,7 +138,7 @@ def name_keychain(p):
 
 
 def plate_room(plate: C, margin: float = 2.5, aspect: float = 2.0) -> tuple[float, float, tuple]:
-    """Largest roughly aspect-shaped rectangle that fits inside an outline: (width, height, centre)."""
+    """Largest roughly aspect-shaped rectangle that fits inside an outline: (width, height, center)."""
     inner = grow(plate, -margin)
     x0, y0, x1, y1 = inner.bounds()
     best = (0, 0, 0, (0, 0))
@@ -185,7 +185,7 @@ def cake_topper(p):
 @tool("letter_beads", "Letter beads", "names", "A set of beads that spell a word on a cord.",
       [words("text", "Word", "BESTIE", 24, required=True), pick("shape", "Bead", "cube", [("cube", "Cube"), ("round", "Round")]),
        num("size", "Bead size", 10, 6, 40), num("hole", "Cord hole", 2.5, 1, 12), FONT, *colors("#f7f4ea", "#e4405f")],
-      "bracelet necklace jewellery alphabet", ("Letter Bead Factory",))
+      "bracelet necklace jewelry alphabet", ("Letter Bead Factory",))
 def letter_beads(p):
     if p.hole > p.size * .5:
         raise ValueError("the cord hole is too big for that bead")
@@ -200,7 +200,7 @@ def letter_beads(p):
 
 @tool("balloon_letters", "Balloon letters", "names", "Puffy letters and numbers that look like foil balloons.",
       [words("text", "Letters", "LOVE", 20, required=True), num("height", "Height", 60, 15, 220), num("puff", "Puffiness", 14, 4, 60),
-       pick("font", "Lettering", "rounded", S.FONT_CHOICES), yes("joined", "Join into one piece"), color("base_color", "Colour", "#f2b8c6")],
+       pick("font", "Lettering", "rounded", S.FONT_CHOICES), yes("joined", "Join into one piece"), color("base_color", "Color", "#f2b8c6")],
       "bubble puffy inflated party number", ("Balloon Letter Maker",))
 def balloon_letters(p):
     def puff(c):
@@ -216,7 +216,7 @@ def balloon_letters(p):
 @tool("name_cuff", "Name bracelet", "names", "An open cuff bracelet with a word around it.",
       [words("text", "Word", "Dream", 24, required=True), num("wrist", "Wrist, measured around", 165, 110, 240), num("width", "Band width", 16, 8, 45),
        num("thickness", "Band thickness", 2.2, 1.4, 5, step=.2), FONT, *colors("#7b5ea7")],
-      "jewellery bangle", ("Text Bracelet Maker",))
+      "jewelry bangle", ("Text Bracelet Maker",))
 def name_cuff(p):
     # an oval sits flatter on a wrist than a circle
     ratio = .78
@@ -297,7 +297,7 @@ def qr_sign(p):
     parts = lettered(plate, join(ink), p.thickness, .8, p)
     if p.mount == "stand":
         parts.append(Part("stand", slotted_stand(w * .8, p.thickness), p.ink_color, "stand"))
-    return Build(parts, ["Test the code with your phone before you print it.", "It needs two colours so that phones can read it."], warn)
+    return Build(parts, ["Test the code with your phone before you print it.", "It needs two colors so that phones can read it."], warn)
 
 
 def slotted_stand(w: float, thick: float, lean: float = 12) -> M:
@@ -397,7 +397,7 @@ def link(length: float, width: float, bar: float) -> M:
 @tool("chain", "Chain necklace", "names", "A chunky chain that prints already linked, with an optional name pendant.",
       [num("around", "Length around", 560, 120, 700), num("link_length", "Link length", 22, 12, 45), num("bar", "Link thickness", 4, 2.4, 9),
        words("text", "Pendant words", "", 24), FONT, *colors("#d4a017", "#1c1c1c")],
-      "hype necklace costume jewellery bling bracelet links", ("Hype Chain Factory", "Mickey Wreath Maker"))
+      "hype necklace costume jewelry bling bracelet links", ("Hype Chain Factory", "Mickey Wreath Maker"))
 def chain(p):
     L, B = p.link_length, p.bar
     if L < B * 4.6:
@@ -480,7 +480,7 @@ def ornament(p):
 @tool("bauble", "3D bauble", "names", "A hollow-looking round ornament with twists, facets or ribs.",
       [pick("style", "Style", "twist", [("twist", "Twisted ribs"), ("facets", "Diamond facets"), ("ribs", "Straight ribs"), ("wave", "Soft waves")]),
        num("size", "Width", 60, 25, 150), num("stretch", "Tall or round", 1.15, .7, 2.2, unit="x", step=.05), whole("ribs", "Number of ribs", 12, 5, 40),
-       num("depth", "Rib depth", 3, .5, 12), color("base_color", "Colour", "#b5179e")],
+       num("depth", "Rib depth", 3, .5, 12), color("base_color", "Color", "#b5179e")],
       "geometric christmas ornament vase mode sphere", ("Geometric Ornament Maker",))
 def bauble(p):
     R, H = p.size / 2, p.size * p.stretch
@@ -508,7 +508,7 @@ def bauble(p):
 @tool("snowflake", "Snowflake", "names", "A new snowflake every time. Change the number to get another one.",
       [whole("seed", "Snowflake number", 7, 0, 99999), num("size", "Size", 90, 25, 230), num("line", "Arm width", 2.6, 1.2, 8, step=.2),
        whole("branches", "Branches on each arm", 4, 1, 8), num("thickness", "Thickness", 2.4, 1, 10, step=.2), yes("loop", "Add a hanging loop", True),
-       color("base_color", "Colour", "#cfe8ff")], "winter christmas ornament decoration", ("Snowflake Maker",))
+       color("base_color", "Color", "#cfe8ff")], "winter christmas ornament decoration", ("Snowflake Maker",))
 def snowflake(p):
     rng = np.random.default_rng(p.seed)
     R = p.size / 2 - p.line / 2

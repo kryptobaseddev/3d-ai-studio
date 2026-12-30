@@ -221,3 +221,28 @@ def test_fin_settings_are_settings_like_any_other():
         options.check(s, {"process": {"fin_grip": 4}})
     p = settings.build("h3c", "PETG", "everyday", None, {"fins": {"fin_grip": 40}})
     assert p["fins"] == {"fin_grip": "40%"} and not any(k.startswith("fin_") for k in p["process"])
+
+
+@node
+def test_fins_a_person_placed_stay_with_the_print(tmp_path):
+    src = str(tmp_path / "table.stl")
+    _table().export(src)
+    out = str(tmp_path / "jobs")
+    kw = dict(out=out, do_slice=False, orient=False)
+    first = pipeline.prepare(src, "h3c", "PLA", fins=False, **kw)
+    part = trimesh.load(tmp_path / "jobs" / "table" / "part.stl", force="mesh")
+    under = [f for f in part.triangles[part.face_normals[:, 2] < -0.99] if f[0][2] > 5]
+    top = np.concatenate(under)
+    z, y0, y1, x = float(top[0][2]), top[:, 1].min() + 2, top[:, 1].max() - 2, top[:, 0].max() - 4
+    line = [[x, y0, z], [x, y1, z]]
+    tried = fins.draw(str(tmp_path / "jobs" / "table" / "part.stl"), [line, [[x, y0, z], [x + 0.5, y0, z]]], 0.2, "PLA")
+    assert tried[0]["height"] > 3 and "triangles" in tried[0] and "too short" in tried[1]["reason"]
+    mine = pipeline.prepare(src, "h3c", "PLA", fins=False, into="table", own_fins=[line], **kw)
+    assert mine["fins"]["own"] == mine["fins"]["fins"] == 1 and first["fins"]["fins"] == 0
+    again = pipeline.prepare(src, "h3c", "PETG", fins=False, into="table", **kw)                # another filament keeps them
+    assert again["fins"]["own"] == 1 and again["asked"]["own_fins"] == [line]
+    _table().apply_transform(trimesh.transformations.rotation_matrix(np.pi, [1, 0, 0])).export(src)
+    turned = pipeline.prepare(src, "h3c", "PLA", fins=False, into="table", **kw)
+    assert "own" not in turned["fins"] and any("lies differently" in n for n in turned["notes"])
+    with pytest.raises(ValueError):
+        fins.lines_of([[[0, 0, float("nan")], [1, 1, 1]]])

@@ -10,7 +10,7 @@ from urllib.parse import unquote
 
 from ... import templates, tools as T
 from ...easy import pipeline
-from ...tools import core
+from ...tools import core, shapes
 from ..agents import Call, picture, words
 from ..web import Feature, Request, Response, Tool, one_of, text
 
@@ -28,6 +28,7 @@ def _catalog(req: Request) -> dict:
         at = templates.folder(t["id"])
         t["mine"] = bool(at and at[1] == "mine")
         t["star"], t["hide"] = t["id"] in m["star"], t["id"] in m["hide"]
+        t["adjustable"] = not templates.is_shape(t["id"])
         t["seen"] = int(os.stat(os.path.join(at[0], "template.json")).st_mtime) if at else 0
         t["keywords"] = t["keywords"].split()
         t["picture"] = os.path.isfile(core.picture_path(t["id"]))
@@ -46,7 +47,7 @@ def _make(req: Request) -> dict:
             params[p.name] = req.app.upload_path(str(params[p.name]))
     name = d.get("name")
     with req.app.lock:
-        r = T.make(t.id, params, out=root(req.app), name=None if name in (None, "", t.id) else str(name)[:60])
+        r = T.make(t.id, params, out=root(req.app), name=None if name in (None, "", t.id) else str(name)[:60], look=bool(d.get("look")))
         if (r.get("files") or {}).get("stl"):
             r["upload"] = core.hand_over(r["dir"], req.app.uploads)
     r.pop("dir", None)
@@ -54,7 +55,7 @@ def _make(req: Request) -> dict:
     if isinstance(r.get("result"), list):
         r["result"] = {x["label"]: x["value"] for x in r["result"]}
     if len({x["color"] for x in r.get("parts", ())}) > 1:
-        r["notes"] = [*r["notes"], "Print this uses one colour. To print in colour, download the 3MF and open it in Bambu Studio."]
+        r["notes"] = [*r["notes"], "Print this uses one color. To print in color, download the 3MF and open it in Bambu Studio."]
     return r
 
 
@@ -78,6 +79,14 @@ def _picture(req: Request) -> Response:
         with open(core.picture_path(T.get(req.query.get("id", "")).id), "rb") as f:
             return Response(f.read(), "image/webp", headers={"Cache-Control": "private, max-age=86400"})
     except (ValueError, FileNotFoundError):
+        return Response(b'{"error": "not found"}', "application/json", 404)
+
+
+def _font(req: Request) -> Response:
+    try:
+        with open(shapes.font_file(req.query.get("id", "")), "rb") as f:
+            return Response(f.read(), "font/ttf", headers={"Cache-Control": "private, max-age=2592000"})
+    except ValueError:
         return Response(b'{"error": "not found"}', "application/json", 404)
 
 
@@ -144,11 +153,12 @@ FEATURE = Feature("tools", {
     "POST /api/tools/piece": _piece,
     "GET /api/tools/file": _file,
     "GET /api/tools/picture": _picture,
+    "GET /api/tools/font": _font,
     "POST /api/tools/upload": _upload,
 }, tools=[
-    Tool("design_tools", "Search the ready-made design tools before modelling from scratch: name signs, keychains, picture charms, cookie "
+    Tool("design_tools", "Search the ready-made design tools before modeling from scratch: name signs, keychains, picture charms, cookie "
          "cutters, lithophanes, boxes, jars, drawers, brackets, bolts, dice, jigsaws, flexi toys, costume parts, changes to a model "
-         "(split, hollow, add text, texture, mold, stand) and shop sums. Plain words; empty lists all.",
+         "(split, hollow, add text, texture, mold, stand) and shop math. Plain words; empty lists all.",
          lambda call, query="", group=None: {"tools": T.find(query, group), "groups": core.GROUPS},
          {"query": text(), "group": one_of(core.GROUPS)}, kind="read"),
     Tool("design_tool_details", "One design tool's settings, with defaults, limits and choices. Read this before design_make.",

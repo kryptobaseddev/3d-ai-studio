@@ -44,6 +44,7 @@ class Param:
     choices: list | None = None
     accept: list | None = None
     help: str | None = None
+    example: str | None = None       # what the app fills in at first, so there is something to see; never used by itself
     required: bool = False
     advanced: bool = False
     show_if: dict | None = None      # {"other setting": [values that make this one matter]}
@@ -82,7 +83,7 @@ class Param:
             return str(v)
         if self.type == "color":
             if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(v)):
-                raise bad("use a colour like #3a86ff")
+                raise bad("use a color like #3a86ff")
             return str(v).lower()
         if self.type == "list":
             return S.numbers(v, self.label, self.min, self.max)
@@ -165,7 +166,7 @@ def tool(id, name, group, blurb, params, keywords="", covers=(), makes="model"):
 
 @dataclass
 class Part:
-    """One solid in one colour. Parts that share a ``piece`` are printed joined together."""
+    """One solid in one color. Parts that share a ``piece`` are printed joined together."""
     name: str
     solid: object
     color: str = "#3a86ff"
@@ -300,8 +301,9 @@ def _rows(boxes: dict, row_w: float, gap: float) -> tuple[dict, tuple]:
 
 
 def make(tool_id: str, params: dict | None = None, out: str = "output/tools", name: str | None = None,
-         change: str | None = None) -> dict:
-    """Build a design and write its files. ``change`` names an earlier design in ``out`` to adjust."""
+         change: str | None = None, look: bool = False) -> dict:
+    """Build a design and write its files. ``change`` names an earlier design in ``out`` to adjust. ``look`` is for a screen
+    that follows someone's hand: it writes only the model to show, and nothing to print."""
     if change:
         with open(os.path.join(folder_of(out, change), "design.json"), encoding="utf-8") as f:
             old = json.load(f)
@@ -324,11 +326,14 @@ def make(tool_id: str, params: dict | None = None, out: str = "output/tools", na
     slug = slugify(name or _title(t, p)) or t.id
     folder = os.path.abspath(os.path.join(out, slug))
     os.makedirs(folder, exist_ok=True)
-    shutil.rmtree(os.path.join(folder, "parts"), ignore_errors=True)
+    if not look:
+        shutil.rmtree(os.path.join(folder, "parts"), ignore_errors=True)
     meshes = [(S.to_trimesh(x.solid), x) for x in b.parts]
-    files = export.write(meshes, folder, slug)
+    files = export.write(meshes, folder, slug, look)
     mark = os.path.join(folder, "model.stl.as-is")
-    if t.free and len({x.piece for x in b.parts}) == 1:
+    if look:
+        pass
+    elif t.free and len({x.piece for x in b.parts}) == 1:
         if os.path.exists(mark):
             os.remove(mark)
     else:
@@ -353,8 +358,9 @@ def make(tool_id: str, params: dict | None = None, out: str = "output/tools", na
            "parts": [{"name": x.name, "piece": x.piece, "color": x.color,
                       "size_mm": [round(float(v), 1) for v in m.extents]} for m, x in meshes],
            "size_mm": size, "notes": b.notes, "warnings": warnings}
-    with open(os.path.join(folder, "design.json"), "w", encoding="utf-8") as f:
-        json.dump(res, f, indent=2)
+    if not look:
+        with open(os.path.join(folder, "design.json"), "w", encoding="utf-8") as f:
+            json.dump(res, f, indent=2)
     return res
 
 

@@ -13,7 +13,7 @@ METRIC = {"M4": (4, .7, 7, 2.8, 3.2), "M5": (5, .8, 8, 3.5, 4.7), "M6": (6, 1.0,
 @tool("bolt", "Bolt and nut", "parts", "Threaded bolts, matching nuts and washers in metric or your own size.",
       [pick("size", "Size", "M10", list(METRIC) + [("custom", "My own size")]), num("length", "Thread length", 30, 5, 200), pick("head", "Head", "hex", [("hex", "Hex"), ("knob", "Finger knob"), ("socket", "Round with hex hole"), ("none", "No head, threaded rod")]),
        yes("nut", "Nut", True), yes("washer", "Washer"), num("fit", "Thread gap", .4, .1, 1.2, step=.05, help="Raise this if the nut is tight."),
-       num("diameter", "Thread width", 10, 4, 80, show_if={"size": ["custom"]}, step=.1), num("pitch", "Distance between threads", 1.5, .7, 10, step=.05, show_if={"size": ["custom"]}), color("base_color", "Colour", "#6c757d")],
+       num("diameter", "Thread width", 10, 4, 80, show_if={"size": ["custom"]}, step=.1), num("pitch", "Distance between threads", 1.5, .7, 10, step=.05, show_if={"size": ["custom"]}), color("base_color", "Color", "#6c757d")],
       "screw nut washer thread fastener rod metric", ("Bolt Factory",))
 def bolt(p):
     if p.size == "custom":
@@ -48,7 +48,7 @@ def bolt(p):
 
 
 @tool("spacer", "Spacer or washer", "parts", "A ring, tube or foot in the exact size you need.",
-      [num("outside", "Outside width", 20, 3, 250, step=.1), num("hole", "Hole width", 8.4, 0, 240, step=.1), num("height", "Height", 10, .4, 250, step=.1), pick("shape", "Shape", "round", [("round", "Round"), ("hex", "Hex")]), num("flange", "Wider foot", 0, 0, 80, help="How much wider the bottom is. 0 for none."), color("base_color", "Colour", "#6c757d")],
+      [num("outside", "Outside width", 20, 3, 250, step=.1), num("hole", "Hole width", 8.4, 0, 240, step=.1), num("height", "Height", 10, .4, 250, step=.1), pick("shape", "Shape", "round", [("round", "Round"), ("hex", "Hex")]), num("flange", "Wider foot", 0, 0, 80, help="How much wider the bottom is. 0 for none."), color("base_color", "Color", "#6c757d")],
       "washer standoff bushing ring tube foot leg riser", ())
 def spacer(p):
     if p.hole > p.outside - 1.6:
@@ -67,7 +67,7 @@ def rect_slot(c: float):
 
 
 @tool("cable_clip", "Cable clip", "parts", "Snap-in clips that hold cables along a desk or wall.",
-      [num("cable", "Cable width", 6, 2, 30, step=.1), num("count", "Cables side by side", 3, 1, 10, unit="", step=1), num("width", "Clip width", 14, 6, 60), yes("screw", "Screw hole"), color("base_color", "Colour", "#343a40")],
+      [num("cable", "Cable width", 6, 2, 30, step=.1), num("count", "Cables side by side", 3, 1, 10, unit="", step=1), num("width", "Clip width", 14, 6, 60), yes("screw", "Screw hole"), color("base_color", "Color", "#343a40")],
       "cord wire desk management holder", ())
 def cable_clip(p):
     n, c, t = int(p.count), p.cable + .3, 2.4

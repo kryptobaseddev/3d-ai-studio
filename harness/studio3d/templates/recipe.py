@@ -240,7 +240,7 @@ def _text(r, n, d):
     if not words.strip():
         return M()
     font = fill_in(n.get("font", "bold"), r.names)
-    if font not in S._FONTS:
+    if font not in S.FONTS:
         raise RecipeError(f"unknown lettering {font!r}")
     c = S.text(words, r.mm(n["size"]), font, max_w=r.mm(n["max_width"]) if "max_width" in n else None, max_h=r.mm(n["max_height"]) if "max_height" in n else None)
     return ext(c, r.mm(n["height"]))
@@ -327,7 +327,7 @@ def build(recipe: dict, values: dict):
             run.names = {**names, "part": k}
             color = fill_in(p.get("color", "#3a86ff"), names)
             if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
-                raise RecipeError(f"{color[:20]!r} is not a colour")
+                raise RecipeError(f"{color[:20]!r} is not a color")
             more = f" {k + 1}" if "repeat" in p else ""
             parts.append(Part(fill_in(p.get("name", f"part {i + 1}"), run.names)[:60] + more, run.shape(p["shape"]), color.lower(),
                               fill_in(p.get("piece", "main"), run.names)[:60] + more))

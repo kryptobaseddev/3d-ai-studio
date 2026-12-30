@@ -6,11 +6,11 @@ import { useAction } from "../../lib/hooks";
 export interface Param {
   name: string; label: string; type: "number" | "integer" | "text" | "bool" | "choice" | "color" | "image" | "model" | "svg" | "audio" | "list";
   default?: unknown; min?: number | null; max?: number | null; step?: number | null; unit?: string | null; choices?: { value: string; label: string }[] | null;
-  accept?: string | null; help?: string | null; advanced?: boolean; required?: boolean; show_if?: Record<string, unknown[]>;
+  accept?: string | null; help?: string | null; example?: string; advanced?: boolean; required?: boolean; show_if?: Record<string, unknown[]>;
 }
 export interface Tool {
   id: string; name: string; group: string; blurb: string; makes: "model" | "answer"; keywords?: string[]; picture?: boolean; params: Param[];
-  mine?: boolean; star?: boolean; hide?: boolean; seen?: number;
+  adjustable?: boolean; mine?: boolean; star?: boolean; hide?: boolean; seen?: number;
 }
 export interface Catalog { groups: { id: string; name: string }[]; tools: Tool[] }
 

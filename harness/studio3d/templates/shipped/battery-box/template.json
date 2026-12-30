@@ -76,13 +76,13 @@
   {
    "name": "color",
    "type": "color",
-   "label": "Colour",
+   "label": "Color",
    "default": "#2a9d8f"
   },
   {
    "name": "ink",
    "type": "color",
-   "label": "Lettering colour",
+   "label": "Lettering color",
    "default": "#ffffff"
   }
  ],

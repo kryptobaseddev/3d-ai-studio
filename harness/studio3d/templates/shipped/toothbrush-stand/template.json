@@ -56,13 +56,13 @@
   {
    "name": "color",
    "type": "color",
-   "label": "Colour",
+   "label": "Color",
    "default": "#8ecae6"
   },
   {
    "name": "base_color",
    "type": "color",
-   "label": "Base colour",
+   "label": "Base color",
    "default": "#023047"
   }
  ],
