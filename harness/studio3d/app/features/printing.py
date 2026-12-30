@@ -18,7 +18,7 @@ def _home(req: Request) -> dict:
             "brands": sorted({b for b, _ in settings.BRANDS}),
             "materials": sorted(settings.MATERIALS), "models": [p["tag"] for p in settings.PRINTERS.values()],
             "printers": printer.list_printers(), "slicer": pipeline.slicer_status(),
-            "can_open_studio": pipeline.can_open(),
+            "can_open_studio": pipeline.can_open(), "can_open_connect": pipeline.can_connect(),
             "downloads": [{"name": d["name"]} for d in sources.recent_downloads(req.app.downloads)]}
 
 
@@ -101,6 +101,7 @@ FEATURE = Feature("printing", {
     "POST /api/upload": _upload,
     "POST /api/prepare": _prepare,
     "POST /api/open": lambda r: pipeline.open_in_studio(r.app.job_dir(r.json()["job"])),
+    "POST /api/open-connect": lambda r: pipeline.open_in_connect(r.app.job_dir(r.json()["job"])),
     "POST /api/print/request": _request,
     "POST /api/print/approve": _approve,
     "POST /api/print/refuse": _refuse,

@@ -1,10 +1,13 @@
 """One call: any model file -> oriented, supported, explained and ready to slice."""
 from __future__ import annotations
 
+import glob
 import json
 import os
 import shutil
 import subprocess
+
+from urllib.parse import quote
 
 import numpy as np
 import trimesh
@@ -169,6 +172,24 @@ def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dic
             os.remove(out)
         return {"sliced": False, "reason": (res.get("tail") or "Bambu Studio made no print file.")[-500:]}
     return {"sliced": True, **_parse_gcode_text(text, preset["material"])}
+
+
+def can_connect() -> bool:
+    return bool(shutil.which("open") and any(glob.glob(os.path.join(d, "Bambu*Connect*.app"))
+                                             for d in ("/Applications", os.path.expanduser("~/Applications"))))
+
+
+def open_in_connect(job_dir: str) -> dict:
+    """Hand a sliced job to Bambu Connect, Bambu's own sender. The person picks the printer and presses Send there,
+    so the printer can stay in cloud mode. Link format: wiki.bambulab.com/en/software/bambu-connect"""
+    path = os.path.abspath(os.path.join(job_dir, "print.gcode.3mf"))
+    if not os.path.exists(path):
+        raise FileNotFoundError("this job has not been sliced yet")
+    if not can_connect():
+        raise RuntimeError("Bambu Connect is not installed on the computer running this app")
+    url = f"bambu-connect://import-file?path={quote(path, safe='')}&name={quote(os.path.basename(os.path.abspath(job_dir)), safe='')}&version=1.0.0"
+    r = subprocess.run(["open", url], capture_output=True, text=True, timeout=30)
+    return {"opened": r.returncode == 0, "path": path, **({"reason": r.stderr[-300:]} if r.returncode else {})}
 
 
 def open_in_studio(job_dir: str) -> dict:

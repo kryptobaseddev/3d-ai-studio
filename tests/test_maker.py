@@ -120,7 +120,6 @@ def world(tmp_path, monkeypatch):
     fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
     fake.seen, fake.meshy, fake.script, fake.polls, fake.glb = [], [], [], 0, broken_figure()
     url = f"http://127.0.0.1:{fake.server_address[1]}"
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     monkeypatch.setattr(sys, "platform", "linux")
     for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "MESHY_API_KEY", "STUDIO3D_BAMBU", "STUDIO3D_BLENDER_MCP"):
         monkeypatch.delenv(k, raising=False)

@@ -680,8 +680,8 @@ def cmd_easy(args) -> int:
         if a in ("pause", "resume", "cancel", "speed", "light", "dry"):
             return _emit(printer.control(args.target, a, args.value))
         if a == "discover":
-            from .bambu.discover import discover
-            return _emit({"printers": discover()})
+            from .bambu.discover import at, find
+            return _emit({"printers": [at(args.target)] if args.target else find()})
         if a == "set-filament":
             unit, slot = (int(x) for x in (args.slot or "").split(","))
             return _emit(printer.set_filament(args.target, unit, slot, args.material, args.value or ""))

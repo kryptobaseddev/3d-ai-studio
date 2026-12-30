@@ -36,7 +36,9 @@ _DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "printe
 
 def config_dir() -> str:
     """Cross-platform per-user config dir for studio3d."""
-    if sys.platform == "darwin":
+    if os.environ.get("STUDIO3D_CONFIG"):          # tests, containers
+        base = os.environ["STUDIO3D_CONFIG"]
+    elif sys.platform == "darwin":
         base = os.path.expanduser("~/Library/Application Support")
     elif os.name == "nt":
         base = os.environ.get("APPDATA", os.path.expanduser("~\\AppData\\Roaming"))

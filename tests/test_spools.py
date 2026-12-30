@@ -22,7 +22,6 @@ U1, U2 = "A" * 32, "B" * 32
 
 @pytest.fixture(autouse=True)
 def own_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("STUDIO3D_SPOOLS_DB", str(tmp_path / "spools.db"))
 
