@@ -33,13 +33,14 @@ benchmark. A static React + three.js app previews results.
   - `maker/` — the chat: words, photos and sliders to a printable model, with optional Meshy and Blender. Read
     `docs/MAKER.md` first. Paid steps need the person's yes; never give an agent a way to answer. The conversation itself is
     TanStack AI in `web/src/server/ai/`. Tests: `tests/test_maker.py`, `tests/test_chat.py` (needs the built screens).
-  - `tools/` — 93 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
+  - `tools/` — 94 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
     definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
+  - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job), `sources`, `printer` (saved printers, controls,
     print tickets). Screens and API are in `app/`. `printer.approve` may only be called
     from the page: never expose it, or `start`, to the CLI or MCP. Tests: `tests/test_easy.py`.
-  - `bambu/` — our own printer link: `state` (reports → one dict), `link` (MQTT, FTPS, camera, certificate
+  - `bambu/` — our own printer link: `state` (reports → one dict), `video` (H family camera), `link` (MQTT, FTPS, camera, certificate
     pinning), `discover`. Other code gets the live connection with `easy.printer.link(name)`: `.raw` is the merged
     `print` report, `.summary()` the tidy one, `.wait_change(version)` blocks until news. Never open a second
     connection. Bambuddy, bambu-printer-mcp and Bambu Studio are GPL/AGPL: use facts, never code.
@@ -88,7 +89,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
 `gen` · `gen-script` (`--params`/`--no-slice`) · `run-script` · `validate` (`--slice`/`--parts`) ·
 `slice` · `slicer {status,install,profiles}` · `step` · `tweak` · `orient` · `certify` · `kb` ·
 `muse` · `render` · `manifest` · `printers` · `profile {list,show,use,add}` · `import` · `history` · `examples` · `doctor` ·
-`tools {list,show,make}` · `easy {prepare,serve,open,downloads,printers,status,filaments,camera,discover,pause,resume,cancel,speed,light,dry,set-filament,request-print}`
+`tools {list,show,make}` · `templates {list,guide,save,add,share,delete}` · `easy {prepare,serve,open,downloads,printers,status,filaments,camera,discover,pause,resume,cancel,speed,light,dry,set-filament,request-print}`
 
 ## v0.4 modules (the "beat Meshy" moat — see docs/V3-COMPETE-WITH-MESHY.md)
 - `slicer.py` — real headless slice for D2 (Orca/Bambu/Prusa/Super/Cura; native/AppImage/.app/flatpak),

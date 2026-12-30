@@ -87,6 +87,8 @@ def app(tmp_path, monkeypatch):
     for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "MESHY_API_KEY", "STUDIO3D_BAMBU"):
         monkeypatch.delenv(k, raising=False)
     fake = claude.start()
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", fake.url)
+    keys._newest.clear()
     engine = App(0, str(tmp_path / "out"))
     threading.Thread(target=engine.serve_forever, daemon=True).start()
     with socket.socket() as s:
@@ -170,6 +172,21 @@ def test_without_a_good_key_it_says_what_to_do(app):
     code, r = app.me.ask("/api/chat", {"threadId": app.me.new(), "runId": "r", "state": {}, "tools": [], "context": [], "forwardedProps": {},
                                        "messages": [{"id": "m", "role": "user", "content": "hi"}]})
     assert code == 400 and "Settings" in r["error"]
+
+
+def test_the_newest_opus_answers_and_a_known_one_steps_in(app):
+    app.fake.models += [claude.opus("6", "2027-03-01"), {**claude.opus("7", "2027-05-01"), "lifecycle": "retired"}]
+    assert app.me.ask("/api/maker/test", {"service": "claude"})[1] == {"ok": True, "text": "Connected, using Claude Opus 6", "model": "Claude Opus 6"}
+    chat = app.me.new()
+    app.fake.script = [[text("Hi.")], [text("Hi again.")]]
+    ev = app.me.say(chat, "x")
+    one = app.fake.seen[-1][0]
+    assert one["model"] == "claude-opus-6" and one["thinking"]["type"] == "adaptive" and one["output_config"] == {"effort": "medium"}
+    assert words(ev) == "Hi." and not custom(ev, "cost")                                  # its price isn't known here
+    app.fake.refuse.add("claude-opus-6")
+    ev = app.me.say(chat, "y", run="r2")
+    assert words(ev) == "Hi again." and app.fake.seen[-1][0]["model"] == "claude-opus-5-6"
+    assert "Claude Opus 5.6 is answering" in custom(ev, "note")[0]["text"] and not errors(ev)
 
 
 def test_refusal_is_explained(app):

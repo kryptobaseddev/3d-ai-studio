@@ -1,0 +1,191 @@
+{
+ "format": 1,
+ "id": "medal",
+ "name": "Medal",
+ "blurb": "A prize medal with a place, a name and a loop for ribbon.",
+ "group": "names",
+ "keywords": "award winner trophy sport school first",
+ "params": [
+  {
+   "name": "big",
+   "type": "text",
+   "label": "Big words",
+   "default": "1st",
+   "max": 6,
+   "required": true
+  },
+  {
+   "name": "small",
+   "type": "text",
+   "label": "Small words",
+   "default": "Best Dad",
+   "max": 24
+  },
+  {
+   "name": "size",
+   "type": "number",
+   "label": "Width",
+   "default": 65,
+   "min": 40,
+   "max": 120,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "shape",
+   "type": "choice",
+   "label": "Shape",
+   "default": "circle",
+   "choices": [
+    {
+     "value": "circle",
+     "label": "Circle"
+    },
+    {
+     "value": "star",
+     "label": "Star"
+    },
+    {
+     "value": "shield",
+     "label": "Shield"
+    },
+    {
+     "value": "heart",
+     "label": "Heart"
+    },
+    {
+     "value": "flower",
+     "label": "Flower"
+    },
+    {
+     "value": "hexagon",
+     "label": "Hexagon"
+    }
+   ]
+  },
+  {
+   "name": "ribbon",
+   "type": "number",
+   "label": "Ribbon width",
+   "default": 22,
+   "min": 8,
+   "max": 45,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#ffd166"
+  },
+  {
+   "name": "ink",
+   "type": "color",
+   "label": "Lettering colour",
+   "default": "#7f4f24"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "medal",
+    "color": "{color}",
+    "shape": {
+     "op": "join",
+     "of": [
+      {
+       "op": "cut",
+       "from": {
+        "op": "plate",
+        "kind": "{shape}",
+        "width": "size",
+        "height": 4,
+        "edge": 0.8
+       },
+       "take": [
+        {
+         "op": "plate",
+         "kind": "{shape}",
+         "width": "size*0.88",
+         "height": 5,
+         "at": [
+          0,
+          0,
+          3.2
+         ]
+        }
+       ]
+      },
+      {
+       "op": "cut",
+       "from": {
+        "op": "box",
+        "size": [
+         "ribbon+9",
+         13,
+         4
+        ],
+        "corner": 3,
+        "edge": 0.6,
+        "at": [
+         0,
+         "size/2+3",
+         0
+        ]
+       },
+       "take": [
+        {
+         "op": "box",
+         "size": [
+          "ribbon",
+          4,
+          9
+         ],
+         "corner": 1,
+         "at": [
+          0,
+          "size/2+4.5",
+          -1
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "big lettering",
+    "color": "{ink}",
+    "shape": {
+     "op": "text",
+     "text": "{big}",
+     "size": "size*0.24",
+     "height": 1.2,
+     "max_width": "size*0.5",
+     "at": [
+      0,
+      "size*0.09",
+      3.19
+     ]
+    }
+   },
+   {
+    "name": "small lettering",
+    "color": "{ink}",
+    "shape": {
+     "op": "text",
+     "text": "{small}",
+     "size": "size*0.09",
+     "height": 1.2,
+     "max_width": "size*0.52",
+     "at": [
+      0,
+      "-size*0.14",
+      3.19
+     ]
+    }
+   }
+  ]
+ }
+}

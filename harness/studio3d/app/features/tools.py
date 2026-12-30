@@ -7,7 +7,7 @@ import secrets
 import shutil
 from urllib.parse import unquote
 
-from ... import tools as T
+from ... import templates, tools as T
 from ...easy import pipeline
 from ...tools import core
 from ..web import Feature, Request, Response
@@ -21,7 +21,12 @@ def root(app) -> str:
 
 def _catalog(req: Request) -> dict:
     c = T.catalog()
+    m = templates.marks()
     for t in c["tools"]:
+        at = templates.folder(t["id"])
+        t["mine"] = bool(at and at[1] == "mine")
+        t["star"], t["hide"] = t["id"] in m["star"], t["id"] in m["hide"]
+        t["seen"] = int(os.stat(os.path.join(at[0], "template.json")).st_mtime) if at else 0
         t["keywords"] = t["keywords"].split()
         t["picture"] = os.path.isfile(core.picture_path(t["id"]))
         for p in t["params"]:

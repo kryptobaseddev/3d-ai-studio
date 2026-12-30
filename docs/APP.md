@@ -55,6 +55,14 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - Requests must name an IP address, a plain machine name, a `.local` name, the one in `STUDIO3D_URL` or one in `STUDIO3D_HOSTS`.
 - Accounts are in `accounts.db`, chats in `chats.db`, keys in `maker.json`, all in the config folder and readable only by its owner.
 
+## Print settings
+
+`easy/options.py` knows every print and filament setting Bambu Studio has (`data/bambu_settings.json`, made by
+`scripts/bambu_settings.py`): its name, usual value, unit and safe range. Settings that run code or describe the machine are left out.
+Changes look like `{"process": {"wall_loops": 4}, "filament": {"nozzle_temperature": 225}}`. `POST /api/print-settings` lists
+(`every`, `search`, `kind`), `/check` says what a change does, `/saved`, `/save`, `/undo` and `/delete` handle named sets, and
+`POST /api/prepare` takes `changes` and `saved`. The chat has the same under `/private/print-settings`, except delete.
+
 ## The Rust part
 
 `harness/native` is an optional Rust package for the slow number work. `bin/build-native` builds it for this computer; the Docker

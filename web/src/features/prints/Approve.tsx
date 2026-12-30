@@ -4,6 +4,7 @@ import { useAction } from "../../lib/hooks";
 import { Button, ErrorNote } from "../../ui";
 import type { Ask, Job } from "../../lib/schemas";
 import { nice } from "../../lib/text";
+import { CameraView } from "../printers/CameraView";
 
 /** The one place a print is started. Only a person's click gets here. */
 export function ApprovePrint({ job, ask, done }: { job: Job; ask: Ask; done: () => void }) {
@@ -15,9 +16,10 @@ export function ApprovePrint({ job, ask, done }: { job: Job; ask: Ask; done: () 
   return (
     <section className="card ask">
       <h2>Print {nice(job.source)} on {ask.printer}?</h2>
-      <p>Check that the plate is empty and clean{f?.label ? <>, and that {f.label} holds <span className="with-swatch"><i className="swatch" style={{ background: f.color ?? undefined }} />{f.material}</span></> : `, with ${job.material} loaded`}.</p>
+      <CameraView name={ask.printer} />
+      <p>Look at the printer: is the textured PEI plate on it, empty and clean? A bare black bed with markings means the plate is missing, and printing on it can damage it. Check too{f?.label ? <> that {f.label} holds <span className="with-swatch"><i className="swatch" style={{ background: f.color ?? undefined }} />{f.material}</span></> : ` that ${job.material} is loaded`}.</p>
       <ErrorNote>{yes.error ?? no.error}</ErrorNote>
-      <div className="row"><Button kind="main" busy={yes.busy} onClick={() => void yes.run()}>The plate is clear, print it</Button><Button busy={no.busy} onClick={() => void no.run()}>Don't print</Button></div>
+      <div className="row"><Button kind="main" busy={yes.busy} onClick={() => void yes.run()}>The plate is on and empty, print it</Button><Button busy={no.busy} onClick={() => void no.run()}>Don't print</Button></div>
     </section>
   );
 }

@@ -1,0 +1,163 @@
+{
+ "format": 1,
+ "id": "battery-box",
+ "name": "Battery box",
+ "blurb": "A tray with a round nest for every battery.",
+ "group": "home",
+ "keywords": "aa aaa cell storage holder organizer",
+ "params": [
+  {
+   "name": "size",
+   "type": "choice",
+   "label": "Battery",
+   "default": "AA",
+   "choices": [
+    {
+     "value": "AA",
+     "label": "AA"
+    },
+    {
+     "value": "AAA",
+     "label": "AAA"
+    },
+    {
+     "value": "C",
+     "label": "C"
+    },
+    {
+     "value": "D",
+     "label": "D"
+    },
+    {
+     "value": "CR123",
+     "label": "CR123"
+    },
+    {
+     "value": "18650",
+     "label": "18650"
+    }
+   ]
+  },
+  {
+   "name": "across",
+   "type": "integer",
+   "label": "Across",
+   "default": 6,
+   "min": 1,
+   "max": 14,
+   "step": 1
+  },
+  {
+   "name": "deep",
+   "type": "integer",
+   "label": "Deep",
+   "default": 4,
+   "min": 1,
+   "max": 14,
+   "step": 1
+  },
+  {
+   "name": "height",
+   "type": "number",
+   "label": "Nest depth",
+   "default": 22,
+   "min": 8,
+   "max": 45,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "label",
+   "type": "text",
+   "label": "Words on the front",
+   "default": "",
+   "max": 24
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#2a9d8f"
+  },
+  {
+   "name": "ink",
+   "type": "color",
+   "label": "Lettering colour",
+   "default": "#ffffff"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "box",
+    "color": "{color}",
+    "shape": {
+     "op": "cut",
+     "from": {
+      "op": "box",
+      "size": [
+       "w",
+       "d",
+       "height+2"
+      ],
+      "corner": 4,
+      "edge": 0.8
+     },
+     "take": [
+      {
+       "op": "join",
+       "repeat": "across",
+       "of": [
+        {
+         "op": "cylinder",
+         "width": "cell+0.8",
+         "height": "height+2",
+         "repeat": "deep",
+         "as": "j",
+         "at": [
+          "(i-(across-1)/2)*pitch",
+          "(j-(deep-1)/2)*pitch",
+          2
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "lettering",
+    "color": "{ink}",
+    "shape": {
+     "op": "text",
+     "text": "{label}",
+     "size": "min(12, height*0.5)",
+     "height": 0.8,
+     "max_width": "w*0.85",
+     "turn": [
+      90,
+      0,
+      0
+     ],
+     "at": [
+      0,
+      "-d/2+0.01",
+      "height/2+1"
+     ]
+    }
+   }
+  ],
+  "sums": {
+   "cell": "14.5 if size=='AA' else 10.5 if size=='AAA' else 26.2 if size=='C' else 34.2 if size=='D' else 17 if size=='CR123' else 18.6",
+   "pitch": "cell+2.4",
+   "w": "across*pitch+3",
+   "d": "deep*pitch+3"
+  },
+  "checks": [
+   {
+    "if": "w > 250 or d > 250",
+    "say": "That is {w} x {d} mm, too big for the plate. Use fewer batteries."
+   }
+  ]
+ }
+}

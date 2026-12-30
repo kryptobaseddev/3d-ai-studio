@@ -1,0 +1,169 @@
+{
+ "format": 1,
+ "id": "furniture-riser",
+ "name": "Furniture riser",
+ "blurb": "A cup that lifts a table or bed leg.",
+ "group": "parts",
+ "keywords": "bed table leg lift raise foot height",
+ "params": [
+  {
+   "name": "leg",
+   "type": "choice",
+   "label": "Leg shape",
+   "default": "round",
+   "choices": [
+    {
+     "value": "round",
+     "label": "Round"
+    },
+    {
+     "value": "square",
+     "label": "Square"
+    }
+   ]
+  },
+  {
+   "name": "width",
+   "type": "number",
+   "label": "Leg width",
+   "default": 45,
+   "min": 10,
+   "max": 140,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "lift",
+   "type": "number",
+   "label": "Lift",
+   "default": 40,
+   "min": 5,
+   "max": 150,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "cup",
+   "type": "number",
+   "label": "Cup depth",
+   "default": 15,
+   "min": 5,
+   "max": 40,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "wall",
+   "type": "number",
+   "label": "Wall",
+   "default": 6,
+   "min": 3,
+   "max": 15,
+   "unit": "mm",
+   "step": 0.5
+  },
+  {
+   "name": "count",
+   "type": "integer",
+   "label": "How many",
+   "default": 4,
+   "min": 1,
+   "max": 8,
+   "step": 1
+  },
+  {
+   "name": "color",
+   "type": "color",
+   "label": "Colour",
+   "default": "#495057"
+  }
+ ],
+ "recipe": {
+  "parts": [
+   {
+    "name": "riser",
+    "color": "{color}",
+    "shape": {
+     "op": "cut",
+     "from": {
+      "op": "join",
+      "of": [
+       {
+        "op": "cylinder",
+        "width": "(width+2*wall)*1.25+lift*0.3",
+        "height": "lift+cup",
+        "top": "width+2*wall+1",
+        "if": "leg=='round'"
+       },
+       {
+        "op": "hull",
+        "of": [
+         {
+          "op": "box",
+          "size": [
+           "(width+2*wall)*1.2+lift*0.3",
+           "(width+2*wall)*1.2+lift*0.3",
+           1
+          ],
+          "corner": 6
+         },
+         {
+          "op": "box",
+          "size": [
+           "width+2*wall",
+           "width+2*wall",
+           1
+          ],
+          "corner": 4,
+          "at": [
+           0,
+           0,
+           "lift+cup-1"
+          ]
+         }
+        ],
+        "if": "leg=='square'"
+       }
+      ]
+     },
+     "take": [
+      {
+       "op": "cylinder",
+       "width": "width+1",
+       "height": "cup+1",
+       "at": [
+        0,
+        0,
+        "lift"
+       ],
+       "if": "leg=='round'"
+      },
+      {
+       "op": "box",
+       "size": [
+        "width+1",
+        "width+1",
+        "cup+1"
+       ],
+       "corner": 1,
+       "at": [
+        0,
+        0,
+        "lift"
+       ],
+       "if": "leg=='square'"
+      }
+     ]
+    },
+    "piece": "riser",
+    "repeat": "count"
+   }
+  ],
+  "notes": [
+   "Print with 5 walls and at least 40% infill, all four the same."
+  ],
+  "warnings": [
+   "Test it with weight before anyone uses the furniture. Do not stack risers."
+  ]
+ }
+}

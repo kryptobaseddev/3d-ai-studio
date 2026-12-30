@@ -11,6 +11,7 @@ import { Button, ErrorNote, Page, Sheet, Skeleton } from "../../ui";
 import { useLive } from "../printers/live";
 import { ApprovePrint } from "./Approve";
 import { Tidy } from "./Tidy";
+import { count } from "./Tune";
 
 const Viewer = lazy(() => import("../../ui/Viewer"));
 const Opened = z.object({ opened: z.boolean(), reason: z.string().nullish() });
@@ -58,7 +59,7 @@ export function OneJob({ id, slot }: { id: string; slot?: string }) {
               {!j.slice.sliced && <li>Open the settings file there once (below, under Files). Choose "{j.settings.process}" and "{j.settings.filament}".</li>}<li>Press Print there.</li></ol></details>}
           </section>
           <div className="row">
-            <Link className="btn" to="/print" search={{ upload: j.source, printer: j.printer, material: j.material, goal: j.goal }}>Change my choices</Link>
+            <Link className="btn" to="/print" search={{ upload: j.source, printer: j.printer, material: j.material, goal: j.goal, from: j.changes && count(j.changes) ? j.job : undefined }}>Change my choices</Link>
             <Tidy keys={[j.job]} hidden={j.hidden} done={() => void navigate({ to: "/prints" })} />
           </div>
           {notes.length > 0 && <details className="card plain-details"><summary>What was done to it</summary><ul className="notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul></details>}

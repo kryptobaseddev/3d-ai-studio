@@ -1,6 +1,6 @@
 # Design tools
 
-93 ready-made tools. A person fills in a short form on the Tools screen; an agent uses `design_tools`, `design_tool_details` and
+94 ready-made tools, plus templates (below). A person fills in a short form on the Templates screen; an agent uses `design_tools`, `design_tool_details` and
 `design_make` over MCP; a terminal uses `./bin/studio3d tools list|show|make`. All three run the same code.
 
 ```bash
@@ -11,6 +11,54 @@
 ```
 
 Each design gets an STL (all pieces laid out on the plate), one STL per piece, a colour 3MF for Bambu Studio, a GLB and a picture.
+
+## Templates
+
+A template is a design kept as data, so it can be shipped, saved, shared and brought in without running anyone's code. It shows up beside the
+ready-made tools everywhere: the screen, the chat, the command line and MCP. Two sorts:
+
+- **A saved design:** a tool or template with its settings filled in, its own copy of any picture or model, and a choice of what to show first.
+- **A recipe:** simple shapes with sizes that can be sums, such as `width - 4`. The format is in
+  [GUIDE.md](../harness/studio3d/templates/GUIDE.md); agents get it from `template_guide`.
+
+| Where | What |
+|---|---|
+| `harness/studio3d/templates/shipped/<id>/` | Ships with the app: `template.json`, `picture.webp`, `files/` |
+| `<config folder>/templates/<id>/` | The person's own. Back up this folder. `marks.json` beside them holds stars and hidden ones. |
+| `something.template` | A zip of one or more of these folders, for sharing |
+
+```bash
+./bin/studio3d templates list
+echo '{"name": "Tea box", "base": "hinged_box", "values": {"width": 90}}' | ./bin/studio3d templates save
+./bin/studio3d templates share tea-box        # writes a .template file
+./bin/studio3d templates add tea-box.template # or an STL, 3MF, OBJ, PLY or GLB
+```
+
+To ship one: make it in the app, share it, unzip it into `shipped/` and run `tests/test_templates.py`.
+
+**A template file is untrusted.** Sums are read by a small parser with a fixed list of words, never run. Only known file names come out of the
+zip, with size limits; pictures are redrawn; steps, triangles and time are capped; and each template is test-built before it is kept.
+
+Shipped now:
+
+| Template | What it is |
+|---|---|
+| `battery-box` | A tray with a round nest for every battery. |
+| `cable-comb` | Keeps a row of cables tidy and evenly spaced. |
+| `card-stand` | Slots for SD cards, microSD cards and USB sticks. |
+| `corner-guard` | Covers a sharp table corner. |
+| `door-wedge` | Holds a door open, with ridges that grip. |
+| `funnel` | A funnel in the size you need. |
+| `furniture-riser` | A cup that lifts a table or bed leg. |
+| `headphone-hanger` | Hangs headphones under a desk or shelf. |
+| `hose-adapter` | Joins two hoses or pipes of different sizes. |
+| `key-rack` | A name plate for the wall with hooks for keys. |
+| `medal` | A prize medal with a place, a name and a loop for ribbon. |
+| `napkin-ring` | A ring for the table with a name standing on it. |
+| `plant-marker` | A name on a spike for pots and garden beds. |
+| `toothbrush-stand` | Holds toothbrushes and a tube, and lets water drain. Two parts that push together. |
+| `tube-squeezer` | A key that rolls up toothpaste or paint tubes. |
+| `wall-hook` | A strong hook for coats, bags or keys. It prints on its side. |
 
 ## Adding a tool
 
@@ -138,6 +186,7 @@ The last column names the STL Buddy tools whose job each one does. The code and 
 
 | Tool | What it does | Covers |
 |---|---|---|
+| `any_model` | Your own model at the size and number you want. |  |
 | `add_text` | Puts raised or cut-in lettering, or an SVG logo, on any side of a model. | STL Customizer, Surface Art Studio |
 | `add_texture` | Covers a model in knit, scales, hexagons, waves and more, and keeps the bottom flat. | Texture Studio |
 | `split_model` | Cuts a big model into pieces that fit your printer, with pegs to line them up. | Model Splitter, Make It Life Size, Make It A Puzzle |

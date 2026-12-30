@@ -32,13 +32,18 @@ def _post(req: Request) -> dict:
     return api.post(room(req.app), req.path, req.json())
 
 
+def _claude(req: Request) -> dict:
+    key = keys.get("claude")
+    return {"key": key, "model": keys.model(key) if key else None}
+
+
 def _tool(req: Request) -> Response:
     return Response(b"", "application/x-ndjson", stream=api.run_tool(room(req.app), req.json()))
 
 
 FEATURE = Feature("maker", {"GET /api/maker/*": _get, "POST /api/maker/*": _post}, private={
     "GET /api/maker/tools": lambda r: api.toolbox(),
-    "GET /api/maker/claude-key": lambda r: {"key": keys.get("claude")},
+    "GET /api/maker/claude-key": _claude,
     "GET /api/maker/file": _get,
     "POST /api/maker/facts": lambda r: api.facts(room(r.app), r.json()),
     "POST /api/maker/tool": _tool,
