@@ -11,8 +11,12 @@ description = "The connection to a printer: finding it, what it reports, command
 openssl = { version = "0.10", features = ["vendored"] }
 regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
+roxmltree = "0.21"
 socket2 = { version = "0.6", features = ["all"] }
+studio3d-prints = { path = "../prints" }
+studio3d-settings = { path = "../settings" }
 studio3d-spools = { path = "../spools" }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [lints.rust]
 unsafe_code = "deny"

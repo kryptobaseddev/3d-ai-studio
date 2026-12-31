@@ -99,6 +99,14 @@ more of it, Python for the rest.
 Tests: `PYTHONPATH=harness .venv/bin/python -m pytest tests -q`, after building `web/`. `python3 docker/check.py IMAGE` uses a finished image the
 way a person does.
 
+## Help build it
+
+Bambuly is open source, and people build it together in the open. Ideas, problems and results from your own printer help as much as code.
+
+- [Share an idea](https://github.com/kryptobaseddev/bambuly/issues/new?template=idea.yml)
+- [Report a problem](https://github.com/kryptobaseddev/bambuly/issues/new?template=problem.yml)
+- [How to contribute](CONTRIBUTING.md), with or without code
+
 ## Credits and license
 
 Bambuly's code is [MIT](LICENSE). The Bambuly name and logo are not part of that license; the logo, colors and fonts are in

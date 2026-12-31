@@ -154,7 +154,7 @@ def test_nothing_private_is_ever_written(tmp_path, monkeypatch):
     printer._count(name, SECRETS["model"], str(tmp_path / SECRETS["model"]), [])
     monkeypatch.setattr(printer, "link", lambda n: types.SimpleNamespace(summary=lambda: {"storage": None, "filaments": []}))
     monkeypatch.setattr(printer.brands, "on_printer", boom)
-    printer.summary(name)
+    printer.summary.python(name)                   # what Rust does here can't be faked
     with pytest.raises(OSError):
         pipeline._noted(boom)
     monkeypatch.setattr(pipeline, "bambu_exe", lambda: "x")

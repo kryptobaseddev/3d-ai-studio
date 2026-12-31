@@ -90,9 +90,10 @@ export function Report() {
 function Box({ name, kind, value, put }: { name: string; kind: Kind; value: string; put: (n: string, v: string) => void }) {
   const must = name === "title" || FORMS[kind].must.includes(name);
   // spaces alone are no answer: they go when the box is left, and then the browser asks for one
-  const p = { value, required: must, onBlur: () => value !== value.trim() && put(name, value.trim()) };
-  return <Field label={must || FACTS.includes(name) ? LABEL[name]! : `${LABEL[name]} (optional)`}>{(id) => SHORT.has(name)
-    ? <input id={id} maxLength={200} autoComplete="off" {...p} onChange={(e) => put(name, e.target.value)} />
+  const p = { value, required: must, placeholder: must || FACTS.includes(name) ? undefined : "Optional", onBlur: () => value !== value.trim() && put(name, value.trim()) };
+  return <Field label={LABEL[name]!}>{(id) => SHORT.has(name)
+    // one line on GitHub, but here it must all be in sight, so it wraps
+    ? <textarea id={id} rows={2} maxLength={200} {...p} onChange={(e) => put(name, e.target.value.replace(/\s*\n\s*/g, " "))} />
     : <textarea id={id} rows={name === "details" ? 6 : 3} maxLength={30_000} {...p} onChange={(e) => put(name, e.target.value)} />}</Field>;
 }
 
@@ -143,7 +144,7 @@ function Look({ d, put, checked, failed, getting, retry, back, drop, done }: Loo
   };
   return (
     <Page title="This will be public" headRef={head} action={<Button kind="quiet" icon={<ArrowLeft size={20} aria-hidden />} onClick={back}>Back</Button>}>
-      <form className="card report" onSubmit={(e) => void open(e)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
+      <form className="card report" onSubmit={(e) => void open(e)}>
         <Box name="title" kind={d.kind} value={v.title!} put={put} />
         {FORMS[d.kind].long.filter((n) => n !== "details").map((n) => <Box key={n} name={n} kind={d.kind} value={v[n]!} put={put} />)}
         {d.kind === "problem" && d.add && <>

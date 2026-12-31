@@ -5,6 +5,12 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 ## 2026-12-31 06:40 Report a problem, share an idea
 - New: **Feedback.** Report a problem or share an idea from Settings, the Activity page, or a page that didn't work. Bambuly can add details such as its version, your printer's model and recent error codes. You see and can change every word before GitHub opens, and you can leave the details out. It also warns you when your text seems to hold something private, such as an access code.
 
+## 2026-12-31 06:20 No supports where none are needed
+- Fixed: **Supports.** Changing a print setting could switch supports on for a design made to print without them, such as the pen case, or after you had turned them off. They now stay off until you turn them on.
+
+## 2026-12-31 04:10 Stops when asked
+- Fixed: **Stopping and restarting.** Now and then Bambuly took half a minute to stop for an update or a restored backup, and was then cut off. It stops within seconds.
+
 ## 2026-12-31 03:20 A log of what happened
 - New: **Activity.** Settings has a list of what went wrong and what happened in the last 30 days, such as errors, printer problems, prints, updates and backups. Each line has a code you can pass on when you ask for help. What it keeps has no names, keys or addresses; this page only adds the names of your printers. An admin also sees other people's errors and alerts, marked "Someone else".
 - New: Agents can read the same list, to help find out what is wrong.
@@ -13,8 +19,15 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - New: **Version numbers.** Every version has a number, such as 2026.12.79. Settings shows the one you have and the one that is ready to install, with what it brings.
 - Better: **What's new.** Each entry says which version it came in, and when.
 
+## 2026-12-31 03:01 Help build Bambuly
+- New: **Share an idea or report a problem.** Two short forms on GitHub, linked from the website.
+- New: **A guide for helping.** How to contribute, with or without code.
+
 ## 2026-12-31 00:10 A website
 - New: **A website.** It shows what Bambuly can do, how to install it, and what is new: https://kryptobaseddev.github.io/bambuly/
+
+## 2026-12-30 23:58 Printer controls rebuilt
+- Better: **Printer controls.** Saved printers, the controls and starting a print now run in the same Rust engine as the connection. They look and work as before.
 
 ## 2026-12-30 23:40 See what changed, in plain words
 - New: **What's new.** Every version of Bambuly and what it brought, newest first. When an update is waiting, you can read what it brings before you install it.

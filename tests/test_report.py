@@ -34,13 +34,8 @@ def link(kind, values):
 
 
 class Connected:
-    online = True
-
-    def __init__(self, version="01.02.03.04", state="RUNNING"):
-        self.version, self.state = version, state
-
-    def summary(self):
-        return {"state": self.state, "job": SECRETS["print"], "problems": [{"help": SECRETS["address"]}]}
+    def __init__(self, version):
+        self.version = version
 
     def command(self, kind, command, timeout):
         assert (kind, command) == ("info", "get_version")
@@ -52,11 +47,11 @@ def shop(tmp_path, monkeypatch):
     """Every kind of secret, everywhere it could come from."""
     monkeypatch.setenv("STUDIO3D_VERSION_FILE", str(tmp_path / "v.json"))
     (tmp_path / "v.json").write_text(json.dumps({"revision": "a" * 40, "version": "2026.12.82", "source": SECRETS["host"]}))
-    monkeypatch.setattr(printer, "_links", {})
     for name, model in ((SECRETS["person"], "h3c"), (SECRETS["host"], "a1"), ("Attic", SECRETS["email"])):
         printer.save_printer(name, model, SECRETS["address"], SECRETS["serial"], SECRETS["access code"])
-    printer._links[SECRETS["person"]] = ((), Connected())
-    printer._links[SECRETS["host"]] = ((), Connected(SECRETS["serial"], SECRETS["model"]))
+    monkeypatch.setattr(printer, "now", lambda: [{"name": n, "online": on, "state": state, "state_text": SECRETS["person"], "job": SECRETS["print"]}
+                                                 for n, on, state in ((SECRETS["person"], True, "RUNNING"), (SECRETS["host"], True, SECRETS["model"]), ("Attic", False, ""))])
+    monkeypatch.setattr(printer, "link", {SECRETS["person"]: Connected("01.02.03.04"), SECRETS["host"]: Connected(SECRETS["serial"])}.get)
     with open(os.path.join(journal.config_dir(), "maker.json"), "w") as f:
         json.dump({"meshy": SECRETS["Meshy key"], "anthropic": SECRETS["Claude key"]}, f)
     journal.begin()

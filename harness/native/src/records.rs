@@ -17,7 +17,7 @@ pub fn run(py: Python<'_>, places: &str, name: &str, args: &str) -> PyResult<(&'
     Ok(
         match py.detach(|| {
             studio3d_find::call(&ctx, name, args)
-                .or_else(|| studio3d_printers::call(name, args))
+                .or_else(|| studio3d_printers::call(&ctx, name, args))
                 .or_else(|| studio3d_prints::call(&ctx.data, name, args))
                 .unwrap_or_else(|| call(&ctx, name, args))
         }) {
@@ -26,6 +26,8 @@ pub fn run(py: Python<'_>, places: &str, name: &str, args: &str) -> PyResult<(&'
             Err(Fail::Missing(what)) => ("missing", what),
             Err(Fail::NoFile(why)) => ("no file", why),
             Err(Fail::Runtime(why)) => ("runtime", why),
+            Err(Fail::Printer(why)) => ("printer", why),
+            Err(Fail::Denied(why)) => ("denied", why),
             Err(Fail::Broken(why)) => ("broken", why),
         },
     )

@@ -1,0 +1,64 @@
+# Each id is also a name in the address, so a link can fill the form in:
+#   https://github.com/kryptobaseddev/bambuly/issues/new?template=problem.yml&title=...&version=...&where=...
+# ids: happened, expected, steps, version, where, printer, browser, details. Links use them, so never rename one.
+# Every field is text, because GitHub only promises to fill in text fields.
+name: Report a problem
+description: Something in Bambuly went wrong, or doesn't do what it says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. **Everyone can read this issue**, pictures and files too.
+
+        Please leave out access codes, passwords, keys, serial numbers, IP addresses, email addresses, and models or photos you want to keep private.
+
+        **Is it a security problem?** Please don't describe it here or anywhere else in public. [Report it privately](https://github.com/kryptobaseddev/bambuly/security/advisories/new) instead.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: If the app showed a message, copy its words.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen too?
+      description: What you did, step by step. If it happened only once, say so.
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. See ...
+  - type: input
+    id: version
+    attributes:
+      label: Version or date
+      description: An admin finds it in Bambuly under Settings, Updates. Leave it empty if you can't see it.
+  - type: input
+    id: where
+    attributes:
+      label: Where does Bambuly run?
+      placeholder: Docker on a NAS, Docker on a computer, or without Docker
+  - type: input
+    id: printer
+    attributes:
+      label: Printer model and firmware
+      description: Only if it has to do with a printer.
+      placeholder: A1, firmware 01.02.03.04
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Safari on an iPhone
+  - type: textarea
+    id: details
+    attributes:
+      label: Details or logs
+      description: Anything else that helps, such as a picture. Read logs through first and take out what is private.

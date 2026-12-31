@@ -128,6 +128,7 @@ def quiet(monkeypatch):
 
 
 def test_waits_for_everything_that_must_not_be_cut_off(quiet, tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_RUST", "0")            # it looks inside; tests/test_bambu.py asks both versions
     from studio3d.app.server import Workspace
     main = Workspace(str(tmp_path / "out"))
     assert updates.waiting_for(main) is None
@@ -205,6 +206,7 @@ def test_nothing_starts_while_it_is_replaced(quiet, tmp_path):
 
 
 def test_an_update_waits_and_lets_go_when_it_fails(quiet, tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_RUST", "0")
     main = types.SimpleNamespace(lock=threading.Lock(), out=str(tmp_path), agents=types.SimpleNamespace(unfinished=lambda: False))
     main.lock.acquire()
     with helper(tmp_path, fails="the backup failed") as h:

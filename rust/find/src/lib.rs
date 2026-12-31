@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use studio3d_spools::{
-    Ctx, Fail, Res, must, no,
+    Ctx, Fail, Res, keep, must, no,
     py::{Obj, at, or_text, text},
 };
 
@@ -63,7 +63,13 @@ impl Place {
             .collect();
         let kept = Value::Object(kept);
         fs::create_dir_all(&self.notes)
-            .and_then(|()| fs::write(self.notes.join(format!("{upload}.json")), kept.to_string()))
+            .and_then(|()| {
+                keep::write(
+                    &self.notes.join(format!("{upload}.json")),
+                    kept.to_string(),
+                    keep::USUAL,
+                )
+            })
             .map_err(broken)?;
         Ok(kept)
     }

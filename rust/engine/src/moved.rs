@@ -303,7 +303,8 @@ async fn send(reply: Result<Reply, Fail>) -> Response {
             pass::error(500, "Something went wrong.")
         }),
         Ok(Reply::NotFound | Reply::Python) => pass::error(404, "not found"),
-        Err(Fail::Value(why) | Fail::NoFile(why) | Fail::Runtime(why)) => pass::error(400, &why),
+        Err(Fail::Value(why) | Fail::NoFile(why) | Fail::Runtime(why) | Fail::Printer(why)) => pass::error(400, &why),
+        Err(Fail::Denied(why)) => pass::error(403, &why),
         Err(Fail::Missing(what)) => pass::error(400, &format!("missing {what}")),
         Err(Fail::Broken(why)) => {
             eprintln!("{why}");
