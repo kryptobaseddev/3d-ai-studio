@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 @pytest.fixture(autouse=True)
 def private_config(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO3D_CONFIG", str(tmp_path / "cfg"))
+    monkeypatch.setenv("STUDIO3D_MESHY_URL", "http://127.0.0.1:9")          # nobody there: no test may ever reach the real one
 
 
 HOME = {"X-Home": "main", "X-May": "admin,prints,filament,settings,share,agents,chat,credits"}     # what the web server says about the first account

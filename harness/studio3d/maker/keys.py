@@ -12,6 +12,7 @@ import urllib.request
 
 from .. import keep
 from ..profiles import config_dir
+from ..rust import either
 
 # the chat always uses the newest Opus. This one is for when Claude's list can't be read; chat.server.ts has the same
 KNOWN = {"id": "claude-opus-5-6", "name": "Claude Opus 5.6"}
@@ -41,8 +42,16 @@ class Refused(ValueError):
     """The service answered, and it doesn't want this key."""
 
 
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a):
+        return None                                  # the key would go along to the new address
+
+
+ask = urllib.request.build_opener(_Stay).open
+
+
 def _ask(url: str, headers: dict) -> dict:
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=10) as r:
+    with ask(urllib.request.Request(url, headers=headers), timeout=10) as r:
         return json.loads(r.read())
 
 
@@ -58,6 +67,7 @@ def _pick(models: list[dict]) -> dict | None:
     return m and {"id": m["id"], "name": m.get("display_name") or m["id"]}
 
 
+@either
 def model(key: str) -> dict:
     """-> {id, name}. Looked up once an hour; a failed look-up keeps the last answer."""
     who = hashlib.sha256(key.encode()).hexdigest()
@@ -79,9 +89,19 @@ def test(service: str, key: str | None = None) -> dict:
         return extras.test_blender()
     if service not in ("claude", "meshy"):
         raise ValueError("choose claude, meshy or blender")
-    name, key = service.title(), key or get(service)
+    key = key or get(service)
     if not key:
         return {"ok": False, "text": "No key yet"}
+    said = _try(service, key)
+    if "refused" in said:
+        raise Refused(said["refused"])
+    return said
+
+
+@either
+def _try(service: str, key: str) -> dict:
+    """-> {ok, text}, or {refused} for a key the service doesn't want."""
+    name = service.title()
     try:
         if service == "claude":
             m = _pick(_models(key))
@@ -94,7 +114,7 @@ def test(service: str, key: str | None = None) -> dict:
         return {"ok": True, "text": f"Connected, {n:,} credits left" if isinstance(n, int) else "Connected"}
     except urllib.error.HTTPError as e:
         if e.code == 401:
-            raise Refused(f"{name} didn't accept that key. Copy it again, or make a new one") from None
+            return {"refused": f"{name} didn't accept that key. Copy it again, or make a new one"}
         why = {("claude", 403): "Claude says this key isn't allowed to do that. Make a new key",
                ("meshy", 402): "The key works, but the Meshy plan has no API access",
                ("meshy", 403): "Meshy refused this key. Check the limits set on it"}.get((service, e.code))
@@ -105,9 +125,15 @@ def test(service: str, key: str | None = None) -> dict:
 
 def save(service: str, key: str) -> dict:
     """Store a key, or remove it when `key` is empty."""
+    _keep(service, key or "")
+    return status()
+
+
+@either
+def _keep(service: str, key: str) -> None:
     if service not in SERVICES:
         raise ValueError(f"choose one of {sorted(SERVICES)}")
-    key, cfg = (key or "").strip(), _load()
+    key, cfg = key.strip(), _load()
     if key and (not key.startswith(PREFIX[service]) or not key.isascii() or any(c.isspace() for c in key)):
         raise ValueError(f"that doesn't look like a {service.title()} key; it should start with {PREFIX[service]}")
     if key:
@@ -115,7 +141,6 @@ def save(service: str, key: str) -> dict:
     else:
         cfg.pop(service, None)
     _save(cfg)
-    return status()
 
 
 def set_blender(on: bool) -> dict:
@@ -133,6 +158,7 @@ def set_blender(on: bool) -> dict:
     return {**status(), **({"said": said} if said else {})}
 
 
+@either
 def get(service: str) -> str | None:
     return _load().get(service) or os.environ.get(SERVICES[service]) or None
 

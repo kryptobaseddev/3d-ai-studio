@@ -1662,6 +1662,7 @@ dependencies = [
  "plist",
  "regex",
  "serde_json",
+ "studio3d-maker",
  "studio3d-spools",
  "ureq",
  "url",
@@ -1675,6 +1676,16 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "studio3d-spools",
+]
+
+[[package]]
+name = "studio3d-maker"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "serde_json",
+ "studio3d-spools",
+ "ureq",
 ]
 
 [[package]]

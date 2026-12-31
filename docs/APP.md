@@ -199,6 +199,10 @@ Bambu Studio's own print time differs by a few seconds from one run to the next,
 The check mends better than Python: it closes a hole with four corners the way that doesn't fold, and one wrong face doesn't turn its whole piece.
 `tests/test_ready_match.py` compares both versions on random files (`READY_SEEDS` for more).
 
+**The chat's side** (`rust/maker`) has the person's keys, the look at which Claude is newest, and Meshy (`keys.rs`, `meshy.rs`). What counts as paying,
+and waiting for a task, is still in `maker/meshy.py`: `start` and `start_picture` may only be called inside `meshy.paying()`. Nothing is sent twice by itself,
+and a key never follows a redirect. `tests/test_maker_match.py` compares both versions against a stand-in.
+
 ### Filament follows itself
 
 `spools/store.py` and its twin `rust/spools/src/store.rs`. A person should only have to say what the printer can't.

@@ -1,6 +1,5 @@
-"""Hands filament records (rust/spools), print settings (rust/settings), finding models (rust/find), My Prints (rust/prints)
-and printers (rust/printers) to Rust, through the
-app's Rust part (harness/native).
+"""Hands filament records (rust/spools), print settings (rust/settings), finding models (rust/find), My Prints (rust/prints),
+printers (rust/printers) and the person's keys and Meshy (rust/maker) to Rust, through the app's Rust part (harness/native).
 
 It is all or nothing for a running program: two copies of SQLite in one program can undo each other's file locks, so
 nothing here falls back to Python halfway. STUDIO3D_RUST=0 or STUDIO3D_NATIVE=0 keeps everything in Python."""
