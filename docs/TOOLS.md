@@ -19,6 +19,13 @@ get it by default.
 **Lettering:** 25 fonts in `tools/data/fonts/`, unchanged from Google Fonts, with their licenses beside them. They ship with the app so a design looks the
 same on every computer. To add one, put `<id>.ttf` there with its license and add it to `FONT_CHOICES` in `shapes.py`.
 
+**In Rust:** the tools in `home.py` and `fixings.py`, and most of `names.py`, `play.py` and `wear.py`, are built by `rust/tools`. `core.build` asks it
+first and uses the Python function only when the Rust part is off (`STUDIO3D_RUST=0`) or doesn't have the tool; `studio3d_native.tool_ids()` lists
+what it has. The form, the checks on what people type, the layout on the plate and the files are still Python. A changed tool must be changed in both:
+`tests/test_tools_match.py` builds each one with random settings on both sides and compares names, notes, errors, sizes and where every part lies
+(`TOOL_SEEDS=60` tries more). In `rust/tools`, `kit.rs` is the twin of `shapes.py`, `text.rs` draws the lettering exactly as FreeType and matplotlib do,
+and `sums.rs` rolls numpy's dice, so a snowflake or maze keeps its number.
+
 ## Fixed and Custom
 
 - **Fixed:** a finished shape, such as a downloaded STL. It can be resized, cut and added to, but it has no settings. Words and pictures

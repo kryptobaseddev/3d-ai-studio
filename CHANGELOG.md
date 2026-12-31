@@ -2,6 +2,11 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 11:25 Half of the design tools run in Rust
+- Fixed: **Emoji and other signs in lettering.** A sign that a lettering style can't write was printed as a box. Now you're told, so you can leave it out or pick another style.
+- Better: Checking two versions of a very detailed model against each other uses all of the computer's cores.
+- Better: 48 of the 96 design tools run in Rust now. They make the same models as before.
+
 ## 2026-12-31 10:03 Shapes are measured and mended in Rust
 - Better: **Working with a model in the chat.** Checking, mending and drawing a model runs in Rust now, and most of it is faster.
 - Fixed: A model with gaps too big to close now says so. Sometimes only crumbs of it came back.
