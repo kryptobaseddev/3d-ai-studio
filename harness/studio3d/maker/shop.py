@@ -10,7 +10,7 @@ import os
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 
-from .. import notices
+from .. import know, notices
 from .. import plate as plates
 from ..bambu.state import describe_filaments
 from ..easy import about, options, printer, settings
@@ -82,6 +82,8 @@ TOOLS = [
     _t("my_filament", "The person's spools: grams left, where each is, what is in each printer slot. need_g finds spools with "
        "enough for a print. A slot with `spool: null` holds one nobody has named; ask which (`maybe` lists likely ones).",
        {"material": STR, "need_g": NUM}),
+    _t("filament_advice", know.ADVICE, {"use": {"type": "string", "enum": know.USES}, "mix": know.MIX, "printer": {**STR, "description": "a saved printer's name, to know what is loaded in it"},
+        "need_g": {**NUM, "description": "grams the print takes"}, "material": {**STR, "description": "what they have in mind now"}}),
     _t("save_spool", "Add a spool, or change one by giving `spool`. Leave the brand out if unknown.",
        {"spool": STR, "material": STR, "color": {**STR, "description": "#rrggbb"}, "brand": STR, "name": STR,
         "net_g": {**NUM, "description": "filament on a full spool, default 1000"}, "left_g": NUM, "location": STR, "notes": STR,
@@ -105,6 +107,7 @@ TOOLS = [
        {"job": STR, **SETUP, "changes": CHANGES, "reset": {"type": "boolean", "description": "drop earlier single settings and use only the changes given here"},
         "fins": {"type": "boolean", "description": "false leaves out the snap-off supports"},
         "pull": {"type": "array", "items": NUM, "minItems": 3, "maxItems": 3, "description": "direction of the main force on it"},
+        "skip": {"type": "array", "items": STR, "description": "the settings picked for this model that should be left out, by id from `advice`. Replaces the earlier list; [] picks them all again"},
         "new_shape": {"type": "boolean", "description": "true puts this chat's current model in it"},
         "name": {**STR, "description": "rename it. With nothing but name or note, it isn't remade"}, "note": {**STR, "description": "the person's own note, kept with the print. Replaces the old one"}}, ["job"]),
     _t("plate", "The build plate: arrange, copy, size, cut, color and paint models before a print, the same as the person does by hand on its page. Give "
@@ -308,12 +311,12 @@ def my_prints(work, job=None):
     return {"jobs": [j for _, j in sorted(jobs, key=lambda x: -x[0])[:8]]}
 
 
-def change_print(work, job, printer=None, material=None, goal=None, brand=None, changes=None, reset=False, fins=None, pull=None, new_shape=False, name=None, note=None):
+def change_print(work, job, printer=None, material=None, goal=None, brand=None, changes=None, reset=False, fins=None, pull=None, new_shape=False, name=None, note=None, skip=None):
     from ..easy import about, pipeline
     p, folder = screen.plan(work.out, job), os.path.join(work.out, job)
     if name is not None or note is not None:
         said = about.write(folder, name, note)
-        if not new_shape and not reset and all(x is None for x in (printer, material, goal, brand, changes, fins, pull)):
+        if not new_shape and not reset and all(x is None for x in (printer, material, goal, brand, changes, fins, pull, skip)):
             work.emit(type="job", job=job)
             return {"job": job, **said}
     asked = p.get("asked") or {}
@@ -331,7 +334,7 @@ def change_print(work, job, printer=None, material=None, goal=None, brand=None, 
     with work.lock:
         plan = pipeline.prepare(path, printer, material, goal or p["goal"], pull=pull or asked.get("pull"), fins=asked.get("fins", True) if fins is None else fins,
                                 out=work.out, brand=brand or (asked.get("brand") if same else None), into=job,
-                                changes={k: {**old.get(k, {}), **(changes or {}).get(k, {})} for k in options.KINDS})
+                                changes={k: {**old.get(k, {}), **(changes or {}).get(k, {})} for k in options.KINDS}, skip=skip)
     return work._made_ready(plan, check)
 
 
@@ -377,6 +380,10 @@ def my_filament(work, material=None, need_g=None):
     return _plain(spools.run("list", {k: v for k, v in (("material", material), ("need_g", need_g)) if v is not None}))
 
 
+def filament_advice(work, **d):
+    return _plain(know.filament_advice(**d))
+
+
 def _plain(x):
     """Without the serial numbers of spools and tags, which mean nothing to a conversation."""
     if isinstance(x, dict):
@@ -420,5 +427,5 @@ def saved_settings(work, action, name=None, printer=None, material=None, goal="e
 
 RUN = {"plate": plate, "plate_ready": plate_ready, "print_settings": print_settings, "saved_settings": saved_settings, "find_design": find_design, "use_design": use_design,
        "save_template": save_template, "my_library": my_library, "find_models": find_models, "get_model": get_model, "my_printers": my_printers, "printer": use_printer,
-       "set_slot": set_slot, "my_filament": my_filament, "save_spool": save_spool, "log_spool": log_spool,
+       "set_slot": set_slot, "my_filament": my_filament, "filament_advice": filament_advice, "save_spool": save_spool, "log_spool": log_spool,
        "my_prints": my_prints, "change_print": change_print, "ask_to_print": ask_to_print}

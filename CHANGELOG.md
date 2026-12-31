@@ -2,6 +2,14 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 07:40 Settings that suit your model
+- New: **Picked for this model.** Bambuly looks at the shape and sets what suits it, such as finer walls for small letters, slim supports under a flat part, or more walls when you choose Strong. Each has a switch and says why. What you set yourself always stays.
+- New: **Ideas.** Some prints come with a tip you can take up with one press, such as a hollow inside when nobody leans on it.
+- New: **Help me choose.** Say what a thing is for and Bambuly names the filament that suits it, first from the spools you have and where they are.
+- New: **Print guide.** What each filament is good at, which ones stick together, and which settings and tricks are worth it, with where that comes from. Open Filament, then Guide.
+- New: The chat and other agents know all of this too, and tell you when a spool in storage suits better than the one that is loaded.
+- Better: **Strong** prints use 6 walls with a lighter inside. By the slicer's estimate that is quicker and uses less filament.
+
 ## 2026-12-31 07:20 Settings in sections
 - Better: **Settings.** No more long list. It has sections: Account, Notifications, Devices, AI and tools, Connections, People, System and Help. On a phone you see them all at once, and switch between them with tabs at the top. On a computer they stand beside what you have open.
 - Better: **Notifications.** Everything about them is in one place: what you want to hear about, your quiet hours, and what was sent in the last 30 days.

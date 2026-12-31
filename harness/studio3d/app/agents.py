@@ -34,14 +34,15 @@ LINK_LIFE, WORK_LIFE = 3600, 3600
 DAILY = ("overview", "find_tools", "use_tool", "work_wait", "file_send", "design_tools", "design_tool_details", "design_make", "find_models",
          "find_import", "build_model", "shape_model", "modelling_guide", "set_sliders", "open_model", "sculpt", "load_skill", "print_prepare",
          "print_request", "prints_list", "print_get", "printer_status", "printer_control", "printer_camera", "printer_set_slot", "settings_list",
-         "spools_list", "spools_save")
+         "spools_list", "spools_save", "filament_advice")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 GUIDE = """{app} runs the person's Bambu Lab printers, print jobs, filament and 3D models. Start with `overview`.
 
 Making something: search `design_tools` for a common object, `find_models` for one that exists, or `build_model` to \
 model it yourself; read `load_skill` "cad-authoring" before your first script, and look at every picture you get back. \
-Then `print_prepare` with the model's `file`, check its notes, and `print_request`.
+Then `print_prepare` with the model's `file`, check its notes, and `print_request`. \
+Which filament suits, and what sticks to what: `filament_advice`.
 Files: tools take a file's name in the app. Send one in with `file_send`; results carry `links` to fetch from.
 There are more tools than the ones listed: `find_tools` finds them, for example for templates, saved settings, pictures, measuring, \
 storage places or deleting, and `use_tool` runs them.

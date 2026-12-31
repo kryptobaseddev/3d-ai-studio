@@ -14,7 +14,7 @@ from urllib.parse import quote
 import numpy as np
 import trimesh
 
-from .. import journal, keep, native, origin
+from .. import journal, keep, know, native, origin
 from ..spec import slugify
 from ..validate import heal, validate
 from . import about, colors, settings, strength
@@ -110,11 +110,13 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
             pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
             name: str | None = None, do_slice: bool = True,
             brand: str | None = None, changes: dict | None = None,
-            saved: str | None = None, into: str | None = None, own_fins: list | None = None, one_color: bool = False) -> dict:
+            saved: str | None = None, into: str | None = None, own_fins: list | None = None, one_color: bool = False,
+            skip: list | None = None) -> dict:
     """Build a job folder and return its plan. Nothing is ever sent to a printer here.
     `name` or `into` (a job's folder name) makes that job again in place.
     `own_fins` are lines a person placed (fins.lines_of); left out, a job made again keeps the ones it had.
-    A 3MF with several colors is printed in them, unless `one_color`; see prepare_plate."""
+    A 3MF with several colors is printed in them, unless `one_color`; see prepare_plate.
+    Settings are fitted to the model (know.tune), except the rules in `skip`; left out, a job made again keeps its own."""
     if saved:                                             # settings kept under a name; anything given here goes on top
         from . import options
         kept = options.recall(saved)
@@ -125,7 +127,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     if not into:
         changes = designed_for(origin.of(path), changes)
     if not one_color and (has := colors.several(path)):
-        return prepare_plate(path, _filaments_again(out, into, has, material, brand), printer, goal, out, name, into, changes, arrange=True, do_slice=do_slice)
+        return prepare_plate(path, _filaments_again(out, into, has, material, brand), printer, goal, out, name, into, changes, arrange=True, do_slice=do_slice, skip=skip)
     p = settings.printer(printer)
     preset = settings.build(printer, material, goal, brand, changes)
     mesh, notes = load(path)
@@ -207,6 +209,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     if walls is not None:                                 # the automatic ones, to show beside the part
         walls.export(os.path.join(job, "fins.stl"))
     fin_info["file"] = walls is not None
+    advice = know.tune(preset, os.path.join(job, "part.stl"), printer, goal, brand, changes, _skipped(skip, was), bool(fin_info.get("braces")))
     if own_fins:
         walls = finning.draw(os.path.join(job, "part.stl"), own_fins, preset["layer_mm"], preset["material"], preset.get("fins"))
         good = [finning.solid(w) for w in walls if "triangles" in w]
@@ -235,9 +238,9 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
         files["sliced"] = "print.gcode.3mf"
     plan = {"job": slug, "dir": os.path.abspath(job), "source": first, "name": said, "printer": p["tag"],
             "asked": {"brand": brand, "fins": asked_fins, "pull": list(pull) if pull is not None else None, "orient": asked_orient, **({"no_supports": True} if bare else {}),
-                      **({"own_fins": own_fins, "pose": pose} if own_fins else {})},
+                      **({"own_fins": own_fins, "pose": pose} if own_fins else {}), **_skipping(skip, was, advice)},
             "material": material.upper(), "goal": goal, "changes": preset.get("changed") or {}, "tuned_for": preset["known"], "size_mm": [round(float(x), 1) for x in mesh.extents],
-            "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
+            "orientation": o, "fins": fin_info, "slice": sliced, "files": files, "advice": advice,
             "settings": {"process": preset["process"]["name"], "filament": preset["filament"]["name"]},
             "notes": notes + preset["notes"], "issues": rep.issues, "warnings": rep.warnings + fin_info.get("warnings", [])}
     if os.path.dirname(os.path.abspath(path)) != plan["dir"]:       # a remake from the job's own copy keeps what it has
@@ -265,6 +268,16 @@ def _no_supports(path: str, changes: dict | None, was: dict) -> bool:
     return bool((was.get("asked") or {}).get("no_supports")) or asks == "0"
 
 
+def _skipped(skip: list | None, was: dict) -> list:
+    return list(skip if skip is not None else (was.get("asked") or {}).get("skip") or [])
+
+
+def _skipping(skip: list | None, was: dict, advice: dict | None) -> dict:
+    """What the plan remembers of the rules a person turned off."""
+    off = advice["skip"] if advice else _skipped(skip, was)
+    return {"skip": off} if off else {}
+
+
 def _filaments_again(out: str, into: str | None, has: list[str], material: str, brand: str | None) -> list[dict]:
     """A print made again keeps the filament and slot of each color, unless the material is another one."""
     try:
@@ -278,7 +291,8 @@ def _filaments_again(out: str, into: str | None, has: list[str], material: str, 
 
 
 def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: str = "everyday", out: str = "output/easy", name: str | None = None,
-                  into: str | None = None, changes: dict | None = None, arrange: bool = False, do_slice: bool = True) -> dict:
+                  into: str | None = None, changes: dict | None = None, arrange: bool = False, do_slice: bool = True,
+                  skip: list | None = None) -> dict:
     """Get a colored 3MF ready: the parts stay as they lie, each color with its own filament. Nothing is sent to a printer here.
     `filaments`, in the order the file numbers them: [{color, material, filament: "SUNLU PETG" or None, slot: [unit, slot] or None}].
     `arrange` puts everything, as one group, in the middle of the plate; without it 0, 0 is the front left corner."""
@@ -344,6 +358,7 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
     if need > 20 and not bare and "enable_support" not in {**main["process"], **(changes or {}).get("process", {})}:
         main["process"]["enable_support"] = "1"
         notes.append("Some of it hangs in the air, so Bambu's own supports are on. Snap-off fins don't work with several colors yet.")
+    advice = know.tune(main, os.path.join(job, "print.stl"), printer, goal, kept[used[0] - 1]["filament"], changes, _skipped(skip, was))
     settings.write_bundle([presets[n - 1] for n in used], os.path.join(job, files["settings"]))
     try:
         from ..tools.export import picture
@@ -357,9 +372,9 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
         files["sliced"] = "print.gcode.3mf"
     rep = validate(mesh.copy(), material=main["material"], bed_mm=p["bed"], expected_components=max(1, mesh.body_count))
     plan = {"job": slug, "dir": os.path.abspath(job), "source": first, "name": said, "printer": p["tag"],
-            "asked": {"brand": kept[used[0] - 1]["filament"], "fins": False, "pull": None, "orient": False, "filaments": kept, "arrange": arrange, **({"no_supports": True} if bare else {})},
+            "asked": {"brand": kept[used[0] - 1]["filament"], "fins": False, "pull": None, "orient": False, "filaments": kept, "arrange": arrange, **({"no_supports": True} if bare else {}), **_skipping(skip, was, advice)},
             "material": main["material"], "goal": goal, "changes": main.get("changed") or {}, "tuned_for": main["known"],
-            "size_mm": [round(float(x), 1) for x in mesh.extents], "orientation": {"as_is": True}, "fins": {"fins": 0}, "slice": sliced, "files": files,
+            "size_mm": [round(float(x), 1) for x in mesh.extents], "orientation": {"as_is": True}, "fins": {"fins": 0}, "slice": sliced, "files": files, "advice": advice,
             "colors": [{"filament": n, **{k: kept[n - 1][k] for k in ("color", "material", "slot")}, "tuned_for": presets[n - 1]["known"], "grams": grams.get(n)} for n in used],
             "filaments_in_file": len(kept), "tower": tower, "color_cost": cost,
             "settings": {"process": main["process"]["name"], "filament": main["filament"]["name"]},

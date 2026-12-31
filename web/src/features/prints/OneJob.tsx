@@ -11,6 +11,7 @@ import { Button, ErrorNote, Field, Page, Sheet, Skeleton } from "../../ui";
 import { Kind } from "../../ui/Kind";
 import { ModelPage } from "../../ui/ModelPage";
 import { useLive } from "../printers/live";
+import { Picked } from "../know/Picked";
 import { SaveToLibrary } from "../library/Save";
 import { ChangeModel } from "../tools/ChangeModel";
 import { ApprovePrint } from "./Approve";
@@ -97,6 +98,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
             <dl className="chosen">{chosen.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
             <div className="row"><Button icon={<PaintBrush size={20} aria-hidden />} onClick={() => void navigate({ to: "/plate", search: { from: `print:${id}`, printer: j.printer.toLowerCase() } })}>Paint and arrange</Button><ChangeModel from={`print:${id}`} /><SaveToLibrary from={`print:${id}`} /><Button icon={<TextT size={20} />} onClick={() => void navigate({ to: "/add", search: { from: `print:${id}` } })}>Add text or an image</Button><Button icon={<NotePencil size={20} />} onClick={() => setSheet("edit")}>Name and note</Button></div>
           </section>
+          <Picked job={j} />
       {sheet === "edit" && <Edit j={j} onClose={() => setSheet(undefined)} />}
       {sheet === "export" && <ExportSheet j={j} onClose={() => setSheet(undefined)} />}
     </ModelPage>

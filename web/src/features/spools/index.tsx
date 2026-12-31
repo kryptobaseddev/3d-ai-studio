@@ -129,7 +129,7 @@ export function Spools({ spool: ref, add: adding = false }: { spool?: string; ad
       {d.spools.length === 0
         ? <Empty icon={<Disc />} title="No spools yet" action={mine && <Button onClick={() => setAdding(true)}>Add spools</Button>} />
         : <All d={d} open={(s) => { say(""); void navigate({ to: "/spools/$ref", params: { ref: String(s.id) } }); }}
-          action={<span className="row">{mine && <Button kind="quiet" onClick={() => arrange(true)}>Storage places</Button>}<Button kind="quiet" onClick={() => void navigate({ to: "/spools/$ref", params: { ref: "labels" } })}>Print labels</Button></span>} />}
+          action={<span className="row"><Button kind="quiet" onClick={() => void navigate({ to: "/guide" })}>Guide</Button>{mine && <Button kind="quiet" onClick={() => arrange(true)}>Storage places</Button>}<Button kind="quiet" onClick={() => void navigate({ to: "/spools/$ref", params: { ref: "labels" } })}>Print labels</Button></span>} />}
       {arranging && <Places d={d} act={act} onClose={() => { say(""); arrange(false); }} />}
       {open && <Detail key={open.id} s={open} d={d} act={act} reload={reload} onClose={close} note={said} />}
       {adding && mine && <SpoolForm sheet={{ title: "Add spools", onClose: () => setAdding(false) }} start={{}} mode="many" submit="Add" own={d.spools} places={d.places} onOwn={(id) => { void navigate({ to: "/spools/$ref", params: { ref: String(id) } }); }}

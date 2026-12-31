@@ -1400,6 +1400,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio3d-know"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "studio3d-spools",
+]
+
+[[package]]
 name = "studio3d-printers"
 version = "0.1.0"
 dependencies = [

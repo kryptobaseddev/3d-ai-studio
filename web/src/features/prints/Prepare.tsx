@@ -14,6 +14,7 @@ import { ModelInput } from "../../lib/upload";
 import { Button, ErrorNote, Field, Options, Page, Skeleton, Switch } from "../../ui";
 import { ModelPage } from "../../ui/ModelPage";
 import { useLive } from "../printers/live";
+import { Suits } from "../know/Suits";
 import { PickModel } from "../library";
 import { SaveToLibrary } from "../library/Save";
 import { Library } from "./Library";
@@ -116,7 +117,7 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
   useEffect(() => { if (begun?.doing && Date.now() - begun.doing.at < 3_600_000) void make.run(begun.v, begun.doing); }, []);       // eslint-disable-line react-hooks/exhaustive-deps
   const { live } = useLive(at.saved ? at.id : undefined);
   const loaded = (live?.filaments ?? []).filter((s) => s.loaded && h.materials.includes(s.material?.toUpperCase() ?? ""));
-  const [other, setOther] = useState(false);
+  const [other, setOther] = useState(false), [helping, help] = useState(false);
   const showLoaded = loaded.length > 0 && !other;
   const spool = showLoaded ? loaded.find((s) => slotId(s) === v.spool) ?? loaded.find((s) => s.material?.toUpperCase() === v.material) ?? loaded[0] : undefined;
   // several slots with the same filament are one choice
@@ -143,8 +144,8 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
           {showLoaded ? <div className="stack">
             <Options tight label="Which filament?" value={spool ? slotId(same.find((g) => g.includes(spool))![0]) : null} onChange={(x) => form.setFieldValue("spool", x)}
               options={same.map((g) => ({ value: slotId(g[0]), label: g[0].filament || g[0].name || g[0].material!, fact: g.length > 1 ? `Slots ${g.map((s) => s.label.replace(/^Slot /, "")).join(", ")}` : g[0].label, lead: <i className="swatch" style={{ background: g[0].color ?? undefined }} /> }))} />
-            <div><Button kind="quiet" onClick={() => setOther(true)}>Use another filament</Button></div></div>
-            : <form.Field name="material">{(f) => <Options tight label="Which filament?" value={f.state.value} onChange={f.handleChange} options={h.materials.map((m) => ({ value: m, label: m, about: ABOUT[m] }))} />}</form.Field>}
+            <div className="row"><Button kind="quiet" onClick={() => setOther(true)}>Use another filament</Button><Button kind="quiet" onClick={() => help(true)}>Help me choose</Button></div></div>
+            : <div className="stack"><form.Field name="material">{(f) => <Options tight label="Which filament?" value={f.state.value} onChange={f.handleChange} options={h.materials.map((m) => ({ value: m, label: m, about: ABOUT[m] }))} />}</form.Field><div><Button kind="quiet" onClick={() => help(true)}>Help me choose</Button></div></div>}
           <form.Field name="goal">{(f) => <Options tight label="What matters most?" value={f.state.value} onChange={f.handleChange} options={Object.entries(h.goals).map(([value, g]) => ({ value, ...g }))} />}</form.Field>
           <Tune setup={setup} changes={changes} onChange={(c, from) => { setChanges(c); if (from) { form.setFieldValue("goal", from.goal); form.setFieldValue("brand", from.brand ?? ""); } }} />
           <details>
@@ -161,6 +162,12 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
           <Button kind="main" type="submit" busy={make.busy}>{make.busy ? "Getting it ready" : "Get it ready"}</Button>
           <p className="sr" role="status">{make.busy ? "Getting it ready" : ""}</p>
         </form>
+        {helping && <Suits printer={at.saved ? at.id : undefined} model={at.model} material={setup.material} need={again?.slice.filament_g} onClose={() => help(false)} pick={(x) => {
+          const slot = x.spool?.loaded ? loaded.find((s) => s.label === x.spool!.label) : undefined;
+          setOther(!slot); form.setFieldValue("spool", slot ? slotId(slot) : ""); form.setFieldValue("material", x.material);
+          form.setFieldValue("brand", h.brands.find((b) => b === x.spool?.brand) ?? ""); if (x.goal) form.setFieldValue("goal", x.goal);
+          help(false);
+        }} />}
         {!again && search.upload && <div className="row"><SaveToLibrary from={`file:${search.upload}`} /></div>}
     </ModelPage>
   );
