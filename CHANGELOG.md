@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 06:45 What's new, one version at a time
+- Better: **What's new.** Everything that came in one version stands together, and the newest version is always on top.
+
 ## 2026-12-31 06:20 No supports where none are needed
 - Fixed: **Supports.** Changing a print setting could switch supports on for a design made to print without them, such as the pen case, or after you had turned them off. They now stay off until you turn them on.
 
