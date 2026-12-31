@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 
 from .rust import either
 
@@ -50,8 +51,12 @@ def tune(preset: dict, file: str, printer: str, goal: str, brand: str | None, ch
     from .easy import options, settings
     asked = {k for kind in options.SLICER for k in (changes or {}).get(kind) or {}}
     kept = {k for kind in options.SLICER for k in (preset.get("changed") or {}).get(kind) or {}}
-    got = advise(file, printer, preset["material"], goal, brand, str(preset["process"].get("enable_support")) == "1", braced,
-                 sorted(asked), sorted(asked - kept), skip)
+    try:
+        got = advise(file, printer, preset["material"], goal, brand, str(preset["process"].get("enable_support")) == "1", braced,
+                     sorted(asked), sorted(asked - kept), skip)
+    except Exception as e:                                        # noqa: BLE001  advice is a help: a print is made without it, too
+        print(f"no settings were fitted to the model: {type(e).__name__}: {e}", file=sys.stderr)
+        return None
     if not got or not settings.profiles_dir():                    # without Bambu Studio's own list no single setting can be changed
         return None
     if got["set"]:

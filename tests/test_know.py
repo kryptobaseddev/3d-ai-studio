@@ -154,3 +154,10 @@ def test_without_rust_prints_are_as_before(ribs, tmp_path, monkeypatch):
     assert p["advice"] is None
     with pytest.raises(ValueError, match="Rust part"):
         know.filament_advice(use="outside")
+
+
+def test_a_print_is_made_even_when_no_advice_can_be_given(monkeypatch, tmp_path):
+    def broken(*a, **k):
+        raise OSError("rules.json is gone")
+    monkeypatch.setattr(know, "advise", broken)
+    assert know.tune({"material": "PLA", "process": {}}, str(tmp_path / "x.stl"), "H3C", "everyday", None, None) is None
