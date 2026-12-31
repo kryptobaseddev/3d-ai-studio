@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import shutil
+import subprocess
 import sys
 from datetime import datetime
 from html import escape
@@ -20,11 +21,20 @@ FILES = {
 }
 
 
-def releases() -> list[dict]:
-    spec = importlib.util.spec_from_file_location("changelog", ROOT / "harness/studio3d/app/changelog.py")
+def load(path: str):
+    spec = importlib.util.spec_from_file_location(Path(path).stem, ROOT / path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.releases((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+    return module
+
+
+def releases() -> list[dict]:
+    try:
+        notes = load("bin/version.py").versions()[2]
+    except (OSError, subprocess.CalledProcessError):          # a folder without git: no numbers
+        notes = {}
+    log = load("harness/studio3d/app/changelog.py")
+    return log.numbered(log.releases((ROOT / "CHANGELOG.md").read_text(encoding="utf-8")), notes)
 
 
 def when(at: str) -> str:
@@ -32,10 +42,14 @@ def when(at: str) -> str:
     return f'<time datetime="{at}">{t:%B} {t.day}, {t.year}, {t:%H:%M} UTC</time>'
 
 
+def stamp(r: dict) -> str:
+    return f'<small>{"<b>" + r["version"] + "</b> " if r["version"] else ""}{when(r["out"])}</small>'
+
+
 def one(r: dict, is_open: bool) -> str:
     items = "".join(f'<li data-kind="{i["kind"]}"><span class="change {i["kind"]}">{WORD[i["kind"]]}</span><p>'
                     f'{"<b>" + escape(i["name"]) + "</b> " if i["name"] else ""}{escape(i["text"])}</p></li>' for i in r["items"])
-    return f'<details class="release"{" open" if is_open else ""}><summary><span><b>{escape(r["title"])}</b><small>{when(r["at"])}</small></span></summary><ul>{items}</ul></details>'
+    return f'<details class="release"{" open" if is_open else ""}><summary><span>{stamp(r)}<strong>{escape(r["title"])}</strong></span></summary><ul>{items}</ul></details>'
 
 
 def build(out: Path) -> None:
@@ -46,7 +60,7 @@ def build(out: Path) -> None:
     brand, found = json.loads((ROOT / "harness/studio3d/app/brand.json").read_text(encoding="utf-8")), releases()
     fill = {
         "NAME": escape(brand["name"]), "TAGLINE": escape(brand["tagline"]).replace(" it", "&nbsp;it"), "URL": URL,
-        "LATEST": "".join(f'<li><a href="changes.html">{escape(r["title"])}</a><small>{when(r["at"])}</small></li>' for r in found[:3]),
+        "LATEST": "".join(f'<li><a href="changes.html">{escape(r["title"])}</a>{stamp(r)}</li>' for r in found[:3]),
         "CHANGES": "".join(one(r, n == 0) for n, r in enumerate(found)),
     }
     for page in ("index.html", "changes.html"):

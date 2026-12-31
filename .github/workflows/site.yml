@@ -3,7 +3,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ["docs/site/**", "docs/pictures/**", "brand/**", "CHANGELOG.md", "harness/studio3d/app/changelog.py", "harness/studio3d/app/brand.json", ".github/workflows/site.yml"]
+    paths: ["docs/site/**", "docs/pictures/**", "brand/**", "CHANGELOG.md", "harness/studio3d/app/changelog.py", "bin/version.py", "harness/studio3d/app/brand.json", ".github/workflows/site.yml"]
   workflow_dispatch:
 concurrency:
   group: website
@@ -20,6 +20,8 @@ jobs:
       url: ${{ steps.put.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0          # the version numbers are counted from the history
       - run: python3 docs/site/build.py _site
       - uses: actions/upload-pages-artifact@v5
         with:

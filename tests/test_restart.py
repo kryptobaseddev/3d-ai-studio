@@ -420,3 +420,22 @@ def test_a_file_is_whole_even_when_writing_it_fails(tmp_path):
     with pytest.raises(TypeError):
         keep.write(str(p), None)
     assert json.loads(p.read_text()) == {"a": 1} and os.listdir(tmp_path) == ["x.json"]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="signals one thread by hand")
+def test_a_stop_is_heard_whichever_thread_gets_it_and_a_stuck_web_server_does_not_hold_it_up(tmp_path):
+    """The kernel may give the signal to any thread, and Python answers it only in the main one."""
+    script = tmp_path / "main.py"
+    script.write_text(
+        "import os, signal, sys, threading, time\n"
+        "from studio3d.app.server import Web\n"
+        "Web.GRACE = 1\n"
+        "child = 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print(1, flush=True); time.sleep(60)'\n"
+        "w = Web([sys.executable, '-c', child], dict(os.environ), 'http://127.0.0.1:9/health')\n"
+        "signal.signal(signal.SIGTERM, lambda *_: w.close())\n"
+        "t = threading.Thread(target=lambda: time.sleep(60), daemon=True)\n"
+        "t.start()\n"
+        "threading.Timer(1.5, lambda: signal.pthread_kill(t.ident, signal.SIGTERM)).start()\n"
+        "sys.exit(w.run())\n")
+    r = subprocess.run([sys.executable, str(script)], env={**os.environ, "PYTHONPATH": os.path.join(ROOT, "harness")}, timeout=20, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

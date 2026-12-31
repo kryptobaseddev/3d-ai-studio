@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 
-from .. import keep
+from .. import journal, keep
 from . import people
 
 ID = re.compile(r"[a-z0-9]{8,40}")
@@ -128,8 +128,10 @@ def recover(main, run) -> None:
                 desk = main.desk(home, people.rights(",".join(w.get("may") or [])), w.get("user") or "", w.get("name") or "")
                 people.enter(desk)
                 do(desk, wid, w["asked"], run)
+                journal.note("models.again")
                 print(f"made ready again after a restart: {wid}", file=sys.stderr)
             except Exception as e:  # noqa: BLE001  (written down for the page; the next one still gets its turn)
+                journal.note("models.again_failed", error=e)
                 print(f"making {wid} ready again failed: {type(e).__name__}: {e}", file=sys.stderr)
     if left:
         threading.Thread(target=go, daemon=True).start()

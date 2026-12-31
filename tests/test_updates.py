@@ -22,7 +22,7 @@ MINE = {"revision": OLD, "at": "2026-12-30T09:00:00Z"}
 
 
 @contextlib.contextmanager
-def registry(revision=NEW, at="2026-12-30T10:00:00.000Z", index=False):
+def registry(revision=NEW, at="2026-12-30T10:00:00.000Z", index=False, more=None):
     """Hands the description out by way of another address, as GHCR does, which must not see the sign-in."""
     asked = []
 
@@ -32,7 +32,8 @@ def registry(revision=NEW, at="2026-12-30T10:00:00.000Z", index=False):
 
         def do_GET(self):
             asked.append((self.path, self.headers.get("Authorization")))
-            labels = {"org.opencontainers.image.revision": revision, "org.opencontainers.image.created": at, "org.opencontainers.image.source": "https://github.com/me/app"}
+            labels = {"org.opencontainers.image.revision": revision, "org.opencontainers.image.created": at, "org.opencontainers.image.source": "https://github.com/me/app",
+                      "org.opencontainers.image.version": "latest", **(more or {})}
             kinds = {"amd64": "one", "arm64": "one"}
             r = {"/v2/me/app/manifests/edge": {"manifests": [{"digest": "att", "platform": {"os": "unknown"}}, *({"digest": d, "platform": {"os": "linux", "architecture": a}} for a, d in kinds.items())]}
                  if index else {"config": {"digest": "cfg"}}, "/v2/me/app/manifests/one": {"config": {"digest": "cfg"}}, "/store": {"config": {"Labels": labels}}}.get(self.path)
@@ -85,6 +86,19 @@ def helper(tmp, fails=None):
 def test_reads_the_newest_version(index):
     with registry(index=index) as name:
         assert updates.newest(name) == {"revision": NEW, "at": "2026-12-30T10:00:00.000Z", "source": "https://github.com/me/app"}
+
+
+def test_reads_the_number_of_the_newest_version():
+    good = "2026-12-30T09:50:00Z=2026.12.80/2026-12-30T09:55:00Z"
+    with registry(more={"org.opencontainers.image.version": "2026.12.81", updates.NOTES: f"{good} x=<b>/y 2026-12-30T09:00:00Z=2026.12.79/soon 2026-12-30T09:00:00Z=2026.12/x"}) as name:
+        new = updates.newest(name)
+    assert new["version"] == "2026.12.81" and new["notes"] == {"2026-12-30T09:50:00Z": {"version": "2026.12.80", "at": "2026-12-30T09:55:00Z"}}
+    for odd in ("<b>1</b>", 7, ["2026.12.81"]):
+        with registry(more={"org.opencontainers.image.version": odd}) as name:
+            assert "version" not in updates.newest(name)
+    began = time.monotonic()
+    with registry(more={"org.opencontainers.image.version": "2026.12.81", updates.NOTES: "1" * 500_000}) as name:
+        assert updates.newest(name)["notes"] == {} and time.monotonic() - began < 5
 
 
 def test_what_counts_as_newer():
@@ -216,6 +230,8 @@ def test_an_update_waits_and_lets_go_when_it_fails(quiet, tmp_path, monkeypatch)
 
 
 def test_what_changed(monkeypatch, tmp_path):
+    (tmp_path / "v.json").write_text(json.dumps(MINE))
+    monkeypatch.setenv("STUDIO3D_VERSION_FILE", str(tmp_path / "v.json"))
     ours = updates._ours()
     assert ours == sorted(ours, key=lambda r: r["at"], reverse=True) and len({r["at"] for r in ours}) == len(ours)
     with open(os.path.join(updates.ROOT, "CHANGELOG.md"), encoding="utf-8") as f:       # a line written another way would silently be left out
@@ -232,17 +248,23 @@ def test_what_changed(monkeypatch, tmp_path):
         return io.BytesIO((top + "\n".join(lines)).encode())
 
     monkeypatch.setattr(updates.urllib.request, "urlopen", answer)
-    (tmp_path / "v.json").write_text(json.dumps(MINE))
-    monkeypatch.setenv("STUDIO3D_VERSION_FILE", str(tmp_path / "v.json"))
     u = updates.Updates()
-    assert u.changes() == {"update": None, "coming": [], "releases": ours} and not asked
-    u.new = {"revision": NEW, "at": "2026-12-30T10:00:00Z", "source": "https://github.com/me/app"}
-    assert u.changes() == {"update": "unread", "coming": [], "releases": ours}
+    mine = {**MINE, "version": None}
+    assert u.changes() == {"here": mine, "new": None, "update": None, "coming": [], "releases": ours} and not asked
+    u.new = {"revision": NEW, "at": "2026-12-30T10:00:00Z", "source": "https://github.com/me/app", "version": "2030.1.7",
+             "notes": {"2030-01-02T03:04:00Z": {"version": "2030.1.6", "at": "2030-01-02T04:00:00Z"}}}
+    new = {"revision": NEW, "at": "2026-12-30T10:00:00Z", "version": "2030.1.7"}
+    assert u.changes() == {"here": mine, "new": new, "update": "unread", "coming": [], "releases": ours}
     s = u.changes()
     assert s["update"] == "read" and s["releases"] == ours and u.changes() == s
-    assert s["coming"] == [{"at": "2030-01-02T03:04:00Z", "title": "Next", "items": [
+    assert s["coming"] == [{"at": "2030-01-02T03:04:00Z", "title": "Next", "version": "2030.1.6", "out": "2030-01-02T04:00:00Z", "items": [
         {"kind": "new", "name": "Tea.", "text": "Makes <b>tea</b>."}, {"kind": "fixed", "name": None, "text": "A leak."}]}]
     assert asked == [f"https://raw.githubusercontent.com/me/app/{NEW}/CHANGELOG.md"] * 2
+    first_one = ours[-1]["at"]
+    (tmp_path / "v.json").write_text(json.dumps({**MINE, "version": "2026.12.79", "notes": {first_one: {"version": "2026.12.62", "at": "2026-12-30T08:08:42Z"}}}))
+    s = u.changes()
+    assert s["here"]["version"] == "2026.12.79" and s["releases"][-1]["version"] == "2026.12.62" and s["releases"][-1]["out"] == "2026-12-30T08:08:42Z"
+    assert s["releases"][0]["version"] is None and s["releases"][0]["out"] == ours[0]["at"]          # not known: the time in the file
     u.new, u.notes = {**u.new, "source": "https://example.com/me/app"}, ("", [])
     assert u.changes()["update"] == "unread" and len(asked) == 2
 
@@ -260,6 +282,6 @@ def test_only_admins_at_the_page(tmp_path, monkeypatch):
                 assert go("/api/updates" + path, body, ben)[0] == 403 and go("/api/updates" + path, body)[0] == 401
             assert not h.heard
             s = ok(go("/api/updates/check", {}, me))
-            assert s["new"]["revision"] == NEW and s["here"] == MINE and s["button"] and s["changes"].startswith("https://github.com/me/app/compare/aaaa")
+            assert s["new"]["revision"] == NEW and s["here"] == {**MINE, "version": None} and s["button"] and s["changes"].startswith("https://github.com/me/app/compare/aaaa")
             assert ok(go("/api/updates/install", {}, me))["state"] == "downloading"
             until(lambda: h.heard == ["fetch"])

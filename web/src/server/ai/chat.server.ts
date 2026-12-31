@@ -4,7 +4,7 @@ import {
 } from "@tanstack/ai";
 import { createAnthropicChat } from "@tanstack/ai-anthropic";
 import { whoIs } from "../auth.server";
-import { engine, EngineAway, engineBack, engineRaw } from "../engine.server";
+import { engine, EngineAway, engineBack, engineRaw, report } from "../engine.server";
 import { refusal, type Person } from "../rights";
 import { addCost, doing, listChats, loadChat, saveChat, setDoing, startChat } from "./store.server";
 import { forget, forgetAll, memories, memoryTools, recall } from "./memory.server";
@@ -125,24 +125,30 @@ function keep(id: string, use: Use, told: () => void): ChatMiddleware {
   };
 }
 
-/** Turn what went wrong into a sentence for the person. */
-function plain(message: string, code?: string | number) {
+/** Turn what went wrong into a sentence for the person, and a word for the activity log. */
+function plain(message: string, code?: string | number): [why: string, sentence: string] {
   const m = `${code ?? ""} ${message}`;
-  if (/credit balance/i.test(m)) return "The Claude account has run out of credit. Top it up at platform.claude.com.";
-  if (/authentication|permission_error|invalid x-api-key|\b40[13]\b/i.test(m)) return "Claude didn't accept the key. Check it in Settings.";
-  if (/rate_limit|overloaded|\b(429|529)\b/i.test(m)) return "Claude is busy right now. Wait a minute, then try again.";
-  if (/max_tokens|context/i.test(m)) return "That got too long to finish. Try a simpler request, or start a new design.";
-  if (/connection|fetch failed|ENOTFOUND|ECONN/i.test(m)) return "Couldn't reach Claude. Check the internet connection.";
-  return `Claude couldn't answer. ${message}`.slice(0, 400);
+  if (/credit balance/i.test(m)) return ["no credit", "The Claude account has run out of credit. Top it up at platform.claude.com."];
+  if (/authentication|permission_error|invalid x-api-key|\b40[13]\b/i.test(m)) return ["key refused", "Claude didn't accept the key. Check it in Settings."];
+  if (/rate_limit|overloaded|\b(429|529)\b/i.test(m)) return ["busy", "Claude is busy right now. Wait a minute, then try again."];
+  if (/max_tokens|context/i.test(m)) return ["too long", "That got too long to finish. Try a simpler request, or start a new design."];
+  if (/connection|fetch failed|ENOTFOUND|ECONN/i.test(m)) return ["no connection", "Couldn't reach Claude. Check the internet connection."];
+  return ["other", `Claude couldn't answer. ${message}`.slice(0, 400)];
 }
 
 const note = (text: string) => ({ type: "CUSTOM", name: "note", value: { text }, timestamp: Date.now() }) as StreamChunk;
 
-async function* told(stream: AsyncIterable<StreamChunk>, ended: () => boolean, done: () => void): AsyncGenerator<StreamChunk> {
+async function* told(who: Person, stream: AsyncIterable<StreamChunk>, ended: () => boolean, done: () => void): AsyncGenerator<StreamChunk> {
   let why: string | undefined;                         // each call to Claude ends with its own RUN_FINISHED
   try {
     for await (const c of stream) {
-      if (c.type === "RUN_ERROR") { why = undefined; yield { ...c, message: plain(c.message, c.code), error: undefined, rawEvent: undefined } as StreamChunk; continue; }
+      if (c.type === "RUN_ERROR") {
+        why = undefined;
+        const [word, message] = plain(c.message, c.code);
+        if (!ended()) report("chat.failed", { why: word }, who);
+        yield { ...c, message, error: undefined, rawEvent: undefined } as StreamChunk;
+        continue;
+      }
       if (c.type === "RUN_FINISHED") {
         why = (c.metadata as { tanstack?: { finishReason?: string } } | undefined)?.tanstack?.finishReason;
         if (why === "content_filter") yield note("Claude can't help with that one. Try asking for something different.");
@@ -172,7 +178,7 @@ async function reply(id: string, who: Person, runId: string, abort: AbortControl
     agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, use, told_)],
   });
   setDoing(id, { at: Date.now(), tries });
-  return toServerSentEventsResponse(told(stream as AsyncIterable<StreamChunk>, () => abort.signal.aborted || shown, () => { setDoing(id, null); done(); }),
+  return toServerSentEventsResponse(told(who, stream as AsyncIterable<StreamChunk>, () => abort.signal.aborted || shown, () => { setDoing(id, null); done(); }),
     { abortController: abort, durability: { adapter: memoryStream({ runId }) } });
 }
 

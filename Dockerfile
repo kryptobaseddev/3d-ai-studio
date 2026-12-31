@@ -36,11 +36,13 @@ FROM ubuntu:26.04 AS studio-arm64
 RUN mkdir /opt/bambustudio
 FROM studio-${TARGETARCH} AS studio
 
-# Which version this is, for "Update available": the commit and the time. A folder without git gives an empty one.
+# Which version this is, for "Update available": the commit and the time, and the number when bin/version.py made a version.json for this commit.
+# A folder without git gives an empty one.
 FROM ubuntu:26.04 AS version
-COPY LICENSE .gi[t] /src/
+COPY LICENSE .gi[t] version.jso[n] /src/
 RUN cd /src && at=$(sed -n 's/^ref: //p' HEAD 2>/dev/null); \
     rev=$( ([ -z "$at" ] && cat HEAD || cat "$at" || sed -n "s| $at$||p" packed-refs) 2>/dev/null | grep -Ex '[0-9a-f]{40}'); \
+    if [ -n "$rev" ] && grep -q "\"revision\": \"$rev\"" version.json 2>/dev/null; then cp version.json /version.json; exit; fi; \
     [ -z "$rev" ] && echo '{}' > /version.json || echo "{\"revision\": \"$rev\", \"at\": \"$(date -u +%FT%TZ)\"}" > /version.json
 
 FROM ubuntu:26.04

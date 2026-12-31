@@ -9,7 +9,7 @@ import sys
 import time
 from urllib.parse import unquote
 
-from ... import notices, origin, rust
+from ... import journal, notices, origin, rust
 from ...easy import about, brands, fins, pipeline, printer, settings, sources
 from .. import work
 from ..agents import Call, picture, words
@@ -242,6 +242,7 @@ def _mine(app, name: str, job: str) -> None:
     try:
         notices.started(name, about.read(job)["name"], app.home, os.path.basename(job))
     except (OSError, ValueError) as e:      # a notice must not stop a print
+        journal.note("notifications.missed", printer=name, error=e)
         print(f"who started {job} was not noted: {e}", file=sys.stderr)
 
 

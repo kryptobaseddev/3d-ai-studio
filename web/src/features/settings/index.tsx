@@ -1,6 +1,6 @@
-import { DeviceMobile, DownloadSimple, Trash } from "@phosphor-icons/react";
+import { DeviceMobile, DownloadSimple, ListBullets, Trash } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouteContext, useRouter } from "@tanstack/react-router";
+import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { load } from "../../lib/api";
@@ -35,7 +35,7 @@ export function Settings() {
   const reload = () => void refetch();
   const may = useMay();
   return (
-    <Page title="Settings">
+    <Page title="Settings" action={<Link to="/log" className="btn"><ListBullets size={20} aria-hidden /><span>Activity</span></Link>}>
       <ErrorNote>{error?.message}</ErrorNote>
       {!data ? <Skeleton height={160} /> : (
         <div className="split">

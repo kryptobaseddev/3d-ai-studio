@@ -19,6 +19,7 @@ import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAddRouteImport } from './routes/_app/add'
 import { Route as AppFindRouteImport } from './routes/_app/find'
+import { Route as AppLogRouteImport } from './routes/_app/log'
 import { Route as AppPrintRouteImport } from './routes/_app/print'
 import { Route as AppPrintersRouteImport } from './routes/_app/printers'
 import { Route as AppPrintingRouteImport } from './routes/_app/printing'
@@ -97,6 +98,11 @@ const AppAddRoute = AppAddRouteImport.update({
 const AppFindRoute = AppFindRouteImport.update({
   id: '/find',
   path: '/find',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLogRoute = AppLogRouteImport.update({
+  id: '/log',
+  path: '/log',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPrintRoute = AppPrintRouteImport.update({
@@ -260,6 +266,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/add': typeof AppAddRoute
   '/find': typeof AppFindRoute
+  '/log': typeof AppLogRoute
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
   '/printing': typeof AppPrintingRoute
@@ -300,6 +307,7 @@ export interface FileRoutesByTo {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/add': typeof AppAddRoute
   '/find': typeof AppFindRoute
+  '/log': typeof AppLogRoute
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
   '/printing': typeof AppPrintingRoute
@@ -343,6 +351,7 @@ export interface FileRoutesById {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/add': typeof AppAddRoute
   '/_app/find': typeof AppFindRoute
+  '/_app/log': typeof AppLogRoute
   '/_app/print': typeof AppPrintRoute
   '/_app/printers': typeof AppPrintersRoute
   '/_app/printing': typeof AppPrintingRoute
@@ -387,6 +396,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/add'
     | '/find'
+    | '/log'
     | '/print'
     | '/printers'
     | '/printing'
@@ -427,6 +437,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/add'
     | '/find'
+    | '/log'
     | '/print'
     | '/printers'
     | '/printing'
@@ -469,6 +480,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/_app/add'
     | '/_app/find'
+    | '/_app/log'
     | '/_app/print'
     | '/_app/printers'
     | '/_app/printing'
@@ -594,6 +606,13 @@ declare module '@tanstack/react-router' {
       path: '/find'
       fullPath: '/find'
       preLoaderRoute: typeof AppFindRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/log': {
+      id: '/_app/log'
+      path: '/log'
+      fullPath: '/log'
+      preLoaderRoute: typeof AppLogRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/print': {
@@ -812,6 +831,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAddRoute: typeof AppAddRoute
   AppFindRoute: typeof AppFindRoute
+  AppLogRoute: typeof AppLogRoute
   AppPrintRoute: typeof AppPrintRoute
   AppPrintersRoute: typeof AppPrintersRoute
   AppPrintingRoute: typeof AppPrintingRoute
@@ -836,6 +856,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAddRoute: AppAddRoute,
   AppFindRoute: AppFindRoute,
+  AppLogRoute: AppLogRoute,
   AppPrintRoute: AppPrintRoute,
   AppPrintersRoute: AppPrintersRoute,
   AppPrintingRoute: AppPrintingRoute,

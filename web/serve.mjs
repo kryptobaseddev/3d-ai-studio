@@ -36,11 +36,15 @@ function caller(request) {
   return (known && request.headers.get("x-forwarded-for")?.split(",").pop().trim()) || from;
 }
 
+/** The same as `report` in src/server/engine.server.ts, for what goes wrong out here. */
+const report = (e) => void fetch(`${process.env.ENGINE_URL}/private/log`, { method: "POST", body: JSON.stringify({ code: "server.web_error", fields: { error: e?.name } }), signal: AbortSignal.timeout(5000),
+  headers: { "x-engine-secret": process.env.ENGINE_SECRET ?? "", "x-private": "1", "x-home": "nobody" } }).catch(() => {});
+
 const { APP_TLS_CERT: cert, APP_TLS_KEY: key, APP_HOST: hostname = "127.0.0.1", APP_PORT: port = "8765" } = process.env;
 const server = serve({
   hostname, port: Number(port), silent: true, gracefulShutdown: false, maxRequestBodySize: 210 * 1024 * 1024,
   ...(cert && key ? { tls: { cert: readFileSync(cert, "utf8"), key: readFileSync(key, "utf8") } } : {}),
-  error(e) { console.error(e); return Response.json({ error: "Something went wrong." }, { status: 500 }); },
+  error(e) { console.error(e); report(e); return Response.json({ error: "Something went wrong." }, { status: 500 }); },
   fetch(request) {
     const { pathname } = new URL(request.url);
     const found = request.method === "GET" && file(pathname);
@@ -55,5 +59,5 @@ for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => process.exit(0));
 if (process.env.APP_PARENT) process.stdin.on("end", () => process.exit(0)).on("error", () => process.exit(0)).resume();      // the engine is gone, so there is nothing to serve
 // a phone that drops its connection mid-answer must never stop the app for everyone else
 const left = (e) => e?.code === "ECONNRESET" || e?.name === "AbortError" || e?.code === "ERR_STREAM_PREMATURE_CLOSE";
-process.on("unhandledRejection", (e) => { if (!left(e)) console.error(e); });
+process.on("unhandledRejection", (e) => { if (!left(e)) { console.error(e); report(e); } });
 process.on("uncaughtException", (e) => { if (left(e)) return; console.error(e); process.exit(1); });

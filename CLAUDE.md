@@ -60,12 +60,13 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or
   tool must say which right it needs. Tests: `tests/test_people.py`.
 - Phone notifications about prints: `notices.py` notices (called by `spools/track.py`), `web/src/server/{notify,push}.server.ts` sends. Read docs/APP.md, "Notifications". Tests: `tests/test_notices.py`.
+- The activity log (`journal.py`, screen `/log`, tool `activity_log`): what goes to stderr also gets a `journal.note(code, …)`. Codes and fields come from one table and there is no free text, so nothing private can be written. Read docs/APP.md, "The activity log". Tests: `tests/test_log.py`.
 - Restarts and being offline (`keep.py`, `app/work.py`, `web/src/lib/{reach,kept,draft}.ts`, `web/shell.mjs`): the app may be killed at any moment.
   Write files with `keep`, start other programs with `helper`, never repeat a printer command, paid step or chat tool by itself. Read docs/APP.md, "Restarts, crashes and being away". Tests: `tests/test_restart.py`.
 - `rust/updater/` — the Update button's helper, a container of its own and the only part with the Docker socket. The app may only say "fetch" and "install", and "copy" and "restore" for backups, to it
   (`app/features/updates.py`, `backups.py`). Never give the app or an agent more. Anything new that must not be cut off goes in `waiting_for`; running prints carry on and are not in it. A new version must run
   with an old `compose.yaml`: no new required setting, volume or port, and the helper's path stays. Read `docs/UPDATES.md`.
-  What people notice goes in `CHANGELOG.md`, in the same pull request, in plain words. The app shows it.
+  What people notice goes in `CHANGELOG.md`, in the same pull request, in plain words. The app shows it. Version numbers come from `bin/version.py` by themselves: never write one.
   Tests: `tests/test_updates.py`, `tests/test_backups.py`, and `tests/test_updater.py` with real containers.
 - `web/` — the public server and screens: TanStack Start, Router, Query and AI, Better Auth, React 19, three.js. Screens in
   `src/features/`, addresses in `src/routes/`, server code in `src/server/` (`*.server.ts` never reaches the browser). Versions are

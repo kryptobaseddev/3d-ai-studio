@@ -259,6 +259,18 @@ def test_pen_case_prints_on_one_plate_in_its_colors(pins, tmp_path, monkeypatch)
     assert name.endswith(".3mf") and colors.several(path) == ["#f4f4f2", "#1d3557"]
     plan = pipeline.prepare(path, "h3c", "PETG", "fast", out=str(tmp_path / "e"), do_slice=False)
     assert len(plan["colors"]) == 2 and not plan["issues"]
+    hangs = lambda plan: any("supports are on" in n for n in plan["notes"])
+    monkeypatch.setattr(pipeline, "designed_for", lambda made, changes: {**(changes or {}), "process": {"enable_support": "0", **(changes or {}).get("process", {})}} if made else changes)
+    monkeypatch.setattr(pipeline.settings, "build", lambda *a, real=pipeline.settings.build: real(*a[:4]))      # no Bambu Studio here to check a change against
+    plan = pipeline.prepare(path, "h3c", "PETG", "fast", out=str(tmp_path / "e2"), do_slice=False)
+    again = pipeline.prepare(path, "h3c", "PETG", "everyday", out=str(tmp_path / "e2"), into=plan["job"], changes=plan["changes"], do_slice=False)
+    on = pipeline.prepare(path, "h3c", "PETG", "everyday", out=str(tmp_path / "e2"), into=plan["job"], changes={"process": {"enable_support": "1"}}, do_slice=False)
+    assert plan["asked"]["no_supports"] and again["asked"]["no_supports"] and not hangs(plan) and not hangs(again) and "no_supports" not in on["asked"]
+    # without the design to ask, what the first plan said still holds
+    pipeline.keep.write_json(str(tmp_path / "e2" / plan["job"] / "plan.json"), plan)
+    monkeypatch.setattr(pipeline, "designed_for", lambda made, changes: changes)
+    assert not hangs(pipeline.prepare(path, "h3c", "PETG", "everyday", out=str(tmp_path / "e2"), into=plan["job"], changes=plan["changes"], do_slice=False))
+    monkeypatch.undo()
     made = pipeline.origin.of(path)
     monkeypatch.setattr(pipeline.settings, "profiles_dir", lambda: "somewhere")
     assert pipeline.designed_for(made, None) == {"process": {"wall_loops": "4", "enable_support": "0"}}

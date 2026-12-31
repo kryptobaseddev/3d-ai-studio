@@ -17,10 +17,11 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
+from ... import journal
 from ...easy import printer
 from ...maker import engines, meshy
 from .. import work
-from ..changelog import releases
+from ..changelog import numbered, releases
 from ..server import ROOT
 from ..web import Feature, Request, Tool
 
@@ -29,6 +30,8 @@ MOST_WAIT = 24 * 3600                       # for what must not be cut off, befo
 KINDS = ", ".join(("application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json",
                    "application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"))
 LABEL = "org.opencontainers.image."
+NOTES = "bambuly.notes"                     # which version brought which entry of the changelog. bin/version.py writes it
+VERSION = r"\d{4}\.\d{1,2}\.\d{1,6}"
 
 
 def here() -> dict:
@@ -74,7 +77,11 @@ def newest(name: str) -> dict:
         real = [x for x in m["manifests"] if x.get("platform", {}).get("os") == "linux"]
         m = get(f"{base}/manifests/{next((x for x in real if x['platform'].get('architecture') == arch), real[0])['digest']}")
     labels = get(f"{base}/blobs/{m['config']['digest']}")["config"].get("Labels") or {}
-    return {k: labels.get(LABEL + v) for k, v in (("revision", "revision"), ("at", "created"), ("source", "source"))}
+    found = {k: labels.get(LABEL + v) for k, v in (("revision", "revision"), ("at", "created"), ("source", "source"))}
+    if re.fullmatch(VERSION, str(labels.get(LABEL + "version") or "")):              # images from before the numbers say "latest" there
+        found |= {"version": labels[LABEL + "version"], "notes": {
+            m[1]: {"version": m[2], "at": m[3]} for x in str(labels.get(NOTES) or "").split() if (m := re.fullmatch(rf"([\d:TZ-]+)=({VERSION})/([\d:TZ-]+)", x))}}
+    return found
 
 
 def _time(s: str | None) -> datetime | None:
@@ -82,6 +89,10 @@ def _time(s: str | None) -> datetime | None:
         return datetime.fromisoformat(s or "")
     except ValueError:
         return None
+
+
+def _brief(v: dict) -> dict:
+    return {"revision": v["revision"], "at": v.get("at"), "version": v.get("version")}
 
 
 def is_newer(new: dict, old: dict) -> bool:
@@ -100,7 +111,7 @@ MOST_NOTES = 256 << 10
 def _ours() -> list[dict]:
     try:
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
-            return releases(f.read())
+            return numbered(releases(f.read()), here().get("notes") or {})
     except (OSError, ValueError):
         return []
 
@@ -112,7 +123,7 @@ def _theirs(new: dict) -> list[dict]:
         raise ValueError("no address for its changes")
     r = urllib.request.Request(f"{RAW}/{repo[1]}/{new['revision']}/CHANGELOG.md", headers={"User-Agent": "update-check"})
     with urllib.request.urlopen(r, timeout=8) as x:
-        return releases(x.read(MOST_NOTES).decode("utf-8", "replace"))
+        return numbered(releases(x.read(MOST_NOTES).decode("utf-8", "replace")), new.get("notes") or {})
 
 
 # ---- the helper
@@ -162,23 +173,28 @@ class Updates:
     def look(self) -> None:
         with self.looking:
             try:
+                was = self.new.get("revision")
                 self.new, self.problem = newest(image()), None
-            except (OSError, ValueError, KeyError, IndexError) as e:
+                if self.new.get("revision") != was and is_newer(self.new, here()):
+                    journal.note("updates.found", version=self.new.get("version"))
+            except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+                journal.note("updates.unread", error=e)
                 print(f"looking for a newer version failed: {e}", file=sys.stderr)
                 self.problem = "Couldn't ask for the newest version. Try again later."
             self.checked = time.time()
 
     def changes(self) -> dict:
-        """Every version and what it brought. Asked for only when someone wants to read it, so it never holds up looking or updating."""
+        """Every version and what it brought. Asked for only by someone at the page, so it never holds up looking or updating."""
         new, ours = self.new if is_newer(self.new, here()) else None, _ours()
         if new and self.notes[0] != new["revision"]:
             try:
                 self.notes = new["revision"], _theirs(new)
             except (OSError, ValueError) as e:
+                journal.note("updates.notes", error=e)
                 print(f"reading what the newer version changes failed: {e}", file=sys.stderr)
         read = bool(new) and self.notes[0] == new["revision"]
         known = {r["at"] for r in ours}
-        return {"update": ("read" if read else "unread") if new else None,
+        return {"here": _brief(here()) if here().get("revision") else None, "new": _brief(new) if new else None, "update": ("read" if read else "unread") if new else None,
                 "coming": [r for r in self.notes[1] if r["at"] not in known] if read else [], "releases": ours}
 
     def every(self) -> None:
@@ -194,7 +210,7 @@ class Updates:
         if last and last["ok"]:
             last = None
         src = (new or {}).get("source") or ""
-        return {"here": mine if mine.get("revision") else None, "new": {"revision": new["revision"], "at": new.get("at")} if new else None,
+        return {"here": _brief(mine) if mine.get("revision") else None, "new": _brief(new) if new else None,
                 "changes": f"{src}/compare/{mine['revision'][:12]}...{new['revision'][:12]}" if new and src.startswith("https://github.com/") else None,
                 "checked": self.checked, "problem": self.problem, "button": h is not None, "state": "idle" if self.back else self.state, "percent": (h or {}).get("percent") or 0,
                 "why": None if self.back else self.why, "failed": last["to"] if last else None}
@@ -216,7 +232,10 @@ class Updates:
     def _go(self, main) -> None:
         try:
             self.why = self._run(main)
+            if self.why:
+                journal.note("updates.failed")
         except Exception as e:  # noqa: BLE001  (whatever happens, prints must be possible again)
+            journal.note("updates.failed", error=e)
             print(f"the update stopped: {type(e).__name__}: {e}", file=sys.stderr)
             self.why = "Something went wrong. Nothing was changed."
         finally:
@@ -298,6 +317,9 @@ def _cancel(req: Request) -> dict:
 
 
 def _start(app) -> None:
+    last = (helper() or {}).get("last") or {}
+    if last.get("ok") is False and time.time() - last["at"] < 900:          # it just put us back
+        journal.note("updates.undone")
     if here().get("revision"):
         threading.Thread(target=_it.every, daemon=True).start()
 

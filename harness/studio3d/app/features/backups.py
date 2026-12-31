@@ -14,7 +14,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from ... import keep
+from ... import journal, keep
 from ...profiles import config_dir
 from ..web import Feature, Request, Tool
 from .updates import _it as updating, _sentence, helper
@@ -76,6 +76,8 @@ def still(top: str) -> None:
         os.makedirs(os.path.dirname(new), exist_ok=True)
         with contextlib.closing(sqlite3.connect(p, timeout=30)) as a, contextlib.closing(sqlite3.connect(new)) as b:
             a.backup(b)
+            if os.path.basename(p) == journal.FILE:
+                journal.copied(b)
             b.execute("pragma journal_mode = delete")          # one file, with nothing beside it
 
 
@@ -101,7 +103,9 @@ class Backups:
     def _go(self) -> None:
         try:
             self.why = self._make()
+            journal.note("backups.failed") if self.why else journal.note("backups.finished", seconds=time.time() - self.tried)
         except Exception as e:  # noqa: BLE001  (the next night gets its turn)
+            journal.note("backups.failed", error=e)
             print(f"the backup failed: {type(e).__name__}: {e}", file=sys.stderr)
             self.why = "The backup didn't work. Is the disk full?"
         finally:
@@ -140,6 +144,7 @@ class Backups:
                         and due(datetime.now(), wanted(), max([c["at"] for c in s["copies"] if c["name"].startswith("copy-")], default=0)):
                     self.make()
             except Exception as e:  # noqa: BLE001
+                journal.note("backups.failed", error=e)
                 print(f"the nightly backup: {type(e).__name__}: {e}", file=sys.stderr)
             time.sleep(300)
 

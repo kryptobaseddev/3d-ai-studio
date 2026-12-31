@@ -1,0 +1,11 @@
+.activity-pick { display: flex; flex-wrap: wrap; align-items: end; gap: 16px 24px; }
+.activity-pick > .field { flex: 0 1 240px; background: var(--bg); }
+.activity { list-style: none; gap: 0; padding-block: 4px; }
+.activity li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 14px 0; }
+.activity li + li { border-top: 1px solid var(--line); }
+.activity svg { margin-top: 2px; color: var(--soft); }
+.activity svg.error { padding: 0; background: none; color: var(--bad); }
+.activity svg.alert { color: var(--accent-ink); }
+.activity b { font-weight: 600; }
+.activity small { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 4px; font-size: .9375rem; }
+.activity code { font: .875rem/1.6 ui-monospace, monospace; overflow-wrap: anywhere; }
