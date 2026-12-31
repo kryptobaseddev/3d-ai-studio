@@ -2,6 +2,10 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 03:01 Help build Bambuly
+- New: **Share an idea or report a problem.** Two short forms on GitHub, linked from the website.
+- New: **A guide for helping.** How to contribute, with or without code.
+
 ## 2026-12-31 00:10 A website
 - New: **A website.** It shows what Bambuly can do, how to install it, and what is new: https://kryptobaseddev.github.io/bambuly/
 

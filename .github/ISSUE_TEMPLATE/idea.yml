@@ -1,0 +1,32 @@
+# Each id is also a name in the address, so a link can fill the form in:
+#   https://github.com/kryptobaseddev/bambuly/issues/new?template=idea.yml&title=...&want=...
+# ids: want, why, how. Links use them, so never rename one.
+name: Share an idea
+description: Something you want to do with Bambuly, or a way to make it better.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping to make Bambuly better. A few words are enough. **Everyone can read this issue**, pictures and files too.
+
+        Please leave out access codes, passwords, keys, serial numbers, IP addresses, email addresses, and models or photos you want to keep private.
+
+        **Is it about a security problem?** Please don't describe it here or anywhere else in public.
+  - type: textarea
+    id: want
+    attributes:
+      label: What do you want to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why, and what gets in the way now?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How could it work?
+      description: Only if you have something in mind. A sketch or a picture is fine too.
