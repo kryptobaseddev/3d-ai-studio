@@ -313,3 +313,10 @@ def test_missing_letters(monkeypatch):
         monkeypatch.setenv("STUDIO3D_RUST", on)
         with pytest.raises(ValueError, match="no shape for some characters in 'A 🙂'"):
             core.build("tray", {"text": "A 🙂"})
+
+
+def test_a_template_of_a_tool_runs_in_rust_too(monkeypatch):
+    from studio3d.templates import as_tool
+    monkeypatch.setattr(core.TOOLS["tray"], "fn", lambda p: pytest.fail("that was Python"))
+    t = as_tool({"id": "mine", "name": "Mine", "group": "home", "base": "tray", "values": {"text": "Hi"}}, "")
+    assert t.fn(core.Settings(core.read_params(t, {}))).parts

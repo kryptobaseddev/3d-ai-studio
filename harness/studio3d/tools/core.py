@@ -267,13 +267,18 @@ def build(tool_id: str, params: dict | None = None) -> tuple[Tool, dict, Build]:
     """Run a tool in memory. Used by make() and by tests."""
     t = made_with(tool_id, params)
     p = read_params(t, params)
-    b = _in_rust(t, p) or t.fn(Settings(p))
+    b = run(t, p)
     if t.makes == "model":
         b.parts = [x for x in b.parts if not x.solid.is_empty()]
         if not b.parts:
             raise ValueError("those settings leave nothing to print; try a bigger size")
         lay_out(b.parts, together=b.laid)
     return t, p, b
+
+
+def run(t: Tool, p: dict) -> Build | dict:
+    """What a tool makes of settings that were read already."""
+    return _in_rust(t, p) or t.fn(Settings(p))
 
 
 def _in_rust(t: Tool, p: dict) -> Build | dict | None:
