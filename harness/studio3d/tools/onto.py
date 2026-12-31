@@ -2,17 +2,19 @@
 
 The model and what is added to it stay apart: ``items`` is a list that can be changed for ever, and only building the
 design joins them. An item's place is a point on the surface and the direction the surface faces there, both measured on
-the model standing in the middle of the plate. The drawing is bent round the surface, see harness/native/src/lay.rs.
+the model standing in the middle of the plate. The drawing is bent round the surface, see rust/tools/src/lay.rs.
 """
 from __future__ import annotations
 
 import functools
+import json
 import math
 import os
 
 import numpy as np
+import trimesh
 
-from .. import native
+from .. import native, rust
 from . import pictures as P
 from . import shapes as S
 from .core import FILES, Build, Param, Part, color, tool, upload
@@ -392,6 +394,15 @@ def _joined(m: Model, laid: list) -> tuple[M, M, list[tuple[M, str]]]:
 def look(path: str, items: list, moving: bool = False) -> dict:
     """What the editor draws: every item where it lies, and the cut model unless something is being ``moving``.
     A mistake in one item doesn't hide the others."""
+    if native.has("look_onto") and rust.on():
+        def read_one(x):
+            try:
+                return _item(x, "This")
+            except ValueError as e:
+                return str(e)
+        got = native.ask("look_onto", S.for_rust(path), json.dumps([read_one(x) for x in items or []]), S.DATA, moving)
+        if got is not None:
+            return {"items": json.loads(got[0]), "shapes": {k: trimesh.Trimesh(v, f, process=False) for k, v, f in got[1]}}
     m = opened(path)
     told, laid = [], []
     for i, raw in enumerate(items or []):

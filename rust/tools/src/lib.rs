@@ -3,11 +3,16 @@
 
 mod areas;
 mod cases;
+mod change;
 mod fixings;
 mod home;
+mod inside;
 mod kit;
 mod land;
+pub mod lay;
 mod names;
+mod onto;
+mod painted;
 mod panes;
 mod photo;
 mod pictures;
@@ -24,7 +29,9 @@ mod wear;
 pub use kit::M;
 
 use serde_json::{Map, Value};
-use std::path::Path;
+use std::{path::Path, sync::OnceLock};
+
+pub use onto::look;
 
 /// What the person is told when it can't be made.
 pub type Said<T> = Result<T, String>;
@@ -34,6 +41,28 @@ pub struct P<'a> {
     pub given: &'a Map<String, Value>,
     /// `tools/data`: the fonts and the stars
     pub data: &'a Path,
+    /// the model in the setting `model`, where a tool changes one
+    pub model: Option<&'a Model>,
+}
+
+/// A model a person already had, opened.
+pub struct Model {
+    pub solid: M,
+    /// what had to be repaired
+    pub notes: Vec<String>,
+    /// worked out the first time something is laid on it
+    ground: OnceLock<onto::Ground>,
+}
+
+impl Model {
+    pub fn new(points: &[[f64; 3]], faces: &[[i64; 3]], notes: Vec<String>) -> Said<Self> {
+        let faces = faces.iter().map(|f| f.map(|i| i as u64)).collect();
+        Ok(Self {
+            solid: M::from_mesh(points, faces)?,
+            notes,
+            ground: OnceLock::new(),
+        })
+    }
 }
 
 impl P<'_> {
@@ -124,6 +153,10 @@ impl Build {
 type Tool = fn(&P) -> Said<Build>;
 
 const TOOLS: &[(&str, Tool)] = &[
+    ("add_text", change::add_text),
+    ("add_texture", change::add_texture),
+    ("add_to_model", onto::add_to_model),
+    ("any_model", change::any_model),
     ("armor_cuff", wear::armor_cuff),
     ("badge_reel", pictures::badge_reel),
     ("bag_charm", pictures::bag_charm),
@@ -147,11 +180,13 @@ const TOOLS: &[(&str, Tool)] = &[
     ("earrings", pictures::earrings),
     ("fidget_slider", play::fidget_slider),
     ("filament_art", pictures::filament_art),
+    ("flat_base", change::flat_base),
     ("flexi", play::flexi),
     ("grid_bin", home::grid_bin),
     ("hair_tie_holder", pictures::hair_tie_holder),
     ("hidden_tag", names::hidden_tag),
     ("hinged_box", home::hinged_box),
+    ("hollow_model", change::hollow_model),
     ("initial_sign", names::initial_sign),
     ("jar_label", names::jar_label),
     ("jigsaw", play::jigsaw),
@@ -159,8 +194,12 @@ const TOOLS: &[(&str, Tool)] = &[
     ("lidded_box", home::lidded_box),
     ("lithophane", pictures::lithophane),
     ("magnet", pictures::magnet),
+    ("make_flexi", change::make_flexi),
+    ("make_holder", change::make_holder),
+    ("make_wearable", change::make_wearable),
     ("marble_run", play::marble_run),
     ("maze_box", play::maze_box),
+    ("mold", change::mold),
     ("name_cuff", names::name_cuff),
     ("name_keychain", names::name_keychain),
     ("name_organizer", home::name_organizer),
@@ -191,6 +230,8 @@ const TOOLS: &[(&str, Tool)] = &[
     ("space_sword", wear::space_sword),
     ("spacer", fixings::spacer),
     ("spirit_bell", names::spirit_bell),
+    ("split_colors", change::split_colors),
+    ("split_model", change::split_model),
     ("stacking_bin", home::stacking_bin),
     ("stained_glass", pictures::stained_glass),
     ("star_map", names::star_map),
@@ -221,6 +262,9 @@ pub fn build(id: &str, p: &P) -> Said<Build> {
 
 type Answer = fn(&P) -> Said<Value>;
 
+/// The one answer that comes with a picture.
+const PHOTO: &str = "listing_photo";
+
 /// The tools that work something out and make no model.
 const ANSWERS: &[(&str, Answer)] = &[
     ("listing_text", sell::listing_text),
@@ -230,16 +274,19 @@ const ANSWERS: &[(&str, Answer)] = &[
 ];
 
 pub fn answers() -> Vec<&'static str> {
-    ANSWERS.iter().map(|(id, _)| *id).collect()
+    ANSWERS.iter().map(|(id, _)| *id).chain([PHOTO]).collect()
 }
 
-/// What such a tool says: lines for the screen, the bare numbers, and notes.
-pub fn answer(id: &str, p: &P) -> Said<Value> {
+/// What such a tool says: lines for the screen, the bare numbers, and notes. One of them also gives a JPEG file.
+pub fn answer(id: &str, p: &P) -> Said<(Value, Option<Vec<u8>>)> {
+    if id == PHOTO {
+        return sell::listing_photo(p).map(|(said, photo)| (said, Some(photo)));
+    }
     let (_, f) = ANSWERS
         .iter()
         .find(|(k, _)| *k == id)
         .ok_or("there is no tool with that name")?;
-    f(p)
+    f(p).map(|said| (said, None))
 }
 
 /// As short as it can be: "40" and "2.5", with at most six digits.

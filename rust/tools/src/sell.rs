@@ -1,6 +1,11 @@
 //! Prices, and the words for a shop. These give answers, not models. Twin of `tools/sell.py`.
 
-use crate::{P, Said, short};
+use crate::{
+    P, Said,
+    areas::{Grid, subject},
+    photo::{Mix, Photo},
+    short,
+};
 use serde_json::{Value, json};
 
 /// Two decimals and commas: "1,234.50".
@@ -231,4 +236,92 @@ pub fn listing_text(p: &P) -> Said<Value> {
             "Ask the assistant to rewrite this in your own voice.",
         ],
     }))
+}
+
+/// Tones stretched until half a percent of the dots is black and half a percent white.
+fn stretched(im: &mut Photo) {
+    let mut many = [0u64; 256];
+    im.light().iter().for_each(|v| many[*v as usize] += 1);
+    let cut = (im.dots.len() as f64 * 0.5 / 100.0).floor() as u64;
+    let drop = |many: &mut [u64; 256], order: &mut dyn Iterator<Item = usize>| {
+        let mut left = cut;
+        for i in order {
+            let gone = left.min(many[i]);
+            many[i] -= gone;
+            left -= gone;
+            if left == 0 {
+                break;
+            }
+        }
+    };
+    drop(&mut many, &mut (0..256));
+    drop(&mut many, &mut (0..256).rev());
+    let lo = many.iter().position(|n| *n > 0).unwrap_or(255) as f64;
+    let hi = many.iter().rposition(|n| *n > 0).unwrap_or(0) as f64;
+    if hi > lo {
+        let scale = 255.0 / (hi - lo);
+        im.each(|v| (f64::from(v) * scale + -lo * scale).clamp(0.0, 255.0) as u8);
+    }
+}
+
+/// What there is to say about it, and the picture as a JPEG file.
+pub fn listing_photo(p: &P) -> Said<(Value, Vec<u8>)> {
+    let mut im = Photo::open(p.s("image"), 3000)?;
+    im.dots.iter_mut().for_each(|d| d[3] = 255);
+    stretched(&mut im);
+    let bright = (p.n("brightness") / 100.0) as f32;
+    im.each(|v| (bright * f32::from(v)).clamp(0.0, 255.0) as u8);
+    let n = p.whole("pixels");
+    let long = im.wide.max(im.high) as f64;
+    let whole = |im: &Photo| [0.0, 0.0, im.wide as f64, im.high as f64];
+    let out = if p.s("background") == "plain" {
+        let small = Photo::open(p.s("image"), 700)?;
+        let on = subject(&small)?;
+        let mask = Photo {
+            wide: on.wide,
+            high: on.high,
+            dots: on.v.iter().map(|on| [if *on { 255 } else { 0 }; 4]).collect(),
+        };
+        let mask = mask
+            .resized(im.wide, im.high, whole(&mask), Mix::Cubic)
+            .soft(long / 700.0);
+        let inside = Grid::of(&mask, |d| d[0] > 128);
+        if !inside.v.contains(&true) {
+            return Err("nothing in that picture stands out; keep its background".into());
+        }
+        let [x0, y0, x1, y1] = inside.bounds();
+        let (im, mask) = (im.cut([x0, y0, x1, y1]), mask.cut([x0, y0, x1, y1]));
+        let k = n as f64 * (1.0 - 2.0 * p.n("space") / 100.0) / im.wide.max(im.high) as f64;
+        let [w, h] = [im.wide, im.high].map(|v| (v as f64 * k).round_ties_even().max(1.0) as usize);
+        let (im, mask) = (
+            im.resized(w, h, whole(&im), Mix::Lanczos),
+            mask.resized(w, h, whole(&mask), Mix::Lanczos),
+        );
+        let color = u32::from_str_radix(p.s("background_color").trim_start_matches('#'), 16).unwrap_or(0xff_ffff);
+        let [_, r, g, b] = color.to_be_bytes();
+        let mut out = Photo::plain(n, n, [r, g, b, 255]);
+        let at = [(n - w) / 2, (n - h) / 2];
+        let mut shade = Photo::plain(n, n, [0; 4]);
+        let mut dim = mask.clone();
+        dim.each(|v| (u32::from(v) * 70 / 255) as u8);
+        shade.lay(&dim, &Photo::plain(w, h, [255; 4]), [at[0] + n / 120, at[1] + n / 70]);
+        out.lay(
+            &Photo::plain(n, n, [0, 0, 0, 255]),
+            &shade.soft(n as f64 / 70.0),
+            [0, 0],
+        );
+        out.lay(&im, &mask, at);
+        out
+    } else {
+        // the biggest square from the middle
+        let (w, h) = (im.wide as f64, im.high as f64);
+        let side = w.min(h);
+        let (x, y) = ((w - side) * 0.5, (h - side) * 0.5);
+        im.resized(n, n, [x, y, x + side, y + side], Mix::Lanczos)
+    };
+    let said = json!({
+        "result": [{"label": "Size", "value": format!("{n} x {n} pixels")}],
+        "notes": ["Buyers should see the real thing, so check that the colors still match your print."],
+    });
+    Ok((said, out.sharper(2.0, 60, 3).jpeg(93)?))
 }

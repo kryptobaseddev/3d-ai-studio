@@ -1,6 +1,5 @@
 //! Python bindings. Every input is checked here, so the code behind it can index freely.
 
-mod lay;
 mod mesh;
 mod plate;
 mod printer;
@@ -165,7 +164,7 @@ fn lay_on<'py>(
     {
         return Err(PyValueError::new_err("a point is too far away"));
     }
-    let (place, hit, thick) = py.detach(|| lay::lay(v, f, at, out, up, p));
+    let (place, hit, thick) = py.detach(|| studio3d_tools::lay::lay(v, f, at, out, up, p));
     let flat = place.concat().into_pyarray(py).reshape([p.len(), 3])?;
     Ok((flat, hit.into_pyarray(py), thick.into_pyarray(py)))
 }
@@ -175,6 +174,7 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<printer::Connection>()?;
     m.add_class::<printer::Camera>()?;
     m.add_class::<plate::Plate>()?;
+    m.add_class::<tools::Model>()?;
     m.add_function(wrap_pyfunction!(printer::link, m)?)?;
     m.add("VERSION", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(draw, m)?)?;
@@ -197,6 +197,7 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tools::answer_ids, m)?)?;
     m.add_function(wrap_pyfunction!(tools::answer, m)?)?;
     m.add_function(wrap_pyfunction!(tools::tool, m)?)?;
+    m.add_function(wrap_pyfunction!(tools::look_onto, m)?)?;
     m.add_function(wrap_pyfunction!(records::noted, m)?)?;
     m.add_function(wrap_pyfunction!(records::run, m)?)?;
     Ok(())

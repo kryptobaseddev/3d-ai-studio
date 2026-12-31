@@ -147,6 +147,49 @@ impl M {
     }
 
     /// How many loose pieces it has.
+    /// Like `warp`, with all the corners at once. `fine` may be endless, for no new ones.
+    pub fn warp_all(&self, fine: f64, f: impl FnOnce(&[[f64; 3]]) -> Vec<[f64; 3]>) -> Self {
+        let from = if fine.is_finite() {
+            self.finer(fine)
+        } else {
+            self.clone()
+        };
+        Self(from.0.warp_batch(|v| {
+            let new = f(v);
+            v.copy_from_slice(&new);
+        }))
+    }
+
+    /// With no edge longer than this.
+    pub fn finer(&self, fine: f64) -> Self {
+        Self(self.0.refine_to_length(fine))
+    }
+
+    pub fn area(&self) -> f64 {
+        self.0.surface_area()
+    }
+
+    /// The body where `f` is more than `level`, between two corners.
+    pub fn where_above(
+        f: impl Fn(f64, f64, f64) -> f64 + Sync,
+        space: ([f64; 3], [f64; 3]),
+        fine: f64,
+        level: f64,
+    ) -> Self {
+        Self(Manifold::from_sdf(f, space, fine, level, -1.0))
+    }
+
+    /// Standing on the plate, in the middle.
+    pub fn center(&self) -> Self {
+        let b = self.bounds();
+        self.at(-(b[0] + b[3]) / 2.0, -(b[1] + b[4]) / 2.0, -b[2])
+    }
+
+    pub fn size(&self) -> [f64; 3] {
+        let b = self.bounds();
+        [b[3] - b[0], b[4] - b[1], b[5] - b[2]]
+    }
+
     /// The lowest x, y and z and the highest.
     pub fn bounds(&self) -> [f64; 6] {
         self.0.bounding_box().map_or([0.0; 6], |b| {
@@ -312,6 +355,11 @@ impl C {
         Self(CrossSection::batch_hull(
             &all.iter().map(|c| c.0.clone()).collect::<Vec<_>>(),
         ))
+    }
+
+    /// Its outlines, holes the other way round.
+    pub fn lines(&self) -> Vec<Vec<[f64; 2]>> {
+        self.0.to_polygons()
     }
 
     /// Outlines where every second one is a hole, whichever way they turn.

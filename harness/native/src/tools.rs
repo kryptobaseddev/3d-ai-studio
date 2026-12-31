@@ -1,7 +1,8 @@
 //! The design tools (rust/tools) for the parts of the app that are still Python.
 
-use numpy::{IntoPyArray, PyArray2};
-use pyo3::{exceptions::PyValueError, prelude::*};
+use crate::{in_range, rows};
+use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
+use pyo3::{exceptions::PyValueError, prelude::*, types::PyBytes};
 use std::path::PathBuf;
 use studio3d_tools as tools;
 
@@ -9,6 +10,20 @@ use studio3d_tools as tools;
 type Part = (String, String, String, Py<PyArray2<f64>>, Py<PyArray2<i64>>);
 
 type Made = (Vec<Part>, Vec<String>, Vec<String>, bool, Vec<Part>);
+
+/// A person's own model, opened once for the tools that change it.
+#[pyclass(frozen)]
+pub struct Model(pub tools::Model);
+
+#[pymethods]
+impl Model {
+    #[new]
+    fn new(points: PyReadonlyArray2<'_, f64>, faces: PyReadonlyArray2<'_, i64>, notes: Vec<String>) -> PyResult<Self> {
+        let (v, f) = (rows(&points, "corners")?, rows(&faces, "faces")?);
+        in_range(f, v.len())?;
+        tools::Model::new(v, f, notes).map(Self).map_err(PyValueError::new_err)
+    }
+}
 
 /// The tools that are here.
 #[pyfunction]
@@ -22,42 +37,69 @@ pub fn answer_ids() -> Vec<&'static str> {
     tools::answers()
 }
 
-/// What such a tool says, as JSON.
+/// What such a tool says, as JSON, and its picture as a JPEG file when it makes one.
 #[pyfunction]
-pub fn answer(id: &str, given: &str) -> PyResult<String> {
+pub fn answer<'py>(py: Python<'py>, id: &str, given: &str) -> PyResult<(String, Option<Bound<'py, PyBytes>>)> {
     let bad = |e: String| PyValueError::new_err(e);
     let given = serde_json::from_str(given).map_err(|e| bad(e.to_string()))?;
     let p = tools::P {
         given: &given,
         data: std::path::Path::new(""),
+        model: None,
     };
-    tools::answer(id, &p).map(|v| v.to_string()).map_err(bad)
+    let (said, photo) = py.detach(|| tools::answer(id, &p)).map_err(bad)?;
+    Ok((said.to_string(), photo.map(|b| PyBytes::new(py, &b))))
 }
 
 /// (parts, notes, warnings, whether the parts lie where they print, parts to look at) of one design. `given` is every
 /// setting it has, as JSON.
 #[pyfunction]
-pub fn tool(py: Python<'_>, id: &str, given: &str, data: PathBuf) -> PyResult<Made> {
+#[pyo3(signature = (id, given, data, model=None))]
+pub fn tool(py: Python<'_>, id: &str, given: &str, data: PathBuf, model: Option<&Bound<'_, Model>>) -> PyResult<Made> {
     let bad = |e: String| PyValueError::new_err(e);
     let given = serde_json::from_str(given).map_err(|e| bad(e.to_string()))?;
     let bare = |parts: Vec<tools::Part>| -> Vec<_> {
         let one = |p: tools::Part| (p.name, p.color, p.piece, p.solid.mesh());
         parts.into_iter().map(one).collect()
     };
+    let model = model.map(|m| &m.get().0);
     let made = py.detach(|| {
         let p = tools::P {
             given: &given,
             data: &data,
+            model,
         };
         let b = tools::build(id, &p)?;
         Ok((bare(b.parts), b.notes, b.warnings, b.laid, bare(b.show)))
     });
     let (parts, notes, warnings, laid, show) = made.map_err(bad)?;
-    let rows = |parts: Vec<(String, String, String, _)>| -> Vec<Part> {
+    let solids = |parts: Vec<(String, String, String, _)>| -> Vec<Part> {
         let one = |(name, color, piece, (v, f))| (name, color, piece, table(py, v), table(py, f));
         parts.into_iter().map(one).collect()
     };
-    Ok((rows(parts), notes, warnings, laid, rows(show)))
+    Ok((solids(parts), notes, warnings, laid, solids(show)))
+}
+
+/// name, corners, faces
+type Shape = (String, Py<PyArray2<f64>>, Py<PyArray2<i64>>);
+
+/// What the editor for words and pictures shows: what there is to say about each of `items`, as JSON, and the shapes.
+#[pyfunction]
+pub fn look_onto(
+    py: Python<'_>,
+    model: &Bound<'_, Model>,
+    items: &str,
+    data: PathBuf,
+    moving: bool,
+) -> PyResult<(String, Vec<Shape>)> {
+    let items: Vec<serde_json::Value> =
+        serde_json::from_str(items).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let model = model.get();
+    let (told, shapes) = py.detach(|| tools::look(&model.0, &items, &data.join("fonts"), moving));
+    let shapes = shapes
+        .into_iter()
+        .map(|(name, (v, f))| (name, table(py, v), table(py, f)));
+    Ok((serde_json::Value::from(told).to_string(), shapes.collect()))
 }
 
 fn table<T: numpy::Element + Copy>(py: Python<'_>, rows: Vec<[T; 3]>) -> Py<PyArray2<T>> {

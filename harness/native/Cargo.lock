@@ -1948,9 +1948,11 @@ dependencies = [
  "image",
  "manifold3d",
  "qrcodegen",
+ "rayon",
  "roxmltree",
  "rustybuzz",
  "serde_json",
+ "zip 9.10.1",
 ]
 
 [[package]]

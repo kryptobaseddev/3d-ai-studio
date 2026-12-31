@@ -2,11 +2,12 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
-## 2026-12-31 12:04 Most of the design tools run in Rust
+## 2026-12-31 12:50 The design tools run in Rust
 - Fixed: **Emoji and other signs in lettering.** A sign that a lettering style can't write was printed as a box. Now you're told, so you can leave it out or pick another style.
 - Fixed: A picture made of only tiny pieces stopped the keychain, magnet and cookie cutter tools with an error. Gray pictures with 16-bit color came out blank. The listing text tool stopped with an error when the item's name had no letters.
 - Better: Checking two versions of a very detailed model against each other uses all of the computer's cores.
-- Better: 83 of the 96 design tools run in Rust now, the picture tools and the pen case among them. They make the same models as before.
+- Fixed: **Hollowing a big model with thin walls.** The walls could come out with holes in them. The mold maker now always puts its air vent at the highest spot away from the pour hole.
+- Better: All 96 design tools run in Rust now, the ones that change your own model and the words and pictures editor among them. They make the same models as before.
 
 ## 2026-12-31 10:03 Shapes are measured and mended in Rust
 - Better: **Working with a model in the chat.** Checking, mending and drawing a model runs in Rust now, and most of it is faster.

@@ -106,6 +106,8 @@ def listing_photo(p):
         small = P.open_image(p.image, 700)
         mask = Image.fromarray((P.subject(small) * 255).astype(np.uint8)).resize(im.size, Image.BICUBIC).filter(ImageFilter.GaussianBlur(max(im.size) / 700))
         box = mask.point(lambda v: 255 if v > 128 else 0).getbbox()
+        if not box:
+            raise ValueError("nothing in that picture stands out; keep its background")
         rgb, mask = rgb.crop(box), mask.crop(box)
         k = n * (1 - 2 * p.space / 100) / max(rgb.size)
         size = tuple(max(1, round(v * k)) for v in rgb.size)

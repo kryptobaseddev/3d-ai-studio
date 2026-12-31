@@ -1,18 +1,23 @@
 """The design tools in Rust (rust/tools) make what the Python ones make.
 
 TOOL_SEEDS=100 tries more settings for each tool."""
+import io
 import json
 import os
+import re
 import tempfile
 import wave
+import zipfile
 
 import numpy as np
 import pytest
+import trimesh
 from PIL import Image, ImageDraw
 
 from studio3d import native, rust
 from studio3d.tools import core
 from studio3d.tools import shapes as S
+from studio3d.tools.shapes import M
 
 SEEDS = int(os.environ.get("TOOL_SEEDS", 6))
 WORDS = ["", "EMMA", "Jo & Al", "50% off", "it's|two lines", "Zoë", "pens\\nand ink", "g", "$9.99", "A 🙂"]
@@ -76,7 +81,66 @@ def drawing(rng):
     return path
 
 
-FILES = {"audio": sound, "image": picture, "svg": drawing, "logo": lambda rng: [picture, drawing][rng.integers(2)](rng)}
+def solid(rng):
+    """Models people bring in, some of them hollow, thin, tilted or in two bodies."""
+    ball, box, cyl = S.ball, S.box, S.cyl
+    r = lambda lo, hi: float(rng.uniform(lo, hi))
+    kind = rng.integers(7)
+    if kind == 0:
+        m = S.join(ball(40, 48).scale((1, r(.7, 1.2), 1.2)).translate((0, 0, 50)), cyl(r(18, 30), 40), box(r(45, 70), 30, 12, 5))
+    elif kind == 1:
+        m = box(r(20, 90), r(20, 60), r(8, 50), r(0, 9)).rotate((0, 0, r(0, 40)))
+    elif kind == 2:
+        m = cyl(80, 90) - cyl(r(66, 75), 90, z=3)
+    elif kind == 3:
+        m = S.join(box(r(80, 160), 22, r(9, 16), 8), ball(r(20, 30)).translate((r(-40, 40), 0, 8)))
+    elif kind == 4:
+        m = M.sphere(30, 40).refine_to_length(4).warp(lambda q: (q[0] * (1 + .2 * np.sin(q[2] / 7)), q[1] * (1 + .1 * np.sin(q[0] / 5)), q[2] * 1.3))
+    elif kind == 5:
+        m = S.join(box(30, 30, 40, 3), box(20, 12, 25).translate((45, r(-9, 9), 0)))
+    else:
+        m = cyl(r(30, 60), r(40, 80), r(5, 30)).rotate((r(-20, 20), r(-20, 20), 0))
+    k = float(rng.choice([1, 1, 1, 1, .4, 4]))
+    path = os.path.join(tempfile.mkdtemp(), "it" + [".stl", ".ply"][rng.integers(2)])
+    S.to_trimesh(m.scale((k, k, k)).translate((r(-50, 50), 7, r(-3, 3)))).export(path)
+    return path
+
+
+PAINT = ["4", "8", "0C", "1C", "4882", "8044423", "80882", "", "0"]
+
+
+def painted(rng):
+    """A 3MF with colors on it, painted in a slicer or given to its triangles by a drawing program."""
+    m = trimesh.creation.icosphere(subdivisions=2, radius=15) if rng.random() < .5 else trimesh.creation.box((30, 20, 15)).subdivide().subdivide()
+    way, objects = rng.integers(3), rng.integers(1, 3)
+    marks = lambda i, c: "" if c[2] < rng.uniform(-3, 5) or way == 2 else f' paint_color="{PAINT[int(c[0] > 2) * 2 + int(c[1] > 0) + int(rng.integers(6) == 0) * 4]}"' if way == 0 else f' pid="5" p1="{int(c[0] > 0) + 1}"'
+    bodies = "".join(f'<object id="{o + 1}" type="model"{' pid="5" pindex="0"' if way == 1 else ""}><mesh><vertices>{"".join(f'<vertex x="{x}" y="{y}" z="{z}"/>' for x, y, z in m.vertices)}</vertices><triangles>'
+                     + "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"{marks(i, m.triangles_center[i])}/>' for i, (a, b, c) in enumerate(m.faces)) + "</triangles></mesh></object>" for o in range(objects))
+    path = os.path.join(tempfile.mkdtemp(), "it.3mf")
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("3D/3dmodel.model", '<?xml version="1.0"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02"><resources>'
+                   f'<m:colorgroup id="5"><m:color color="#FF0000FF"/><m:color color="#00ff00"/><m:color color="#0000FF"/></m:colorgroup>{bodies}</resources><build/></model>')
+        if rng.random() < .6:
+            z.writestr("Metadata/project_settings.config", '{"filament_colour": ["#ABCDEF", "#112233FF", "red"]}')
+            z.writestr("Metadata/model_settings.config", '<config><object id="1"><metadata key="extruder" value="2"/></object></config>')
+    return path
+
+
+def items(rng):
+    r = lambda lo, hi: round(float(rng.uniform(lo, hi)), 1)
+    out = []
+    for _ in range(rng.integers(1, 4)):
+        x = {"side": ["front", "back", "left", "right", "top", "bottom"][rng.integers(6)], "across": r(-8, 8), "up": r(-8, 8), "size": r(4, 14), "depth": r(.3, 2), "turn": r(-90, 90) * int(rng.integers(2)),
+             "style": ["raised", "cut", "level"][rng.integers(3)], "color": ["#023047", "#8ecae6"][rng.integers(2)]}
+        if rng.random() < .6:
+            x |= {"text": ["Hi", "Mia|7", "it's"][rng.integers(3)], "font": ["bold", "script", "slab"][rng.integers(2)]}
+        else:
+            x |= {"picture": [picture, drawing][rng.integers(2)](rng), "look": ["dark", "shape", "relief"][rng.integers(3)], "invert": bool(rng.integers(2))}
+        out.append(x)
+    return out
+
+
+FILES = {"model": solid, "items": items, "audio": sound, "image": picture, "svg": drawing, "logo": lambda rng: [picture, drawing][rng.integers(2)](rng)}
 
 
 def some(rng, p):
@@ -94,6 +158,8 @@ def some(rng, p):
         return p.choices[rng.integers(len(p.choices))]["value"]
     if p.type == "list":
         return [float(rng.integers(1, 5)) for _ in range(rng.integers(0, 5))]
+    if p.label == "Painted 3MF":
+        return painted(rng)
     if p.type in FILES:
         return FILES[p.type](rng)
     if p.type == "text":
@@ -110,25 +176,33 @@ def made(tool, given):
         return str(e)
 
 
-def differs(a, b, rough=1):
-    """What is not the same about two designs. An outline taken from a picture may start at another dot, so those are compared a little less strictly."""
+HOLLOW = {"hollow_model": .05, "make_wearable": .1}                # about a tenth of the grid
+
+
+def differs(a, b, rough=1, skin=0):
+    """What is not the same about two designs. An outline taken from a picture may start at another dot, so those are compared a little
+    less strictly. The room inside a model is found on a grid, so its walls may be ``skin`` mm off."""
     if isinstance(a, str) and isinstance(b, str) and "SVG could not be read" in a:
         return b.split("(")[0] != a.split("(")[0] and (a, b)             # each reader has its own words for what is wrong
     if isinstance(a, str) or isinstance(b, str):
         return a != b and (a, b)
-    if (a.notes, a.warnings) != (b.notes, b.warnings):
+    said = [" ".join(x.notes + x.warnings) for x in (a, b)]
+    near = r"\d+(?=% (?:of the lett|less plas)| cm around)" if rough + skin > 1 else "(?!)"
+    if len({re.sub(near, "", t) for t in said}) > 1 or any(abs(int(x) - int(y)) > (5 if skin else 2) for x, y in zip(*(re.findall(near, t) for t in said))):
         return a.notes, a.warnings, b.notes, b.warnings
     if [(x.name, x.color, x.piece) for x in a.parts] != [(x.name, x.color, x.piece) for x in b.parts]:
         return [x.name for x in a.parts], [x.name for x in b.parts]
     if a.laid != b.laid or [(x.name, x.color) for x in a.show or []] != [(x.name, x.color) for x in b.show or []]:
         return "laid out or shown another way"
+    if "hangs past" in said[0]:                                       # past the edge the nearest corner counts, and each has its own corners
+        rough *= 20
     for x, y in zip([*a.parts, *(a.show or [])], [*b.parts, *(b.show or [])]):
         (v, area), (w, brea) = ((s.solid.volume(), s.solid.surface_area()) for s in (x, y))
-        if not np.allclose(x.solid.bounding_box(), y.solid.bounding_box(), atol=.01 if rough == 1 else max(.05, 5e-4 * max(S.size(x.solid)))):
+        if not np.allclose(x.solid.bounding_box(), y.solid.bounding_box(), atol=.01 if rough + skin == 1 else max(.05, 5e-4 * max(S.size(x.solid)), rough / 200, 3 * skin)):
             return x.name, x.solid.bounding_box(), y.solid.bounding_box()
-        if abs(v - w) > 3e-4 * rough * v + .01 or abs(area - brea) > 1e-3 * rough * area + .05:
+        if abs(v - w) > 3e-4 * rough * v + .01 + skin * area or abs(area - brea) > (.08 if skin else 1e-3 * rough) * area + .05:
             return x.name, v, w, area, brea
-        if (off := (x.solid - y.solid).volume()) > 1e-3 * rough * v + .05:       # the same place, not only the same size
+        if rough < 20 and (off := (x.solid - y.solid).volume()) > 1e-3 * rough * v + .05 + skin * area:       # the same place, not only the same size
             return x.name, v, off
 
 
@@ -158,7 +232,12 @@ def test_same_answer(tool, monkeypatch):
     rng = np.random.default_rng(3)
     for _ in range(SEEDS * 10):
         given = {p.name: v for p in core.TOOLS[tool].params if (v := some(rng, p)) is not None}
-        assert in_python(monkeypatch, tool, given) == made(tool, given), given
+        a, b = in_python(monkeypatch, tool, given), made(tool, given)
+        if isinstance(b, dict) and "photo" in b:                          # the file is a little lossy
+            a, b = dict(a), dict(b)
+            x, y = np.asarray(a.pop("photo"), float), np.asarray(Image.open(io.BytesIO(b.pop("photo"))), float)
+            assert x.shape == y.shape and np.abs(x - y).mean() < 1 and np.abs(x - y).max() < 60, given
+        assert a == b, given
 
 
 def in_python(monkeypatch, tool, given):
@@ -177,7 +256,7 @@ def test_same_design(tool, monkeypatch):
         else:
             given = {p.name: p.example or p.default if p.type == "text" else some(rng, p) for p in params if p.required}
         a, b = in_python(monkeypatch, tool, given), made(tool, given)
-        off = differs(a, b, rough=5 if any(p.type in ("image", "svg", "logo") for p in params) else 1)
+        off = differs(a, b, rough=5 if any(p.type in ("image", "svg", "logo", "items") for p in params) else 1, skin=HOLLOW.get(tool, 0))
         if off and off[0] == CODES.get(tool):                            # the same words can be written in several patterns
             off = read_code(a, CODES[tool]) != read_code(b, CODES[tool]) and "another code" or differs(a, b, rough=5)
         assert not off, (tool, given, off)

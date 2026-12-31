@@ -95,7 +95,8 @@ impl Photo {
         if fx > 1 || fy > 1 {
             im = im.reduced(fx, fy);
         }
-        let mut im = im.resized(w, h, wide as f64 / fx as f64, high as f64 / fy as f64);
+        let part = [0.0, 0.0, wide as f64 / fx as f64, high as f64 / fy as f64];
+        let mut im = im.resized(w, h, part, Mix::Lanczos);
         for d in &mut im.dots {
             let a = u32::from(d[3]);
             if a != 0 && a != 255 {
@@ -131,8 +132,9 @@ impl Photo {
         Self { wide: w, high: h, dots }
     }
 
-    /// Lanczos, across and then down. `from_w` and `from_h` are how much of the picture counts.
-    fn resized(&self, w: usize, h: usize, from_w: f64, from_h: f64) -> Self {
+    /// The `part` from (x0, y0) to (x1, y1), at another size.
+    pub fn resized(&self, w: usize, h: usize, part: [f64; 4], how: Mix) -> Self {
+        let [x0, y0, x1, y1] = part.map(|v| f64::from(v as f32));
         let mix = |dots: &mut dyn Iterator<Item = [u8; 4]>, k: &[i32]| {
             let mut sum = [1i32 << 21; 4];
             for (d, k) in dots.zip(k) {
@@ -143,7 +145,7 @@ impl Photo {
             sum.map(|s| (s >> 22).clamp(0, 255) as u8)
         };
         let across = |im: &Self| {
-            let ks = weights(im.wide, from_w, w);
+            let ks = weights(im.wide, (x0, x1), w, how);
             let mut dots = Vec::with_capacity(w * im.high);
             for row in im.dots.chunks(im.wide) {
                 dots.extend(ks.iter().map(|(at, k)| mix(&mut row[*at..].iter().copied(), k)));
@@ -156,7 +158,7 @@ impl Photo {
         };
         let down = |im: &Self| {
             let mut dots = Vec::with_capacity(im.wide * h);
-            for (at, k) in weights(im.high, from_h, h) {
+            for (at, k) in weights(im.high, (y0, y1), h, how) {
                 dots.extend(
                     (0..im.wide).map(|x| mix(&mut im.dots[at * im.wide + x..].iter().step_by(im.wide).copied(), &k)),
                 );
@@ -169,8 +171,8 @@ impl Photo {
         };
         let (dx, dy) = (self.wide as i64 - w as i64, self.high as i64 - h as i64);
         let (need_x, need_y) = (
-            w != self.wide || from_w != w as f64,
-            h != self.high || from_h != h as f64,
+            w != self.wide || x0 != 0.0 || x1 != w as f64,
+            h != self.high || y0 != 0.0 || y1 != h as f64,
         );
         let mut im = self.clone();
         let down_first = dy > 0 && dy > dx * 2;
@@ -196,6 +198,83 @@ impl Photo {
         }
     }
 
+    /// Every value of red, green, blue and opacity through `f`.
+    pub fn each(&mut self, f: impl Fn(u8) -> u8) {
+        self.dots.iter_mut().flatten().for_each(|v| *v = f(*v));
+    }
+
+    /// Softened over `sigma` dots: three rounds of averages over a box, across and down.
+    pub fn soft(&self, sigma: f64) -> Self {
+        let each = sigma as f32 * sigma as f32 / 3.0;
+        let long = (12.0 * f64::from(each) + 1.0).sqrt() as f32;
+        let l = ((f64::from(long) - 1.0) / 2.0).floor() as f32;
+        let part = (2.0 * l + 1.0) * (l * (l + 1.0) - 3.0 * each) / (6.0 * (each - (l + 1.0) * (l + 1.0)));
+        let r = l + part;
+        let mut im = self.clone();
+        for _ in 0..2 {
+            for row in im.dots.chunks_mut(im.wide) {
+                for _ in 0..3 {
+                    average(row, r);
+                }
+            }
+            im = im.flipped();
+        }
+        im
+    }
+
+    /// Across becomes down.
+    fn flipped(&self) -> Self {
+        let dots = (0..self.wide).flat_map(|x| self.dots[x..].iter().step_by(self.wide).copied());
+        Self {
+            wide: self.high,
+            high: self.wide,
+            dots: dots.collect(),
+        }
+    }
+
+    /// Edges made clearer by the difference with a soft copy.
+    pub fn sharper(&self, sigma: f64, percent: i32, least: i32) -> Self {
+        let mut out = self.soft(sigma);
+        for (to, from) in out.dots.iter_mut().flatten().zip(self.dots.iter().flatten()) {
+            let off = i32::from(*from) - i32::from(*to);
+            let more = if off.abs() > least { off * percent / 100 } else { 0 };
+            *to = (i32::from(*from) + more).clamp(0, 255) as u8;
+        }
+        out
+    }
+
+    /// Another picture laid on this one, as far as its `mask` is white. What hangs over the edge is left out.
+    pub fn lay(&mut self, on: &Self, mask: &Self, at: [usize; 2]) {
+        for y in 0..on.high.min(self.high.saturating_sub(at[1])) {
+            for x in 0..on.wide.min(self.wide.saturating_sub(at[0])) {
+                let i = y * on.wide + x;
+                let m = u32::from(mask.dots[i][0]);
+                let to = &mut self.dots[(y + at[1]) * self.wide + x + at[0]];
+                for (to, from) in to.iter_mut().zip(on.dots[i]) {
+                    let t = u32::from(*to) * (255 - m) + u32::from(from) * m + 128;
+                    *to = (((t >> 8) + t) >> 8) as u8;
+                }
+            }
+        }
+    }
+
+    pub fn plain(wide: usize, high: usize, dot: [u8; 4]) -> Self {
+        Self {
+            wide,
+            high,
+            dots: vec![dot; wide * high],
+        }
+    }
+
+    pub fn jpeg(&self, quality: u8) -> Said<Vec<u8>> {
+        let rgb: Vec<u8> = self.dots.iter().flat_map(|d| [d[0], d[1], d[2]]).collect();
+        let mut out = vec![];
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
+            .encode(&rgb, self.wide as u32, self.high as u32, image::ExtendedColorType::Rgb8)
+            .map_err(|e| format!("the photo could not be saved ({e})"))?;
+        Ok(out)
+    }
+
     /// How bright each dot is, 0 to 255.
     pub fn light(&self) -> Vec<f64> {
         let one = |d: &[u8; 4]| {
@@ -206,26 +285,64 @@ impl Photo {
     }
 }
 
-/// For each new dot: the first old one it takes from, and how much of each.
-fn weights(size: usize, counts: f64, to: usize) -> Vec<(usize, Vec<i32>)> {
-    let scale = f64::from(counts as f32) / to as f64;
-    let wide = scale.max(1.0);
-    let reach = 3.0 * wide;
-    let sinc = |x: f64| if x == 0.0 { 1.0 } else { (x * PI).sin() / (x * PI) };
-    let lanczos = |x: f64| {
-        if (-3.0..3.0).contains(&x) {
-            sinc(x) * sinc(x / 3.0)
-        } else {
-            0.0
+/// Each dot becomes the average of the `r` dots on both sides; past an end the last one goes on.
+fn average(row: &mut [[u8; 4]], r: f32) {
+    let old = row.to_vec();
+    let whole = r as i64;
+    let ww = ((1 << 24) as f32 / (r * 2.0 + 1.0)) as u32;
+    let fw = ((1 << 24) - (whole as u32 * 2 + 1) * ww) / 2;
+    let at = |i: i64| old[i.clamp(0, old.len() as i64 - 1) as usize].map(u32::from);
+    let mut sum = [0u32; 4];
+    for i in -whole - 1..whole {
+        sum.iter_mut().zip(at(i)).for_each(|(s, v)| *s += v);
+    }
+    for (x, to) in (0..).zip(row.iter_mut()) {
+        let (gone, new, before, after) = (at(x - whole - 1), at(x + whole), at(x - whole - 1), at(x + whole + 1));
+        for k in 0..4 {
+            sum[k] = sum[k] + new[k] - gone[k];
+            to[k] = ((sum[k] * ww + (before[k] + after[k]) * fw + (1 << 23)) >> 24) as u8;
         }
-    };
+    }
+}
+
+/// How dots are mixed at another size.
+#[derive(Clone, Copy)]
+pub enum Mix {
+    Lanczos,
+    Cubic,
+}
+
+impl Mix {
+    fn reach(self) -> f64 {
+        match self {
+            Self::Lanczos => 3.0,
+            Self::Cubic => 2.0,
+        }
+    }
+
+    fn at(self, x: f64) -> f64 {
+        let sinc = |x: f64| if x == 0.0 { 1.0 } else { (x * PI).sin() / (x * PI) };
+        match self {
+            Self::Lanczos if (-3.0..3.0).contains(&x) => sinc(x) * sinc(x / 3.0),
+            Self::Cubic if x.abs() < 1.0 => (1.5 * x.abs() - 2.5) * x * x + 1.0,
+            Self::Cubic if x.abs() < 2.0 => (((x.abs() - 5.0) * x.abs() + 8.0) * x.abs() - 4.0) * -0.5,
+            _ => 0.0,
+        }
+    }
+}
+
+/// For each new dot: the first old one it takes from, and how much of each.
+fn weights(size: usize, (from, until): (f64, f64), to: usize, how: Mix) -> Vec<(usize, Vec<i32>)> {
+    let scale = (until - from) / to as f64;
+    let wide = scale.max(1.0);
+    let reach = how.reach() * wide;
     (0..to)
         .map(|i| {
-            let mid = (i as f64 + 0.5) * scale;
+            let mid = from + (i as f64 + 0.5) * scale;
             let lo = (mid - reach + 0.5).max(0.0) as usize;
             let hi = ((mid + reach + 0.5) as usize).min(size);
             let k: Vec<f64> = (lo..hi)
-                .map(|x| lanczos((x as f64 - mid + 0.5) * (1.0 / wide)))
+                .map(|x| how.at((x as f64 - mid + 0.5) * (1.0 / wide)))
                 .collect();
             let sum: f64 = k.iter().sum();
             let whole = |k: &f64| {

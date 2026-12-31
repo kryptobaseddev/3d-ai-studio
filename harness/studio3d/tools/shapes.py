@@ -11,6 +11,8 @@ import manifold3d as m3
 import numpy as np
 import trimesh
 
+from .. import native
+
 M, C = m3.Manifold, m3.CrossSection
 SEG = 96
 
@@ -482,6 +484,18 @@ def load_model(path: str, most: int = 600_000) -> tuple[M, list[str]]:
     return remesh(mesh), notes + ["The model's surface was broken, so it was rebuilt. Very fine details may look softer."]
 
 
+@functools.lru_cache(maxsize=3)
+def _for_rust(path: str, stamp: float):
+    s, notes = load_model(path)
+    m = to_trimesh(s)
+    return native.module().Model(native.points(m.vertices), native.faces(m.faces), notes)
+
+
+def for_rust(path: str):
+    """A model opened for the tools in rust/tools that change one. Kept a while, because the editors ask again and again."""
+    return _for_rust(path, os.stat(path).st_mtime)
+
+
 def remesh(mesh: trimesh.Trimesh, cells: int = 170) -> M:
     pitch = float(max(mesh.extents)) / cells
     grid = mesh.voxelized(pitch).fill()
@@ -514,8 +528,9 @@ def depth_field(s: M, pitch: float) -> tuple[np.ndarray, np.ndarray]:
 
 def shrink(s: M, wall: float, pitch: float | None = None) -> M:
     """The space left inside a skin ``wall`` thick. Empty if there is no room."""
-    pitch = pitch or max(max(size(s)) / 150, 0.35)
+    # finer than the wall, or it comes out with holes
+    pitch = pitch or max(min(max(size(s)) / 150, wall / 1.5), 0.35, (math.prod(size(s)) / 12e6) ** (1 / 3))
     f, lo = depth_field(s, pitch)
     if f.max() <= wall + pitch / 2:
         return M()
-    return from_field(f, lo, pitch, wall)
+    return from_field(f, lo, pitch, wall + pitch * 1e-3)         # never exactly through a point of the grid
