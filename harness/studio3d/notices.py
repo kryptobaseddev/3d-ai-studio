@@ -10,7 +10,7 @@ import secrets
 import threading
 import time
 
-from . import journal, keep
+from . import keep
 from .bambu.state import BUSY
 from .profiles import config_dir
 
@@ -60,6 +60,8 @@ def news(was: dict | None, known: dict | None, notice: dict | None, s: dict) -> 
         return "prints.started" if not was or was["over"] or was["job"] != known["job"] else None
     if notice:
         return f"prints.{notice['kind']}"
+    if s.get("state") == "IDLE":                                # its end came and went while nobody looked
+        return "prints.ended" if was and (not was["over"] or "ending" in was) else None
     seen = was and (not was["over"] or was["job"] != known["job"] or "ending" in was)
     return "prints.canceled" if seen and "ending" not in known and s.get("state") == "FAILED" else None
 
@@ -95,7 +97,7 @@ def started(printer: str, title: str, home: str, job: str) -> None:
 
 
 def look(printer: str, s: dict, now: float | None = None) -> str | None:
-    """Returns what is new for the activity log, which has it written down too."""
+    """Returns what is new for the activity log. spools/track.py writes it down."""
     now = now or time.time()
     with _lock:
         d = _read()
@@ -110,9 +112,7 @@ def look(printer: str, s: dict, now: float | None = None) -> str | None:
             d["waiting"].append({"id": secrets.token_hex(8), "at": now, "printer": printer, **notice,
                                  "home": who["home"] if mine else None, "job": who["job"] if mine else None})
         _write(d)
-    if new := news(was, known, notice, s):
-        journal.note(new, printer=printer)
-    return new
+    return news(was, known, notice, s)
 
 
 def waiting() -> list[dict]:

@@ -38,6 +38,8 @@ def clean():
     while not journal._queue.empty():
         journal._queue.get_nowait()
     journal._lost, journal._writer = 0, None
+    journal._gone.clear()
+    journal._leaving.clear()
     track._was.clear()
 
 
@@ -82,7 +84,7 @@ def test_the_table_is_plain_and_whole():
                 if n.endswith(ends) and n != "journal.py":
                     text = open(os.path.join(d, n), encoding="utf-8").read()
                     used |= {c for c in journal.CODES if f'"{c}"' in text}
-    own = {"server.started", "server.cut_off", "updates.finished", "log.skipped", "prints.finished", "prints.stopped"}       # written by the log itself, or put together
+    own = {"server.started", "server.cut_off", "updates.finished", "log.skipped", "backups.restored", "prints.finished", "prints.stopped"}       # written by the log itself, or put together
     assert set(journal.CODES) - used == own
 
 
@@ -93,10 +95,14 @@ def test_only_what_the_table_allows_is_kept():
     journal.note("no.such.code", x=1)
     journal.note("engine.stopped", exit=True)
     journal.note("engine.stopped", exit=99999)
+    for name in ("msy_ok" * 11, "a b", "sk-ant-x", "é", ""):
+        journal.note("engine.stopped", error=type(name, (Exception,), {})())
+        assert journal._error(type(name, (Exception,), {})()) is None
+    assert journal._error(type("_Fine9", (Exception,), {})()) == "_Fine9"
     journal.note(None)
     skipped, engine, feature, problem, _ = every()
     assert problem["fields"] == {"problem": "0300-8000", "level": "print error"} and problem["printer"] == {"id": 1, "model": "h3c", "name": "Shelf"}
-    assert feature["fields"] == engine["fields"] == {} and engine["count"] == 2 and skipped["fields"] == {"number": 2}
+    assert feature["fields"] == engine["fields"] == {} and engine["count"] == 7 and skipped["fields"] == {"number": 2}
 
 
 class Link:
@@ -240,6 +246,48 @@ def test_each_printer_keeps_its_number():
     assert [e["code"] for e in every(printer=1)] == ["printer.lost"]
 
 
+def test_a_restart_neither_repeats_nor_misses_a_problem():
+    journal.begin()
+    name, stuck = saved(), [("0300-8000", "print error")]
+    track.look(name, Link("PAUSE", stuck))
+    for _ in range(3):
+        track._was.clear()                                        # as after a restart
+        track.look(name, Link("UNKNOWN"))                         # before its first real report
+        track.look(name, Link("PAUSE", stuck))
+    got = {e["code"]: e["count"] for e in every() if e["code"] in ("prints.paused", "printer.problem", "printer.cleared")}
+    assert got == {"prints.paused": 1, "printer.problem": 1} and codes().count("prints.paused") == 1
+    track._was.clear()
+    track.look(name, Link("RUNNING"))                             # it was cleared while the app was off
+    assert codes().count("printer.cleared") == 1
+    with open(os.path.join(journal.config_dir(), track.SEEN), "w") as f:
+        f.write('{"Shelf": 3}')
+    track._was.clear()
+    track.look(name, Link("RUNNING"))
+    assert "notifications.missed" not in codes()
+
+
+def test_every_print_has_one_start_and_an_end():
+    journal.begin()
+    name = saved()
+
+    def say(state, job):
+        x = Link(state)
+        x._s["job"] = job
+        track.look(name, x)
+        return [c for c in codes(part="prints")[::-1] if c != "prints.report"]
+    say("PREPARE", "old name")
+    assert say("PREPARE", "new name") == ["prints.started"]
+    assert say("RUNNING", "the real name") == ["prints.started"]
+    track._was.clear()
+    assert say("IDLE", None) == ["prints.started", "prints.ended"]
+    assert say("IDLE", None) == say("IDLE", "x") == ["prints.started", "prints.ended"]
+    say("RUNNING", "two")
+    assert sorted(say("RUNNING", "three")) == sorted(["prints.started"] * 3 + ["prints.ended"] * 2)      # the second one's end was missed
+    before = say("FINISH", "three")
+    assert before.count("prints.finished") == 1 and say("IDLE", None) == before
+    assert [e["fields"]["when"] for e in every(part="prints") if e["code"] == "prints.report"].count("end") == 2
+
+
 # ---- it never gets in the way
 
 def test_a_full_queue_holds_nobody_up_and_is_counted():
@@ -336,20 +384,77 @@ def test_killed_while_writing():
     assert "server.cut_off" in codes()
 
 
-def test_thirty_days_and_a_size(monkeypatch):
-    monkeypatch.setattr(journal, "MOST", 400_000)
+def old_ones(ages, code="server.web_silent"):
+    with db() as c, c:
+        c.executemany("insert into log values (?,?,?,1,?,null,null,null,null,null,'{}')", [(i, t, t, code) for i, age in enumerate(ages) for t in [time.time() - age]])
+
+
+def left(code="server.web_silent"):
+    with db() as c:
+        return [r[0] for r in c.execute("select id from log where code = ? order by id", (code,))]
+
+
+def test_thirty_days():
     journal.begin()
     assert journal.flush()
-    with db() as c, c:
-        c.executemany("insert into log values (?,?,?,1,'server.web_silent',null,null,null,null,null,'{}')",
-                      [(i, t, t) for i in range(9000) for t in [time.time() - (31 * 86400 if i < 100 else i)]])
+    old_ones([31 * 86400, 30 * 86400 + 60, 30 * 86400 - 600, 0])
     clean()
     journal.begin()
+    assert journal.flush() and left() == [2, 3]
+
+
+def test_a_size(monkeypatch):
+    monkeypatch.setattr(journal, "MOST", 400_000)
+    journal.begin()
+    assert journal.flush()                                    # the look that comes once an hour is over
+    old_ones(range(9000))
     journal.note("engine.stopped", exit=1)
     assert codes(part="engine") == ["engine.stopped"]
+    ids = left()
+    assert 1000 < len(ids) < 9000 and ids == list(range(len(ids)))                    # the oldest went
+    clean()
+    assert os.path.getsize(os.path.join(journal.config_dir(), journal.FILE)) <= 400_000
+
+
+def test_a_clock_that_was_ahead():
+    journal.begin()
+    assert journal.flush()
+    old_ones([-400 * 86400], "engine.stopped")
+    clean()
+    journal.begin()
+    assert journal.flush()
     with db() as c:
-        assert c.execute("select min(last) from log").fetchone()[0] > time.time() - 30 * 86400
-        assert 1000 < c.execute("select count(*) from log").fetchone()[0] < 9000 and journal._size(c) <= 400_000
+        assert c.execute("select max(last) from log").fetchone()[0] <= time.time() and c.execute("select max(at) from log").fetchone()[0] <= time.time()
+        with c:
+            c.execute("update log set at = at - 90000, last = last - 90000 where code = 'engine.stopped'")
+    journal.note("engine.stopped")
+    assert [e["count"] for e in every(part="engine")] == [1, 1]
+
+
+def test_again_after_a_day_is_another_entry():
+    journal.begin()
+    assert journal.flush()
+    old_ones([journal.SAME + 60])
+    journal.note("server.web_silent")
+    assert [e["count"] for e in every() if e["code"] == "server.web_silent"] == [1, 1]
+    journal.note("server.web_silent")
+    assert [e["count"] for e in every() if e["code"] == "server.web_silent"] == [2, 1]
+
+
+def test_a_damaged_file_goes_after_thirty_days():
+    broken = os.path.join(journal.config_dir(), journal.BROKEN)
+    for age, stays in ((29, True), (31, False)):
+        open(broken, "w").close()
+        os.utime(broken, (time.time() - age * 86400,) * 2)
+        journal.begin()
+        assert journal.flush() and os.path.exists(broken) == stays
+        clean()
+    path = os.path.join(journal.config_dir(), journal.FILE)
+    with open(path, "wb") as f:
+        f.write(b"not a database " * 1000)
+    os.utime(path, (1, 1))
+    journal.begin()
+    assert journal.flush() and os.path.exists(broken)                                 # counted from when it was set aside
 
 
 def test_the_same_again_is_one_entry():
@@ -385,6 +490,30 @@ def test_a_start_says_how_the_last_one_ended(tmp_path, monkeypatch):
     assert run(SECRETS["address"], "c")[0][1] == "ccccccc"               # no number: the start of the commit
 
 
+def test_a_wrong_clock_or_a_backup_is_no_crash(tmp_path):
+    def start():
+        journal.begin()
+        got = codes()
+        clean()
+        return got
+    journal.begin()
+    journal.note("server.stopped")
+    assert journal.flush()
+    with db() as c, c:                                            # started while the clock was a day ahead
+        c.execute("update log set at = at + 86400, last = last + 86400 where code = 'server.started'")
+    clean()
+    assert "server.cut_off" not in start()
+    # now it runs, and the nightly copy is made
+    backups.still(str(tmp_path / "cfg"))
+    copy = os.path.join(str(tmp_path / "cfg"), ".copy", os.path.relpath(journal.config_dir(), str(tmp_path / "cfg")), journal.FILE)
+    path = os.path.join(journal.config_dir(), journal.FILE)
+    os.replace(copy, path)
+    got = start()
+    assert got[0] == "backups.restored" and "server.cut_off" not in got
+    got = start()
+    assert got.count("backups.restored") == 1 and "server.cut_off" in got             # and that one really was cut off
+
+
 # ---- who may read what
 
 ANN, BEN = "annsfolder12", "bensfolder12"
@@ -396,6 +525,8 @@ def filled():
     for who in (ANN, BEN, None):
         journal.home.set(who)
         journal.note("slicing.finished", seconds=1)
+        journal.note("chat.step", error=OSError())
+        journal.note("slicing.failed", seconds={ANN: 11, BEN: 22, None: 33}[who])
     journal.note("printer.lost", printer=saved())
     journal.note("backups.finished", seconds=1)
     assert journal.flush()
@@ -404,16 +535,44 @@ def filled():
 @pytest.mark.parametrize("may", [(), ("chat", "credits"), ("prints",), ("admin",), people.RIGHTS])
 @pytest.mark.parametrize("who", [ANN, BEN, "someoneelse1", "nobody"])
 def test_everyone_sees_only_their_own(filled, who, may):
-    want = (["slicing.finished"] if who in (ANN, BEN) else []) + (["printer.lost"] if "prints" in may else []) \
-        + (["slicing.finished", "backups.finished", "server.started"] if "admin" in may else [])
+    mine = who in (ANN, BEN)
+    want = [("slicing.finished", 1, None), ("chat.step", 1, None), ("slicing.failed", 1, None)] if mine else []
+    want += [("printer.lost", 1, None)] if "prints" in may else []
+    if "admin" in may:
+        want += [("slicing.finished", 1, None), ("chat.step", 1, None), ("slicing.failed", 1, None), ("backups.finished", 1, None), ("server.started", 1, None)]
+        want += [("chat.step", 1 if mine else 2, "someone else"), *[("slicing.failed", 1, "someone else")] * (1 if mine else 2)]
     r = journal.read(who, may)
-    assert sorted(e["code"] for e in r["entries"]) == sorted(want) and r["next"] is None
+    assert sorted((e["code"], e["count"], str(e["whose"])) for e in r["entries"]) == sorted((a, b, str(c)) for a, b, c in want) and r["next"] is None
     assert not {"home", ANN, BEN} & set(json.dumps(r).replace('"', " ").split())
+    others = [e for e in r["entries"] if e["whose"]]
+    assert all(e["kind"] in ("error", "alert") and e["printer"] is None for e in others)
     for kind in journal.KINDS:
-        assert [e["code"] for e in journal.read(who, may, kind=kind)["entries"]] == [e["code"] for e in r["entries"] if e["kind"] == kind]
-    assert [e["code"] for e in journal.read(who, may, printer=1)["entries"]] == [c for c in want if c == "printer.lost"]
+        assert journal.read(who, may, kind=kind)["entries"] == [e for e in r["entries"] if e["kind"] == kind]
+    assert [e["code"] for e in journal.read(who, may, printer=1)["entries"]] == [c for c, *_ in want if c == "printer.lost"]
     assert bool(r["printers"]) == ("prints" in may)
     assert ("backups" in r["parts"], "printer" in r["parts"], "slicing" in r["parts"]) == ("admin" in may, bool({"admin", "prints"} & set(may)), True)
+
+
+def test_other_people_can_not_be_told_apart():
+    """The same events by one person or by several must look exactly the same to an admin, on every page."""
+    hours = [190, 170, 150, 100, 99, 60, 30, 1]                  # the first three belong together only through the one in the middle
+    at, looks = time.time(), []
+    for split in (lambda i: ANN, lambda i: (ANN, BEN)[i % 2], lambda i: f"person{i:04}"):
+        clean()
+        path = os.path.join(journal.config_dir(), journal.FILE)
+        if os.path.exists(path):
+            os.remove(path)
+        with contextlib.closing(journal._connect(path)) as c, c:
+            for i, h in enumerate(hours):
+                for code, fields in (("chat.failed", {"why": "busy"}), ("server.request", {"error": "OSError"})):
+                    journal._put(c, journal.Entry(at - h * 3600, code, split(i), None, json.dumps(fields)), (None, "abcdef0"))
+        got, before = [], None
+        while before or not got:
+            r = journal.read("main", people.RIGHTS, before=before, limit=2)
+            got, before = got + r["entries"], r["next"]
+        looks.append(got)
+    assert looks[0] == looks[1] == looks[2]
+    assert [e["count"] for e in looks[0] if e["code"] == "chat.failed"] == [1, 1, 1, 2, 3] and {e["whose"] for e in looks[0]} == {"someone else"}
 
 
 def test_pages_and_numbers_tell_nothing_about_others():
@@ -455,7 +614,13 @@ def test_the_route_and_the_tool_agree(tmp_path, filled):
             r = json.loads(ask(port, "GET", "/api/log?kind=&part=&before=", secret="s", **who)[2])
             assert r == journal.read(home, may.split(","))
             desk = a.desk(home, people.rights(may))
-            assert json.loads(a.agents.call("activity_log", {}, agents.Call(desk, "test"))[0]["text"]) == r
+            told = json.loads(a.agents.call("activity_log", {}, agents.Call(desk, "test"))[0]["text"])
+            assert "Shelf" not in json.dumps(told) and ("Shelf" in json.dumps(r)) == ("prints" in may)
+            for x in [e["printer"] for e in r["entries"] if e["printer"]] + r["printers"]:
+                assert x.pop("name") == "Shelf" and x == {"id": 1, "model": "h3c"}
+            assert told == r
+        with pytest.raises(ValueError, match="maximum"):
+            a.agents.call("activity_log", {"printer": 10 ** 30}, agents.Call(desk, "test"))
         assert a.agents.tools["activity_log"].kind == "read"
         for bad in ("kind=x", "part=x", "before=x", "printer=x", "limit=-1", "printer=1%20or%201"):
             assert ask(port, "GET", "/api/log?" + bad, secret="s")[0] == 400
@@ -466,12 +631,17 @@ def test_the_route_and_the_tool_agree(tmp_path, filled):
         assert say("notifications.refused", {"service": SECRETS["host"], "status": 403}, X_Home="nobody") == 200
         assert say("server.web_error", {"error": HIDDEN, "printer": SECRETS["person"], "code": "x"}, X_Home="nobody") == 200
         assert say("server.web_error", HIDDEN, X_Home="nobody") == 200
+        for name in ("KeyError", "AdaByron", "msy_Qk39vLx02TtPq"):                     # a name of the right shape is not enough
+            assert say("notifications.unsent", {"error": name}, X_Home="nobody") == 200
+        assert say("server.web_error", {"error": "TypeError"}, X_Home="nobody") == 200
         assert ask(port, "POST", "/private/log", b"{}", secret="s")[0] == 404
         assert ask(port, "GET", "/api/broken", secret="s", X_Home=ANN)[0] == 500
         got = {e["code"]: e["fields"] for e in every((), ANN)}
+        got.pop("chat.step"), got.pop("slicing.failed")
         assert got == {"chat.failed": {"why": "busy"}, "server.request": {"feature": "print-settings", "error": "ZeroDivisionError"}, "slicing.finished": {"seconds": 1}}
-        got = {e["code"]: e["fields"] for e in every() if e["part"] in ("notifications", "server")}
-        assert got == {"notifications.refused": {"status": 403}, "server.web_error": {}, "server.started": {}}
+        got = [(e["code"], e["fields"]) for e in every() if e["part"] in ("notifications", "server") and not e["whose"]]
+        assert sorted(got, key=str) == sorted([("notifications.refused", {"status": 403}), ("notifications.unsent", {}), ("server.web_error", {}), ("server.web_error", {"error": "TypeError"}),
+                                               ("server.started", {})], key=str)
         raw = b"".join(open(os.path.join(journal.config_dir(), f), "rb").read() for f in os.listdir(journal.config_dir()) if f.startswith("log.db"))
         assert not [k for k, s in SECRETS.items() if str(s).encode() in raw]
     finally:
@@ -479,9 +649,30 @@ def test_the_route_and_the_tool_agree(tmp_path, filled):
         a.server_close()
 
 
-def test_who_leaves_takes_theirs_along(filled):
+def test_who_leaves_takes_theirs_along(filled, monkeypatch):
+    broken = os.path.join(journal.config_dir(), journal.BROKEN)
+    open(broken, "w").close()
     journal.forget(ANN)
-    assert every((), ANN) == [] and len(every((), BEN)) == 1
+    assert every((), ANN) == [] and len(every((), BEN)) == 3 and not os.path.exists(broken)
+    journal.home.set(ANN)
+    journal.note("chat.step")                                     # something of theirs was still running
+    assert every((), ANN) == []
+    # a file that is locked: later, by itself
+    monkeypatch.setattr(journal, "AGAIN", 0.2)
+    real = journal._connect
+    monkeypatch.setattr(journal, "_connect", lambda p: (d := real(p), d.execute("pragma busy_timeout = 50"))[0])
+    clean()
+    journal.begin()
+    assert journal.flush()
+    with db() as c:
+        c.execute("begin immediate")
+        journal.forget(BEN)
+        assert BEN in journal._leaving
+        c.rollback()
+    end = time.time() + 5
+    while journal._leaving and time.time() < end:                 # nothing is noted meanwhile
+        time.sleep(0.05)
+    assert journal.read(BEN, ())["entries"] == []
 
 
 @needs_web

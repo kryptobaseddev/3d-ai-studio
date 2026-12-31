@@ -7,14 +7,18 @@
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
+import os
 import sys
 import threading
 import time
 
 from . import store
-from .. import journal, notices
+from .. import journal, keep, notices
+from ..bambu.state import STATES
+from ..profiles import config_dir
 from ..rust import either
 
 BUSY = {"RUNNING", "PAUSE", "PREPARE", "SLICING"}
@@ -115,11 +119,31 @@ def slot_key(f: dict) -> str:
 
 
 _was: dict[str, dict] = {}                  # what each printer said the last time, for the activity log
+SEEN = "log-seen.json"                      # its problems and state, so that a restart neither repeats nor misses one
+_seeing = threading.Lock()
+
+
+def _seen() -> dict:
+    try:
+        with open(os.path.join(config_dir(), SEEN), encoding="utf-8") as f:
+            return {k: {"problems": dict(v["problems"]), "state": str(v["state"])} for k, v in json.load(f).items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
 
 
 def _log(name: str, raw: dict, now: dict, new: str | None) -> None:
     """What notices.look doesn't tell: problems that come and go, pauses, and how much a printer says about a print."""
-    was = _was.setdefault(name, {"problems": {}, "state": "", "layer": None, "minutes": None})
+    if now["state"] not in STATES:
+        return                                  # it has not said yet
+    if name not in _was:
+        _was[name] = {"problems": {}, "state": "", "layer": None, "minutes": None, **_seen().get(name, {})}
+    was = _was[name]
+    if new == "prints.started" and was["state"] in ("PREPARE", "SLICING"):
+        new = None                              # the same print got its name only now
+    if new == "prints.started" and was["state"] in BUSY:
+        journal.note("prints.ended", printer=name)
+    if new:
+        journal.note(new, printer=name)
     problems = {p["code"]: p["level"] for p in now["problems"] if p["code"] not in notices.CANCELED}
     for code in problems.keys() - was["problems"].keys():
         journal.note("printer.problem", printer=name, problem=code, level=problems[code])
@@ -136,7 +160,11 @@ def _log(name: str, raw: dict, now: dict, new: str | None) -> None:
                      **{k: any(z.get(v) is not None for z in zones) for k, v in (("humidity", "humidity_raw"), ("drying", "dry_time"))})
     if now["state"] in BUSY:
         was.update({k: now[v] for k, v in (("layer", "layer"), ("minutes", "minutes_left")) if now.get(v) is not None})
+    changed = problems != was["problems"] or now["state"] != was["state"]
     was.update(problems=problems, state=now["state"])
+    if changed:
+        with contextlib.suppress(OSError), _seeing:
+            keep.write_json(os.path.join(config_dir(), SEEN), {**_seen(), name: {"problems": problems, "state": now["state"]}}, 0o600)
 
 
 def look(name: str, link) -> None:

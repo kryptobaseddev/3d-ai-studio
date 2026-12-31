@@ -76,6 +76,8 @@ def still(top: str) -> None:
         os.makedirs(os.path.dirname(new), exist_ok=True)
         with contextlib.closing(sqlite3.connect(p, timeout=30)) as a, contextlib.closing(sqlite3.connect(new)) as b:
             a.backup(b)
+            if os.path.basename(p) == journal.FILE:
+                journal.copied(b)
             b.execute("pragma journal_mode = delete")          # one file, with nothing beside it
 
 

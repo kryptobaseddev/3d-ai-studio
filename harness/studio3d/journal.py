@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import hashlib
 import json
 import os
 import queue
@@ -22,7 +23,7 @@ from typing import Callable, NamedTuple
 from . import keep
 from .profiles import config_dir
 
-FILE, BROKEN, NAMES = "log.db", "log.broken", "log-printers.json"      # the last keeps {printer: number}; the log itself has only the number
+FILE, BROKEN, NAMES = "log.db", "log.broken", "log-printers.json"      # the last keeps {printer's name: number}; the log itself has only the number
 DAYS, MOST = 30, 20 * 1024 * 1024
 SAME = 24 * 3600                    # the same thing again within this time is one entry with a count
 GATHER = 1.0                        # seconds of entries written at once, and so the most a sudden end can lose
@@ -58,7 +59,10 @@ def _yes(v) -> bool | None:
 
 def _error(v) -> str | None:
     """The kind of error, never its message. The web server can only name one, so its names are fixed."""
-    return type(v).__name__[:60] if isinstance(v, BaseException) else _JS(v)
+    if not isinstance(v, BaseException):
+        return _JS(v)
+    name = type(v).__name__
+    return name if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,59}", name) else None
 
 
 SECONDS, EXIT, NUMBER = _upto(999_999), _upto(255, -64), _upto(999_999)
@@ -78,7 +82,7 @@ class Code(NamedTuple):
 CODES: dict[str, Code] = {
     "server.started": Code("info", "The app started.", each=True),
     "server.stopped": Code("info", "The app was stopped.", each=True),
-    "server.cut_off": Code("alert", "The app ended without being stopped. It crashed, was killed, or lost power."),
+    "server.cut_off": Code("alert", "The app had ended without being stopped: a crash, no power, or its data was put back from a copy."),
     "server.feature": Code("error", "A part of the app did not load.", {"feature": _one(*FEATURES), "error": _error}),
     "server.request": Code("error", "Something went wrong inside the app.", {"feature": _one(*FEATURES, "print-settings"), "error": _error}, "person"),
     "server.web_stopped": Code("alert", "The web server stopped by itself.", {"exit": EXIT}),
@@ -104,6 +108,7 @@ CODES: dict[str, Code] = {
     "updates.notes": Code("alert", "Could not read what the newer version changes.", {"error": _error}),
     "backups.finished": Code("info", "A backup was made.", {"seconds": SECONDS}, each=True),
     "backups.failed": Code("error", "A backup could not be made.", {"error": _error}),
+    "backups.restored": Code("info", "The app went back to a backup.", each=True),
     "printer.connected": Code("info", "The printer is connected.", whose="printer"),
     "printer.lost": Code("alert", "The printer can't be reached.", {"error": _error}, "printer"),
     "printer.problem": Code("alert", "The printer reports a problem.", {"problem": PROBLEM, "level": _one("fatal", "serious", "common", "info", "unknown", "print error")}, "printer"),
@@ -113,6 +118,7 @@ CODES: dict[str, Code] = {
     "prints.finished": Code("info", "A print finished.", whose="printer", each=True),
     "prints.stopped": Code("alert", "A print stopped early.", whose="printer", each=True),
     "prints.canceled": Code("info", "A print was canceled.", whose="printer", each=True),
+    "prints.ended": Code("info", "A print ended. How is not known.", whose="printer", each=True),
     "prints.report": Code("info", "What the printer has reported about a print.", {
         "when": _one("start", "end"), **dict.fromkeys(("layer", "layers", "minutes_left", "percent", "humidity", "drying"), _yes),
         "last_layer": NUMBER, "last_minutes_left": NUMBER}, "printer", True),
@@ -142,6 +148,8 @@ class Entry(NamedTuple):
 _queue: queue.Queue = queue.Queue(2000)
 _lost, _losing = 0, threading.Lock()
 _writer: threading.Thread | None = None
+_gone: set[str] = set()             # people who were removed: nothing is written for them any more
+_leaving: set[str] = set()          # those of them whose entries are still to be deleted
 
 
 def note(code: str, /, printer: str | None = None, **fields) -> None:
@@ -198,7 +206,10 @@ def _write(at: float) -> None:
     me = _here()
     began = False                                 # the start is written once, as soon as the log can be opened
     while going:
-        batch = [_queue.get()]
+        try:
+            batch = [_queue.get(timeout=max(0.1, AGAIN) if _leaving else None)]
+        except queue.Empty:
+            batch = [threading.Event()]           # nothing new, but someone's entries must still go
         end = time.monotonic() + GATHER
         while batch[-1] is not None and not isinstance(batch[-1], threading.Event) and len(batch) < 500 and (left := end - time.monotonic()) > 0:
             with contextlib.suppress(queue.Empty):
@@ -214,16 +225,25 @@ def _write(at: float) -> None:
             if db:
                 with _losing:
                     lost = _lost
+                leaving = set(_leaving)
                 with db:
+                    if time.monotonic() - trimmed > 3600:
+                        _trim(db)
+                        trimmed = time.monotonic()
                     if not began:
                         _before(db, me, min([at, *(e.at for e in entries)]) - 0.001)        # features load before this, but the start is the first line
                     for e in entries:
-                        _put(db, e, me)
+                        if e.home not in _gone:
+                            _put(db, e, me)
+                    for who in leaving:
+                        db.execute("delete from log where home = ?", (who,))
                     if lost:
                         _put(db, Entry(time.time(), "log.skipped", None, None, json.dumps({"number": min(lost, 999_999)})), me)
-                    if time.monotonic() - trimmed > 3600 or _size(db) > MOST:
+                    if _size(db) > MOST:
                         _trim(db)
-                        trimmed = time.monotonic()
+                if leaving:
+                    _drop_broken()
+                    _leaving.difference_update(leaving)
                 began = True
                 _miss(-lost)
             else:
@@ -248,7 +268,9 @@ def _open() -> sqlite3.Connection:
     except sqlite3.OperationalError:              # locked, full or not writable: the file itself may be fine
         raise
     except sqlite3.DatabaseError:
-        os.replace(path, os.path.join(config_dir(), BROKEN))
+        broken = os.path.join(config_dir(), BROKEN)
+        os.replace(path, broken)
+        os.utime(broken)                          # it is kept as long as an entry, from now on
         for end in ("-wal", "-shm"):
             with contextlib.suppress(FileNotFoundError):
                 os.remove(path + end)
@@ -259,13 +281,14 @@ def _connect(path: str) -> sqlite3.Connection:
     os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
     db = sqlite3.connect(path, timeout=10)
     try:
-        db.executescript("pragma journal_mode = wal; pragma synchronous = normal; pragma journal_size_limit = 1000000;")
+        db.executescript("pragma auto_vacuum = incremental; pragma journal_mode = wal; pragma synchronous = normal; pragma journal_size_limit = 1000000;")
         if db.execute("pragma quick_check").fetchone()[0] != "ok":
             raise sqlite3.DatabaseError("damaged")
         # the id is random: one that counts up would tell people how much there is that they may not see
         db.executescript("""create table if not exists log (id integer primary key, at real not null, last real not null, count integer not null default 1,
           code text not null, version text, revision text, home text, printer integer, model text, fields text not null);
-          create index if not exists log_last on log (last); create index if not exists log_code on log (code, last);""")
+          create index if not exists log_last on log (last); create index if not exists log_code on log (code, last);
+          create table if not exists mark (one integer primary key check (one = 1), state text not null, version text, revision text);""")
     except BaseException:
         db.close()
         raise
@@ -285,12 +308,18 @@ def _here() -> tuple[str | None, str | None]:
 
 def _before(db: sqlite3.Connection, me: tuple, now: float) -> None:
     """How the app ended the last time, and if this is another version."""
-    was = db.execute("select code, version, revision from log where code in ('server.started', 'server.stopped') order by last desc limit 1").fetchone()
-    if was and was[0] == "server.started":
-        _put(db, Entry(now - 0.002, "server.cut_off", None, None, "{}"), me)
+    was = db.execute("select state, version, revision from mark").fetchone()
+    if was and was[0] != "server.stopped":
+        _put(db, Entry(now - 0.002, "backups.restored" if was[0] == "copy" else "server.cut_off", None, None, "{}"), me)
     if was and was[2] != me[1]:
         _put(db, Entry(now - 0.001, "updates.finished", None, None, json.dumps({"before": was[1]} if was[1] else {})), me)
     _put(db, Entry(now, "server.started", None, None, "{}"), me)
+
+
+def copied(db: sqlite3.Connection) -> None:
+    """A backup is made while the app runs. This tells a start from that copy that nothing crashed. It must never stop a backup."""
+    with contextlib.suppress(sqlite3.Error), db:
+        db.execute("update mark set state = 'copy'")
 
 
 def _put(db: sqlite3.Connection, e: Entry, me: tuple) -> None:
@@ -304,6 +333,8 @@ def _put(db: sqlite3.Connection, e: Entry, me: tuple) -> None:
     else:
         db.execute("insert into log (id, at, last, code, version, revision, home, printer, model, fields) values (?,?,?,?,?,?,?,?,?,?)",
                    (secrets.randbits(53), e.at, e.at, e.code, version, revision, e.home, number, model, e.fields))
+    if e.code in ("server.started", "server.stopped"):       # apart from the entries: their times can't be trusted when the clock was wrong
+        db.execute("insert or replace into mark values (1, ?, ?, ?)", (e.code, version, revision))
 
 
 def _names() -> dict[str, int]:
@@ -314,21 +345,25 @@ def _names() -> dict[str, int]:
         return {}
 
 
-def _printer(db: sqlite3.Connection, name: str) -> tuple[int, str | None]:
-    """Its number here, the same for as long as it is saved, and its model. 0 for one that isn't saved any more."""
+def _models() -> dict[str, str | None]:
+    """The saved printers, each with its model if it is one we know."""
     from .easy import printer, settings
     try:
-        saved, names = printer.load_config()["printers"], _names()
-    except (OSError, ValueError, KeyError):
-        return 0, None
+        return {n: p.get("model") if p.get("model") in settings.PRINTERS else None for n, p in printer.load_config()["printers"].items()}
+    except (OSError, ValueError, KeyError, AttributeError):
+        return {}
+
+
+def _printer(db: sqlite3.Connection, name: str) -> tuple[int, str | None]:
+    """Its number here, the same for as long as it is saved, and its model. 0 for one that isn't saved any more."""
+    saved, names = _models(), _names()
     if name not in saved:
         return 0, None
     if name not in names:
         names = {k: v for k, v in names.items() if k in saved}
         names[name] = max([db.execute("select coalesce(max(printer), 0) from log").fetchone()[0], *names.values()]) + 1
         keep.write_json(os.path.join(config_dir(), NAMES), names, 0o600)
-    model = saved[name].get("model")
-    return names[name], model if model in settings.PRINTERS else None
+    return names[name], saved[name]
 
 
 def _size(db: sqlite3.Connection) -> int:
@@ -337,18 +372,27 @@ def _size(db: sqlite3.Connection) -> int:
 
 
 def _trim(db: sqlite3.Connection) -> None:
-    db.execute("delete from log where last < ?", (time.time() - DAYS * 24 * 3600,))
+    now, old = time.time(), time.time() - DAYS * 24 * 3600
+    db.execute("update log set at = min(at, ?), last = ? where last > ?", (now, now, now))        # from when the clock was ahead
+    db.execute("delete from log where last < ?", (old,))
+    with contextlib.suppress(OSError):
+        if os.path.getmtime(os.path.join(config_dir(), BROKEN)) < old:
+            _drop_broken()
     while _size(db) > MOST and db.execute("delete from log where id in (select id from log order by last limit (select count(*) / 10 + 1 from log))").rowcount:
         pass
+    db.execute("pragma incremental_vacuum").fetchall()
+
+
+def _drop_broken() -> None:
+    with contextlib.suppress(OSError):
+        os.remove(os.path.join(config_dir(), BROKEN))
 
 
 def forget(who: str) -> None:
-    """An account was removed."""
+    """An account was removed. The writer deletes its entries, and tries again later when it can't now."""
+    _gone.add(who)
+    _leaving.add(who)
     flush()
-    with contextlib.suppress(sqlite3.Error):
-        if db := _reader():
-            with contextlib.closing(db), db:
-                db.execute("delete from log where home = ?", (who,))
 
 
 # ---- reading
@@ -358,12 +402,23 @@ def _reader() -> sqlite3.Connection | None:
     return sqlite3.connect(Path(path).as_uri() + "?mode=rw", uri=True, timeout=10) if os.path.exists(path) else None
 
 
-# A person's own, the printers' with that right, and the app's own for an admin. Nothing here tells that there is more
-_MINE = "(printer is null or :prints) and (home = :home or home is null and (printer is not null or :admin))"
+# A person's own, the printers' with that right, and the app's own for an admin. An admin also gets other people's errors and alerts, put together
+# as if they were all one person's: what happened again within SAME is one entry, whoever it happened to, and its id is made of what it says.
+_SEEN = f"""with theirs as (select *, max(last) over (partition by code, fields, revision order by at, id rows between unbounded preceding and 1 preceding) as until
+    from log where :admin and home != :home and code in ({','.join(repr(k) for k, c in CODES.items() if c.kind != 'info')})),
+  runs as (select *, sum(until is null or at >= until + {SAME}) over (partition by code, fields, revision order by at, id rows unbounded preceding) as run from theirs)
+select * from (
+  select id, at, last, count, code, version, revision, printer, model, fields, 0 as other from log
+    where (printer is null or :prints) and (home = :home or home is null and (printer is not null or :admin))
+  union all select mixed(code, fields, revision, min(at)), min(at), max(last), sum(count), code, max(version), revision, null, null, fields, 1 from runs group by code, fields, revision, run)"""
 
 
-def read(who: str, may, kind: str | None = None, part: str | None = None, printer: int | None = None, before: str | None = None, limit: int = 50) -> dict:
-    """The newest entries this person may see. next goes into before for the ones that came earlier."""
+def _mixed(*a) -> int:
+    return int.from_bytes(hashlib.sha256(repr(a).encode()).digest()[:6])
+
+
+def read(who: str, may, kind: str | None = None, part: str | None = None, printer: int | None = None, before: str | None = None, limit: int = 50, named: bool = True) -> dict:
+    """The newest entries this person may see. next goes into before for the ones that came earlier. named: with the printers' own names, for the screen."""
     if kind and kind not in KINDS:
         raise ValueError(f"kind is one of {', '.join(KINDS)}")
     if part and part not in PARTS:
@@ -374,14 +429,15 @@ def read(who: str, may, kind: str | None = None, part: str | None = None, printe
     limit = min(100, max(1, limit))
     ask = {"home": who, "prints": "prints" in may, "admin": "admin" in may, "printer": printer, "last": float(at[1]) if at else None, "id": int(at[2]) if at else None, "most": limit + 1}
     codes = [k for k, c in CODES.items() if kind in (None, "", c.kind) and part in (None, "", k.split(".")[0])]
-    where = [_MINE, f"code in ({','.join(repr(c) for c in codes)})", *(["printer = :printer"] if printer is not None else []),
+    where = [f"code in ({','.join(repr(c) for c in codes)})", *(["printer = :printer"] if printer is not None else []),
              *(["(last < :last or last = :last and id < :id)"] if at else [])]
     rows = []
     try:
         if codes and (db := _reader()):
             with contextlib.closing(db):
                 db.row_factory = sqlite3.Row
-                rows = db.execute(f"select * from log where {' and '.join(where)} order by last desc, id desc limit :most", ask).fetchall()
+                db.create_function("mixed", 4, _mixed)
+                rows = db.execute(f"{_SEEN} where {' and '.join(where)} order by last desc, id desc limit :most", ask).fetchall()
     except sqlite3.OperationalError as e:
         if "no such table" not in str(e):         # it is just being made
             raise RuntimeError("the log can't be read right now") from None
@@ -389,13 +445,16 @@ def read(who: str, may, kind: str | None = None, part: str | None = None, printe
         raise RuntimeError("the log is damaged. A new one begins when the app is started again") from None
     more, rows = len(rows) > limit, rows[:limit]
     names = {v: k for k, v in _names().items()} if ask["prints"] else {}
-    return {"entries": [_shown(r, names) for r in rows], "next": f"{rows[-1]['last']!r}-{rows[-1]['id']}" if more else None,
+    models = _models() if names else {}
+
+    def shown(i: int, model: str | None) -> dict:
+        return {"id": i, "model": model, **({"name": names.get(i)} if named else {})}
+    return {"entries": [_entry(r) | {"printer": None if r["printer"] is None else shown(r["printer"], r["model"])} for r in rows], "next": f"{rows[-1]['last']!r}-{rows[-1]['id']}" if more else None,
             "parts": [p for p in PARTS if any(k.split(".")[0] == p and (c.whose == "person" or ask["admin"] or c.whose == "printer" and ask["prints"]) for k, c in CODES.items())],
-            "printers": [{"id": i, "name": n} for i, n in sorted(names.items())]}
+            "printers": [shown(i, models.get(n)) for i, n in sorted(names.items())]}
 
 
-def _shown(r: sqlite3.Row, names: dict[int, str]) -> dict:
+def _entry(r: sqlite3.Row) -> dict:
     c = CODES[r["code"]]
     return {"id": str(r["id"]), "at": r["at"], "last": r["last"], "count": r["count"], "kind": c.kind, "part": r["code"].split(".")[0], "code": r["code"], "says": c.says,
-            "fields": json.loads(r["fields"]), "version": r["version"] or r["revision"],
-            "printer": None if r["printer"] is None else {"id": r["printer"], "model": r["model"], "name": names.get(r["printer"])}}
+            "fields": json.loads(r["fields"]), "version": r["version"] or r["revision"], "whose": "someone else" if r["other"] else None}

@@ -409,7 +409,8 @@ def test_printers_can_be_seen_and_paused_but_stopping_one_needs_a_yes(world, h3c
 
 
 def test_asking_to_print_only_leaves_a_ticket(world, h3c, monkeypatch):
-    from studio3d.easy import printer
+    from studio3d.easy import pipeline, printer
+    monkeypatch.setattr(pipeline, "bambu_exe", lambda: None)             # or it really gets sliced where Bambu Studio is
     chat = new(world)
     use(world, chat, "build_model", name="cube", script="result = box(20, 20, 20).on_bed()")
     job = kinds(use(world, chat, "get_ready_to_print", printer="h3c", material="PETG", goal="fast"), "job")[0]["job"]

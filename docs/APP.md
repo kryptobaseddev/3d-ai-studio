@@ -290,13 +290,14 @@ Settings, Notifications: this device is told when a print finishes, stops early,
 
 ## The activity log
 
-`/log` (from Settings) and the agents' `activity_log` show what went wrong and what happened: errors, alerts and news of the last 30 days, at most about 20 MB.
+`/log` (from Settings) and the agents' `activity_log` show what went wrong and what happened: errors, alerts and news of the last 30 days, at most about 20 MB
+(a little more while it is written, in `log.db-wal`).
 It is `log.db` in the settings folder, so the nightly backups have it. `studio3d/journal.py` does all of it. Tests: `tests/test_log.py`.
 
 **No free text, ever.** An entry is a code from the table `CODES`, the time, the version, and only the fields its code lists there. Each field is a number with a limit, yes or no, one of a
 few fixed words, a Bambu error code, a version number, or the class name of an exception. Whatever doesn't fit is left out. So keys, names, addresses, serial numbers and an
-exception's message have nowhere to land. Don't add a kind of field that would take one. A printer is its model and a number; which printer that is
-stands in `log-printers.json`, apart from the log.
+exception's message have nowhere to land. Don't add a kind of field that would take one. A printer is its model and a number. Which one that is stands in
+`log-printers.json`, apart from the log: the screen adds the name, the agents' tool doesn't.
 
 ```python
 journal.note("slicing.failed", seconds=12, error=e)        # pass the exception itself; only its class is kept
@@ -305,11 +306,15 @@ journal.note("slicing.failed", seconds=12, error=e)        # pass the exception 
 - **To add something:** a line in `CODES`, then `journal.note(...)` beside the message for stderr. Never change what a code means, and never use an old one for something else.
   The web server uses `report(code, fields)` in `engine.server.ts`, which goes through the same table.
 - **It never gets in the way.** `note` checks, puts the entry in a queue and returns. It never raises, waits or touches the disk. One thread writes, about once a second. When
-  the queue is full or the disk can't be written, entries are counted and `log.skipped` says how many. A damaged file becomes `log.broken` and a new one begins.
+  the queue is full or the disk can't be written, entries are counted and `log.skipped` says how many. A damaged file becomes `log.broken`, for 30 days, and a new one begins.
   Only the running app writes (`journal.begin`), not the command line or an agent's own process.
 - The same thing again within a day is one entry with a count and its first and last time, unless its code says `each`.
-- **Who sees what** is decided in `journal.read` alone. `whose="person"`: only whoever it was for, not even an admin. `"printer"`: everyone with the `prints` right. `"app"`: admins.
-  Ids are random, so nobody can tell how much there is that they don't see.
+- **Who sees what** is decided in `journal.read` alone. `whose="person"`: whoever it was for. `"printer"`: everyone with the `prints` right. `"app"`: admins.
+  An admin also sees the errors and alerts of other people, never their news, with `"whose": "someone else"` and nothing about who. The same thing at several people is one entry
+  with one count, as if it were one person, so nobody can be told apart. Ids are random, so nobody can tell how much there is that they don't see.
+- When an account is removed its entries go too, as soon as the file can be written, and `log.broken` with them.
+- How the app ended the last time is in the table `mark`, not worked out from times, because a clock can be wrong. A backup's copy says there that it is one.
+- What each printer said last is in `log-seen.json`, so a restart neither repeats a pause or a problem nor misses that one is over.
 - `prints.report` says at the start and the end of each print which facts the printer has given: layer, time left, humidity, drying.
 
 ## Tests
