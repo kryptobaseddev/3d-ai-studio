@@ -186,6 +186,7 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(mesh_xml, m)?)?;
     m.add_function(wrap_pyfunction!(recipe::recipe, m)?)?;
     m.add_function(wrap_pyfunction!(recipe::recipe_step, m)?)?;
+    m.add_function(wrap_pyfunction!(recipe::recipe_older, m)?)?;
     m.add_function(wrap_pyfunction!(lay_on, m)?)?;
     m.add_function(wrap_pyfunction!(shape::measure, m)?)?;
     m.add_function(wrap_pyfunction!(shape::compare, m)?)?;

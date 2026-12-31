@@ -1945,6 +1945,7 @@ dependencies = [
 name = "studio3d-tools"
 version = "0.1.0"
 dependencies = [
+ "bambuly-engine",
  "image",
  "manifold3d",
  "qrcodegen",
