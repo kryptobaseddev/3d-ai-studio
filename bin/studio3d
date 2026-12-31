@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # studio3d — the command line.
 #
-# Runs harness/studio3d with the first Python it finds:
+# The Rust one (rust/cli) where it is built. STUDIO3D_RUST=0 goes back to Python, which is found here:
 #   1. ~/.local/share/studio3d/venv, which older installs made
 #   2. .venv beside this folder
 #   3. system python3 (assumes deps already importable)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RUST="${ROOT}/rust/target/release/studio3d"
+if [ -x "${RUST}" ] && [ "${STUDIO3D_RUST:-1}" != "0" ]; then
+  exec "${RUST}" "$@"
+fi
 DATA_VENV="${HOME}/.local/share/studio3d/venv/bin/python"
 
 if [ -x "${DATA_VENV}" ]; then

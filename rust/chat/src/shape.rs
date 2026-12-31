@@ -30,7 +30,8 @@ pub fn extents(s: &Solid) -> [f64; 3] {
     [0, 1, 2].map(|i| hi[i] - lo[i])
 }
 
-fn on_bed(s: &mut Solid) {
+/// In the middle of the plate, standing on it.
+pub fn on_bed(s: &mut Solid) {
     let (lo, hi) = s.size();
     let by = [-(lo[0] + hi[0]) / 2.0, -(lo[1] + hi[1]) / 2.0, -lo[2]];
     s.points.iter_mut().for_each(|p| *p = [0, 1, 2].map(|i| p[i] + by[i]));

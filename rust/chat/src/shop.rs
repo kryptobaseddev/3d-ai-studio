@@ -21,6 +21,30 @@ use studio3d_spools::{
     py::{Obj, at, or_text, repr, text, truthy},
 };
 
+/// Every one of them, for those who list the others.
+pub const NAMES: [&str; 20] = [
+    "plate",
+    "plate_ready",
+    "print_settings",
+    "saved_settings",
+    "find_design",
+    "use_design",
+    "save_template",
+    "my_library",
+    "find_models",
+    "get_model",
+    "my_printers",
+    "printer",
+    "set_slot",
+    "my_filament",
+    "filament_advice",
+    "save_spool",
+    "log_spool",
+    "my_prints",
+    "change_print",
+    "ask_to_print",
+];
+
 /// What a tool needs its person to be allowed. Looking is always fine; the camera shows someone's home, so it isn't only looking.
 pub fn needs(name: &str, a: &Value) -> Option<&'static str> {
     match name {

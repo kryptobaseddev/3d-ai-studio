@@ -10,8 +10,8 @@ mod fits;
 mod line;
 mod look;
 mod room;
-mod shape;
-mod shop;
+pub mod shape;
+pub mod shop;
 mod tools;
 mod views;
 mod work;
@@ -72,6 +72,7 @@ fn own(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         "card" => work().and_then(|w| w.card(v("info"))),
         "params" => work().and_then(|w| w.params(v("info"))).map(Value::from),
         "upload" => work().and_then(|w| w.upload(v("info"))).map(Value::from),
+        "prepare" => work().and_then(|w| w.job("pipeline.prepare", v("ask").clone())),
         "guide" => work()
             .and_then(|w| tools::guide(&w, &word("engine"), v("topic").as_str()))
             .map(Value::from),

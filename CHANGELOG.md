@@ -2,6 +2,11 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 21:40 The terminal commands run in Rust
+- Better: **Every `studio3d` command starts at once.** They all moved to Rust, and none was dropped. Only `app serve` and `mcp` still start Python.
+- New: `studio3d history` shows the earlier versions of a design you made in the terminal, and `--back 2` goes back to one.
+- Better: When an agent lists your designs, it gets the tool, settings, size, colors, grams and print time of each. So it can answer "which of these fits in 10 cm?" by itself.
+
 ## 2026-12-31 21:20 Checking a model really slices it
 - Fixed: When an agent checked a model and asked for a real slice, the slice always failed and a good model was called not ready. It now slices with Bambu Studio and gives the print time and the grams.
 - Fixed: Those checks measured every model against a 256 mm plate. They now use the plate of your own printer, or of the one the agent names.

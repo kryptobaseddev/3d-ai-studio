@@ -71,7 +71,7 @@ RUN python3 -m venv /opt/blender-link && /opt/blender-link/bin/pip install --no-
 COPY . .
 RUN [ "$TARGETARCH" != amd64 ] || ln -s /app/docker/bambu-studio /usr/local/bin/bambu-studio
 COPY --from=web /out web/
-COPY --from=native /src/rust/target/release/studio3d-engine /src/rust/target/release/studio3d-updater rust/target/release/
+COPY --from=native /src/rust/target/release/studio3d /src/rust/target/release/studio3d-engine /src/rust/target/release/studio3d-updater rust/target/release/
 COPY --from=version /version.json ./
 RUN mkdir -p /data/config /data/work /library/models /library/templates && chown -R ubuntu:ubuntu /data
 USER ubuntu

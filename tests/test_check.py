@@ -78,3 +78,19 @@ def test_the_commands(slicer, cube, capsys):
     assert not json.loads(capsys.readouterr().out)["print_ready"], "it is checked for the printer that was saved"
     cli.main(["slice", cube, "--printer", "h3c"])
     assert "H3C" in log()[-1][2]["name"]
+
+
+def test_a_list_of_designs_says_what_each_is_like(tmp_path):
+    from types import SimpleNamespace
+
+    from studio3d import tools
+    from studio3d.app.features import designs
+    sign = tools.make("name_sign", {"text": "Hi"}, out=str(tmp_path / "_designs"), name="Sign")
+    assert cli.main(["gen-script", "--code", "result = box(P['w'], 9, 9)", "--params", '{"w": 12}', "--name", "Bar", "--no-slice", "--color", "#00ff00", "--out", str(tmp_path / "_builds")]) == 0
+    (tmp_path / "_builds" / "bar" / "spec.json").touch()
+    app = SimpleNamespace(out=str(tmp_path), home="somebody")
+    a = {d["id"]: d for d in designs._all(app, facts=True)}
+    assert a["bar"]["size_mm"] == [12, 9, 9] and a["bar"]["grams"] > 0 and a["bar"]["settings"] == {"w": 12} and a["bar"]["colors"] == ["#00ff00"]
+    s = a[sign["name"]]
+    assert s["tool"] == "name_sign" and len(s["colors"]) == 2 and s["settings"]["text"] == "Hi" and s["size_mm"] == sign["size_mm"]
+    assert "size_mm" not in designs._all(app)[0], "the page asks for less"

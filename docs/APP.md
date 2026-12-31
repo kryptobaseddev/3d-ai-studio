@@ -214,6 +214,11 @@ The whole of it is `rust/job`, the twin of `prepare` and `prepare_plate` in `eas
 for (`wants`), the person's own rules (`own`) and where the fin engine is. When that engine breaks, the Rust version turns on Bambu's own supports;
 Python draws its older fins. The way a part lies (`pose`) must come out the same in both, or fins a person placed are dropped. `tests/test_job_match.py` compares whole prints.
 
+**The commands** (`rust/cli`, the program `studio3d`): `bin/studio3d` starts it when it is built, and `cli.py` otherwise. Only `app serve`, `app open`, `easy serve`
+and `mcp` still go to Python. It prints one JSON object, with `ok`, as before. A design made with `gen-script` keeps its earlier versions in
+`<out>/.earlier/<name>/<n>`, the last 20, for `history`. Slicing uses Bambu Studio with the settings of the printer (`slicers.rs`), or another slicer named
+in `STUDIO3D_SLICER`. `tests/test_commands.py` runs the commands; `docker/check.py` tries the image.
+
 **The chat's side** (`rust/maker`) has the person's keys, the look at which Claude is newest, and Meshy (`keys.rs`, `meshy.rs`). What counts as paying,
 and waiting for a task, is still in `maker/meshy.py`: `start` and `start_picture` may only be called inside `meshy.paying()`. Nothing is sent twice by itself,
 and a key never follows a redirect. `tests/test_maker_match.py` compares both versions against a stand-in.

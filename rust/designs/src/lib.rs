@@ -40,16 +40,16 @@ fn broken(e: impl std::fmt::Display) -> Fail {
 }
 
 /// A folder for work in progress. It is gone afterwards, whatever happens.
-struct Draft(PathBuf);
+pub struct Draft(pub PathBuf);
 
 impl Draft {
-    fn new() -> Res<Self> {
+    pub fn new() -> Res<Self> {
         let d = std::env::temp_dir().join(format!("design-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&d).map_err(broken)?;
         Ok(Self(d))
     }
 
-    fn join(&self, name: &str) -> PathBuf {
+    pub fn join(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
 }

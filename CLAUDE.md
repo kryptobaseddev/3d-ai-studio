@@ -59,6 +59,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   - `know.py` + `docs/knowledge/` + `rust/know` + `web/src/server/knowledge/`: what the app knows about printing (rules, filaments, makers' numbers, each with its source) and what each person and their agent learned. Kept in AKB (`knowledge.db`), opened only by the web server. New knowledge reaches installed apps without a new version: change the JSON, add to `about.json`, run `node web/knowledge.ts`.
     Read `docs/KNOW.md` before adding a rule. A person's own setting always wins. Tests: `tests/test_know.py`, `tests/test_akb.py`.
   - `find/`: search model sites and bring a model in with its creator and license (docs/FIND.md). Has a Rust twin (`rust/find`): change both
+- `rust/cli/`: every `studio3d` command, which is what `bin/studio3d` runs (`cli.py` is its Python twin: change both). Read docs/APP.md, "The Rust engine". Tests: `tests/test_commands.py`.
 - `registry/skills/` + `registry/agents/`: the reference skills (print-readiness, cad-authoring, 3d-modeling-foundations, printer-setup, easy-printing)
   and specialist agents, served on demand by the MCP server and searched by `kb.py`.
 - `mcp/server.py` only starts `studio3d mcp`: the app's tools over stdio. The running app serves the same list at
@@ -103,7 +104,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
 
 ## CLI commands
 `gen-script` (`--params`/`--no-slice`) · `run-script` · `validate` (`--slice`/`--parts`) ·
-`slice` · `slicer {status,install,profiles}` · `step` · `orient` · `kb` · `render` · `manifest` · `printers` · `profile {list,show,use,add}` · `import` · `examples` · `reference` · `styles` · `doctor` ·
+`slice` · `slicer {status,install,profiles}` · `step` · `orient` · `kb` · `render` · `manifest` · `history` (Rust only) · `printers` · `profile {list,show,use,add}` · `import` · `examples` · `reference` · `styles` · `doctor` ·
 `tools {list,show,make}` · `templates {list,guide,save,add,share,delete}` · `easy {prepare,serve,open,downloads,printers,status,filaments,camera,discover,pause,resume,cancel,speed,light,dry,set-filament,request-print}`
 
 ## More modeling modules
