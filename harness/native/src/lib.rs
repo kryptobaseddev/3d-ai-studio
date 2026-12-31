@@ -9,6 +9,7 @@ mod records;
 mod shape;
 mod solid;
 mod strength;
+mod tools;
 
 use numpy::{
     IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods,
@@ -192,6 +193,8 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(shape::join_up, m)?)?;
     m.add_function(wrap_pyfunction!(shape::rebuild, m)?)?;
     m.add_function(wrap_pyfunction!(shape::picture, m)?)?;
+    m.add_function(wrap_pyfunction!(tools::tool_ids, m)?)?;
+    m.add_function(wrap_pyfunction!(tools::tool, m)?)?;
     m.add_function(wrap_pyfunction!(records::noted, m)?)?;
     m.add_function(wrap_pyfunction!(records::run, m)?)?;
     Ok(())

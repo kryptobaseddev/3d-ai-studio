@@ -25,6 +25,7 @@ studio3d-ready = { path = "../../rust/ready" }
 studio3d-settings = { path = "../../rust/settings" }
 studio3d-shape = { path = "../../rust/shape" }
 studio3d-spools = { path = "../../rust/spools" }
+studio3d-tools = { path = "../../rust/tools" }
 
 # No whole-program optimizing: with the shape engine in, it takes minutes and gains nothing.
 [profile.release.package.studio3d-native]

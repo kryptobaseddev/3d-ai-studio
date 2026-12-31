@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace  # noqa: F401
 import numpy as np
 import trimesh
 
-from .. import origin
+from .. import native, origin, rust
 from ..easy import pipeline, settings
 from ..spec import slugify
 from . import shapes as S
@@ -267,13 +267,24 @@ def build(tool_id: str, params: dict | None = None) -> tuple[Tool, dict, Build]:
     """Run a tool in memory. Used by make() and by tests."""
     t = made_with(tool_id, params)
     p = read_params(t, params)
-    b = t.fn(Settings(p))
+    b = _in_rust(t, p) or t.fn(Settings(p))
     if t.makes == "model":
         b.parts = [x for x in b.parts if not x.solid.is_empty()]
         if not b.parts:
             raise ValueError("those settings leave nothing to print; try a bigger size")
         lay_out(b.parts, together=b.laid)
     return t, p, b
+
+
+def _in_rust(t: Tool, p: dict) -> Build | None:
+    """The design as rust/tools makes it, or None for a tool that isn't there yet."""
+    if not (rust.on() and native.has("tool") and t.id in native.module().tool_ids()):
+        return None
+    made = native.ask("tool", t.id, json.dumps(p), S.FONT_DIR)
+    if made is None:
+        return None
+    parts, notes, warnings = made
+    return Build([Part(name, S.solid_from(v, f) if len(f) else S.M(), ink, piece) for name, ink, piece, v, f in parts], notes, warnings)
 
 
 def lay_out(parts: list, gap: float = 6.0, together: bool = False) -> None:

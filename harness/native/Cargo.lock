@@ -1760,6 +1760,7 @@ dependencies = [
  "studio3d-settings",
  "studio3d-shape",
  "studio3d-spools",
+ "studio3d-tools",
 ]
 
 [[package]]
@@ -1828,6 +1829,15 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.4.4",
  "rusqlite",
+ "serde_json",
+]
+
+[[package]]
+name = "studio3d-tools"
+version = "0.1.0"
+dependencies = [
+ "manifold3d",
+ "rustybuzz",
  "serde_json",
 ]
 
