@@ -32,13 +32,15 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   - `tools/` — 96 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
     definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
     All of them, with `shapes.py`, `pictures.py` and `onto.py`, have a Rust twin (`rust/tools`), which is what runs: change both. Tests: `tests/test_tools_match.py`.
+    The list of tools with their settings is `tools/tools.json`: run `scripts/print_tables.py` after changing one. Finding, reading and
+    making designs is Rust too (`rust/designs`, twin of `core.py`): change both. Tests: `tests/test_designs_match.py`.
     `tools/onto.py` puts words and pictures on any finished model; its screen is `/add` (docs/APP.md). Tests: `tests/test_onto.py`.
-  - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.
+  - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Rust twin, which is what runs: `rust/designs`, change both. Tests: `tests/test_templates.py`, `tests/test_designs_match.py`.
   - `../engine/`: the exact Rust engine that builds template recipes and STEP files. Read `docs/ENGINE.md`. Tests: `tests/test_exact.py`.
-  - `shelf/` — the Library: whose models and templates are whose, private until shared. `store.py` alone opens `library.db` (Rust twin `rust/shelf`, which is what runs: change both). Read docs/APP.md, "The Library". Tests: `tests/test_shelf.py`.
+  - `shelf/` — the Library: whose models and templates are whose, private until shared. `store.py` alone opens `library.db` (Rust twin `rust/shelf`, which is what runs: change both). `__init__.py` and `carry.py` have theirs in `rust/designs`. Read docs/APP.md, "The Library". Tests: `tests/test_shelf.py`.
   - `opened.py`: opens every model file (STL, 3MF, OBJ, PLY, GLB). Rust twin: `rust/ready/src/open.rs`, change both. Never call `trimesh.load` on a person's file. Tests: `tests/test_opened_match.py`.
     The fins (`easy/fins.py`) have a Rust twin too (`rust/shape/src/fins.rs`), except the engine that draws them, which is another maker's JavaScript, and `add_fins`, for a computer without Node. Tests: `tests/test_fins_match.py`.
-  - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed. Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
+  - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed (Rust twin: `rust/designs/src/origin.rs`). Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job; Rust twin `rust/job`, which is what runs: change both, tests `tests/test_job_match.py`), `colors` (prints in several colors), `sources`, `printer` (saved printers, controls,
     print tickets). Screens and API are in `app/`. `settings`, `options` and `brands` have a Rust twin (`rust/settings`), and

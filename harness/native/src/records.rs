@@ -23,6 +23,7 @@ pub fn run(py: Python<'_>, places: &str, name: &str, args: &str) -> PyResult<(&'
     Ok(
         match py.detach(|| {
             studio3d_find::call(&ctx, name, args)
+                .or_else(|| studio3d_designs::call(&ctx, name, args))
                 .or_else(|| studio3d_follow::call(&ctx, name, args))
                 .or_else(|| studio3d_job::call(&ctx, name, args))
                 .or_else(|| studio3d_know::call(&ctx, name, args))

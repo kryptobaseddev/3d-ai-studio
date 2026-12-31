@@ -30,7 +30,7 @@ mod svg;
 mod text;
 mod wear;
 
-pub use kit::M;
+pub use kit::{M, join};
 
 use serde_json::{Map, Value};
 use std::{path::Path, sync::OnceLock};
@@ -61,11 +61,15 @@ pub struct Model {
 impl Model {
     pub fn new(points: &[[f64; 3]], faces: &[[i64; 3]], notes: Vec<String>) -> Said<Self> {
         let faces = faces.iter().map(|f| f.map(|i| i as u64)).collect();
-        Ok(Self {
-            solid: M::from_mesh(points, faces)?,
+        Ok(Self::from_solid(M::from_mesh(points, faces)?, notes))
+    }
+
+    pub fn from_solid(solid: M, notes: Vec<String>) -> Self {
+        Self {
+            solid,
             notes,
             ground: OnceLock::new(),
-        })
+        }
     }
 }
 

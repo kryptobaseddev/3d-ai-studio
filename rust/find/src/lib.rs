@@ -23,7 +23,8 @@ use studio3d_spools::{
     py::{Obj, at, or_text, text},
 };
 
-pub use inbox::{MAX_BODY, Part};
+pub use inbox::{MAX_BODY, MAX_INSIDE, Part, clean, copy, describe, picture as picture_in};
+pub use licenses::explain;
 
 const STEPS: &str = "https://www.thingiverse.com/apps/create";
 /// What the files this app can print end with.

@@ -8,7 +8,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use studio3d_ready::{open, plate, slice, solid::Solid, strength};
 use studio3d_shape::{fins, together};
 use studio3d_spools::{
@@ -21,8 +21,8 @@ const MOST_OWN: usize = 60;
 type Line = [[f64; 3]; 2];
 
 /// The shape in a file, mended where it has holes, and what a person should know about it.
-fn load(ask: &Ask) -> Res<(Solid, Vec<String>)> {
-    let mut s = open::open(&ask.path).map_err(Fail::Value)?;
+pub fn load(path: &Path) -> Res<(Solid, Vec<String>)> {
+    let mut s = open::open(path).map_err(Fail::Value)?;
     let mut notes = vec![];
     if !s.closed().0 {
         fins::heal(&mut s);
@@ -251,7 +251,7 @@ pub fn prepare(ask: &mut Ask) -> Res<Obj> {
     }
     let (tag, bed) = ask.printer()?;
     let mut preset = ask.preset(ask.get("material"), ask.get("brand"), ask.get("changes"))?;
-    let (mut mesh, mut notes) = load(ask)?;
+    let (mut mesh, mut notes) = load(&ask.path)?;
     if let Some(one) = fins::joined(&mesh) {
         mesh = one;
     }

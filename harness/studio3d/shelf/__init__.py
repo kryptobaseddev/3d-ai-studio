@@ -12,7 +12,7 @@ import tempfile
 import threading
 import zipfile
 
-from .. import origin
+from .. import origin, rust
 from ..easy import pipeline
 from ..find import inbox
 from . import store
@@ -31,6 +31,7 @@ def collection(folder: str) -> str:
     return "/".join(p for p in (folder or "").replace("\\", "/").split("/") if p.strip(". "))[:120]
 
 
+@rust.either
 def add_model(who: str, creator: str, path: str, name: str = "", *, folder: str = "", shared: bool = False, source: dict | None = None, made: dict | None = None) -> dict:
     """Keep a model file. One they already have is not kept twice."""
     if path.lower().endswith(".gcode.3mf") or not path.lower().endswith(pipeline.EXTS):
@@ -86,6 +87,7 @@ def _picture(path: str, mesh, to: str) -> None:
         print(f"no picture for {os.path.basename(path)}: {e}")
 
 
+@rust.either
 def models_in(path: str) -> list[str]:
     """What is worth taking out of a zip, by the names inside it."""
     with zipfile.ZipFile(path) as z:
@@ -96,6 +98,7 @@ def models_in(path: str) -> list[str]:
     return names
 
 
+@rust.either
 def take_out(path: str, inside: str, folder: str) -> str:
     """One file out of a zip, counted while it unpacks because the size a zip claims can be a lie."""
     to, left = os.path.join(folder, inbox.clean(inside)), inbox.MAX_INSIDE
@@ -108,6 +111,7 @@ def take_out(path: str, inside: str, folder: str) -> str:
     return to
 
 
+@rust.either
 def use(who: str, iid: str, uploads: str) -> str:
     """Copy a model to where printing and editing read from. Returns its name there."""
     d, path = store.get(who, iid), store.path(who, iid)
@@ -130,6 +134,7 @@ def _harmless(made: dict | None) -> bool:
     return not any(p.type in (*core.FILES, "items") and made["design"]["params"].get(p.name) for p in t.params)
 
 
+@rust.either
 def copy(who: str, creator: str, iid: str) -> dict:
     """Somebody's shared item as one of your own. Credit stays with it."""
     d = store.get(who, iid)

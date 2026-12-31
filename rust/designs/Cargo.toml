@@ -1,0 +1,29 @@
+[package]
+name = "studio3d-designs"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The list of design tools, building a design, templates, and taking models into the Library."
+
+[dependencies]
+bambuly-engine = { path = "../../harness/engine" }
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
+regex = "1.13.2"
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+studio3d-find = { path = "../find" }
+studio3d-job = { path = "../job" }
+studio3d-prints = { path = "../prints" }
+studio3d-ready = { path = "../ready" }
+studio3d-settings = { path = "../settings" }
+studio3d-shape = { path = "../shape" }
+studio3d-shelf = { path = "../shelf" }
+studio3d-spools = { path = "../spools" }
+studio3d-tools = { path = "../tools" }
+uuid = { version = "1.18", features = ["v4"] }
+webp = { version = "0.3", default-features = false }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true

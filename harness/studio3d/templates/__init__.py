@@ -27,6 +27,7 @@ import time
 import zipfile
 from urllib.parse import urlparse
 
+from .. import rust
 from ..shelf import store
 from ..spec import slugify
 
@@ -65,6 +66,7 @@ def _item(tid: str) -> dict | None:
     return d if d["kind"] == "template" else None
 
 
+@rust.mine
 def folder(tid: str) -> tuple[str, str] | None:
     """(folder, "mine", "shared" or "shipped"), or None. The id can't lead anywhere else."""
     if not isinstance(tid, str) or not _ID.fullmatch(tid) or len(tid) > 60:
@@ -214,7 +216,7 @@ def check(d: dict, where: str, own: bool = False) -> tuple[dict, object, object]
     from . import recipe as R
     if not isinstance(d, dict) or d.get("format") != FORMAT:
         raise ValueError("that template was made for a different version of this app")
-    c = {"format": FORMAT, "id": d.get("id") if _ID.fullmatch(str(d.get("id"))) else slugify(str(d.get("name", "")))[:50]}
+    c = {"format": FORMAT, "id": d["id"] if isinstance(d.get("id"), str) and _ID.fullmatch(d["id"]) else slugify(str(d.get("name", "")))[:50]}
     for k, most in WORDS.items():
         v = d.get(k, "")
         if not isinstance(v, str):
@@ -357,6 +359,7 @@ def picture(tid: str) -> str | None:
     return p if os.path.isfile(p) else None
 
 
+@functools.partial(rust.mine, python_too=True)           # a chat's script
 def save(name: str, base: str | None = None, values: dict | None = None, ask: list | None = None, recipe: dict | None = None,
          params: list | None = None, group: str | None = None, blurb: str = "", keywords: str = "", change: str | None = None,
          source: str | None = None, script: str | None = None) -> dict:
@@ -377,7 +380,7 @@ def save(name: str, base: str | None = None, values: dict | None = None, ask: li
             d.update(params=params or [], script=script, group=group)
         else:
             t = core.get(str(base))
-            values = dict(values or {})
+            values, group = dict(values or {}), group or t.group
             if t.id not in core.TOOLS:                         # a template of a template: go back to the first one
                 at = folder(t.id)
                 with open(os.path.join(at[0], "template.json"), encoding="utf-8") as f:
@@ -385,7 +388,7 @@ def save(name: str, base: str | None = None, values: dict | None = None, ask: li
                 if "base" not in first:
                     ps = [{**p, **({"default": values[p["name"]]} if values.get(p["name"]) is not None else {}),
                            **({"advanced": p["name"] not in ask} if ask is not None else {})} for p in first["params"]]
-                    d.update({k: first[k] for k in ("recipe", "script") if k in first}, params=ps, group=group or t.group)
+                    d.update({k: first[k] for k in ("recipe", "script") if k in first}, params=ps, group=group)
                 else:
                     for k, v in first["values"].items():
                         p = next(q for q in t.params if q.name == k)
@@ -404,7 +407,7 @@ def save(name: str, base: str | None = None, values: dict | None = None, ask: li
                         shutil.copyfile(src, os.path.join(draft, kept[p.name]))
                     elif v is not None:
                         kept[p.name] = v
-                d.update(base=t.id, values=kept, ask=ask, group=group or t.group)
+                d.update(base=t.id, values=kept, ask=ask, group=group)
         d, t, b = check(d, draft, own=True)
         tid = _settle(draft, d, b, change)
     return details(tid)
@@ -421,6 +424,7 @@ def _credit(tid: str | None) -> dict:
     return {k: v for k, v in (("author", maker), ("licence", first.get("licence")), ("source", first.get("source"))) if v}
 
 
+@rust.mine
 def is_shape(tid: str) -> bool:
     """A finished 3D file kept as a template: it can be resized, but it has no settings of its own."""
     if tid == SHAPE:
@@ -432,6 +436,7 @@ def is_shape(tid: str) -> bool:
         return json.load(f).get("base") == SHAPE
 
 
+@rust.mine
 def details(tid: str) -> dict:
     """What agents and the command line see."""
     at = folder(tid)
@@ -446,6 +451,7 @@ def details(tid: str) -> dict:
             "settings": len(d.get("params", [])) or len(d.get("ask") or [])}
 
 
+@rust.mine
 def edit(tid: str, ask: list | None = None, **new) -> dict:
     """Change the words on one of your own, or (``ask``) which settings show at the top."""
     from ..tools.core import GROUPS
@@ -475,6 +481,7 @@ def edit(tid: str, ask: list | None = None, **new) -> dict:
     return details(tid)
 
 
+@rust.mine
 def delete(tid: str) -> None:
     at = folder(tid)
     if not at or at[1] != "mine":
@@ -484,10 +491,12 @@ def delete(tid: str) -> None:
 
 # ---------------------------------------------------------------- stars and hidden ones, each person their own
 
+@rust.mine
 def marks() -> dict:
     return store.marks(me()[0])
 
 
+@rust.mine
 def mark(tid: str, **want: bool) -> dict:
     d = _item(tid)
     store.mark(me()[0], d["id"] if d else tid, **{k: v for k, v in want.items() if k in ("star", "hide")})
@@ -498,6 +507,11 @@ def mark(tid: str, **want: bool) -> dict:
 
 def share(ids: list[str], all_mine: bool = False) -> tuple[str, bytes]:
     """One file with one or more of the data templates in it. ``all_mine`` leaves out the ones that can't be shared."""
+    if rust.on():
+        with _draft() as d:
+            name = rust.ask("templates._packed", {"ids": ids, "all_mine": all_mine, "to": os.path.join(d, "shared"), **rust.me()})
+            with open(os.path.join(d, "shared"), "rb") as f:
+                return name, f.read()
     from ..tools import core
     buf, inners = io.BytesIO(), set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -527,6 +541,11 @@ def share(ids: list[str], all_mine: bool = False) -> tuple[str, bytes]:
 
 def bring_in(body: bytes, who: str | None = None, name: str = "", shared: bool = False) -> dict:
     """Take templates out of a file somebody made. Only known names, kinds and sizes get past."""
+    if rust.on():
+        with _draft() as d:
+            with open(os.path.join(d, "shared"), "wb") as f:
+                f.write(body)
+            return rust.ask("templates._unpacked", {"path": os.path.join(d, "shared"), "who": who, "name": name, "shared": shared, **rust.me()})
     from ..tools.core import FILES
     ends = tuple(e for v in FILES.values() for e in v)
     try:

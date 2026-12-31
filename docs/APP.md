@@ -104,7 +104,9 @@ finished shape is under Models.
 | A person's | `<config>/library/<id>/v<n>/`, listed in `library.db` | its owner, and everyone once the owner shares it |
 
 - `shelf/store.py` is the only module that opens `library.db`, tests included. Its Rust twin `rust/shelf` is what runs: change both (`tests/test_shelf_match.py`). `shelf/__init__.py` checks and draws what comes in,
-  `shelf/carry.py` moved the templates from before there was a library, and `app/features/shelf.py` has the routes and tools.
+  `shelf/carry.py` moved the templates from before there was a library, and `app/features/shelf.py` has the routes and tools. Both of these and
+  `templates/__init__.py` run in Rust (`rust/designs`): change both (`tests/test_designs_match.py`). Only a template with a chat's script still needs Python:
+  Rust says null to it, and the Python function runs after all.
 - An id is random and for good. Names may repeat and change, and nothing on disk is named by a person or a file. `owner` may pass to
   someone else, `maker` and the `creator` name never do, and `copy_of` says what a copy came from.
 - Someone else's private item answers "not in the library", for an admin too. An admin can stop sharing or delete what is shared.

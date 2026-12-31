@@ -26,7 +26,7 @@ pub const DAYS: f64 = 14.0;
 pub const SHOWN: usize = 12;
 /// The biggest file a person can send.
 pub const MAX_BODY: u64 = 200 << 20;
-const MAX_INSIDE: u64 = 200 << 20;
+pub const MAX_INSIDE: u64 = 200 << 20;
 const MAX_PICTURE: u64 = 8_000_000;
 const PICTURES: [&str; 4] = [
     "Auxiliaries/.thumbnails/thumbnail_3mf.png",
@@ -402,6 +402,13 @@ pub fn bring_in(path: &Path, inside: Option<&str>, uploads: &Path) -> Res<String
         return no("that model is too big");
     }
     part.keep(which)
+}
+
+/// Copies a file to a folder under this name, or the next free one. Returns the name it got.
+pub fn copy(path: &Path, folder: &Path, name: &str) -> Res<String> {
+    let mut part = Part::new(folder).map_err(broken)?;
+    io::copy(&mut File::open(path).map_err(broken)?, &mut part).map_err(broken)?;
+    part.keep(name)
 }
 
 /// A safe file name out of whatever a site or zip called it.

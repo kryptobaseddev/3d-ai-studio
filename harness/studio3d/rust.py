@@ -1,5 +1,5 @@
 """Hands filament records (rust/spools), print settings (rust/settings), finding models (rust/find), My Prints (rust/prints),
-printers (rust/printers), shapes (rust/shape, called by maker/measure.py and maker/shape.py themselves) and the person's keys and Meshy (rust/maker) to Rust, through the app's Rust part (harness/native).
+printers (rust/printers), designs, templates and the Library (rust/designs, rust/shelf), shapes (rust/shape, called by maker/measure.py and maker/shape.py themselves) and the person's keys and Meshy (rust/maker) to Rust, through the app's Rust part (harness/native).
 
 It is all or nothing for a running program: two copies of SQLite in one program can undo each other's file locks, so
 nothing here falls back to Python halfway. STUDIO3D_RUST=0 or STUDIO3D_NATIVE=0 keeps everything in Python."""
@@ -46,9 +46,11 @@ def ask(name: str, given: dict):
     return json.loads(answer)
 
 
-def either(fn, area: str | None = None):
-    """The Rust function of the same name when it is there, else this one. area: what comes before its name, when that isn't the module."""
+def either(fn, area: str | None = None, also=None, python_too: bool = False):
+    """The Rust function of the same name when it is there, else this one. area: what comes before its name, when that isn't the module.
+    also: gives more to send along. python_too: null from Rust means that only Python can do this one, and ``fn`` runs after all."""
     name, takes = f"{area or fn.__module__.rpartition('.')[2]}.{fn.__name__}", inspect.signature(fn)
+    in_tuple = str(takes.return_annotation).startswith("tuple")           # JSON has only lists
 
     @functools.wraps(fn)
     def run(*a, **k):
@@ -56,6 +58,18 @@ def either(fn, area: str | None = None):
             return fn(*a, **k)
         given = takes.bind(*a, **k)
         given.apply_defaults()
-        return ask(name, given.arguments)
+        said = ask(name, {**given.arguments, **(also() if also else {})})
+        if said is None and python_too:
+            return fn(*a, **k)
+        return tuple(said) if in_tuple and said is not None else said
     run.python = fn
     return run
+
+
+def me() -> dict:
+    """The person something is for, or null for the first account."""
+    from .app.people import person
+    return {"me": person.get()}
+
+
+mine = functools.partial(either, also=me)            # for what depends on who asks

@@ -5,6 +5,7 @@ the app's form, the command line and the MCP server, so a tool is written once.
 """
 from __future__ import annotations
 
+import functools
 import json
 import math
 import os
@@ -192,11 +193,13 @@ def every() -> dict[str, Tool]:
     return {**TOOLS, **templates.tools()}
 
 
+@rust.mine
 def catalog() -> dict:
     return {"groups": [{"id": k, "name": v} for k, v in GROUPS.items()],
             "tools": [t.public() for t in every().values()]}
 
 
+@rust.mine
 def find(query: str = "", group: str | None = None) -> list[dict]:
     """Best matches first. An empty query lists everything."""
     q = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if w not in
@@ -355,6 +358,7 @@ def _rows(boxes: dict, row_w: float, gap: float) -> tuple[dict, tuple]:
     return {k: (m[0] - span[0] / 2, m[1] - span[1] / 2, m[2]) for k, m in move.items()}, span
 
 
+@functools.partial(rust.mine, python_too=True)              # a chat's script
 def make(tool_id: str, params: dict | None = None, out: str = "output/tools", name: str | None = None,
          change: str | None = None, look: bool = False) -> dict:
     """Build a design and write its files. ``change`` names an earlier design in ``out`` to adjust. ``look`` is for a screen
@@ -459,6 +463,7 @@ def picture_path(tool_id: str) -> str:
     return os.path.join(os.path.dirname(__file__), "data", "pictures", f"{tool_id}.webp")
 
 
+@rust.either
 def hand_over(folder: str, uploads: str) -> str:
     """Copy a design to the app's print screen. One that fills its own plate in several colors goes as a 3MF, which keeps them."""
     with open(os.path.join(folder, "design.json"), encoding="utf-8") as f:
