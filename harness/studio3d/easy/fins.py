@@ -99,7 +99,8 @@ def _mesh(made) -> trimesh.Trimesh:
     return trimesh.Trimesh(np.array(made[0], float), np.array(made[1], np.int64), process=False)
 
 
-def _at() -> tuple:
+def places() -> tuple:
+    """Node, the engine that draws fins, and what it calls our settings."""
     return shutil.which("node"), ENGINE, NAMES
 
 
@@ -158,7 +159,7 @@ def draw(part: str, lines: list, layer: float, material: str, choices: dict | No
     if not shutil.which("node"):
         raise ValueError("placing fins by hand needs Node on the computer that runs this app")
     if rust.on() and native.has("fins_draw"):
-        return json.loads(native.module().fins_draw(os.path.abspath(part), [tuple(map(tuple, x)) for x in lines], layer, material, json.dumps(choices or {}), _at()))
+        return json.loads(native.module().fins_draw(os.path.abspath(part), [tuple(map(tuple, x)) for x in lines], layer, material, json.dumps(choices or {}), places()))
     o = {"layerHeight": layer, "gap": float(c["fin_gap"]), "tines": c.get("fin_teeth") != "0", "bottomAnchors": c.get("fin_foot_lines") == "1",
          "tineDensity": float(c.get("fin_grip", "0").rstrip("%")) / 100, "plateOnly": c.get("fin_plate_only") == "1"}
     for key, name in (("fin_side_gap", "sideClearance"), ("fin_foot_gap", "bottomGap")):
@@ -204,7 +205,7 @@ def best_fins(mesh: trimesh.Trimesh, layer: float = 0.2, material: str = "PLA", 
     if abs(float(mesh.bounds[0][2])) > 0.01:
         raise ValueError("put the model on the bed (z = 0) before adding fins")
     try:
-        got = _rust("fins_best", mesh, layer, material, json.dumps(choices), _at())
+        got = _rust("fins_best", mesh, layer, material, json.dumps(choices), places())
     except RuntimeError:                            # the engine stopped or took too long
         return add_fins(mesh, spec)
     if got:

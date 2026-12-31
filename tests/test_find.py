@@ -416,6 +416,12 @@ def test_the_home_network_is_out_of_reach(ip, ok, monkeypatch):
             link._addresses("x.org")
 
 
+def test_a_private_address_in_brackets_is_called_private(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_RUST", "0")
+    with pytest.raises(ValueError, match="private network"):
+        link.fetch("https://[::1]/a.stl", str(tmp_path))
+
+
 def test_the_page_someone_came_from_is_kept_as_credit(tmp_path):
     p = api.Place(str(tmp_path))
     card = api.add(p, "part.stl", STL)

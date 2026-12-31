@@ -191,13 +191,17 @@ tickets with their approval (`tickets.rs`) are there too; `easy/printer.py` call
 **Getting a model ready to print** (`rust/ready`) moves over one part at a time. There now: reading, moving and writing a 3MF in several colors
 (`plate.rs`, for `easy/colors.py`), colors and the tower's free spot (`colors.rs`), recent downloads (`sources.rs`), the print direction (`strength.rs`, with the
 smallest box in `hull.rs` and the tight skin in `wrap.rs`, which is our own because others need memory for the square of a round edge), and running Bambu Studio and reading what it made (`slice.rs`; `program.rs` stops it when the app is gone), and
-the model check (`solid.rs`, for `validate.validate`; `heal` is still Python). `colors.Plate` is the Rust one
+the model check (`solid.rs`, for `validate.validate`), opening model files (`open.rs`). `colors.Plate` is the Rust one
 when it is built. A file is written by changing only the places and paint in its text, so everything else stays as it came.
 The direction uses each flat's exact angle, so a long part lies flat on the plate. A round shape has many equal sides, and the two versions may
 pick another one of them.
 Bambu Studio's own print time differs by a few seconds from one run to the next, so compare settings, places and grams.
 The check mends better than Python: it closes a hole with four corners the way that doesn't fold, and one wrong face doesn't turn its whole piece.
 `tests/test_ready_match.py` compares both versions on random files (`READY_SEEDS` for more).
+The whole of it is `rust/job`, the twin of `prepare` and `prepare_plate` in `easy/pipeline.py`: the folder and its names (`folder.rs`), one color
+(`single.rs`), several colors (`colored.rs`) and settings fitted to the part (`tune.rs`). Python hands it what it still looks up itself: what a design asks
+for (`wants`), the person's own rules (`own`) and where the fin engine is. When that engine breaks, the Rust version turns on Bambu's own supports;
+Python draws its older fins. The way a part lies (`pose`) must come out the same in both, or fins a person placed are dropped. `tests/test_job_match.py` compares whole prints.
 
 **The chat's side** (`rust/maker`) has the person's keys, the look at which Claude is newest, and Meshy (`keys.rs`, `meshy.rs`). What counts as paying,
 and waiting for a task, is still in `maker/meshy.py`: `start` and `start_picture` may only be called inside `meshy.paying()`. Nothing is sent twice by itself,

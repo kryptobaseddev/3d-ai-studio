@@ -12,6 +12,7 @@ import numpy as np
 from . import core
 
 _BIG = 800_000_000
+_MOST, _USES = 60_000_000, 100_000          # a small file can use one shape a million times over. rust/ready/src/open.rs has the same
 _ONE = np.eye(4)[:3]
 
 
@@ -103,27 +104,43 @@ def read_3mf(path: str, palette: list | None = None) -> list[dict]:
             def color(n):
                 return palette[n - 1] if 0 < n <= len(palette) else None
 
-            def walk(file, oid, move, top, part, depth=0):
-                ob = model(file)[0][oid]
-                if depth > 8 or (top, part) in modifiers:
-                    return
-                mesh = ob.find("{*}mesh")
-                if mesh is not None:
+            uses, points, faces, shapes = 0, 0, 0, {}
+
+            def shape(file, oid, ob, mesh):
+                """Its corners, triangles, paint and colors, read once however often it is used."""
+                if (file, oid) not in shapes:
                     v = np.array([[float(e.get(a)) for a in "xyz"] for e in mesh.find("{*}vertices")])
                     f, codes, shown = [], [], []
                     pid = ob.get("pid")
-                    base = groups[pid][int(ob.get("pindex") or 0)] if pid in groups else color(extruder.get((top, part)) or extruder.get((top, None)) or 1)
                     for t in mesh.find("{*}triangles"):
                         f.append([int(t.get(a)) for a in ("v1", "v2", "v3")])
                         codes.append((t.get("paint_color") or t.get("mmu_segmentation") or t.get("{http://schemas.slic3r.org/3mf/2017/06}mmu_segmentation") or "").upper())
                         g = t.get("pid", pid)
                         shown.append(groups[g][int(t.get("p1"))] if g in groups and t.get("p1") is not None else None)
-                    if f:
-                        f = np.array(f)
-                        if f.min() < 0 or f.max() >= len(v) or not np.isfinite(v).all():
-                            raise ValueError("bad mesh")
+                    f = np.array(f)
+                    if len(f) and (f.min() < 0 or f.max() >= len(v) or not np.isfinite(v).all()):
+                        raise ValueError("bad mesh")
+                    shapes[file, oid] = v, f, core.short(codes), shown
+                return shapes[file, oid]
+
+            def walk(file, oid, move, top, part, depth=0):
+                nonlocal uses, points, faces
+                uses += 1
+                if uses > _USES:
+                    raise ValueError("that 3MF is too large")
+                ob = model(file)[0][oid]
+                if depth > 8 or (top, part) in modifiers:
+                    return
+                mesh = ob.find("{*}mesh")
+                if mesh is not None:
+                    v, f, paint, shown = shape(file, oid, ob, mesh)
+                    pid = ob.get("pid")
+                    base = groups[pid][int(ob.get("pindex") or 0)] if pid in groups else color(extruder.get((top, part)) or extruder.get((top, None)) or 1)
+                    if len(f):
+                        points, faces = points + len(v), faces + len(f)
+                        if points > _MOST or faces > _MOST:
+                            raise ValueError("that 3MF is too large")
                         v = v @ move[:, :3].T + move[:, 3]
-                        paint = core.short(codes)
                         if np.linalg.det(move[:, :3]) < 0:
                             f, paint = core.turned_over(v, f, paint)
                         yield {"name": called.get((top, part)) or "", "v": v, "f": f, "color": base, "paint": paint, "shown": shown}

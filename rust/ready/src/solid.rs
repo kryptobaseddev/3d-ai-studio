@@ -114,7 +114,7 @@ impl Solid {
     }
 
     /// Corners in the same place become one.
-    fn merge(&mut self) {
+    pub fn merge(&mut self) {
         let mut seen: HashMap<[i64; 3], i64> = HashMap::with_capacity(self.points.len());
         let mut used = vec![false; self.points.len()];
         for i in self.faces.iter().flatten() {

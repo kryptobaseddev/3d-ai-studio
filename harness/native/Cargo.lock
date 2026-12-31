@@ -1860,6 +1860,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio3d-job"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "studio3d-know",
+ "studio3d-prints",
+ "studio3d-ready",
+ "studio3d-settings",
+ "studio3d-shape",
+ "studio3d-spools",
+ "studio3d-tools",
+ "zip 9.10.1",
+]
+
+[[package]]
 name = "studio3d-know"
 version = "0.1.0"
 dependencies = [
@@ -1888,6 +1906,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "studio3d-find",
+ "studio3d-job",
  "studio3d-know",
  "studio3d-maker",
  "studio3d-printers",

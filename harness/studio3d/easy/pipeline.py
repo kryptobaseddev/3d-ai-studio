@@ -14,7 +14,7 @@ from urllib.parse import quote
 import numpy as np
 import trimesh
 
-from .. import journal, keep, know, native, opened, origin
+from .. import journal, keep, know, native, opened, origin, rust
 from ..rust import either
 from ..spec import slugify
 from ..opened import mended
@@ -103,6 +103,23 @@ def _free_slug(out: str, slug: str, path: str) -> str:
     raise ValueError("too many prints with that name")
 
 
+def _in_rust(name: str, asked: dict) -> dict | None:
+    """The same job done by rust/job, or None when this file has to do it."""
+    if not (rust.on() and native.has("fins_best") and shutil.which("node")):
+        return None
+    path, pull = asked["path"], asked.get("pull")
+    wants = ((designed_for(origin.of(path), None) or {}).get("process") or {})
+    node, script, names = finning.places()
+    got = rust.ask(name, {**asked, "path": os.path.abspath(path), "out": os.path.abspath(asked["out"]), "wants": wants, "own": know.own(),
+                          "pull": None if pull is None else [float(x) for x in pull], "node": node, "script": script, "names": names})
+    if got["log"]:
+        code, said = got["log"]
+        journal.note(code, **{k: rust.error(v, "") if k == "error" else v for k, v in said.items()})
+    if "plan" not in got:
+        raise rust.error(got["kind"], got["why"])
+    return got["plan"]
+
+
 def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = "everyday",
             pull=None, fins: bool = True, orient: bool = True, out: str = "output/easy",
             name: str | None = None, do_slice: bool = True,
@@ -114,6 +131,8 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     `own_fins` are lines a person placed (fins.lines_of); left out, a job made again keeps the ones it had.
     A 3MF with several colors is printed in them, unless `one_color`; see prepare_plate.
     Settings are fitted to the model (know.tune), except the rules in `skip`; left out, a job made again keeps its own."""
+    if plan := _in_rust("pipeline.prepare", dict(locals())):
+        return plan
     if saved:                                             # settings kept under a name; anything given here goes on top
         from . import options
         kept = options.recall(saved)
@@ -293,6 +312,8 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
     """Get a colored 3MF ready: the parts stay as they lie, each color with its own filament. Nothing is sent to a printer here.
     `filaments`, in the order the file numbers them: [{color, material, filament: "SUNLU PETG" or None, slot: [unit, slot] or None}].
     `arrange` puts everything, as one group, in the middle of the plate; without it 0, 0 is the front left corner."""
+    if plan := _in_rust("pipeline.prepare_plate", dict(locals())):
+        return plan
     if not into:
         changes = designed_for(origin.of(path), changes)
     p, plate = settings.printer(printer), colors.Plate(path)

@@ -6,6 +6,7 @@ use crate::{
     photo::{Mix, Photo},
     space::{V, cross, dot, len, sub, times},
 };
+use rayon::prelude::*;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -302,6 +303,55 @@ pub fn picture(items: &[Item], width: usize, view: (f64, f64)) -> Said<Vec<u8>> 
     photo
         .resized(to_w, to_h, [0.0, 0.0, w as f64, h as f64], Mix::Lanczos)
         .png()
+}
+
+/// One shape in one color on white, as a PNG: the small picture of a print.
+pub fn preview(points: &[V], faces: &[[i64; 3]], width: usize) -> Said<Vec<u8>> {
+    const LIGHT: V = [0.35, -0.55, 0.76];
+    let ((sa, ca), (se, ce)) = ((-55f64).to_radians().sin_cos(), 24f64.to_radians().sin_cos());
+    let (toward, right) = ([ce * ca, ce * sa, se], [-sa, ca, 0.0]);
+    let up = cross(toward, right);
+    let seen: Vec<V> = points
+        .iter()
+        .map(|p| [dot(*p, right), dot(*p, up), dot(*p, toward)])
+        .collect();
+    let first = *seen.first().ok_or("there is nothing to draw")?;
+    let (lo, hi) = seen.iter().fold((first, first), |(a, b), p| {
+        ([0, 1, 2].map(|k| a[k].min(p[k])), [0, 1, 2].map(|k| b[k].max(p[k])))
+    });
+    let (wide, edge) = (width as f64, 0.06 * width as f64);
+    let k = 0.88 * wide / (hi[0] - lo[0]).max(hi[1] - lo[1]).max(1e-9);
+    let [w, h] = [0, 1].map(|i| (((hi[i] - lo[i]) * k).ceil() + edge * 2.0) as usize);
+    let mut canvas = Canvas::new(w, h, 255);
+    for f in faces {
+        let n = faces_of(f.map(|i| points[i as usize]));
+        if dot(n, toward) > 0.0 {
+            // pixel middles are half a pixel in
+            let at = f
+                .map(|i| seen[i as usize])
+                .map(|p| [(p[0] - lo[0]) * k + edge - 0.5, (p[1] - lo[1]) * k + edge - 0.5, p[2]]);
+            canvas.triangle(at, 0.35 + 0.65 * dot(n, LIGHT).clamp(0.0, 1.0), [255.0, 107.0, 53.0]);
+        }
+    }
+    let dots = calm(&canvas.rgb, w, h);
+    Photo { wide: w, high: h, dots }.png()
+}
+
+/// Each dot becomes the middle one of the 25 around it, which takes stray dots away and keeps edges.
+fn calm(rgb: &[u8], w: usize, h: usize) -> Vec<[u8; 4]> {
+    let dots = rgb.as_chunks::<3>().0;
+    let row = |y: usize| {
+        (0..w).map(move |x| {
+            let mut near = [[0u8; 25]; 3];
+            for (i, (dy, dx)) in (0..5).flat_map(|a| (0..5).map(move |b| (a, b))).enumerate() {
+                let d = dots[(y + dy).saturating_sub(2).min(h - 1) * w + (x + dx).saturating_sub(2).min(w - 1)];
+                (0..3).for_each(|c| near[c][i] = d[c]);
+            }
+            let [r, g, b] = near.map(|mut all| *all.select_nth_unstable(12).1);
+            [r, g, b, 255]
+        })
+    };
+    (0..h).into_par_iter().flat_map_iter(row).collect()
 }
 
 /// "The big lid!" to "the-big-lid".
