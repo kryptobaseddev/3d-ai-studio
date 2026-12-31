@@ -1,5 +1,7 @@
 # akb-core as a home for print-setting knowledge
 
+**Update, December 31, 2026: the project's owner decided to use AKB.** That replaces the recommendation below. The findings stay as the list of what has to be solved. Retested the same day with 0.16.0: a shipped set and a person's own entries in separate spaces open without a clash, also when both describe the same thing under different names. But `ask` then returned both, the shipped one first, so whatever reads them must let the person's own entry win.
+
 **Recommendation: (c), do not use it now.** Keep the rules as text files in Git, check them with our own build script, and ship plain JSON. Runner-up: (a), authoring only.
 
 We tested `@cleocode/akb-core` 0.16.0 from npm on Node 22.23.2 and an Apple silicon Mac. The rest comes from its docs and source.
