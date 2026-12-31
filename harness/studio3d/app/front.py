@@ -12,7 +12,7 @@ import threading
 import time
 import urllib.request
 
-from .. import rust
+from .. import journal, rust
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -62,6 +62,7 @@ class Front:
             rest = min(5.0, rest + 0.5) if time.monotonic() - began < 30 else 0.0       # don't spin if it can't run
             if self._closed.wait(rest):
                 return
+            journal.note("engine.stopped", exit=code)
             print(f"the Rust engine stopped ({code}); starting it again", file=sys.stderr)
             with self._lock:
                 if self._closed.is_set():
@@ -83,11 +84,13 @@ def start(python_port: int, secret: str, app=None) -> Front | None:
     try:
         f = Front(exe, python_port, secret, app)
     except OSError as e:
+        journal.note("engine.fallback", why="did not start", error=e)
         print(f"the Rust engine did not start ({e}); using Python alone", file=sys.stderr)
         return None
     if f.ready():
         f.watch()
         return f
     f.close()
+    journal.note("engine.fallback", why="did not answer")
     print("the Rust engine did not answer; using Python alone", file=sys.stderr)
     return None

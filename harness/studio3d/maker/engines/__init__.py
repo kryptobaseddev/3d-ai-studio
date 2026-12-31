@@ -24,7 +24,7 @@ import threading
 import urllib.request
 
 from ...profiles import config_dir
-from ... import helper, sandbox
+from ... import helper, journal, sandbox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCULTA = "0.6.0"
@@ -145,6 +145,7 @@ def _fetch_blender() -> None:
                     [tool, "pip", "install", "--python", _python(), "--require-hashes", "--only-binary", ":all:", "-r", os.path.join(HERE, wants)]):
             r = helper.run(cmd, env=env, capture_output=True, text=True, errors="replace", timeout=3600)
             if r.returncode:
+                journal.note("models.blender", exit=r.returncode)
                 print(r.stderr[-3000:], file=sys.stderr)
                 raise RuntimeError(_why(r.stderr))
         _say("Trying it out")

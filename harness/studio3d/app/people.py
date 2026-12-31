@@ -14,6 +14,8 @@ import os
 import re
 import shutil
 
+from .. import journal
+
 MAIN = "main"
 NOBODY = "nobody"                    # a private call that touches nobody's things. It gets a desk with no folder at all
 RIGHTS = ("admin", "prints", "chat", "credits")
@@ -52,6 +54,7 @@ def forget(out: str, home: str) -> None:
 
 def enter(app) -> None:
     """Make this thread work for this person, so it sees their library. Threads started later need copy_context()."""
+    journal.home.set(None if app.home == NOBODY else app.home)
     if app.home == NOBODY or not app.user:
         person.set((NOBODY, "") if app.home != MAIN else None)
         return

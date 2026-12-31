@@ -14,7 +14,7 @@ import threading
 import time
 
 from . import store
-from .. import notices
+from .. import journal, notices
 from ..rust import either
 
 BUSY = {"RUNNING", "PAUSE", "PREPARE", "SLICING"}
@@ -114,11 +114,37 @@ def slot_key(f: dict) -> str:
     return f"ext:{f['unit']}" if f["unit"] in range(247, 256) else f"{f['unit']}:{f['slot']}"
 
 
+_was: dict[str, dict] = {}                  # what each printer said the last time, for the activity log
+
+
+def _log(name: str, raw: dict, now: dict, new: str | None) -> None:
+    """What notices.look doesn't tell: problems that come and go, pauses, and how much a printer says about a print."""
+    was = _was.setdefault(name, {"problems": {}, "state": "", "layer": None, "minutes": None})
+    problems = {p["code"]: p["level"] for p in now["problems"] if p["code"] not in notices.CANCELED}
+    for code in problems.keys() - was["problems"].keys():
+        journal.note("printer.problem", printer=name, problem=code, level=problems[code])
+    for code in was["problems"].keys() - problems.keys():
+        journal.note("printer.cleared", printer=name, problem=code)
+    if now["state"] == "PAUSE" and was["state"] != "PAUSE":
+        journal.note("prints.paused", printer=name)
+    if new == "prints.started":
+        was.update(layer=None, minutes=None)
+    if new:
+        zones = [z for u in (raw.get("ams") or {}).get("ams") or [] for z in u.get("zone_info") or [u]]
+        journal.note("prints.report", printer=name, when="start" if new == "prints.started" else "end", last_layer=was["layer"], last_minutes_left=was["minutes"],
+                     **{k: raw.get(v) is not None for k, v in (("layer", "layer_num"), ("layers", "total_layer_num"), ("minutes_left", "mc_remaining_time"), ("percent", "mc_percent"))},
+                     **{k: any(z.get(v) is not None for z in zones) for k, v in (("humidity", "humidity_raw"), ("drying", "dry_time"))})
+    if now["state"] in BUSY:
+        was.update({k: now[v] for k, v in (("layer", "layer"), ("minutes", "minutes_left")) if now.get(v) is not None})
+    was.update(problems=problems, state=now["state"])
+
+
 def look(name: str, link) -> None:
     raw, now = copy.deepcopy(link.raw), link.summary()
     try:
-        notices.look(name, now)
+        _log(name, raw, now, notices.look(name, now))
     except Exception as e:                      # telling a phone must not stop the counting
+        journal.note("notifications.missed", printer=name, error=e)
         print(f"notices for {name}: {type(e).__name__}: {e}", file=sys.stderr)
     observe(name, raw, [slot_key(f) for f in now["filaments"] if f.get("active")])
     try:
@@ -133,17 +159,21 @@ def _follow(name: str, connect, stop: threading.Event) -> None:
         try:
             link = connect(name)
             wait = 60
+            journal.note("printer.connected", printer=name)
             while link.online and not stop.is_set():
                 now = link.wait_change(seen)
                 if now != seen:
                     seen = now
                     look(name, link)
                     stop.wait(10)               # reports come every second; this is often enough
-        except (RuntimeError, OSError):         # switched off or out of reach
-            pass
+            if not stop.is_set():
+                journal.note("printer.lost", printer=name)
+        except (RuntimeError, OSError) as e:    # switched off or out of reach
+            journal.note("printer.lost", printer=name, error=e)
         except ValueError:
             return                              # no longer a saved printer
         except Exception as e:
+            journal.note("filament.unfollowed", printer=name, error=e)
             print(f"spool tracking for {name}: {type(e).__name__}: {e}", file=sys.stderr)
         stop.wait(wait)
         wait, seen = min(wait * 2, 600), -1

@@ -1,6 +1,7 @@
 import { createCipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes, sign } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { report } from "./engine.server";
 import { configDir } from "./env.server";
 
 /** Web Push, the browsers' own standard: RFC 8291 locks the message so only that device can read it, RFC 8292 says who sends it. */
@@ -13,6 +14,7 @@ export interface Device { endpoint: string; p256dh: string; auth: string }
 
 /** Only the browsers' own services. The address comes from a browser, and this server must not be sent to just anywhere with it. */
 const SERVICES = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
+const service = (d: Device) => { const h = new URL(d.endpoint).hostname; return h.endsWith("apple.com") ? "Apple" : h.endsWith("googleapis.com") ? "Google" : h.endsWith("mozilla.com") ? "Mozilla" : "Microsoft"; };
 const fake = () => process.env.STUDIO3D_PUSH_TEST;                 // tests only: where everything goes instead
 export function deviceOk(d: Device) {
   try {
@@ -72,9 +74,11 @@ export async function push(d: Device, message: object): Promise<"sent" | "gone" 
     });
     if (r.ok) { await r.body?.cancel(); return "sent"; }
     if (r.status === 404 || r.status === 410) return "gone";
+    report("notifications.refused", { service: service(d), status: r.status });
     console.error(`${new URL(d.endpoint).host} refused a notification: ${r.status} ${(await r.text()).slice(0, 200)}`);
     return r.status === 429 || r.status >= 500 ? "later" : "refused";
   } catch (e) {
+    report("notifications.unsent", { service: service(d), error: (e as Error).name });
     console.error(`a notification could not be sent: ${(e as Error).message}`);
     return "later";
   }
