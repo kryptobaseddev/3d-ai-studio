@@ -354,6 +354,12 @@ def make_holder(p):
     return Build([Part("model", out, p.base_color)], notes, warn)
 
 
+def _highest(v):
+    """The highest corner; of equals, the one furthest left and then to the front."""
+    q = np.round(v, 3)
+    return v[np.lexsort((q[:, 1], q[:, 0], -q[:, 2]))[0]]
+
+
 @tool("mold", "Mold maker", "change", "A two-part mold around your model for casting soap, wax, plaster or silicone.",
       [MODEL, pick("style", "Type", "two", [("two", "Two halves with a pour hole"), ("open", "Open tray for flat-backed models")]), num("tall", "Resize to this height first", 0, 0, 300, help="0 keeps the size."), num("wall", "Mold wall", 8, 3, 30), num("pour", "Pour hole width", 10, 3, 60, show_if={"style": ["two"]}), num("fit", "Key gap", .3, .1, 1, step=.05, advanced=True), BASE],
       "cast silicone soap candle wax plaster resin concrete", ("Mold Maker",))
@@ -373,10 +379,12 @@ def mold(p):
     top = H + w
     # start the pour hole at the highest point of the model
     v = S.to_trimesh(s).vertices
-    tip = v[np.argmax(v[:, 2])]
+    tip = _highest(v)
     block -= join(S.cyl(p.pour, w + 3, z=H - 2), S.cyl(p.pour, w * .7, p.pour * 2, z=top - w * .7 + .01)).translate((tip[0], 0, 0))
-    vent = v[np.argmin(np.where(v[:, 2] > H * .6, np.where(np.abs(v[:, 0] - tip[0]) > p.pour * 1.5, -v[:, 2], 0), 0))]
-    block -= S.cyl(2, H + 2 * w, z=float(vent[2]) - .5).translate((vent[0], 0, 0)) if abs(vent[0] - tip[0]) > p.pour * 1.5 else M()
+    away = v[(v[:, 2] > H * .6) & (np.abs(v[:, 0] - tip[0]) > p.pour * 1.5)]
+    if len(away):
+        vent = _highest(away)
+        block -= S.cyl(2, H + 2 * w, z=float(vent[2]) - .5).translate((vent[0], 0, 0))
     front, back = block.trim_by_plane((0, -1, 0), 0), block.trim_by_plane((0, 1, 0), 0)
     r = min(w * .45, 5)
     for x in (-1, 1):
@@ -435,6 +443,9 @@ def flat_base(p):
     return Build(parts, notes)
 
 
+TOO_THIN = "the model is too thin for a joint there; make it bigger or change the number of joints"
+
+
 @tool("make_flexi", "Make it flexible", "change", "Cuts joints into a long, flat-bottomed model so it wiggles.",
       [MODEL, whole("joints", "Joints", 4, 1, 24), num("gap", "Joint gap", .45, .25, .9, step=.05), pick("along", "Joints go along the", "long", [("long", "Longest way"), ("x", "Left to right"), ("y", "Front to back")]), num("size", "Resize to this length", 0, 0, 320, help="0 keeps the size."), BASE],
       "articulated wiggle print in place dragon snake cut", ("Flexi Cutter",))
@@ -448,13 +459,16 @@ def make_flexi(p):
     if p.size:
         k = p.size / S.size(s)[0]
         s = s.scale((k, k, k))
-    s = S.center(s.trim_by_plane((0, 0, 1), .3))
+    s = s.trim_by_plane((0, 0, 1), .3)
+    if s.is_empty():
+        raise ValueError(TOO_THIN)
+    s = S.center(s)
     b = s.bounding_box()
     # joints need height to work in, so size them from the lowest place they land
     xs = np.linspace(b[0], b[3], p.joints + 2)[1:-1]
     low = min((q.bounding_box()[5] if not (q := s ^ S.box(3, 9999, 9999).translate((x, 0, 0))).is_empty() else 0) for x in xs)
     if low < 6:
-        raise ValueError("the model is too thin for a joint there; make it bigger or change the number of joints")
+        raise ValueError(TOO_THIN)
     parts, n2, warn = _segmented(s, p, b[0], b[3], keep=s, height=low)
     return Build(parts, notes + n2, warn)
 
@@ -589,7 +603,7 @@ def read_painted(path: str) -> list:
                     if f:
                         out.append((v, np.array(f), np.array(c)))
     except (zipfile.BadZipFile, etree.XMLSyntaxError, KeyError, IndexError, TypeError) as e:
-        raise ValueError(f"that 3MF could not be read ({type(e).__name__})") from None
+        raise ValueError("that 3MF could not be read") from None
     if not out:
         raise ValueError("there are no models in that 3MF")
     return out

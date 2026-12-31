@@ -60,7 +60,7 @@ def dice(p):
             on = np.isclose(v @ d, o, atol=1e-3)
             corners = v[on] * k
             cen = corners.mean(0)
-            up = corners[np.argmax(np.linalg.norm(corners - cen, axis=1))] - cen
+            up = corners[_largest(np.linalg.norm(corners - cen, axis=1))] - cen
             up /= np.linalg.norm(up)
             if n == 6:
                 up = np.eye(3)[(np.argmax(np.abs(d)) + 1) % 3]
@@ -80,12 +80,18 @@ def dice(p):
             t = S.text(s, edge * (.95 if n in (6, 8, 12) else .8), p.font, max_w=edge * 1.45, max_h=edge * 1.3)
             inks.append(ext(t, 1.2, -.6).transform(m))
         ink = join(inks) ^ blank
-        down = -np.array(dirs[int(np.argmin([d[2] for d in dirs]))])
+        down = -np.array(dirs[_largest([-d[2] for d in dirs])])
         # sit the die on a face
         rot = _turn(-down, np.array([0, 0, -1.0]))
         nm = f"{n}-sided die"
         parts += [Part(nm, (blank - ink).transform(rot), p.base_color, nm), Part(f"numbers {n}", ink.transform(rot), p.ink_color, nm)]
     return Build(parts, ["The face on the plate needs a clean first layer to show its number.", "Use 100% infill for fairer rolls. Printed dice are fun but not casino fair."])
+
+
+def _largest(v) -> int:
+    """The first of the largest. Many are as good as equal, and a rounding must not decide."""
+    v = np.asarray(v)
+    return int(np.argmax(v > v.max() - 1e-6))
 
 
 def _edges(c, cen, d):

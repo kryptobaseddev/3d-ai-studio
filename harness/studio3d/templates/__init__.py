@@ -149,7 +149,7 @@ def as_tool(d: dict, where: str):
             params.append(core.replace(q, **new, filled=True))
 
         def fn(p):
-            return base.fn(core.Settings({**p, **{k: v for k, v in saved.items() if not p.get(k)}}))
+            return core.run(base, {**p, **{k: v for k, v in saved.items() if not p.get(k)}})
         makes, free = base.makes, base.free
     return core.Tool(d["id"], d["name"], d["group"], d.get("blurb", ""), params, fn, d.get("keywords", ""), (), makes, free)
 
