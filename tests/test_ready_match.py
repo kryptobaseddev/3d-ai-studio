@@ -2,11 +2,15 @@
 import json
 import os
 import random
+import subprocess
+import sys
+import tempfile
 import time
 import zipfile
 
 import numpy as np
 import pytest
+import trimesh
 
 from studio3d import native, rust
 from studio3d.easy import colors, sources
@@ -232,6 +236,28 @@ def test_the_print_direction(both):
             m.apply_transform(t)
             assert np.allclose([*(m.bounds.mean(0)[:2]), m.bounds[0][2]], 0, atol=1e-6)
     assert off <= tried * .05
+
+
+def test_very_detailed_round_shapes(both):
+    """Thousands of small faces used to take minutes, or gigabytes when they lie around one flat."""
+    from studio3d.easy import strength
+    egg = trimesh.creation.icosphere(subdivisions=5, radius=10)
+    egg.apply_scale([1, 1.2, 2.6])
+    a, b = both(lambda: strength.choose(egg.copy())["pull"])
+    assert abs(np.dot(a[1], b[1])) > .99
+    rod = trimesh.creation.cylinder(radius=8, height=120, sections=20_000)
+    code = """if 1:
+        import resource, sys, trimesh
+        from studio3d.easy import strength
+        m = trimesh.load(sys.argv[1])
+        resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
+        c = strength.choose(m)
+        assert abs(c["pull"][2]) > .999 and c["pull_source"] == "guessed from the shape", c
+        """
+    with tempfile.TemporaryDirectory() as d:
+        rod.export(d + "/rod.ply")
+        r = subprocess.run([sys.executable, "-c", code, d + "/rod.ply"], capture_output=True, text=True, timeout=120, env={**os.environ, "STUDIO3D_RUST": "1"})
+    assert r.returncode == 0, r.stderr[-800:]
 
 
 def test_flat_and_empty_shapes_are_no_trouble(monkeypatch):

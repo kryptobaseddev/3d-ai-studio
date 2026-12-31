@@ -1754,6 +1754,7 @@ dependencies = [
  "parry3d-f64",
  "rayon",
  "regex",
+ "robust",
  "roxmltree",
  "serde_json",
  "studio3d-settings",

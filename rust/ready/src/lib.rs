@@ -8,6 +8,7 @@ pub mod slice;
 pub mod solid;
 mod sources;
 pub mod strength;
+pub mod wrap;
 
 use serde_json::{Value, json};
 use std::path::Path;
