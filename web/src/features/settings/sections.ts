@@ -4,9 +4,9 @@ import { Bell, Desktop, HardDrives, Lifebuoy, PlugsConnected, Sparkle, User, Use
 export const SECTIONS = [
   { id: "account", title: "Account", holds: "Password, two-step", icon: User },
   { id: "notifications", title: "Notifications", holds: "What you hear, and when", icon: Bell },
-  { id: "devices", title: "Devices", holds: "Phones and sign-ins", icon: Desktop },
+  { id: "devices", title: "Devices", holds: "Add a phone, install", icon: Desktop },
   { id: "ai", title: "AI and tools", holds: "Claude, Meshy, memory", icon: Sparkle },
-  { id: "connections", title: "Connections", holds: "Agents and apps (MCP)", icon: PlugsConnected },
+  { id: "connections", title: "Connections", holds: "Agents (MCP), sign-ins", icon: PlugsConnected },
   { id: "people", title: "People", holds: "Who can do what", icon: UsersThree, admin: true },
   { id: "system", title: "System", holds: "Updates, backups", icon: HardDrives },
   { id: "help", title: "Help", holds: "Activity, what's new", icon: Lifebuoy },

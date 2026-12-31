@@ -9,7 +9,7 @@ import sys
 import time
 from urllib.parse import unquote
 
-from ... import journal, notices, origin, rust
+from ... import journal, know, notices, origin, rust
 from ...easy import about, brands, fins, pipeline, printer, settings, sources
 from .. import work
 from ..agents import Call, picture, words
@@ -183,7 +183,48 @@ def _make_ready(app, d: dict) -> dict:
     with work.holding(app.lock):
         return pipeline.prepare(path, d["printer"], d["material"], d["goal"], pull=d.get("pull"),
                                 fins=bool(d.get("fins", True)), out=app.out, brand=d.get("brand"),
-                                changes=d.get("changes"), saved=d.get("saved"), into=into, own_fins=d.get("own_fins"), one_color=bool(d.get("one_color")))
+                                changes=d.get("changes"), saved=d.get("saved"), into=into, own_fins=d.get("own_fins"), one_color=bool(d.get("one_color")), skip=_skip(d.get("skip")))
+
+
+def _skip(v) -> list | None:
+    if v is None:
+        return None
+    if not isinstance(v, list) or len(v) > 100 or not all(isinstance(x, str) for x in v):
+        raise ValueError("skip is a list of rule names")
+    return v
+
+
+def tune(app, d: dict) -> dict:
+    """Turn one of the settings picked for a print off or back on, or take up an idea. Makes the print again, with everything else as it was."""
+    plan, rule = _plan(app, d["job"]), d["rule"]
+    a, advice = plan.get("asked") or {}, plan.get("advice") or {}
+    skip, changes = list(a.get("skip") or []), {k: dict(v) for k, v in (plan.get("changes") or {}).items()}
+    idea = next((x for x in advice.get("ideas") or [] if x["id"] == rule), None)
+    if rule != know.ALL and not idea and not any(x["id"] == rule for x in [*advice.get("used", []), *advice.get("off", [])]):
+        raise ValueError("this print has no such advice")
+    if d.get("on") is False:
+        skip = [*skip, *([] if rule in skip else [rule])]
+    elif idea:
+        for kind, new in idea["set"].items():
+            changes[kind] = {**changes.get(kind, {}), **new}
+    else:
+        skip = [x for x in skip if x != rule]
+    path = pipeline.source_of(app.job_dir(d["job"]), app.uploads)
+    with work.holding(app.lock):
+        if a.get("filaments"):
+            return pipeline.prepare_plate(path, a["filaments"], plan["printer"], plan["goal"], app.out, into=d["job"], changes=changes, arrange=bool(a.get("arrange")), skip=skip)
+        return pipeline.prepare(path, plan["printer"], plan["material"], plan["goal"], pull=a.get("pull"), fins=a.get("fins", True), out=app.out, brand=a.get("brand"),
+                                orient=a.get("orient", True), changes=changes, into=d["job"], one_color=True, skip=skip)
+
+
+def _tune(req: Request) -> dict:
+    d = req.json()
+    return work.do(req.app, d.pop("work", None), d, _again)
+
+
+def _again(app, d: dict) -> dict:
+    """Work that was cut off is taken up by what it asked for."""
+    return tune(app, d) if "rule" in d else _make_ready(app, d)
 
 
 def _try_fins(app, d: dict) -> dict:
@@ -280,7 +321,7 @@ def _t_overview(call: Call) -> dict:
 
 def _t_prepare(call: Call, printer: str, material: str, file: str | None = None, project: str | None = None, goal: str = "everyday",
                brand: str | None = None, pull: list | None = None, fins: bool = True, changes: dict | None = None, saved: str | None = None, name: str | None = None,
-               filaments: list | None = None) -> list:
+               filaments: list | None = None, skip: list | None = None) -> list:
     if (file is None) == (project is None):
         raise ValueError("give either file or project")
     if project:
@@ -291,16 +332,16 @@ def _t_prepare(call: Call, printer: str, material: str, file: str | None = None,
         file = call.file(file)
     with call.app.lock:
         if filaments:
-            plan = pipeline.prepare_plate(file, filaments, printer, goal, call.app.out, name, changes=changes, arrange=True)
+            plan = pipeline.prepare_plate(file, filaments, printer, goal, call.app.out, name, changes=changes, arrange=True, skip=skip)
             return _show(call, plan)
-        plan = pipeline.prepare(file, printer, material, goal, pull=pull, fins=fins, out=call.app.out, brand=brand, changes=changes, saved=saved, name=name)
+        plan = pipeline.prepare(file, printer, material, goal, pull=pull, fins=fins, out=call.app.out, brand=brand, changes=changes, saved=saved, name=name, skip=skip)
     return _show(call, plan)
 
 
 def _show(call: Call, plan: dict) -> list:
     d = call.app.job_dir(plan["job"])
     files = {k: v for k, v in plan["files"].items() if k != "preview" and os.path.isfile(os.path.join(d, v))}
-    out = {k: v for k, v in plan.items() if k not in ("dir", "files")}
+    out = {k: v for k, v in plan.items() if k not in ("dir", "files", "advice")} | know.brief(plan.get("advice"))
     out["links"] = {k: call.link(os.path.join(d, v), f"{plan['job']}-{v}") for k, v in files.items()}
     out["page"] = call.page(f"/prints/{plan['job']}")
     seen = os.path.join(d, "preview.png")
@@ -365,6 +406,7 @@ FEATURE = Feature("printing", {
     "GET /api/upload": _view,
     "POST /api/prepare": _prepare,
     "GET /api/prepare": lambda r: work.how(r.app.out, r.query.get("work", "")),
+    "POST /api/prints/tune": _tune,
     "POST /api/fins/try": lambda r: _try_fins(r.app, r.json()),
     "POST /api/fins/place": lambda r: _place_fins(r.app, r.json()),
     "POST /api/open": lambda r: pipeline.open_in_studio(r.app.job_dir(r.json()["job"])),
@@ -372,13 +414,13 @@ FEATURE = Feature("printing", {
     "POST /api/print/request": _request,
     "POST /api/print/approve": _approve,
     "POST /api/print/refuse": _refuse,
-}, start=lambda app: work.recover(app, _make_ready), tools=[
+}, start=lambda app: work.recover(app, _again), tools=[
     Tool("overview", "Start here: printers and what they are doing, recent print jobs, what waits for the person's yes, connected "
          "services, and every choice print_prepare takes.", _t_overview, kind="read"),
     Tool("print_prepare", "Get a model ready to print: turns it the strongest low-support way up, adds snap-off support fins, picks "
          "tuned settings and slices it with Bambu Studio if that is installed. Never prints. Give `file`, or the `project` "
          "of a model you built. A 3MF with several colors is printed in them, each from its own slot, with no other app; `colors` and `color_cost` "
-         "say what that takes. If the part carries load, ask which way it is pulled and pass `pull`. Tell the person about "
+         "say what that takes. Settings are also fitted to the shape: `advice` says what was picked and why, and gives ideas to offer. If the part carries load, ask which way it is pulled and pass `pull`. Tell the person about "
          "`notes`, `issues` and `warnings`.", _t_prepare,
          {"file": text("a model's file name in the app"), "project": text("a model project, instead of file"),
           "printer": one_of(sorted(settings.PRINTERS)), "material": one_of(sorted(settings.MATERIALS)),
@@ -386,6 +428,7 @@ FEATURE = Feature("printing", {
           "changes": CHANGES, "saved": text("name of saved settings to use; anything in changes goes on top"),
           "pull": {"type": "array", "items": number(), "minItems": 3, "maxItems": 3, "description": "main force direction on the model as given"},
           "fins": yes("false leaves out the snap-off supports"),
+          "skip": {"type": "array", "items": text(), "description": "ids from advice.used that you don't want; [\"*\"] turns all of that off"},
           "filaments": {"type": "array", "maxItems": 9, "items": {"type": "object", "required": ["color", "material"], "properties": {
               "color": text("like #1b2a4a"), "material": one_of(sorted(settings.MATERIALS)), "filament": text("like brand"),
               "slot": {"type": "array", "items": whole(), "minItems": 2, "maxItems": 2, "description": "unit and slot"}}},
@@ -397,6 +440,8 @@ FEATURE = Feature("printing", {
          {"job": text(), "lines": {"type": "array", "maxItems": fins.MOST_OWN, "items": {"type": "array", "minItems": 2, "maxItems": 2,
                                    "items": {"type": "array", "items": number(), "minItems": 3, "maxItems": 3}}},
           "automatic": yes("false leaves out the automatic fins, so only yours stand"), "only_try": yes()}, ("job", "lines")),
+    Tool("print_tune", "Turn off one of the settings that were picked for a print (`advice`), turn it back on, or take up one of its ideas. Slices it again.",
+         lambda call, **d: _show(call, tune(call.app, d)), {"job": text(), "rule": text("its id. * is all of them"), "on": yes("false turns it off")}, ("job", "rule")),
     Tool("prints_list", "Recent print jobs with their settings, newest first.", _t_jobs,
          {"search": text("words in its name or note"), "limit": whole(minimum=1, maximum=60)}, kind="read"),
     Tool("print_get", "One print job in full, with a picture, what the slicer said, and links to its files.", _t_job,

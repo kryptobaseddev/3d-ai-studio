@@ -7,6 +7,7 @@ import { begins, choices, choose, history, how, KEPT, ownSent, owns, quiet, Said
 import { personWith } from "./people.server";
 import { deviceOk, push, pushKey, type Device } from "./push.server";
 import { refusal, type Person } from "./rights";
+import { everyones, mine as theirOwn } from "./rows.server";
 
 /**
  * Notifications, on the devices people turned them on for. The engine notices what happened (harness/studio3d/notices.py), except for chats and
@@ -21,7 +22,7 @@ const Notice = z.object({
 /** One of the engine's, or one of ours, which has a `user`. */
 type Notice = z.infer<typeof Notice> & { user?: string; chat?: string; session?: string; failed?: boolean; asking?: boolean };
 
-const drop = (db: DatabaseSync, endpoint: string) => void db.prepare("delete from devices where endpoint=?").run(endpoint);
+const drop = (db: DatabaseSync, endpoint: string) => everyones(db, () => void db.prepare("delete from main.devices where endpoint=?").run(endpoint));
 
 const MOST = 20;                 // devices for one person; the oldest goes
 const endpoint = z.string().max(2000);
@@ -49,7 +50,7 @@ export async function notify({ request }: { request: Request }) {
   const asked = Ask.safeParse(await request.json().catch(() => null));
   if (!asked.success) return Response.json({ error: "bad request" }, { status: 400 });
   const d = asked.data;
-  const mine = (at: string) => db.prepare("select * from devices where endpoint=? and user=?").get(at, who.id) as unknown as Row | undefined;
+  const mine = (at: string) => theirOwn(db, who.id, () => db.prepare("select * from devices where endpoint=?").get(at)) as unknown as Row | undefined;
   const state = (at?: string) => { const it = at ? mine(at) : undefined; return Response.json({ choices: choices(db, who), off: it ? offOn(it) : [], kinds: ALL.filter((k) => may(who, k)) }); };
   if (d.do === "read") return state(d.endpoint);
   if (d.do === "kind") {
@@ -58,7 +59,7 @@ export async function notify({ request }: { request: Request }) {
       const it = d.endpoint && mine(d.endpoint);
       if (!it) return Response.json({ error: "This device no longer takes them. Turn them off and on again." }, { status: 400 });
       const rest = offOn(it).filter((k) => k !== d.kind);
-      db.prepare("update devices set off=? where endpoint=?").run(JSON.stringify(d.on ? rest : [...rest, d.kind]), it.endpoint);
+      theirOwn(db, who.id, () => db.prepare("update main.devices set off=? where endpoint=?").run(JSON.stringify(d.on ? rest : [...rest, d.kind]), it.endpoint));
     } else {
       if (isLimit(d.kind)) return Response.json({ error: "bad request" }, { status: 400 });
       const rest = choices(db, who).on.filter((k) => k !== d.kind);
@@ -73,7 +74,7 @@ export async function notify({ request }: { request: Request }) {
     return Response.json({ ok: true });
   }
   if (d.do === "off") {
-    db.prepare("delete from devices where endpoint=? and user=?").run(d.endpoint, who.id);
+    theirOwn(db, who.id, () => db.prepare("delete from main.devices where endpoint=? and user=?").run(d.endpoint, who.id));
     return Response.json({ ok: true });
   }
   if (d.do === "on") {
@@ -81,11 +82,12 @@ export async function notify({ request }: { request: Request }) {
     // the address this device uses, so that a tap opens the app there
     const from = request.headers.get("origin"), site = from && URL.canParse(from) ? from : new URL(request.url).origin;
     // a browser that got a new address for them is still the same device, so what it left out stays out. Someone else's choices never carry over
-    const off = (db.prepare("select off from devices where user=? and (endpoint=? or session=?) order by endpoint=? desc, at desc limit 1").get(who.id, d.endpoint, who.session, d.endpoint) as { off: string } | undefined)?.off ?? "[]";
+    const off = (theirOwn(db, who.id, () => db.prepare("select off from devices where endpoint=? or session=? order by endpoint=? desc, at desc limit 1").get(d.endpoint, who.session, d.endpoint)) as { off: string } | undefined)?.off ?? "[]";
     begins(db, who);
-    db.prepare(`insert into devices(endpoint, p256dh, auth, user, session, site, at, off) values(?,?,?,?,?,?,?,?) on conflict(endpoint) do update
-      set p256dh=excluded.p256dh, auth=excluded.auth, user=excluded.user, session=excluded.session, site=excluded.site, at=excluded.at, off=excluded.off`).run(d.endpoint, d.p256dh, d.auth, who.id, who.session, site, Date.now(), off);
-    db.prepare("delete from devices where user=? and endpoint not in (select endpoint from devices where user=? order by at desc limit ?)").run(who.id, who.id, MOST);
+    // the one browser two people share passes from the last to this one, who has just shown it is in their hands
+    everyones(db, () => db.prepare(`insert into main.devices(endpoint, p256dh, auth, user, session, site, at, off) values(?,?,?,?,?,?,?,?) on conflict(endpoint) do update
+      set p256dh=excluded.p256dh, auth=excluded.auth, user=excluded.user, session=excluded.session, site=excluded.site, at=excluded.at, off=excluded.off`).run(d.endpoint, d.p256dh, d.auth, who.id, who.session, site, Date.now(), off));
+    theirOwn(db, who.id, () => db.prepare("delete from main.devices where user=? and endpoint not in (select endpoint from devices order by at desc limit ?)").run(who.id, MOST));
     return Response.json({ ok: true });
   }
   const it = mine(d.endpoint);
@@ -118,7 +120,7 @@ function words(n: Notice, home: string): Words {
     case "dried": return { title: "Drying has ended", body: of, path: "/printers" };
     case "ready": return n.chat ? { title: n.failed ? "Claude couldn't finish" : "Claude has answered", body: "Open the chat to see it.", path: `/chat/${encodeURIComponent(n.chat)}` } : { title: "Ready to print", body: n.title, path: job ?? "/prints" };
     case "yes": return n.job ? { title: "A print waits for your yes", body: it, path: job ?? "/" } : { title: n.paid ? "A paid step waits for your yes" : "A question waits for you", body: "Open the app to answer.", path: "/" };
-    case "signin": return { title: "New sign-in to your account", body: `${n.title}. If this wasn't you, sign it out in Settings and change your password.`, path: "/settings/devices" };
+    case "signin": return { title: "New sign-in to your account", body: `${n.title}. If this wasn't you, sign it out in Settings and change your password.`, path: "/settings/connections" };
     case "backup": return { title: "The backup failed", body: "Settings says why.", path: "/settings/system" };
     case "update": return { title: "An update is ready", body: "Install it in Settings.", path: "/settings/system" };
   }
@@ -130,7 +132,7 @@ const wants = (c: Choices, n: Notice) => has(c, n.kind) && (!isLimit(n.kind) || 
 interface Hearer { p: Person; c: Choices; devices: Row[] }
 /** Everyone who should hear this, each with their devices. */
 function hears(db: DatabaseSync, n: Notice): Hearer[] {
-  const rows = db.prepare('select d.*, s."expiresAt" until from devices d join session s on s.id=d.session and s."userId"=d.user').all() as unknown as (Row & { until: string | number })[];
+  const rows = everyones(db, () => db.prepare('select d.*, s."expiresAt" until from devices d join session s on s.id=d.session and s."userId"=d.user').all()) as unknown as (Row & { until: string | number })[];
   const by = new Map<string, Row[]>();
   for (const d of rows) if (new Date(d.until) > new Date() && d.session !== n.session && !offOn(d).includes(n.kind)) by.set(d.user, [...(by.get(d.user) ?? []), d]);
   return [...by].flatMap(([user, devices]) => {
@@ -175,7 +177,7 @@ async function one(db: DatabaseSync, n: Notice): Promise<boolean> {
   if (Date.now() - n.at > life(n.kind)) return true;
   if (t.next > Date.now()) return false;
   tries.set(n.id, t);
-  db.exec('delete from devices where user not in (select id from "user")');
+  everyones(db, () => db.exec('delete from main.devices where user not in (select id from "user")'));
   // a restart in between can send one twice; with the same tag it takes the place of the first
   const later = (await Promise.all(hears(db, n).map(async ({ p, c, devices }) => {
     const w = words(n, p.home), was = how(db, n.id, p.id), put = (h: Told["how"]) => told(db, p.id, { id: n.id, at: n.at, kind: n.kind, ...w, how: h });

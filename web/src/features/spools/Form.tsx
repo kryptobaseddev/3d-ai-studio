@@ -3,13 +3,13 @@ import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttri
 import { load } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { work } from "../../lib/work";
-import { Button, ErrorNote, Field, Sheet, Skeleton } from "../../ui";
+import { Button, ErrorNote, Field, Sheet, Skeleton, Switch } from "../../ui";
 import { Reel } from "./parts";
 import { Scan } from "./Scan";
-import { Catalog, FINISH, FINISHES, near, printText, same, type Finish, type Found, type Print, type Slot, type Spool } from "./types";
+import { Catalog, FINISH, FINISHES, near, others, printText, same, type Finish, type Found, type Print, type Slot, type Spool } from "./types";
 
 type Mode = "many" | "one" | "edit";
-type Props = { start: Partial<Spool> | Slot; mode: Mode; own: Spool[]; places: string[]; submit: string; onSubmit: (d: Record<string, unknown>) => Promise<unknown>; onOwn?: (id: number) => void; /** Its own pop-up, with the main button always in view. */ sheet?: { title: string; onClose: () => void } };
+type Props = { start: Partial<Spool> | Slot; mode: Mode; own: Spool[]; places: string[]; /** What identical spools have in common, for all of them at once. */ whole?: boolean; submit: string; onSubmit: (d: Record<string, unknown>) => Promise<unknown>; onOwn?: (id: number) => void; /** Its own pop-up, with the main button always in view. */ sheet?: { title: string; onClose: () => void } };
 
 const OTHER = "\0other";
 const MATERIALS = ["PLA", "PETG", "ABS", "ASA", "TPU", "PLA-CF", "PETG-CF", "PC", "PA", "PVA"];
@@ -38,7 +38,7 @@ export function SpoolForm(p: Props) {
   return p.sheet ? <Sheet {...p.sheet}>{wait}</Sheet> : wait;
 }
 
-function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalog }: Props & { catalog: Catalog }) {
+function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, whole, catalog }: Props & { catalog: Catalog }) {
   const s = start as Partial<Spool>;
   // a printer puts Bambu's own type in `name`; on a spool of ours that is `line`
   const first = "slot" in start ? { ...s, line: start.name, brand: start.name ? "Bambu Lab" : null, name: null } : mode === "many" ? { brand: [...own].sort((a, b) => b.id - a.id)[0]?.brand } : s;
@@ -51,7 +51,9 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
   const [hex, setHex] = useState<string[]>(was?.hex ?? [s.color ?? "#808080", ...(s.more_colors ?? [])]);
   const [finish, setFinish] = useState<Finish>(was?.finish ?? s.finish ?? (s.more_colors?.length ? "split" : "standard"));
   const [size, setSize] = useState(was?.size ?? String(s.net_g ?? 1000));
-  const [left, setLeft] = useState(was?.left ?? size);
+  const [left, setLeft] = useState(was?.left ?? (mode === "edit" ? String(s.left_g) : size));
+  const twins = mode === "edit" ? own.filter((o) => o.stock === s.stock).length : 1;
+  const [all, setAll] = useState(true);
   const [empty, setEmpty] = useState(mode === "edit" && s.empty_g && !s.empty_guessed ? String(s.empty_g) : "");
   const [code, setCode] = useState(was?.code ?? "");
   const [label, setLabel] = useState<ReturnType<typeof boxes> | null>(was?.label ?? null);
@@ -85,7 +87,7 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
   const toBrand = (b: string) => { setBrand(b); setLine(""); setLabel(null); setName(""); setCustom(false); pick(false); };
   const toColor = (c: { name: string; hex: string[]; finish: Finish }) => { setName(c.name); setHex(c.hex); setFinish(c.finish); setCustom(false); pick(false); };
   const toFinish = (f: Finish) => { setFinish(f); setHex((h) => (f === "split" || f === "gradient" ? (h.length > 1 ? h : [...h, "#FFFFFF"]) : h.slice(0, 1))); };
-  const toSize = (g: string) => { setSize(g); setLeft(g); };
+  const toSize = (g: string) => { setSize(g); if (mode !== "edit" || s.sealed) setLeft(g); };
   const fill = (f: Found | null, c: string) => {
     setCode(c);
     if (!f) return;
@@ -100,7 +102,7 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
     const extra = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
     void save.run({
       brand, line, material, name, color: hex[0], more_colors: multi ? hex.slice(1) : [], finish, net_g: size || 1000, empty_g: empty, ...extra, ...(code && { code }),
-      ...(mode !== "edit" && { left_g: left }), ...(label && { label: JSON.stringify(label) === JSON.stringify(boxes(usual)) ? null : unbox(label) }),
+      ...(mode !== "edit" ? { left_g: left } : { ...(Number(left) !== s.left_g && { left_g: left }), ...((whole || (twins > 1 && all)) && { all: true }) }), ...(label && { label: JSON.stringify(label) === JSON.stringify(boxes(usual)) ? null : unbox(label) }),
     });
   };
   const text = (title: string, props: InputHTMLAttributes<HTMLInputElement>, help?: ReactNode) =>
@@ -108,6 +110,9 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
   const range = (title: string, v: string[], at: number, set: (v: string[]) => void, max: number) =>
     <Field label={title}>{(id) => <span className="range">{[0, 1].map((i) => <input key={i} id={i ? undefined : id} aria-label={i ? `${title}, up to` : undefined} {...number} min={0} max={max} value={v[at + i]} onChange={(e) => set(v.map((x, j) => (j === at + i ? e.target.value : x)))} />)}</span>}</Field>;
 
+  // new spools usually go where the last ones went
+  const home = (mode === "many" ? [...own].sort((a, b) => b.id - a.id)[0]?.location : s.location) ?? "";
+  const kept = s.in_printer?.sure ? "Goes back to" : "Kept in", spots = mode === "edit" || own.some((o) => o.spot);
   const go = <Button kind="main" type="submit" form={formId} busy={save.busy}>{submit}</Button>;
   const form = (
     <form id={formId} className="stack spool-form" onSubmit={send} onInput={(e) => setExtra(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>)}>
@@ -144,13 +149,18 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
         {typing.size ? text("Full spool, grams", { ...number, min: 1, max: 20000, value: size, required: true, onChange: (e) => toSize(e.target.value) }) :
           <Field label="Full spool">{(id) => <select id={id} value={size} onChange={(e) => (e.target.value === OTHER ? type({ ...typing, size: true }) : toSize(e.target.value))}>
             {[...new Set([...SIZES, Number(size)])].sort((a, b) => a - b).map((g) => <option key={g} value={g}>{sizeName(g)}</option>)}<option value={OTHER}>Other</option></select>}</Field>}
-        {mode === "edit" ? text("Empty spool, grams", { ...number, min: 0, max: 20000, value: empty, placeholder: String(L?.empty_g ?? s.empty_g ?? 250), onChange: (e) => setEmpty(e.target.value) })
-          : text("Grams left", { ...number, min: 0, max: 20000, value: left, required: true, onChange: (e) => setLeft(e.target.value) })}
+        {whole ? text("Empty spool, grams", { ...number, min: 0, max: 20000, value: empty, placeholder: String(L?.empty_g ?? s.empty_g ?? 250), onChange: (e) => setEmpty(e.target.value) }) : text("Grams left", { ...number, min: 0, max: 20000, value: left, required: true, onChange: (e) => setLeft(e.target.value) })}
         {mode === "many" && text("How many", { name: "count", type: "number", inputMode: "numeric", min: 1, max: 50, defaultValue: extra.count ?? 1 })}
       </div>
-      {mode !== "one" && !s.in_printer?.sure && (typing.place || (!places.length && !s.location) ? text("Kept in", { name: "location", maxLength: 40, autoFocus: typing.place, defaultValue: extra.location, placeholder: "Shelf, dry box" }) :
-        <Field label="Kept in">{(id) => <select id={id} name="location" defaultValue={extra.location ?? s.location ?? ""} onChange={(e) => { if (e.target.value === OTHER) type({ ...typing, place: true }); }}>
-          <option value="">Not said</option>{places.map((x) => <option key={x}>{x}</option>)}<option value={OTHER}>A new place</option></select>}</Field>)}
+      {mode !== "one" && !whole && <div className={spots ? "pair" : undefined}>
+        {typing.place ? text(kept, { name: "location", maxLength: 40, autoFocus: true, defaultValue: extra.location === OTHER ? "" : extra.location, placeholder: "Bedroom shelf" }) :
+          <Field label={kept}>{(id) => <select id={id} name="location" defaultValue={extra.location ?? home} onChange={(e) => { if (e.target.value === OTHER) type({ ...typing, place: true }); }}>
+            <option value="">Not said</option>{[...new Set([...places, ...(home ? [home] : [])])].map((x) => <option key={x}>{x}</option>)}
+            {others(places).length > 0 && <optgroup label="Common places">{others(places).filter((x) => x !== home).map((x) => <option key={x}>{x}</option>)}</optgroup>}<option value={OTHER}>Another place</option></select>}</Field>}
+        {spots && text("Exact spot", { name: "spot", maxLength: 40, defaultValue: extra.spot ?? s.spot ?? "", placeholder: "Not needed" })}</div>}
+      {mode === "edit" && !whole && <div className="pair">{text("Empty spool, grams", { ...number, min: 0, max: 20000, value: empty, placeholder: String(L?.empty_g ?? s.empty_g ?? 250), onChange: (e) => setEmpty(e.target.value) })}
+        {text("Notes", { name: "notes", maxLength: 500, defaultValue: extra.notes ?? s.notes ?? "" })}</div>}
+      {twins > 1 && !whole && <Switch label={`Change all ${twins} of these`} help="Brand, type, color, size and print settings. What is left, the place and the notes are only for this spool." checked={all} onChange={setAll} />}
 
       <details><summary>Print settings<small className="soft">{printText(label ? unbox(label) : { ...usual, ...s.label })}</small></summary>
         <div className="stack">
@@ -165,7 +175,7 @@ function Form({ start, mode, own, places, submit, onSubmit, onOwn, sheet, catalo
       {!sheet && go}
     </form>
   );
-  return sheet ? <Sheet {...sheet} onClose={() => { work.drop(NEW); sheet.onClose(); }} foot={<>{save.error && <ErrorNote>{save.error}</ErrorNote>}{go}</>}>{form}</Sheet> : form;
+  return sheet ? <Sheet {...sheet} onClose={() => { if (mode === "many") work.drop(NEW); sheet.onClose(); }} foot={<>{save.error && <ErrorNote>{save.error}</ErrorNote>}{go}</>}>{form}</Sheet> : form;
 }
 
 function Swatches({ line, colors, value, onPick, onOther }: { line: string; colors: { name: string; hex: string[]; finish: Finish; old: boolean }[]; value?: string; onPick: (c: { name: string; hex: string[]; finish: Finish }) => void; onOther: () => void }) {

@@ -16,6 +16,9 @@ use serde_json::{Value, json};
 use std::{collections::HashMap, time::Duration};
 
 const LOW_G: f64 = 150.0;
+/// how far apart two colors may be and still be the same filament: people pick a close one on the printer
+const NEAR: f64 = 60.0;
+const DAY: f64 = 86400.0;
 /// typical Bambu spool; other brands differ, so people can change it
 const EMPTY_SPOOL_G: f64 = 250.0;
 
@@ -39,6 +42,9 @@ CREATE TABLE IF NOT EXISTS prints(
   usage TEXT, slots TEXT NOT NULL, pct REAL NOT NULL DEFAULT 0, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS codes(code TEXT PRIMARY KEY, what TEXT NOT NULL, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS owed(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, printer TEXT NOT NULL, slot TEXT NOT NULL, label TEXT NOT NULL, signature TEXT NOT NULL,
+  job TEXT NOT NULL, title TEXT, grams REAL NOT NULL, at REAL NOT NULL, gone INTEGER NOT NULL DEFAULT 0, UNIQUE(printer, slot, job));
 ";
 
 // ---- the file
@@ -123,14 +129,68 @@ fn sql_value(v: &Value) -> Res<types::Value> {
     })
 }
 
-/// Files made before the catalog: "see-through" and "mixed colors" were switches, and a tagged spool's line sat in its name.
 fn upgrade(ctx: &Ctx, c: &Db) -> Res<()> {
-    if c.rows("PRAGMA table_info(spools)", &[])?
-        .iter()
-        .any(|r| r["name"] == "line")
-    {
-        return Ok(());
+    let has = c.rows("PRAGMA table_info(spools)", &[])?;
+    let has = |k: &str| has.iter().any(|r| r["name"] == k);
+    if !has("line") {
+        from_before_the_catalog(ctx, c)?;
     }
+    if !has("opened") {
+        from_before_following(c)?;
+    }
+    Ok(())
+}
+
+/// opened: when it was first used; none is a full, unopened one. out_at: it came out of a printer and nobody has said where it went.
+/// out_of: [printer, slot, signature] it was last in. guess_at: when the app itself worked out that it is in its slot.
+fn from_before_following(c: &Db) -> Res<()> {
+    for col in [
+        "spot TEXT",
+        "opened REAL",
+        "out_at REAL",
+        "out_of TEXT",
+        "guess_at REAL",
+    ] {
+        c.run(&format!("ALTER TABLE spools ADD COLUMN {col}"), &[])?;
+    }
+    c.run("ALTER TABLE prints ADD COLUMN charged TEXT", &[])?;
+    c.run(
+        "UPDATE spools SET opened=created WHERE base_g<net_g OR used_jobs>0 OR used_printer>0 OR uuid IS NOT NULL OR id IN (SELECT spool_id FROM slots) \
+         OR id IN (SELECT spool_id FROM events WHERE kind IN ('placed','used','weighed','dried','taken out'))",
+        &[],
+    )?;
+    // the last week's prints from slots nobody had named were not counted at all
+    let week = json!(clock() - 7.0 * DAY);
+    for r in c.rows(
+        "SELECT * FROM prints WHERE state='done' AND usage IS NOT NULL AND at>? ORDER BY id",
+        &[week],
+    )? {
+        let job = format!("{}/print {}", text(&r["printer"]), r["id"]);
+        for (slot, g) in totals(&parse(&r["usage"])) {
+            let g = round(g * n(&r, "pct") / 100.0, 2);
+            let counted = "SELECT 1 FROM events WHERE job=? AND abs(grams-?)<0.01";
+            if g < 1.0 || c.row(counted, &[json!(job), json!(g)])?.is_some() {
+                continue;
+            }
+            let named = "SELECT 1 FROM slots WHERE printer=? AND slot=? AND sure=1";
+            let gone = c.row(named, &[r["printer"].clone(), slot.clone()])?.is_some();
+            owe(
+                c,
+                &r["printer"],
+                &slot,
+                &job,
+                r["title"].as_str(),
+                g,
+                Some(&r["at"]),
+                gone,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// "See-through" and "mixed colors" were switches, and a tagged spool's line sat in its name.
+fn from_before_the_catalog(ctx: &Ctx, c: &Db) -> Res<()> {
     for col in ["line TEXT", "finish TEXT NOT NULL DEFAULT 'standard'", "label TEXT"] {
         c.run(&format!("ALTER TABLE spools ADD COLUMN {col}"), &[])?;
     }
@@ -162,9 +222,12 @@ fn upgrade(ctx: &Ctx, c: &Db) -> Res<()> {
     Ok(())
 }
 
+fn clock() -> f64 {
+    std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_secs_f64()
+}
+
 pub fn now() -> Value {
-    let t = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
-    json!(t.as_secs_f64())
+    json!(clock())
 }
 
 pub fn parse(v: &Value) -> Value {
@@ -315,7 +378,7 @@ fn label(v: &Value) -> Res<Value> {
     })
 }
 
-const FIELDS: [&str; 13] = [
+const FIELDS: [&str; 14] = [
     "bambu_id",
     "brand",
     "color",
@@ -329,6 +392,22 @@ const FIELDS: [&str; 13] = [
     "name",
     "net_g",
     "notes",
+    "spot",
+];
+
+/// What identical spools have in common.
+const SHARED: [&str; 11] = [
+    "bambu_id",
+    "brand",
+    "color",
+    "empty_g",
+    "finish",
+    "label",
+    "line",
+    "material",
+    "more_colors",
+    "name",
+    "net_g",
 ];
 
 /// A field as it is kept.
@@ -346,6 +425,7 @@ fn field(k: &str, v: &Value) -> Res<Value> {
         "brand" | "name" | "location" => words(k, 80),
         "line" => words("type", 80),
         "notes" => words("notes", 500),
+        "spot" => words("spot", 40),
         "bambu_id" => words("filament id", 24),
         "net_g" => grams(v, "full weight", false).map(|g| json!(g)),
         "empty_g" if blank(v) => Ok(Value::Null),
@@ -376,6 +456,15 @@ fn left(r: &Obj) -> f64 {
     round(n(r, "base_g") - n(r, "used_jobs").max(n(r, "used_printer")), 1).max(0.0)
 }
 
+/// The same for spools of the same filament, so they can be counted together.
+fn kin(r: &Obj) -> String {
+    let k = ["brand", "line", "material", "name"].map(|k| vkey(at(r, k))).join("|");
+    if truthy(at(r, "name")) {
+        return k;
+    }
+    format!("{k}|{}|{}", or_text(at(r, "color")), or_text(at(r, "more_colors")))
+}
+
 fn colors_list(r: &Obj) -> Value {
     match at(r, "more_colors").as_str() {
         Some(s) if !s.is_empty() => json!(s.split(',').collect::<Vec<_>>()),
@@ -397,6 +486,7 @@ fn spool(cat: &catalog::Catalog, r: &Obj, place: Option<Value>) -> Obj {
         "bambu_id",
         "net_g",
         "location",
+        "spot",
         "notes",
         "dried_at",
         "weighed_at",
@@ -414,6 +504,8 @@ fn spool(cat: &catalog::Catalog, r: &Obj, place: Option<Value>) -> Obj {
         "empty_g": if guessed { json!(EMPTY_SPOOL_G as i64) } else { r["empty_g"].clone() }, "empty_guessed": guessed,
         "more_colors": colors_list(r), "label": label, "left_g": left, "low": left < LOW_G, "bambu_tag": truthy(at(r, "uuid")),
         "archived": truthy(at(r, "archived")), "in_printer": place, "print": print,
+        "stock": kin(r), "sealed": at(r, "opened").is_null(), "guess": !at(r, "guess_at").is_null(),
+        "out_at": Some(n(r, "out_at")).filter(|t| *t > clock() - 3.0 * DAY),
     });
     d.extend(more.as_object().cloned().unwrap_or_default());
     d
@@ -465,7 +557,7 @@ pub fn get(ctx: &Ctx, spool_ref: &Value) -> Res {
 
 pub fn overview(ctx: &Ctx, material: &Value, need_g: &Value, archived: bool) -> Res {
     let cat = catalog::open(ctx)?;
-    let (every, printers) = with(ctx, |c| {
+    let (every, printers, unclaimed) = with(ctx, |c| {
         let held = c.rows("SELECT * FROM slots", &[])?;
         let by_spool: HashMap<_, _> = held.iter().map(|h| (h["spool_id"].as_i64(), h)).collect();
         let every: Vec<Obj> = c
@@ -473,6 +565,8 @@ pub fn overview(ctx: &Ctx, material: &Value, need_g: &Value, archived: bool) -> 
             .iter()
             .map(|r| spool(&cat, r, by_spool.get(&r["id"].as_i64()).map(|h| place_of(h))))
             .collect();
+        let owed = c.rows("SELECT * FROM owed ORDER BY id", &[])?;
+        let some = |o: &Obj, keys: &[&str]| -> Obj { keys.iter().map(|k| ((*k).into(), o[*k].clone())).collect() };
         let mut printers = vec![];
         for p in c.rows("SELECT * FROM printers ORDER BY name", &[])? {
             let mut view = parse(&p["slots"]);
@@ -491,12 +585,34 @@ pub fn overview(ctx: &Ctx, material: &Value, need_g: &Value, archived: bool) -> 
                 } else {
                     vec![]
                 };
+                let guess = known
+                    .as_ref()
+                    .is_some_and(|k| every.iter().any(|x| x["id"] == *k && x["guess"] == true));
+                let debts: Vec<Obj> = owed
+                    .iter()
+                    .filter(|o| !truthy(&o["gone"]) && o["printer"] == p["name"] && o["slot"] == s["slot"])
+                    .map(|o| some(o, &["id", "title", "grams", "at"]))
+                    .collect();
                 s.insert("spool".into(), json!(known));
+                s.insert("guess".into(), json!(guess));
+                s.insert("owed".into(), json!(debts));
                 s.insert("maybe".into(), json!(maybe));
             }
             printers.push(json!({"name": p["name"], "seen": p["seen"], "slots": view}));
         }
-        Ok((every, printers))
+        let mut unclaimed = vec![];
+        for o in owed.iter().filter(|o| truthy(&o["gone"])) {
+            let mark = text(&o["signature"]);
+            let (head, color) = mark.rsplit_once('|').unwrap_or_default();
+            let set = |s: &str| if s.is_empty() { Value::Null } else { json!(s) };
+            let mut x = some(o, &["id", "printer", "label", "title", "grams", "at"]);
+            x.insert("material".into(), set(head.splitn(3, '|').nth(2).unwrap_or("")));
+            x.insert("color".into(), set(color));
+            let maybe = likely(&every, &x, None);
+            x.insert("maybe".into(), json!(maybe));
+            unclaimed.push(x);
+        }
+        Ok((every, printers, unclaimed))
     })?;
     let mut spools: Vec<Obj> = every.into_iter().filter(|s| s["archived"] == archived).collect();
     if truthy(material) {
@@ -512,12 +628,44 @@ pub fn overview(ctx: &Ctx, material: &Value, need_g: &Value, archived: bool) -> 
         .filter(|s| s["low"] == true)
         .map(|s| s["id"].clone())
         .collect();
-    Ok(json!({"spools": spools, "printers": printers, "places": places(ctx)?, "low": low}))
+    let stock = stock(&spools);
+    Ok(
+        json!({"spools": spools, "printers": printers, "places": places(ctx)?, "low": low, "stock": stock, "unclaimed": unclaimed}),
+    )
 }
 
-/// Up to three spools that could be the one in a slot, the last known one first and then the nearest color.
+/// How much there is of each filament, and in what state.
+fn stock(spools: &[Obj]) -> Vec<Value> {
+    struct Kind<'a>(&'a Value, Vec<&'a Value>, [i64; 3], f64);
+    let mut out: Vec<Kind> = vec![];
+    for s in spools {
+        let i = out.iter().position(|g| *g.0 == s["stock"]).unwrap_or_else(|| {
+            out.push(Kind(&s["stock"], vec![], [0; 3], 0.0));
+            out.len() - 1
+        });
+        let g = &mut out[i];
+        g.1.push(&s["id"]);
+        let state = if truthy(&s["in_printer"]["sure"]) {
+            0
+        } else if s["sealed"] == true {
+            2
+        } else {
+            1
+        };
+        g.2[state] += 1;
+        g.3 = round(g.3 + n(s, "left_g"), 1);
+    }
+    out.iter()
+        .map(|Kind(k, ids, [used, open, sealed], left)| {
+            json!({"stock": k, "spools": ids, "in_printer": used, "open": open, "sealed": sealed, "left_g": left})
+        })
+        .collect()
+}
+
+/// Up to three spools that could be the one in a slot, the last known one first and then the nearest color. Of identical
+/// unopened ones, just one.
 fn likely(every: &[Obj], s: &Obj, h: Option<&Obj>) -> Vec<Value> {
-    let mut free: Vec<(bool, f64, &Value)> = every
+    let mut free: Vec<(bool, f64, &Obj)> = every
         .iter()
         .filter(|x| {
             x["archived"] == false
@@ -529,19 +677,46 @@ fn likely(every: &[Obj], s: &Obj, h: Option<&Obj>) -> Vec<Value> {
             let far = s["color"]
                 .as_str()
                 .map_or(0.0, |c| distance(x["color"].as_str().unwrap_or(""), c));
-            (h.is_none_or(|h| h["spool_id"] != x["id"]), far, &x["id"])
+            (h.is_none_or(|h| h["spool_id"] != x["id"]), far, x)
         })
         .collect();
     free.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    free.into_iter().take(3).map(|x| x.2.clone()).collect()
+    let mut had = vec![];
+    free.retain(|x| {
+        let again = x.2["sealed"] == true && had.contains(&&x.2["stock"]);
+        if x.2["sealed"] == true {
+            had.push(&x.2["stock"]);
+        }
+        !again
+    });
+    free.into_iter().take(3).map(|x| x.2["id"].clone()).collect()
 }
 
 // ---- changing
 
 fn log(c: &Db, id: &Value, kind: &str, grams: Option<f64>, job: Option<&str>, note: Option<&str>) -> Res<()> {
+    log_at(c, id, &now(), kind, grams, job, note)
+}
+
+fn log_at(
+    c: &Db,
+    id: &Value,
+    at: &Value,
+    kind: &str,
+    grams: Option<f64>,
+    job: Option<&str>,
+    note: Option<&str>,
+) -> Res<()> {
     c.run(
         "INSERT INTO events(spool_id, at, kind, grams, job, note) VALUES(?,?,?,?,?,?)",
-        &[id.clone(), now(), json!(kind), json!(grams), json!(job), json!(note)],
+        &[
+            id.clone(),
+            at.clone(),
+            json!(kind),
+            json!(grams),
+            json!(job),
+            json!(note),
+        ],
     )
 }
 
@@ -609,6 +784,7 @@ fn insert(ctx: &Ctx, c: &Db, d: &Obj, left_g: &Value, tag: Option<Tag>) -> Res<i
         "line",
         "name",
         "location",
+        "spot",
         "notes",
         "bambu_id",
     ] {
@@ -638,6 +814,7 @@ fn insert(ctx: &Ctx, c: &Db, d: &Obj, left_g: &Value, tag: Option<Tag>) -> Res<i
         },
     );
     f.insert("net_g".into(), net);
+    let started = tag.is_some() || n(&f, "base_g") < n(&f, "net_g");
     let tag = tag.unwrap_or(Tag {
         uuid: Value::Null,
         left: Value::Null,
@@ -646,13 +823,11 @@ fn insert(ctx: &Ctx, c: &Db, d: &Obj, left_g: &Value, tag: Option<Tag>) -> Res<i
     f.insert("printer_low".into(), tag.left);
     f.insert("key".into(), json!(new_key()?));
     f.insert("created".into(), now());
-    let names: Vec<&str> = f.keys().map(String::as_str).collect();
-    let marks = vec!["?"; names.len()].join(",");
-    let values: Vec<Value> = f.values().cloned().collect();
-    c.run(
-        &format!("INSERT INTO spools({}) VALUES({marks})", names.join(",")),
-        &values,
-    )?;
+    f.insert(
+        "opened".into(),
+        if started { f["created"].clone() } else { Value::Null },
+    );
+    add_row(c, &f)?;
     let id = c.new_id();
     log(c, &json!(id), "added", f["base_g"].as_f64(), None, None)?;
     Ok(id)
@@ -770,8 +945,8 @@ pub fn set_place(ctx: &Ctx, name: &Value, new: &Value) -> Res {
         )?;
         if name.is_some() {
             c.run(
-                "UPDATE spools SET location=? WHERE location=?",
-                &[json!(new), json!(name)],
+                "UPDATE spools SET location=?, spot=CASE WHEN ? IS NULL THEN NULL ELSE spot END WHERE location=?",
+                &[json!(new), json!(new), json!(name)],
             )?;
         }
         Ok(())
@@ -863,23 +1038,144 @@ fn learn(ctx: &Ctx, c: &Db, code: &Value, spool_id: i64) -> Res<()> {
     )
 }
 
+/// Change a spool. all: what identical spools have in common changes on every one of them. left_g sets what is left.
 pub fn update(ctx: &Ctx, spool_ref: &Value, d: &Obj) -> Res {
-    let (mut set, mut values) = (vec![], vec![]);
+    let mut f = Obj::new();
     for (k, v) in d.iter().filter(|(k, _)| FIELDS.contains(&k.as_str())) {
-        set.push(format!("{k}=?"));
-        values.push(field(k, v)?);
+        f.insert(k.clone(), field(k, v)?);
     }
-    if set.is_empty() {
+    let new_left = if given(d, "left_g") {
+        Some(grams(&d["left_g"], "amount left", true)?)
+    } else {
+        None
+    };
+    if f.is_empty() && new_left.is_none() {
         let names = FIELDS.map(|f| format!("'{f}'")).join(", ");
         return no(format!("nothing to change; you can change [{names}]"));
     }
-    let id = with(ctx, |c| {
+    change(ctx, spool_ref, |c, r| {
+        if f.get("location").is_some_and(|l| *l != r["location"]) && !f.contains_key("spot") {
+            f.insert("spot".into(), Value::Null);
+        }
+        let every = if truthy(at(d, "all")) {
+            c.rows(
+                "SELECT * FROM spools WHERE archived=? ORDER BY id",
+                &[r["archived"].clone()],
+            )?
+        } else {
+            vec![r.clone()]
+        };
+        for x in every {
+            let me = x["id"] == r["id"];
+            if !me && kin(&x) != kin(r) {
+                continue;
+            }
+            let (mut set, mut values) = (vec![], vec![]);
+            for (k, v) in f.iter().filter(|(k, _)| me || SHARED.contains(&k.as_str())) {
+                set.push(format!("{k}=?"));
+                values.push(v.clone());
+            }
+            if set.is_empty() {
+                continue;
+            }
+            values.push(x["id"].clone());
+            c.run(&format!("UPDATE spools SET {} WHERE id=?", set.join(",")), &values)?;
+            if f.contains_key("net_g") && x["opened"].is_null() {
+                c.run("UPDATE spools SET base_g=net_g WHERE id=?", &[x["id"].clone()])?;
+            }
+        }
+        if f.contains_key("location") {
+            c.run("UPDATE spools SET out_at=NULL WHERE id=?", &[r["id"].clone()])?;
+        }
+        match new_left {
+            Some(g) if (g - left(&row(c, &r["id"])?)).abs() > 0.05 => set_left(c, &r["id"], g),
+            _ => Ok(()),
+        }
+    })
+}
+
+fn set_left(c: &Db, id: &Value, left: f64) -> Res<()> {
+    c.run(
+        "UPDATE spools SET base_g=?, used_jobs=0, used_printer=0, weighed_at=?, opened=CASE WHEN ?<net_g THEN COALESCE(opened,?) ELSE opened END WHERE id=?",
+        &[json!(left), now(), json!(left), now(), id.clone()],
+    )?;
+    log(c, id, "weighed", Some(left), None, None)
+}
+
+/// Take a spool off the list for good, with its history: for one added by mistake.
+pub fn remove(ctx: &Ctx, spool_ref: &Value) -> Res {
+    with(ctx, |c| {
         let id = row(c, spool_ref)?["id"].clone();
-        values.push(id.clone());
-        c.run(&format!("UPDATE spools SET {} WHERE id=?", set.join(",")), &values)?;
-        Ok(id)
-    })?;
-    get(ctx, &id)
+        let_go(c, &id)?;
+        forget(c, &id)?;
+        Ok(json!({"removed": id}))
+    })
+}
+
+fn forget(c: &Db, id: &Value) -> Res<()> {
+    c.run("DELETE FROM events WHERE spool_id=?", std::slice::from_ref(id))?;
+    c.run("DELETE FROM spools WHERE id=?", std::slice::from_ref(id))
+}
+
+/// How many unopened spools there are of the same filament as this one, and where they are kept. Adds or takes away spools to match.
+pub fn count(ctx: &Ctx, spool_ref: &Value, sealed: &Value, location: &Value) -> Res {
+    let want = match sealed {
+        Value::Null => None,
+        v => match py::int(v).filter(|x| (0..=200).contains(x)) {
+            Some(x) => Some(x as usize),
+            None => return no("say how many unopened spools there are, from 0 to 200"),
+        },
+    };
+    let place = words(location, "location", 80)?;
+    with(ctx, |c| {
+        let r = row(c, spool_ref)?;
+        let same = |sql: &str| -> Res<Vec<Obj>> {
+            let mut all = c.rows(sql, &[])?;
+            all.retain(|x| kin(x) == kin(&r));
+            Ok(all)
+        };
+        let sealed = "SELECT * FROM spools WHERE archived=0 AND opened IS NULL ORDER BY id";
+        let have = same(sealed)?;
+        if let Some(want) = want {
+            for x in have.iter().skip(want) {
+                forget(c, &x["id"])?;
+            }
+            let every = same("SELECT * FROM spools WHERE archived=0 ORDER BY id")?;
+            let like = have.last().or(every.last()).unwrap_or(&r);
+            for _ in have.len()..want {
+                let mut f: Obj = FIELDS
+                    .iter()
+                    .filter(|k| **k != "notes")
+                    .map(|k| ((*k).into(), like[*k].clone()))
+                    .collect();
+                f.insert("base_g".into(), like["net_g"].clone());
+                f.insert("key".into(), json!(new_key()?));
+                f.insert("created".into(), now());
+                add_row(c, &f)?;
+                log(c, &json!(c.new_id()), "added", like["net_g"].as_f64(), None, None)?;
+            }
+        }
+        if !location.is_null() {
+            for x in same(sealed)? {
+                c.run(
+                    "UPDATE spools SET location=?, spot=NULL WHERE id=?",
+                    &[json!(place), x["id"].clone()],
+                )?;
+            }
+        }
+        let ids: Vec<Value> = same(sealed)?.iter().map(|x| x["id"].clone()).collect();
+        Ok(json!({"sealed": ids}))
+    })
+}
+
+fn add_row(c: &Db, f: &Obj) -> Res<()> {
+    let names: Vec<&str> = f.keys().map(String::as_str).collect();
+    let marks = vec!["?"; names.len()].join(",");
+    let values: Vec<Value> = f.values().cloned().collect();
+    c.run(
+        &format!("INSERT INTO spools({}) VALUES({marks})", names.join(",")),
+        &values,
+    )
 }
 
 /// Change one spool, then give it back as it is now.
@@ -894,9 +1190,9 @@ fn change(ctx: &Ctx, spool_ref: &Value, f: impl FnOnce(&Db, &Obj) -> Res<()>) ->
 
 pub fn archive(ctx: &Ctx, spool_ref: &Value, archived: bool) -> Res {
     change(ctx, spool_ref, |c, r| {
-        c.run("DELETE FROM slots WHERE spool_id=?", &[r["id"].clone()])?;
+        let_go(c, &r["id"])?;
         c.run(
-            "UPDATE spools SET archived=? WHERE id=?",
+            "UPDATE spools SET archived=?, out_at=NULL, guess_at=NULL WHERE id=?",
             &[json!(archived), r["id"].clone()],
         )?;
         log(
@@ -929,17 +1225,16 @@ pub fn weigh(ctx: &Ctx, spool_ref: &Value, scale_g: &Value, left_g: &Value) -> R
             }
             left
         };
-        c.run(
-            "UPDATE spools SET base_g=?, used_jobs=0, used_printer=0, weighed_at=? WHERE id=?",
-            &[json!(left), now(), r["id"].clone()],
-        )?;
-        log(c, &r["id"], "weighed", Some(left), None, None)
+        set_left(c, &r["id"], left)
     })
 }
 
 pub fn dried(ctx: &Ctx, spool_ref: &Value) -> Res {
     change(ctx, spool_ref, |c, r| {
-        c.run("UPDATE spools SET dried_at=? WHERE id=?", &[now(), r["id"].clone()])?;
+        c.run(
+            "UPDATE spools SET dried_at=?, opened=COALESCE(opened,?) WHERE id=?",
+            &[now(), now(), r["id"].clone()],
+        )?;
         log(c, &r["id"], "dried", None, None, None)
     })
 }
@@ -957,8 +1252,8 @@ pub fn charge(c: &Db, id: &Value, grams: f64, job: Option<&str>, note: Option<&s
     }
     log(c, id, "used", Some(grams), job, note)?;
     c.run(
-        "UPDATE spools SET used_jobs=used_jobs+? WHERE id=?",
-        &[json!(grams), id.clone()],
+        "UPDATE spools SET used_jobs=used_jobs+?, opened=COALESCE(opened,?) WHERE id=?",
+        &[json!(grams), now(), id.clone()],
     )?;
     Ok(true)
 }
@@ -977,8 +1272,8 @@ pub fn use_(ctx: &Ctx, spool_ref: &Value, amount: &Value, job: &Value, note: &Va
 
 /// Charge a finished print. usage: [{"slot": "32:0", "grams": 12.3}]; done: share printed, 0-1.
 ///
-/// Safe to call again for the same job. Slots with no confirmed spool are listed, not guessed.
-pub fn use_slots(ctx: &Ctx, printer: &Value, job: &Value, usage: &Value, done: &Value) -> Res {
+/// Safe to call again for the same job. Slots with no known spool are listed, and the grams come off as soon as it has a name.
+pub fn use_slots(ctx: &Ctx, printer: &Value, job: &Value, usage: &Value, done: &Value, note: &Value) -> Res {
     let Some(job) = words(job, "job", 200)? else {
         return need("job");
     };
@@ -993,22 +1288,109 @@ pub fn use_slots(ctx: &Ctx, printer: &Value, job: &Value, usage: &Value, done: &
             None => totals.push((slot, g)),
         }
     }
+    let note = words(note, "note", 200)?;
     let (mut counted, mut unknown) = (vec![], vec![]);
     with(ctx, |c| {
+        let job = format!("{}/{job}", text(printer));
         for (slot, g) in totals {
             let sure = "SELECT spool_id FROM slots WHERE printer=? AND slot=? AND sure=1";
             let Some(r) = c.row(sure, &[printer.clone(), slot.clone()])? else {
                 unknown.push(json!({"slot": slot, "grams": round(g, 1)}));
+                if round(g, 2) > 0.0 {
+                    owe(c, printer, slot, &job, note.as_deref(), round(g, 2), None, false)?;
+                }
                 continue;
             };
-            let job = format!("{}/{job}", text(printer));
-            if g > 0.0 && charge(c, &r["spool_id"], round(g, 2), Some(&job), None)? {
+            if g > 0.0 && charge(c, &r["spool_id"], round(g, 2), Some(&job), note.as_deref())? {
                 counted.push(json!({"spool": r["spool_id"], "grams": round(g, 1)}));
             }
         }
         Ok(())
     })?;
     Ok(json!({"counted": counted, "no_spool_known": unknown}))
+}
+
+/// Grams for each slot, in the order they first come.
+pub fn totals(usage: &Value) -> Vec<(Value, f64)> {
+    let mut out: Vec<(Value, f64)> = vec![];
+    for u in usage.as_array().into_iter().flatten() {
+        let g = u["grams"].as_f64().unwrap_or(0.0);
+        match out.iter_mut().find(|t| t.0 == u["slot"]) {
+            Some(t) => t.1 += g,
+            None => out.push((u["slot"].clone(), g)),
+        }
+    }
+    out
+}
+
+// ---- grams used by a spool nobody has named yet
+
+#[allow(clippy::too_many_arguments)]
+fn owe(
+    c: &Db,
+    printer: &Value,
+    slot: &Value,
+    job: &str,
+    title: Option<&str>,
+    grams: f64,
+    at: Option<&Value>,
+    gone: bool,
+) -> Res<()> {
+    let p = c.row("SELECT slots FROM printers WHERE name=?", std::slice::from_ref(printer))?;
+    let view = p.map(|p| parse(&p["slots"])).unwrap_or_default();
+    let s = view.as_array().into_iter().flatten().find(|s| s["slot"] == *slot);
+    let label = s.map_or(slot, |s| &s["label"]).clone();
+    let mark = ams::signature(s.and_then(Value::as_object).unwrap_or(&Obj::new()));
+    c.run(
+        "INSERT OR REPLACE INTO owed(printer, slot, label, signature, job, title, grams, at, gone) VALUES(?,?,?,?,?,?,?,?,?)",
+        &[
+            printer.clone(),
+            slot.clone(),
+            label,
+            json!(mark),
+            json!(job),
+            json!(title),
+            json!(grams),
+            at.cloned().unwrap_or_else(now),
+            json!(gone),
+        ],
+    )
+}
+
+/// The spool in this slot has a name now, so it pays. Not if what is left was set after that print, or a tag says what is left.
+fn settle(c: &Db, printer: &Value, slot: &Value, id: &Value) -> Res<f64> {
+    let (r, mut paid) = (row(c, id)?, 0.0);
+    let debts = "SELECT * FROM owed WHERE printer=? AND slot=? AND gone=0 ORDER BY id";
+    for o in c.rows(debts, &[printer.clone(), slot.clone()])? {
+        let g = n(&o, "grams");
+        if r["uuid"].is_null()
+            && n(&r, "weighed_at") <= n(&o, "at")
+            && charge(c, id, g, o["job"].as_str(), o["title"].as_str())?
+        {
+            paid += g;
+        }
+        c.run("DELETE FROM owed WHERE id=?", &[o["id"].clone()])?;
+    }
+    Ok(round(paid, 1))
+}
+
+/// Which spool a print used, when that spool had left its slot before anyone named it. No spool: forget it.
+pub fn claim(ctx: &Ctx, owed: &Value, spool_ref: &Value) -> Res {
+    let Some(id) = py::int(owed) else {
+        return no("say which print it was, by its number");
+    };
+    with(ctx, |c| {
+        let Some(o) = c.row("SELECT * FROM owed WHERE id=?", &[json!(id)])? else {
+            return no("that print has already been counted");
+        };
+        let mut g = 0.0;
+        if !spool_ref.is_null() {
+            g = n(&o, "grams");
+            charge(c, &row(c, spool_ref)?["id"], g, o["job"].as_str(), o["title"].as_str())?;
+        }
+        c.run("DELETE FROM owed WHERE id=?", &[o["id"].clone()])?;
+        Ok(json!({"grams": g}))
+    })
 }
 
 // ---- slots
@@ -1041,16 +1423,170 @@ fn slot(c: &Db, printer: &Value, slot: &Value) -> Res<Obj> {
         .map_or_else(|| no(format!("{} has no slot {slot}", text(printer))), Ok)
 }
 
-fn put(c: &Db, printer: &Value, s: &Obj, id: &Value) -> Res<()> {
-    let (printer, slot) = (printer.clone(), s["slot"].clone());
-    c.run(
-        "DELETE FROM slots WHERE spool_id=? OR (printer=? AND slot=?)",
-        &[id.clone(), printer.clone(), slot.clone()],
+fn ask_key(printer: &Value, slot: &str) -> String {
+    format!("ask:{}:{slot}", text(printer))
+}
+
+/// This spool is in this slot now. Whatever was there has come out. Gives the grams it owed to earlier prints.
+fn put(c: &Db, printer: &Value, s: &Obj, id: &Value, guess: bool) -> Res<f64> {
+    let (slot, mark) = (&s["slot"], json!(ams::signature(s)));
+    let me = std::slice::from_ref(id);
+    let here = c.row(
+        "SELECT * FROM slots WHERE printer=? AND slot=?",
+        &[printer.clone(), slot.clone()],
     )?;
+    if here.as_ref().is_some_and(|h| h["spool_id"] == *id) {
+        c.run(
+            "UPDATE slots SET signature=?, sure=1 WHERE spool_id=?",
+            &[mark, id.clone()],
+        )?;
+        if !guess {
+            c.run("UPDATE spools SET guess_at=NULL WHERE id=?", me)?;
+        }
+        return settle(c, printer, slot, id);
+    }
+    if let Some(h) = here {
+        let old = row(c, &h["spool_id"])?;
+        if !guess && !old["guess_at"].is_null() {
+            was_wrong(c, &old, id)?;
+        } else {
+            leave(c, &h, &text(&s["label"]))?;
+        }
+    }
+    if let Some(h) = c.row("SELECT * FROM slots WHERE spool_id=?", me)? {
+        part(c, &h["printer"], &h["slot"])?;
+        c.run("DELETE FROM slots WHERE spool_id=?", me)?;
+    }
+    let t = now();
     c.run(
         "INSERT INTO slots VALUES(?,?,?,?,1)",
-        &[printer, slot, id.clone(), json!(ams::signature(s))],
+        &[printer.clone(), slot.clone(), id.clone(), mark],
+    )?;
+    c.run(
+        "UPDATE spools SET opened=COALESCE(opened,?), out_at=NULL, out_of=NULL, guess_at=? WHERE id=?",
+        &[t.clone(), if guess { t.clone() } else { Value::Null }, id.clone()],
+    )?;
+    let note = format!("{}, {}", text(printer), text(&s["label"]));
+    log_at(c, id, &t, "placed", None, None, Some(&note))?;
+    c.run("DELETE FROM meta WHERE k=?", &[json!(ask_key(printer, &text(slot)))])?;
+    settle(c, printer, slot, id)
+}
+
+/// A spool came out of its slot: remember how much was left and where it was.
+fn leave(c: &Db, h: &Obj, label: &str) -> Res<()> {
+    let id = &h["spool_id"];
+    part(c, &h["printer"], &h["slot"])?;
+    c.run("DELETE FROM slots WHERE spool_id=?", std::slice::from_ref(id))?;
+    let from = json!([h["printer"], h["slot"], h["signature"]]).to_string();
+    c.run(
+        "UPDATE spools SET out_at=?, out_of=?, guess_at=NULL WHERE id=?",
+        &[now(), json!(from), id.clone()],
+    )?;
+    let note = format!("{}, {label}", text(&h["printer"]));
+    log(c, id, "taken out", Some(left(&row(c, id)?)), None, Some(&note))
+}
+
+/// A person says this spool is not in its slot. Until the slot has been empty, don't work out by ourselves what is in it.
+fn let_go(c: &Db, id: &Value) -> Res<bool> {
+    let Some(h) = c.row("SELECT * FROM slots WHERE spool_id=?", std::slice::from_ref(id))? else {
+        return Ok(false);
+    };
+    part(c, &h["printer"], &h["slot"])?;
+    c.run("DELETE FROM slots WHERE spool_id=?", std::slice::from_ref(id))?;
+    let k = ask_key(&h["printer"], &text(&h["slot"]));
+    c.run("INSERT OR REPLACE INTO meta VALUES(?,'1')", &[json!(k)])?;
+    Ok(true)
+}
+
+/// We had the wrong spool in a slot: the right one pays for what was printed since.
+fn was_wrong(c: &Db, old: &Obj, id: &Value) -> Res<()> {
+    let since = [old["id"].clone(), old["guess_at"].clone()];
+    let used = "SELECT * FROM events WHERE spool_id=? AND kind='used' AND at>=? ORDER BY id";
+    for e in c.rows(used, &since)? {
+        c.run("DELETE FROM events WHERE id=?", &[e["id"].clone()])?;
+        c.run(
+            "UPDATE spools SET used_jobs=max(0,used_jobs-?) WHERE id=?",
+            &[e["grams"].clone(), old["id"].clone()],
+        )?;
+        charge(c, id, n(&e, "grams"), e["job"].as_str(), e["note"].as_str())?;
+    }
+    c.run(
+        "DELETE FROM events WHERE spool_id=? AND kind='placed' AND at>=?",
+        &since,
+    )?;
+    c.run("DELETE FROM slots WHERE spool_id=?", &since[..1])?;
+    c.run(
+        "UPDATE spools SET opened=CASE WHEN opened=guess_at THEN NULL ELSE opened END, guess_at=NULL WHERE id=?",
+        &since[..1],
     )
+}
+
+/// A spool leaves in the middle of a print: it pays for the part it printed, the next one for the rest.
+fn part(c: &Db, printer: &Value, slot: &Value) -> Res<()> {
+    let running = "SELECT * FROM prints WHERE printer=? AND state='running' AND usage IS NOT NULL";
+    let Some(p) = c.row(running, std::slice::from_ref(printer))? else {
+        return Ok(());
+    };
+    let sure = "SELECT spool_id FROM slots WHERE printer=? AND slot=? AND sure=1";
+    let Some(h) = c.row(sure, &[printer.clone(), slot.clone()])? else {
+        return Ok(());
+    };
+    let mut paid = parse(&p["charged"]).as_object().cloned().unwrap_or_default();
+    let (all, before, pct) = (totals(&parse(&p["usage"])), n(&paid, &text(slot)), n(&p, "pct"));
+    let all = all.iter().find(|t| t.0 == *slot).map_or(0.0, |t| t.1);
+    let g = round(all * pct / 100.0 - before, 2);
+    let job = format!("{}/print {} at {}%", text(printer), p["id"], short(pct));
+    if g > 0.0 && charge(c, &h["spool_id"], g, Some(&job), p["title"].as_str())? {
+        paid.insert(text(slot), json!(round(before + g, 2)));
+        c.run(
+            "UPDATE prints SET charged=? WHERE id=?",
+            &[json!(Value::from(paid).to_string()), p["id"].clone()],
+        )?;
+    }
+    Ok(())
+}
+
+/// Could this be the spool the printer describes?
+fn fits(r: &Obj, s: &Obj) -> bool {
+    let near = |c: &str| distance(r["color"].as_str().unwrap_or(""), c) <= NEAR;
+    !truthy(&r["uuid"]) && same_kind(&r["material"], &s["material"]) && s["color"].as_str().is_none_or(near)
+}
+
+/// Which spool was just put in this slot, when the list leaves only one answer. None: a person has to say.
+fn recognize(c: &Db, printer: &Value, s: &Obj) -> Res<Option<Value>> {
+    let asked = json!(ask_key(printer, &text(&s["slot"])));
+    if c.row("SELECT 1 FROM meta WHERE k=?", &[asked])?.is_some() {
+        return Ok(None);
+    }
+    let mut free = c.rows(
+        "SELECT * FROM spools WHERE archived=0 AND uuid IS NULL AND id NOT IN (SELECT spool_id FROM slots WHERE sure=1) ORDER BY id",
+        &[],
+    )?;
+    free.retain(|r| left(r) > 0.0);
+    let last = json!([printer, s["slot"], ams::signature(s)]);
+    let mut back: Option<(i64, &Obj)> = None;
+    for r in free.iter().filter(|r| parse(&r["out_of"]) == last) {
+        let when = "SELECT max(id) m FROM events WHERE spool_id=? AND kind='taken out'";
+        let m = c
+            .row(when, &[r["id"].clone()])?
+            .and_then(|e| e["m"].as_i64())
+            .unwrap_or(0);
+        if back.is_none_or(|b| m > b.0) {
+            back = Some((m, r));
+        }
+    }
+    if let Some((_, b)) = back {
+        // nearly empty, and there is another: then it was more likely replaced than put back
+        let another = free.iter().any(|r| r["id"] != b["id"] && kin(r) == kin(b));
+        return Ok((left(b) >= LOW_G || !another).then(|| b["id"].clone()));
+    }
+    let near: Vec<&Obj> = free.iter().filter(|r| truthy(&s["color"]) && fits(r, s)).collect();
+    let started: Vec<&&Obj> = near.iter().filter(|r| !r["opened"].is_null()).collect();
+    let Some(first) = near.first() else { return Ok(None) };
+    if started.len() > 1 || near.iter().any(|r| kin(r) != kin(first)) {
+        return Ok(None);
+    }
+    Ok(Some(started.first().map_or(*first, |r| **r)["id"].clone()))
 }
 
 /// Say which spool is in a slot. This is a note for us; it changes nothing on the printer.
@@ -1072,20 +1608,12 @@ pub fn place(ctx: &Ctx, spool_ref: &Value, printer: &Value, slot_name: &Value) -
                 r["id"]
             ));
         }
-        put(c, printer, &s, &r["id"])?;
-        log(
-            c,
-            &r["id"],
-            "placed",
-            None,
-            None,
-            Some(&format!("{}, {label}", text(printer))),
-        )?;
-        let mut out = json!({"spool": r["id"], "printer": printer, "slot": s["slot"], "label": label});
+        let owed = put(c, printer, &s, &r["id"], false)?;
+        let mut out = json!({"spool": r["id"], "printer": printer, "slot": s["slot"], "label": label, "owed": owed});
         if truthy(&s["material"]) && !same_kind(&s["material"], &r["material"]) {
             out["warning"] = json!(format!(
                 "the printer thinks {label} holds {}, but this spool is {}. \
-                 Change the slot on the printer or in Bambu Studio, or it will print at the wrong temperature.",
+                 Change the slot on the printer, or it will print at the wrong temperature.",
                 text(&s["material"]),
                 text(&r["material"])
             ));
@@ -1099,13 +1627,32 @@ pub fn place(ctx: &Ctx, spool_ref: &Value, printer: &Value, slot_name: &Value) -
 }
 
 pub fn take_out(ctx: &Ctx, spool_ref: &Value, location: &Value) -> Res {
+    let to = words(location, "location", 80)?;
     change(ctx, spool_ref, |c, r| {
-        c.run("DELETE FROM slots WHERE spool_id=?", &[r["id"].clone()])?;
-        let to = words(location, "location", 80)?;
+        let was_in = let_go(c, &r["id"])?;
+        let out = if was_in && location.is_null() {
+            now()
+        } else {
+            Value::Null
+        };
+        c.run(
+            "UPDATE spools SET out_at=?, guess_at=NULL WHERE id=?",
+            &[out, r["id"].clone()],
+        )?;
         if !location.is_null() {
-            c.run("UPDATE spools SET location=? WHERE id=?", &[json!(to), r["id"].clone()])?;
+            c.run(
+                "UPDATE spools SET spot=CASE WHEN location IS ? THEN spot ELSE NULL END, location=? WHERE id=?",
+                &[json!(to), json!(to), r["id"].clone()],
+            )?;
         }
-        log(c, &r["id"], "taken out", None, None, to.as_deref())
+        log(
+            c,
+            &r["id"],
+            "taken out",
+            Some(left(&row(c, &r["id"])?)),
+            None,
+            to.as_deref(),
+        )
     })
 }
 
@@ -1133,30 +1680,58 @@ pub fn adopt(ctx: &Ctx, printer: &Value, slot_name: &Value, d: &Obj) -> Res {
         }
         seen.extend(d);
         let id = insert(ctx, c, &seen, at(&seen, "left_g"), None)?;
-        put(c, printer, &s, &json!(id))?;
+        // an amount that isn't a full spool is what is there now, after the prints it was in
+        c.run(
+            "UPDATE spools SET weighed_at=CASE WHEN base_g=net_g THEN NULL ELSE ? END WHERE id=?",
+            &[now(), json!(id)],
+        )?;
+        put(c, printer, &s, &json!(id), false)?;
         learn(ctx, c, at(&seen, "code"), id)?;
         Ok(id)
     })?;
     get(ctx, &json!(id))
 }
 
-/// Take in a printer's report: recognize Bambu tags, count them down, notice swaps.
+/// Take in a printer's report: recognize Bambu tags, count them down, notice what came out and work out what went in.
 pub fn sync(ctx: &Ctx, printer: &Value, report: &Obj) -> Res {
     let view = ams::slots(report)?;
     let cat = catalog::open(ctx)?;
     let (mut new, mut check) = (vec![], vec![]);
     with(ctx, |c| {
+        let me = std::slice::from_ref(printer);
+        let held = c.rows("SELECT * FROM slots WHERE printer=? ORDER BY slot", me)?;
+        let was = c.row("SELECT slots FROM printers WHERE name=?", me)?;
+        let was = was.map(|r| parse(&r["slots"])).unwrap_or_default();
+        // a unit that is missing from the report is starting up or unplugged, not empty; a spool holder is only named while it is in use
+        let empty = |slot: &str| {
+            view.iter()
+                .find(|s| s["slot"] == slot)
+                .map_or(slot.starts_with("ext:"), |s| s["present"] == false)
+        };
+        for h in held.iter().filter(|h| empty(h["slot"].as_str().unwrap_or(""))) {
+            let tag = &row(c, &h["spool_id"])?["uuid"];
+            if truthy(tag) && view.iter().any(|s| s["present"] == true && s["uuid"] == *tag) {
+                continue; // a tag seen elsewhere only moved
+            }
+            let old = was.as_array().into_iter().flatten().find(|s| s["slot"] == h["slot"]);
+            leave(c, h, &text(old.map_or(&h["slot"], |s| &s["label"])))?;
+        }
         c.run(
             "INSERT OR REPLACE INTO printers VALUES(?,?,?)",
             &[printer.clone(), now(), json!(json!(view).to_string())],
         )?;
-        let held = c.rows("SELECT * FROM slots WHERE printer=?", std::slice::from_ref(printer))?;
-        for h in &held {
-            if !view.iter().any(|s| s["present"] == true && s["slot"] == h["slot"]) {
-                c.run(
-                    "DELETE FROM slots WHERE printer=? AND slot=?",
-                    &[printer.clone(), h["slot"].clone()],
-                )?;
+        for o in c.rows("SELECT * FROM owed WHERE printer=? AND gone=0", me)? {
+            if empty(o["slot"].as_str().unwrap_or("")) {
+                c.run("UPDATE owed SET gone=1 WHERE id=?", &[o["id"].clone()])?;
+            }
+        }
+        let ask = ask_key(printer, "");
+        for m in c.rows(
+            "SELECT k FROM meta WHERE substr(k,1,?)=?",
+            &[json!(ask.chars().count()), json!(ask)],
+        )? {
+            if empty(m["k"].as_str().and_then(|k| k.strip_prefix(&ask)).unwrap_or("")) {
+                c.run("DELETE FROM meta WHERE k=?", &[m["k"].clone()])?;
             }
         }
         for s in view.iter().filter(|s| s["present"] == true) {
@@ -1176,16 +1751,33 @@ pub fn sync(ctx: &Ctx, printer: &Value, report: &Obj) -> Res {
                         id
                     }
                 };
-                put(c, printer, s, &id)?;
+                put(c, printer, s, &id, false)?;
                 continue;
             }
-            match h.filter(|h| truthy(&h["sure"])) {
-                Some(h) if h["signature"] == ams::signature(s) => continue,
-                Some(_) => c.run(
+            let sure = h.filter(|h| truthy(&h["sure"]));
+            if let Some(h) = sure {
+                let mark = json!(ams::signature(s));
+                if h["signature"] == mark {
+                    continue;
+                }
+                if fits(&row(c, &h["spool_id"])?, s) {
+                    // someone only set the slot more exactly
+                    c.run(
+                        "UPDATE slots SET signature=? WHERE spool_id=?",
+                        &[mark, h["spool_id"].clone()],
+                    )?;
+                    continue;
+                }
+            }
+            if let Some(id) = recognize(c, printer, s)? {
+                put(c, printer, s, &id, true)?;
+                continue;
+            }
+            if sure.is_some() {
+                c.run(
                     "UPDATE slots SET sure=0 WHERE printer=? AND slot=?",
                     &[printer.clone(), s["slot"].clone()],
-                )?,
-                None => {}
+                )?;
             }
             check.push(s["label"].clone());
         }

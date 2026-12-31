@@ -1,5 +1,5 @@
 //! Filament records (rust/spools), print settings (rust/settings), finding models (rust/find),
-//! My Prints (rust/prints) and finding and reading printers (rust/printers) for the parts of the app that are still Python.
+//! what it knows about printing (rust/know), My Prints (rust/prints) and finding and reading printers (rust/printers) for the parts of the app that are still Python.
 
 use pyo3::{exceptions::PyValueError, prelude::*};
 use serde_json::Value;
@@ -23,6 +23,7 @@ pub fn run(py: Python<'_>, places: &str, name: &str, args: &str) -> PyResult<(&'
     Ok(
         match py.detach(|| {
             studio3d_find::call(&ctx, name, args)
+                .or_else(|| studio3d_know::call(&ctx, name, args))
                 .or_else(|| studio3d_printers::call(&ctx, name, args))
                 .or_else(|| studio3d_prints::call(&ctx.data, name, args))
                 .or_else(|| studio3d_ready::call(&ctx, name, args))

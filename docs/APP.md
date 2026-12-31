@@ -74,6 +74,20 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - Requests must name an IP address, a plain machine name, a `.local` name, the one in `STUDIO3D_URL` or one in `STUDIO3D_HOSTS`.
 - Accounts are in `accounts.db`, chats in `chats.db`, keys in `maker.json`, all in the config folder and readable only by its owner.
 
+### Whose rows
+
+SQLite has no row level security. The same protection is built on each connection (`web/src/server/rows.server.ts` for `chats.db` and the notifications in
+`accounts.db`, `_db(who)` in `shelf/store.py` for `library.db`), so a query that forgets to ask whose rows it reads still can't show or change someone else's:
+
+- A temporary view with the table's own name stands in front of it and holds only that person's rows. In the Library it also holds what others share.
+- Triggers on the table stop a change to someone else's row, or one that would give a row away. The whole statement fails.
+- Read with `mine(db, person, () => ...)` from `chats`; change with the table's full name, `main.chats`. A query outside `mine` is refused. `everyones` (in Python
+  `_db(EVERYONE)`) is for the app's own work, such as sending what is due or an admin's delete, and stands only where the rule is checked beside it.
+- **A new table with a `person`, `user` or `owner` column** goes in `guard(...)`; `tests/test_rows.py` fails without it.
+- Nothing of it is in the files, so an older version opens them. It guards against mistakes in our code, not against someone who can read the disk.
+- Better Auth's own tables (accounts, passwords, sign-ins) are only touched by Better Auth and `people.server.ts`. Filament and saved print settings are shared
+  by everyone, so rights guard those. `log.db` has its own rule in `journal.read`.
+
 ## The Library
 
 Models and templates, in one page (`web/src/features/library`). Templates are designs with settings (docs/TOOLS.md); everything with a
@@ -179,6 +193,19 @@ pick another one of them.
 Bambu Studio's own print time differs by a few seconds from one run to the next, so compare settings, places and grams.
 The check mends better than Python: it closes a hole with four corners the way that doesn't fold, and one wrong face doesn't turn its whole piece.
 `tests/test_ready_match.py` compares both versions on random files (`READY_SEEDS` for more).
+
+### Filament follows itself
+
+`spools/store.py` and its twin `rust/spools/src/store.rs`. A person should only have to say what the printer can't.
+
+- **Coming out and going in:** `sync` compares each report with the last one. A spool that left keeps its grams, its place and the slot it was in (`out_of`), and
+  gets `out_at`, so the screen can ask where it went. What went in is worked out by `recognize`: the one that was last in this slot, or the only filament on the list
+  with that material and nearly that color, opened ones first. More than one answer: ask. Such a spool is a `guess` until a person says yes. When it was
+  another one, `was_wrong` moves what was printed since. After a person takes a spool out by hand, nothing is worked out until the slot has been empty.
+- **Prints before a slot had a name:** the grams wait in `owed` and come off once it has one (`settle`), unless the amount left was set after that print. If the
+  spool left first, they are `unclaimed`. A spool swapped halfway pays its part (`part`, `prints.charged`).
+- **Stock:** spools with the same brand, type, material and color name are one filament (`kin`). `opened` empty means unopened. `overview` gives `stock`.
+- An older version can still use the file: new columns only on `spools` and `prints`, which are always written by column name.
 
 ## The Rust part
 

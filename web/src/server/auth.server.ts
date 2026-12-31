@@ -14,6 +14,7 @@ import brand from "../../../harness/studio3d/app/brand.json";
 import { connecting } from "./connect.server";
 import { authSecret, configDir, origin, secure } from "./env.server";
 import { browser } from "../lib/text";
+import { prepareLogins, seen } from "./logins.server";
 import { prepareNotices, signedIn } from "./notices.server";
 import { anyone, asPerson, newcomer, people, personAt, personWith, prepare, settle, signupsOpen } from "./people.server";
 import type { Person } from "./rights";
@@ -80,6 +81,7 @@ function open() {
     await (await getMigrations(auth.options)).runMigrations();
     prepare(db);
     prepareNotices(db);
+    prepareLogins(db);
     settle(db);
     return { auth, db };
   })());
@@ -92,7 +94,9 @@ export async function whoIs(headers: Headers): Promise<(Person & { session: stri
   const { auth, db } = await open();
   const s = await auth.api.getSession({ headers });
   const p = s && (db.prepare('select * from "user" where id=?').get(s.user.id) as unknown as Parameters<typeof asPerson>[0] & { banned: number | null; twoFactorEnabled: number | null } | undefined);
-  return p && !p.banned ? { ...asPerson(p), session: s.session.id, twoStep: !!p.twoFactorEnabled } : null;
+  if (!p || p.banned) return null;
+  try { seen(db, s.session.id); } catch (e) { console.error(`a login's last use was not noted: ${(e as Error).name}`); }
+  return { ...asPerson(p), session: s.session.id, twoStep: !!p.twoFactorEnabled };
 }
 export const whoHas = async (id: string) => personWith((await open()).db, id);
 /** What the Allow page shows about the app that is asking. Its name is only what it calls itself, so its address goes with it. */
@@ -101,5 +105,7 @@ export async function whoAsks(client: string) {
   return r ? { name: r.name ?? "", site: new URL(client).host } : null;
 }
 export const whoOwns = async (home: string) => personAt((await open()).db, home);
+/** Sign out one of the asking person's own logins. */
+export const endLogin = async (headers: Headers, token: string) => void (await (await open()).auth.api.revokeSession({ headers, body: { token } }));
 /** The accounts' database, for what belongs to a login. */
 export const accounts = async () => (await open()).db;

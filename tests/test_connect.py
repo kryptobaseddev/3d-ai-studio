@@ -83,7 +83,7 @@ def test_claude_finds_the_way_in(site):
     assert status == 401
     where = h["WWW-Authenticate"].split('resource_metadata="')[1].split('"')[0]
     page = json.loads(site(where.removeprefix(site.base), Host=f"localhost:{site.port}", Origin=site.base)[1])
-    assert page["resource"] == f"{site.base}/mcp"
+    assert page["resource"] == f"{site.base}/mcp" and page["resource_name"] == "Bambuly MCP"
     issuer = page["authorization_servers"][0]
     at = json.loads(site("/.well-known/oauth-authorization-server" + issuer.removeprefix(site.base), Host=f"localhost:{site.port}", Origin=site.base)[1])
     assert at["issuer"] == issuer and at["client_id_metadata_document_supported"] is True and "none" in at["token_endpoint_auth_methods_supported"]
@@ -180,3 +180,65 @@ def test_the_allow_page_without_a_request_says_so(site, q):
         assert h["Location"].endswith("/connect")
         status, page, _ = site("/connect", cookie=me)
     assert status == 200 and b"Start again" in page
+
+
+def listed(site, cookie):
+    return json.loads(site("/api/connected", cookie=cookie)[1])
+
+
+def checked(site, cookie, aid):
+    status, body, _ = site("/api/connected", {"do": "check", "id": aid}, cookie)
+    assert status == 200, body
+    return {(x["is"], x["says"].split(" ")[0]) for x in json.loads(body)["lines"]}
+
+
+def test_connections_tell_what_is_used(site):
+    me = cookies(site("/api/auth/sign-up/email", ME)[2])
+    got = connect(site, me)
+    [a] = listed(site, me)["agents"]
+    assert a["site"] == "claude.ai" and a["seen"] is None and a["used"] is None and a["until"] > a["made"] + 20 * 86400
+    # looking at what there is, is not using it
+    hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": "claude-ai", "version": "1.2"}}}
+    name = json.loads(mcp(site, got["access_token"], hello)[1])["result"]["serverInfo"]
+    assert name["title"] == "Bambuly MCP" and name["icons"][0]["src"] == f"{site.base}/icon-192.png"
+    [a] = listed(site, me)["agents"]
+    assert a["seen"] and a["used"] is None and (a["app"], a["version"], a["month"]) == ("claude-ai", "1.2", 0)
+    for _ in range(3):
+        mcp(site, got["access_token"])
+    [a] = listed(site, me)["agents"]
+    assert a["used"] and a["last"] == {"tool": "designs_list", "ok": True} and (a["today"], a["month"]) == (3, 3)
+    bad = {**LIST, "params": {"name": "use_tool", "arguments": {"name": "print_get", "inputs": {"job": "nothing"}}}}
+    mcp(site, got["access_token"], bad)
+    [a] = listed(site, me)["agents"]
+    assert a["last"] == {"tool": "print_get", "ok": False} and a["today"] == 4
+    assert ("good", "Signed") in checked(site, me, a["id"])
+    # the sign-in still counts after it has renewed itself, and no longer once it was taken back
+    status, fresh = form(site, "/api/auth/oauth2/token", grant_type="refresh_token", refresh_token=got["refresh_token"], client_id=HOSTED)
+    assert status == 200 and listed(site, me)["agents"][0]["until"] > 0
+    form(site, "/api/auth/oauth2/revoke", token=fresh["refresh_token"], token_type_hint="refresh_token", client_id=HOSTED)
+    assert listed(site, me)["agents"][0]["until"] == 0 and ("bad", "Its") in checked(site, me, a["id"])
+
+
+def test_connections_have_names_and_stay_with_their_person(site):
+    me = cookies(site("/api/auth/sign-up/email", ME)[2])
+    _, ann = add(site, me)
+    first, second = (json.loads(site("/api/account/agent", {"name": "Claude Code"}, me)[1])["id"] for _ in range(2))
+    assert [a["name"] for a in listed(site, me)["agents"]] == ["Claude Code", "Claude Code 2"]
+    rename = lambda who, **d: site("/api/account/agent/rename", d, who)[0]  # noqa: E731
+    assert rename(me, id=second, name="Mac mini") == 200 and rename(me, id=second, name="  ") == 400
+    assert rename(ann, id=second, name="Hers") == 400 and site("/api/connected", {"do": "check", "id": second}, ann)[0] == 400
+    assert [a["name"] for a in listed(site, me)["agents"]] == ["Claude Code", "Mac mini"] and listed(site, ann)["agents"] == []
+
+    code = json.loads(site("/api/auth/pair/start", {}, me)[1])["code"]
+    phone = cookies(site("/api/auth/pair/finish", {"code": code}, User_Agent="iPhone Safari")[2])
+    devices = listed(site, me)["devices"]
+    other = next(d for d in devices if not d["here"])
+    assert len(devices) == 2 and other["what"] == "iPhone, Safari" and "token" not in other
+    assert site("/api/connected", {"do": "name", "id": other["id"], "name": "My phone"}, me)[0] == 200
+    for do in ({"do": "name", "name": "x"}, {"do": "end"}):
+        assert site("/api/connected", {**do, "id": other["id"]}, ann)[0] == 400
+    assert [d["name"] for d in listed(site, phone)["devices"] if d["here"]] == ["My phone"]
+    assert site("/api/connected", {"do": "end", "id": other["id"]}, me, X_App="")[0] == 403
+    assert site("/api/connected", {"do": "end", "id": other["id"]}, me)[0] == 200
+    assert site("/api/connected", cookie=phone)[0] == 401 and len(listed(site, me)["devices"]) == 1
+    assert site("/api/connected")[0] == 401

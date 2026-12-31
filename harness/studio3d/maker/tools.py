@@ -11,7 +11,7 @@ import secrets
 import shutil
 import time
 
-from .. import kb, keep, origin
+from .. import kb, keep, know, origin
 from ..app import people
 from ..easy import about, colors, pipeline, settings
 from ..sandbox import run_script_text
@@ -117,7 +117,7 @@ TOOLS = [
            "task": {**STR, "description": "continue a task already paid for"}}, ["words"]),
     _tool("resize_model", "Scale the current model so its longest side is this many mm. For scripts, prefer sliders.",
           {"longest_mm": NUM}, ["longest_mm"]),
-    _tool("look_up", "Search the printing and modeling rules: wall sizes, clearances for fits, script recipes and fixes.",
+    _tool("look_up", "Search what is known about printing and modeling: which filament for what, what each setting does and which advice holds up, wall sizes, clearances for fits, script recipes and fixes.",
           {"question": STR}, ["question"]),
     _tool("extra_tools", "List what a connected extra can do, with inputs and cost: Meshy's other tools, or the person's own open Blender window. "
           "To model in Blender without their window, use shape_model.",
@@ -704,7 +704,7 @@ class Work:
     def _made_ready(self, plan: dict, check: dict | None = None, **more) -> dict:
         self.emit(type="job", job=plan["job"], printer=plan["printer"], material=plan["material"], goal=plan["goal"], **more)
         return {**{k: plan[k] for k in ("job", "printer", "material", "goal", "changes", "size_mm", "notes", "issues", "warnings", "slice")},
-                **{k: plan[k] for k in ("colors", "color_cost") if plan.get(k)}, **({"check": check} if check else {})}
+                **{k: plan[k] for k in ("colors", "color_cost") if plan.get(k)}, **know.brief(plan.get("advice")), **({"check": check} if check else {})}
 
     def _fit_to_print(self, now: dict, printer: str, material: str) -> dict:
         c = shape.check(shape.load(self.path(now)), settings.PRINTERS[printer]["bed"], material, now["pieces"])
