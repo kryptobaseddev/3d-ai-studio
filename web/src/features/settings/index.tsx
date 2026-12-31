@@ -1,22 +1,20 @@
-import { CaretRight, DeviceMobile, DownloadSimple, Gift, ListBullets, Trash } from "@phosphor-icons/react";
+import { CaretRight, Desktop, DeviceMobile, DownloadSimple, Gift, ListBullets } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useRouteContext, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { load } from "../../lib/api";
-import { changePassword, endSession, sessions, signOut, startPairing } from "../../lib/auth";
+import { changePassword, signOut, startPairing } from "../../lib/auth";
 import { useAction, useMay } from "../../lib/hooks";
 import { waiting } from "../../lib/install";
 import { kept } from "../../lib/kept";
 import { turnOff } from "../../lib/notify";
 import { installed } from "../../lib/place";
-import { browser } from "../../lib/text";
-import { Button, ErrorNote, Field, Skeleton } from "../../ui";
+import { Button, ErrorNote, Field } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
 import { Memory } from "./Memory";
 import { Kept } from "./Kept";
-import { Agents, Outsider } from "./Agent";
 import { Pane } from "./Frame";
 import { Backups } from "./Backups";
 import { People } from "./People";
@@ -27,18 +25,17 @@ import { TwoStep } from "./TwoStep";
 import { Updates } from "./Updates";
 
 const Account = z.object({
-  agents: z.array(Outsider), phone_url: z.string().nullable(), container: z.boolean(),
+  phone_url: z.string().nullable(), container: z.boolean(),
 });
 
 const account = load("/api/account", Account);
 
-/** What each section holds. Notifications has a page of its own (Notifications.tsx). */
+/** What each section holds. Notifications and Connections have pages of their own (Notifications.tsx, connected/). */
 export function SettingsSection({ section }: { section: string }) {
   const admin = useMay()("admin"), chat = useMay()("chat");
   if (section === "account") return <Pane title="Account"><Me /><TwoStep /></Pane>;
-  if (section === "devices") return <Pane title="Devices"><Phone /><Install /><Devices /><Kept /></Pane>;
+  if (section === "devices") return <Pane title="Devices"><Phone /><Install /><SignedIn /><Kept /></Pane>;
   if (section === "ai" && (admin || chat)) return <Pane title="AI and tools">{admin && <Connect />}{chat && <Memory />}{admin && <FindSettings />}</Pane>;
-  if (section === "connections") return <Pane title="Connections"><MyAgents /></Pane>;
   if (section === "people" && admin) return <Pane title="People"><People /></Pane>;
   if (section === "system") return <Pane title="System">{admin && <><Updates /><Backups /><Storage /></>}<Temporary /></Pane>;
   if (section === "help") return <Pane title="Help"><Help /></Pane>;
@@ -54,10 +51,8 @@ function Help() {
   );
 }
 
-function MyAgents() {
-  const { data, error, refetch } = useQuery(account);
-  const reload = useCallback(() => void refetch(), [refetch]);
-  return data ? <Agents list={data.agents} reload={reload} /> : error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton rows={1} height={160} />;
+function SignedIn() {
+  return <nav className="card help-links" aria-label="Signed in"><Link to="/settings/connections" search={{ show: "devices" }}><Desktop size={22} aria-hidden /><b>Where you are signed in</b><CaretRight size={18} aria-hidden /></Link></nav>;
 }
 
 function Phone() {
@@ -78,22 +73,6 @@ function Phone() {
             ? "Phones can't use this address. Open this page by the computer's own address, such as http://192.168.1.20:8765, and show the code there."
             : "Phones can't reach the app yet. Start it with --host 0.0.0.0 to open it to your home network."}</p>}
       </>}
-    </section>
-  );
-}
-
-function Devices() {
-  const { me } = useRouteContext({ from: "/_app" });
-  const { data, error, refetch } = useQuery({ queryKey: ["sessions"], queryFn: sessions });
-  const drop = useAction(async (token: string) => { await endSession(token); await refetch(); });
-  return (
-    <section className="card">
-      <h2>Where you are signed in</h2>
-      <ErrorNote>{drop.error ?? error?.message}</ErrorNote>
-      <ul className="plain">{data?.map((d) => (
-        <li key={d.id}><span><b>{browser(d.userAgent)}</b><small>{d.id === me.session ? "This one" : `Since ${new Date(d.createdAt).toLocaleDateString()}`}</small></span>
-          {d.id !== me.session && <Button kind="quiet" icon={<Trash size={20} aria-label={`Sign out ${browser(d.userAgent)}`} />} disabled={drop.busy} onClick={() => void drop.run(d.token)} />}</li>))}
-      </ul>
     </section>
   );
 }

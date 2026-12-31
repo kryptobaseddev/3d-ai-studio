@@ -29,6 +29,7 @@ import { Route as AppWhatsNewRouteImport } from './routes/_app/whats-new'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiChatsRouteImport } from './routes/api/chats'
+import { Route as ApiConnectedRouteImport } from './routes/api/connected'
 import { Route as ApiMemoryRouteImport } from './routes/api/memory'
 import { Route as ApiNotifyRouteImport } from './routes/api/notify'
 import { Route as ConnectStartRouteImport } from './routes/connect_.start'
@@ -44,6 +45,7 @@ import { Route as AppSRefRouteImport } from './routes/_app/s.$ref'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsSectionRouteImport } from './routes/_app/settings.$section'
 import { Route as AppSettingsActivityRouteImport } from './routes/_app/settings.activity'
+import { Route as AppSettingsConnectionsRouteImport } from './routes/_app/settings.connections'
 import { Route as AppSettingsNotificationsRouteImport } from './routes/_app/settings.notifications'
 import { Route as AppSettingsWhatsNewRouteImport } from './routes/_app/settings.whats-new'
 import { Route as AppSpoolsIndexRouteImport } from './routes/_app/spools.index'
@@ -156,6 +158,11 @@ const ApiChatsRoute = ApiChatsRouteImport.update({
   path: '/api/chats',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiConnectedRoute = ApiConnectedRouteImport.update({
+  id: '/api/connected',
+  path: '/api/connected',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMemoryRoute = ApiMemoryRouteImport.update({
   id: '/api/memory',
   path: '/api/memory',
@@ -229,6 +236,11 @@ const AppSettingsSectionRoute = AppSettingsSectionRouteImport.update({
 const AppSettingsActivityRoute = AppSettingsActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsConnectionsRoute = AppSettingsConnectionsRouteImport.update({
+  id: '/connections',
+  path: '/connections',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsNotificationsRoute =
@@ -313,6 +325,7 @@ export interface FileRoutesByFullPath {
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
+  '/api/connected': typeof ApiConnectedRoute
   '/api/memory': typeof ApiMemoryRoute
   '/api/notify': typeof ApiNotifyRoute
   '/connect/start': typeof ConnectStartRoute
@@ -324,6 +337,7 @@ export interface FileRoutesByFullPath {
   '/s/$ref': typeof AppSRefRoute
   '/settings/$section': typeof AppSettingsSectionRoute
   '/settings/activity': typeof AppSettingsActivityRoute
+  '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/whats-new': typeof AppSettingsWhatsNewRoute
   '/spools/$ref': typeof AppSpoolsRefRoute
@@ -359,6 +373,7 @@ export interface FileRoutesByTo {
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
+  '/api/connected': typeof ApiConnectedRoute
   '/api/memory': typeof ApiMemoryRoute
   '/api/notify': typeof ApiNotifyRoute
   '/connect/start': typeof ConnectStartRoute
@@ -371,6 +386,7 @@ export interface FileRoutesByTo {
   '/s/$ref': typeof AppSRefRoute
   '/settings/$section': typeof AppSettingsSectionRoute
   '/settings/activity': typeof AppSettingsActivityRoute
+  '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/whats-new': typeof AppSettingsWhatsNewRoute
   '/spools/$ref': typeof AppSpoolsRefRoute
@@ -409,6 +425,7 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
+  '/api/connected': typeof ApiConnectedRoute
   '/api/memory': typeof ApiMemoryRoute
   '/api/notify': typeof ApiNotifyRoute
   '/connect_/start': typeof ConnectStartRoute
@@ -421,6 +438,7 @@ export interface FileRoutesById {
   '/_app/s/$ref': typeof AppSRefRoute
   '/_app/settings/$section': typeof AppSettingsSectionRoute
   '/_app/settings/activity': typeof AppSettingsActivityRoute
+  '/_app/settings/connections': typeof AppSettingsConnectionsRoute
   '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/whats-new': typeof AppSettingsWhatsNewRoute
   '/_app/spools/$ref': typeof AppSpoolsRefRoute
@@ -460,6 +478,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
+    | '/api/connected'
     | '/api/memory'
     | '/api/notify'
     | '/connect/start'
@@ -471,6 +490,7 @@ export interface FileRouteTypes {
     | '/s/$ref'
     | '/settings/$section'
     | '/settings/activity'
+    | '/settings/connections'
     | '/settings/notifications'
     | '/settings/whats-new'
     | '/spools/$ref'
@@ -506,6 +526,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
+    | '/api/connected'
     | '/api/memory'
     | '/api/notify'
     | '/connect/start'
@@ -518,6 +539,7 @@ export interface FileRouteTypes {
     | '/s/$ref'
     | '/settings/$section'
     | '/settings/activity'
+    | '/settings/connections'
     | '/settings/notifications'
     | '/settings/whats-new'
     | '/spools/$ref'
@@ -555,6 +577,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/api/chat'
     | '/api/chats'
+    | '/api/connected'
     | '/api/memory'
     | '/api/notify'
     | '/connect_/start'
@@ -567,6 +590,7 @@ export interface FileRouteTypes {
     | '/_app/s/$ref'
     | '/_app/settings/$section'
     | '/_app/settings/activity'
+    | '/_app/settings/connections'
     | '/_app/settings/notifications'
     | '/_app/settings/whats-new'
     | '/_app/spools/$ref'
@@ -596,6 +620,7 @@ export interface RootRouteChildren {
   ApiSplatRoute: typeof ApiSplatRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiChatsRoute: typeof ApiChatsRoute
+  ApiConnectedRoute: typeof ApiConnectedRoute
   ApiMemoryRoute: typeof ApiMemoryRoute
   ApiNotifyRoute: typeof ApiNotifyRoute
   ConnectStartRoute: typeof ConnectStartRoute
@@ -749,6 +774,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChatsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/connected': {
+      id: '/api/connected'
+      path: '/api/connected'
+      fullPath: '/api/connected'
+      preLoaderRoute: typeof ApiConnectedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/memory': {
       id: '/api/memory'
       path: '/api/memory'
@@ -854,6 +886,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsActivityRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/connections': {
+      id: '/_app/settings/connections'
+      path: '/connections'
+      fullPath: '/settings/connections'
+      preLoaderRoute: typeof AppSettingsConnectionsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/notifications': {
       id: '/_app/settings/notifications'
       path: '/notifications'
@@ -944,6 +983,7 @@ declare module '@tanstack/react-router' {
 interface AppSettingsRouteChildren {
   AppSettingsSectionRoute: typeof AppSettingsSectionRoute
   AppSettingsActivityRoute: typeof AppSettingsActivityRoute
+  AppSettingsConnectionsRoute: typeof AppSettingsConnectionsRoute
   AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsWhatsNewRoute: typeof AppSettingsWhatsNewRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
@@ -952,6 +992,7 @@ interface AppSettingsRouteChildren {
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsSectionRoute: AppSettingsSectionRoute,
   AppSettingsActivityRoute: AppSettingsActivityRoute,
+  AppSettingsConnectionsRoute: AppSettingsConnectionsRoute,
   AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsWhatsNewRoute: AppSettingsWhatsNewRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
@@ -1026,6 +1067,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSplatRoute: ApiSplatRoute,
   ApiChatRoute: ApiChatRoute,
   ApiChatsRoute: ApiChatsRoute,
+  ApiConnectedRoute: ApiConnectedRoute,
   ApiMemoryRoute: ApiMemoryRoute,
   ApiNotifyRoute: ApiNotifyRoute,
   ConnectStartRoute: ConnectStartRoute,
