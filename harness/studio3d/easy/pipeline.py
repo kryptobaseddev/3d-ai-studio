@@ -144,6 +144,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
         with open(os.path.join(job, "plan.json"), encoding="utf-8") as f:
             was = json.load(f)
         first, said = was.get("source") or first, about.kept_name(slug, was)
+    bare = _no_supports(path, changes, was)
     _keep_source(path, job)
     for stale in ("print.gcode.3mf", "ticket.json", "fins.stl", "print.glb", "plate.3mf"):   # never leave an old slice beside a new model
         if os.path.exists(os.path.join(job, stale)):
@@ -177,7 +178,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
         try:
             fin_info = best_fins(mesh, preset["layer_mm"], preset["material"], preset.get("fins"))
             model = fin_info.pop("mesh")
-            if fin_info["covered"] < 0.5 and "enable_support" not in {**preset["process"], **(changes or {}).get("process", {})}:
+            if fin_info["covered"] < 0.5 and not bare and "enable_support" not in {**preset["process"], **(changes or {}).get("process", {})}:
                 model, fin_info = mesh, {**fin_info, "fins": 0, "teeth": 0}
                 preset["process"]["enable_support"] = "1"
                 fin_info["warnings"] = ["Fins can't hold most of this overhang, so Bambu's own supports are on. Pull them off after printing."]
@@ -232,7 +233,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
     plan = {"job": slug, "dir": os.path.abspath(job), "source": first, "name": said, "printer": p["tag"],
-            "asked": {"brand": brand, "fins": asked_fins, "pull": list(pull) if pull is not None else None, "orient": asked_orient,
+            "asked": {"brand": brand, "fins": asked_fins, "pull": list(pull) if pull is not None else None, "orient": asked_orient, **({"no_supports": True} if bare else {}),
                       **({"own_fins": own_fins, "pose": pose} if own_fins else {})},
             "material": material.upper(), "goal": goal, "changes": preset.get("changed") or {}, "tuned_for": preset["known"], "size_mm": [round(float(x), 1) for x in mesh.extents],
             "orientation": o, "fins": fin_info, "slice": sliced, "files": files,
@@ -251,6 +252,16 @@ def designed_for(made: dict | None, changes: dict | None) -> dict | None:
     if not t or not t.print_with or not settings.profiles_dir():        # without Bambu Studio's own list no single setting can be changed
         return changes
     return {**(changes or {}), "process": {**t.print_with, **(changes or {}).get("process", {})}}
+
+
+def _no_supports(path: str, changes: dict | None, was: dict) -> bool:
+    """Whether the design or the person wants none. It lasts when the print is made again: a plan leaves out a setting that is
+    the usual one, so its list of changes alone would forget it and supports would come on by themselves."""
+    said = (changes or {}).get("process", {}).get("enable_support")
+    if said is not None:
+        return str(said) == "0"
+    asks = ((designed_for(origin.of(path), None) or {}).get("process") or {}).get("enable_support")
+    return bool((was.get("asked") or {}).get("no_supports")) or asks == "0"
 
 
 def _filaments_again(out: str, into: str | None, has: list[str], material: str, brand: str | None) -> list[dict]:
@@ -310,6 +321,7 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
         with open(os.path.join(job, "plan.json"), encoding="utf-8") as f:
             was = json.load(f)
         first, said = was.get("source") or first, about.kept_name(slug, was)
+    bare = _no_supports(path, changes, was)
     boxes = [_box(g, move) for g in plate.groups]
     several = len(used) > 1
     spot = colors.room(boxes, p["bed"], (46, 46)) or colors.room(boxes, p["bed"], (36, 36)) if several else None
@@ -328,7 +340,7 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
     files = {"model": "print.stl", "colored": "print.glb", "plate": "plate.3mf", "settings": "bambu-settings.zip"}
     notes = [] if arrange else ["Kept the way you laid it out."]
     need = finning.overhang(joined(mesh))                # a letter standing on its tag hangs over nothing
-    if need > 20 and "enable_support" not in {**main["process"], **(changes or {}).get("process", {})}:
+    if need > 20 and not bare and "enable_support" not in {**main["process"], **(changes or {}).get("process", {})}:
         main["process"]["enable_support"] = "1"
         notes.append("Some of it hangs in the air, so Bambu's own supports are on. Snap-off fins don't work with several colors yet.")
     settings.write_bundle([presets[n - 1] for n in used], os.path.join(job, files["settings"]))
@@ -344,7 +356,7 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
         files["sliced"] = "print.gcode.3mf"
     rep = validate(mesh.copy(), material=main["material"], bed_mm=p["bed"], expected_components=max(1, mesh.body_count))
     plan = {"job": slug, "dir": os.path.abspath(job), "source": first, "name": said, "printer": p["tag"],
-            "asked": {"brand": kept[used[0] - 1]["filament"], "fins": False, "pull": None, "orient": False, "filaments": kept, "arrange": arrange},
+            "asked": {"brand": kept[used[0] - 1]["filament"], "fins": False, "pull": None, "orient": False, "filaments": kept, "arrange": arrange, **({"no_supports": True} if bare else {})},
             "material": main["material"], "goal": goal, "changes": main.get("changed") or {}, "tuned_for": main["known"],
             "size_mm": [round(float(x), 1) for x in mesh.extents], "orientation": {"as_is": True}, "fins": {"fins": 0}, "slice": sliced, "files": files,
             "colors": [{"filament": n, **{k: kept[n - 1][k] for k in ("color", "material", "slot")}, "tuned_for": presets[n - 1]["known"], "grams": grams.get(n)} for n in used],
