@@ -9,7 +9,8 @@ description = "Filament: what a person owns, where it is, how much is left, and 
 [dependencies]
 getrandom = "0.4"
 rusqlite = { version = "0.44", features = ["bundled"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+# exact: without it, the last digit of a number can change each time a file is read and written
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 
 [lints]
 workspace = true

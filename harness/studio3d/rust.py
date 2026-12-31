@@ -1,5 +1,5 @@
 """Hands filament records (rust/spools), print settings (rust/settings), finding models (rust/find), My Prints (rust/prints)
-and finding printers (rust/printers) to Rust, through the
+and printers (rust/printers) to Rust, through the
 app's Rust part (harness/native).
 
 It is all or nothing for a running program: two copies of SQLite in one program can undo each other's file locks, so
@@ -14,7 +14,7 @@ import os
 from . import native
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KINDS = {"value": ValueError, "missing": KeyError, "no file": FileNotFoundError, "runtime": RuntimeError}
+KINDS = {"value": ValueError, "missing": KeyError, "no file": FileNotFoundError, "runtime": RuntimeError, "denied": PermissionError}
 
 
 def on() -> bool:
@@ -40,6 +40,9 @@ def either(fn):
         given = takes.bind(*a, **k)
         given.apply_defaults()
         kind, answer = native.module().run(json.dumps(places()), name, json.dumps(given.arguments, default=vars))
+        if kind == "printer":
+            from .bambu.link import PrinterError
+            raise PrinterError(answer)
         if kind:
             raise KINDS.get(kind, OSError)(answer)
         return json.loads(answer)

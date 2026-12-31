@@ -390,6 +390,7 @@ class Printer:
 @pytest.fixture
 def h3c(world, monkeypatch):
     from studio3d.easy import printer
+    monkeypatch.setenv("STUDIO3D_RUST", "0")                # a stand-in link only works from Python
     printer.save_printer("Big one", "h3c", "192.168.1.9", "0ABC12345678901", "12345678", True)
     p = Printer()
     monkeypatch.setattr(printer, "link", lambda name: printer._get(name) and p)

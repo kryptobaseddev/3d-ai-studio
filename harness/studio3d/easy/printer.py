@@ -16,11 +16,12 @@ import sys
 import threading
 import time
 
-from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError, connect
+from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError, RustLink, connect, said
 from ..bambu.state import SPEEDS, describe_filaments, print_slot
 from . import brands, colors
-from .. import keep
+from .. import keep, native, rust
 from ..profiles import config_dir
+from ..rust import either
 from .about import read as about
 
 PLACE = {"h3c": "USB drive (FAT32 or exFAT) into the port on the left of the printer's screen", "a1": "memory card into the printer"}
@@ -47,6 +48,7 @@ def _write(cfg: dict) -> None:
     keep.write_json(_cfg_path(), cfg, 0o600, indent=2)
 
 
+@either
 def save_printer(name: str, model: str, host: str, serial: str, access_code: str, allow_start: bool = False) -> dict:
     if not all(str(v).strip() for v in (name, model, host, serial, access_code)):
         raise ValueError("fill in every printer field")
@@ -57,6 +59,7 @@ def save_printer(name: str, model: str, host: str, serial: str, access_code: str
     return {"saved": name}
 
 
+@either
 def remove_printer(name: str) -> dict:
     _get(name)
     cfg = load_config()
@@ -69,10 +72,21 @@ def remove_printer(name: str) -> dict:
     return {"removed": name}
 
 
+@either
 def list_printers() -> list[dict]:
     """Never includes the access code."""
     return [{"name": n, "model": p["model"], "allow_start": p.get("allow_start", False)}
             for n, p in load_config()["printers"].items()]
+
+
+@either
+def allow(name: str, on: bool) -> dict:
+    """A person lets this app start prints on a printer. Every print still needs their yes."""
+    _get(name)
+    cfg = load_config()
+    cfg["printers"][name]["allow_start"] = on is True
+    _write(cfg)
+    return {"allow_start": on is True}
 
 
 def saved_serials() -> set[str]:
@@ -96,6 +110,9 @@ _opening: dict[str, threading.Lock] = {}       # so one switched-off printer nev
 
 def link(name: str) -> Link:
     """The live connection, opened once and shared while this program runs."""
+    if rust.on():
+        with said():
+            return RustLink.of(native.module().link(json.dumps(rust.places()), name))
     p = _get(name)
     key = (p["host"], p["serial"], p["access_code"])
     with _lock:
@@ -115,6 +132,7 @@ def link(name: str) -> Link:
         return new
 
 
+@either
 def now() -> list[dict]:
     """Every saved printer at a glance. Never waits: one that isn't connected is tried in the background."""
     out = []
@@ -139,6 +157,7 @@ def _try_link(name: str) -> None:
         pass
 
 
+@either
 def close_all() -> None:
     with _lock:
         for _, l in _links.values():
@@ -154,6 +173,7 @@ def _save_pins(name: str, serial: str, pins: dict) -> None:
             _write(cfg)
 
 
+@either
 def summary(name: str) -> dict:
     """The tidy report, with the brand and line of each filament we know (`filament`)."""
     s = link(name).summary()
@@ -166,6 +186,7 @@ def summary(name: str) -> dict:
     return s
 
 
+@either
 def read(name: str, what: str, save_path: str | None = None) -> dict:
     """`text` is for people, the rest for screens and agents."""
     if what == "status":
@@ -194,6 +215,7 @@ CONTROLS = {"pause": "", "resume": "", "cancel": "", "speed": "/".join(SPEEDS.va
             "dry": "PETG (H3C drying bay, 65 C for 12 h)/stop"}
 
 
+@either
 def control(name: str, action: str, value=None) -> dict:
     """Everyday controls. Heating, moving and raw G-code are left out on purpose: they can hurt
     someone or damage the machine, and nobody is standing in front of it."""
@@ -260,6 +282,7 @@ FANS = {"part": 1, "side": 2, "chamber": 3}
 HEAT_MINUTES = 15
 
 
+@either
 def hands_on(name: str, action: str, value=None) -> dict:
     """Heating, fans and moving, for a person at the page. Only while nothing prints, within the machine's limits,
     and heat goes off again by itself. Never give this to an agent without the person's say."""
@@ -404,12 +427,13 @@ def _note(file: str, key: str, value) -> None:
         d.pop(key, None)
         if value is not None:
             d[key] = value
-        keep.write_json(os.path.join(config_dir(), file), d)
+        keep.write_json(os.path.join(config_dir(), file), d, 0o600)
 
 
 FILAMENT_IDS = {"PLA": ("GFL99", 190, 240), "PETG": ("GFG99", 220, 270)}   # Bambu's "Generic" entries
 
 
+@either
 def set_filament(name: str, unit: int, slot: int, material: str, color: str) -> dict:
     """Tell the printer what is loaded in a slot."""
     m = material.upper()
@@ -499,6 +523,7 @@ def _slot_size(s: dict, f: dict) -> float:
     return s["hotends"].get(f["slot"], 0.4) if f["kind"] == 6 else 0.4
 
 
+@either
 def match(s: dict, plan: dict, slots: dict | None = None) -> list[dict]:
     """A loaded slot for each color of a print: the one asked for, or else the nearest color of the same material. Never one slot twice."""
     slots, taken, out = {int(k): [int(x) for x in v] for k, v in (slots or {}).items()}, [], {}
@@ -531,6 +556,7 @@ def match(s: dict, plan: dict, slots: dict | None = None) -> list[dict]:
 _held, _sending, _sent = False, 0, 0.0
 
 
+@either
 def hold(on: bool) -> None:
     """While on, nothing new is started: the app is about to be replaced by a newer one."""
     global _held
@@ -556,6 +582,7 @@ def _sends():
             _sending, _sent = _sending - 1, time.time()
 
 
+@either
 def unfinished() -> str | None:
     """What would go wrong if the app stopped now, in words that follow "Waiting for". Not a print that runs: the printer does
     that by itself, and spools/track.py picks it up again. Nor heat: `recover` still switches it off in time."""
@@ -565,6 +592,7 @@ def unfinished() -> str | None:
     return None
 
 
+@either
 def request_start(name: str, job_dir: str, slot: list | None = None, slots: dict | None = None) -> dict:
     """`slot` for a print in one color; `slots`, {filament number: [unit, slot]}, for one with several."""
     _not_held()
@@ -611,6 +639,7 @@ def _request_colors(name: str, job_dir: str, plan: dict, sliced: str, chosen: li
             "status": "waiting for a person to approve it on the local page"}
 
 
+@either
 def waiting(job_dir: str) -> dict | None:
     """A print someone (often an agent) asked for, that a person has not answered yet."""
     try:
@@ -622,6 +651,7 @@ def waiting(job_dir: str) -> dict | None:
     return {"ticket": t["id"], "printer": t["printer"], "filament": t.get("filament"), **({"filaments": t["filaments"]} if t.get("filaments") else {}), **({"warning": t["warning"]} if t.get("warning") else {})}
 
 
+@either
 def refuse(job_dir: str) -> None:
     try:
         os.remove(os.path.join(job_dir, "ticket.json"))
@@ -629,6 +659,7 @@ def refuse(job_dir: str) -> None:
         pass
 
 
+@either
 def approve(job_dir: str, ticket_id: str) -> dict:
     """Called by the page's button, and for an agent the person lets start prints."""
     t = _ticket(job_dir)
@@ -639,6 +670,7 @@ def approve(job_dir: str, ticket_id: str) -> dict:
     return {"approved": True}
 
 
+@either
 def start(job_dir: str) -> dict:
     with _sends():
         return _start(job_dir)
@@ -723,6 +755,7 @@ _SENDING = "sending.json"            # {printer: {job, title, at, step}} while a
 _left: dict[str, dict] = {}          # the ones a restart cut off. Nothing is ever sent again by itself
 
 
+@either
 def recover() -> None:
     """Called once when the app itself starts, never by the command line or an agent's own process: heat still goes off, and a print that was being sent is not forgotten."""
     _left.clear()
@@ -733,6 +766,7 @@ def recover() -> None:
                 _cool_later(name, part, max(1.0, min(at - time.time(), HEAT_MINUTES * 60)))
 
 
+@either
 def cut_off() -> list[dict]:
     """Prints a restart interrupted while they were sent. `started` is "no", or "unclear" when the printer may have got the command."""
     out = []
@@ -747,6 +781,7 @@ def cut_off() -> list[dict]:
     return out
 
 
+@either
 def seen_cut_off(name: str) -> None:
     if _left.pop(name, None):
         _note(_SENDING, name, None)

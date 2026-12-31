@@ -1,8 +1,8 @@
 //! The Thingiverse token, kept with the person's other keys. Python's maker/keys.py reads and writes the same file.
 
 use serde_json::{Map, Value};
-use std::{env, fs, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
-use studio3d_spools::{Ctx, Fail, Res};
+use std::{env, fs, path::PathBuf};
+use studio3d_spools::{Ctx, Fail, Res, keep};
 
 fn file(ctx: &Ctx) -> PathBuf {
     ctx.config.join("maker.json")
@@ -32,20 +32,9 @@ pub fn save(ctx: &Ctx, token: &str) -> Res<()> {
     } else {
         all.insert("thingiverse".into(), token.into());
     }
-    let to = file(ctx);
-    let part = ctx.config.join(format!(".maker-{}.part", std::process::id()));
     let put = || {
         fs::create_dir_all(&ctx.config)?;
-        let _ = fs::remove_file(&part);
-        // only this user may read it, from its first byte
-        let mut f = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&part)?;
-        f.write_all(serde_json::to_string_pretty(&all)?.as_bytes())?;
-        f.sync_all()?;
-        fs::rename(&part, &to)
+        keep::write(&file(ctx), serde_json::to_string_pretty(&all)?, keep::PRIVATE)
     };
     put().map_err(|e: std::io::Error| Fail::Broken(format!("the keys file: {e}")))
 }

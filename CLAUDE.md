@@ -38,7 +38,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job), `colors` (prints in several colors), `sources`, `printer` (saved printers, controls,
     print tickets). Screens and API are in `app/`. `settings`, `options` and `brands` have a Rust twin (`rust/settings`), and
-    so has the My Prints list with `about` (`rust/prints`): change both. `printer.approve` and `start` may only be called
+    so have the My Prints list with `about` (`rust/prints`) and `printer` (`rust/printers`): change both. `printer.approve` and `start` may only be called
     from the page, and in the `print_request` tool behind `call.may("prints")`, a switch only a signed-in person can flip. Never from the CLI or the chat.
     `printer.hands_on` (heat, fans, moving, loading) is for a person at the page only: no tool, no private route. Tests: `tests/test_easy.py`.
   - `bambu/` — our own printer link: `state` (reports → one dict), `video` (H family camera), `link` (MQTT, FTPS, camera, certificate
