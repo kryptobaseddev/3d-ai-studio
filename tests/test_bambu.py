@@ -470,6 +470,18 @@ def test_every_printer_at_a_glance_without_waiting(fake):
     assert not off["online"] and not off["busy"]
 
 
+def test_a_report_asks_the_printer_nothing(fake):
+    printer.read("Small", "status")
+    assert printer.facts() == [{"model": "a1", "state": "Ready", "firmware": None}]
+    l = printer.link("Small")
+    for version, kept in (("01.04.00.00", "01.04.00.00"), (SERIAL, None)):
+        v = l.version
+        fake.push({"command": "push_status", "upgrade_state": {"new_ver_list": [{"name": "ota", "cur_ver": version, "new_ver": "01.05.00.00"}]}})
+        assert l.wait_change(v, 5) != v
+        assert printer.facts() == [{"model": "a1", "state": "Ready", "firmware": kept}]
+    assert fake.got == []
+
+
 def test_a_silent_printer_does_not_hold_up_another(fake):
     with socket.create_server(("127.0.0.1", 0)) as silent:          # accepts, then says nothing
         save(fake, "Off")

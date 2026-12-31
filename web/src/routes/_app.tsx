@@ -1,7 +1,7 @@
 import { GearSix } from "@phosphor-icons/react";
 import { createFileRoute, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { brand } from "../lib/api";
 import { Dock } from "../features/chat/Dock";
 import { useDock } from "../features/chat/dockState";
@@ -9,6 +9,7 @@ import { UpdateDot } from "../features/settings/Updates";
 import { LivePill } from "../features/printers/LivePill";
 import { nav } from "../nav";
 import { Away } from "../lib/Away";
+import { draftsOf, whenSomeoneElse } from "../lib/draft";
 import { kept } from "../lib/kept";
 import { stillOn } from "../lib/notify";
 import { usePlace } from "../lib/place";
@@ -40,7 +41,9 @@ export const Route = createFileRoute("/_app")({
       throw e;
     }
     if (moveOn(me.build)) throw redirect({ href: location.href, reloadDocument: true });
-    if (!me.user && typeof window !== "undefined") { known = null; void kept.forget(); }
+    // the lists of the one before must be gone before the next page shows or keeps any
+    if (typeof window !== "undefined" && kept.other(me.user?.id)) { context.queryClient.clear(); kept.drop(); }
+    if (!me.user && typeof window !== "undefined") { known = null; context.queryClient.clear(); void kept.forget(); }
     if (!me.user) throw redirect({ to: "/welcome", search: location.href === "/" ? {} : { to: location.href } });
     const it = { ...me.user, session: me.session, agentsSignIn: me.agentsSignIn };
     if (typeof window !== "undefined") known = it;
@@ -52,6 +55,8 @@ export const Route = createFileRoute("/_app")({
 function Shell() {
   const router = useRouter();
   const { me } = Route.useRouteContext();
+  useMemo(() => draftsOf(me.id), [me.id]);               // before the page below reads any
+  useEffect(() => whenSomeoneElse(() => void router.invalidate()), [router]);
   const path = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
     const out = () => void router.invalidate();          // asks again who is signed in, and leaves if nobody is
@@ -91,8 +96,8 @@ function Shell() {
         <Link to="/settings" className="gear" aria-current={settings ? "page" : undefined}><GearSix size={24} aria-hidden /><span className="sr">Settings</span><UpdateDot /></Link></div>
       </header>
       <Away />
-      <main id="main" key={here?.to ?? (settings ? "/settings" : path)}><Outlet /></main>
-      {me.may.includes("chat") && <Dock />}
+      <main id="main" key={`${me.id} ${here?.to ?? (settings ? "/settings" : path)}`}><Outlet /></main>
+      {me.may.includes("chat") && <Dock key={me.id} />}
     </>
   );
 }

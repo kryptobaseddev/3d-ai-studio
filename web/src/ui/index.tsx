@@ -1,5 +1,5 @@
 import { CircleNotch, Question, WarningCircle, X } from "@phosphor-icons/react";
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from "react";
 import { brand } from "../lib/api";
 import { useReach } from "../lib/reach";
 
@@ -15,11 +15,11 @@ export function Button({ kind = "plain", busy, icon, children, className = "", d
   );
 }
 
-/** Page frame with a heading. `action` sits beside the heading. */
-export function Page({ title, intro, action, children }: { title: string; intro?: ReactNode; action?: ReactNode; children: ReactNode }) {
+/** Page frame with a heading. `action` sits beside the heading. `headRef` is for a step that moves the focus to it. */
+export function Page({ title, intro, action, headRef, children }: { title: string; intro?: ReactNode; action?: ReactNode; headRef?: Ref<HTMLHeadingElement>; children: ReactNode }) {
   return (
     <div className="page">
-      <header className="page-head"><div><h1>{title}</h1>{intro && <p className="soft">{intro}</p>}</div>{action}</header>
+      <header className="page-head"><div><h1 ref={headRef} tabIndex={headRef ? -1 : undefined}>{title}</h1>{intro && <p className="soft">{intro}</p>}</div>{action}</header>
       {children}
     </div>
   );
