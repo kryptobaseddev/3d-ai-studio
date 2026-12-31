@@ -2,10 +2,15 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 16:28 Prints are made ready in Rust
+- Better: Getting a model ready to print, from turning it to slicing it, runs in Rust now. Prints come out the same as before.
+- Better: If the snap-off supports can't be drawn, Bambu's own supports come on by themselves.
+- Better: What your phone hears about a print is decided in Rust now. You get the same notices as before.
+- Fixed: A small 3MF that uses the same part a great many times could use up the computer's memory. Bambuly now says the file is too large.
+
 ## 2026-12-31 13:56 More of the chat runs in Rust
 - Better: **Opening big models.** STL, 3MF, OBJ, PLY and GLB files open about three to five times faster.
 - Fixed: A 3MF saved in inches or centimeters came in at the wrong size. Support blockers and other helper parts of a 3MF were printed as if they belonged to the model.
-- Better: Getting a model ready to print, from turning it to checking it, runs in Rust now.
 - Better: Snap-off supports and mending models with holes run in Rust now. Very detailed models get their supports a little sooner.
 - Better: The chat connects to your own Blender and to Meshy's tools sooner.
 - Better: Files you add to a chat, links you paste, yes or no questions, templates and the files of a new design are handled in Rust now. They work as before.

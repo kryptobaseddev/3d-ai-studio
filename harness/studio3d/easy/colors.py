@@ -22,6 +22,7 @@ MODEL, PARTS, MAIN = "3D/3dmodel.model", "Metadata/model_settings.config", "Meta
 OURS = "Metadata/bambuly.config"                 # the colors, for files we write; Bambu Studio leaves it alone
 MOST = 9                                          # an AMS 3H holds nine spools
 BIGGEST = 400_000_000
+MOST_USES, MOST_CORNERS = 100_000, 60_000_000     # a small file can use one shape a million times over
 FAMILY = {"PLA": "PLA", "PLA-CF": "PLA", "PETG": "PETG", "PETG-CF": "PETG", "ABS": "ABS", "ASA": "ABS"}      # these stick to each other
 _Q = f"{{{CORE}}}"
 
@@ -93,6 +94,7 @@ class Plate:
                 self.own[o.get("id"), p.get("id")] = _filament(_meta(p, "extruder"), self.own[o.get("id")])
         self.items = [i for i in self.models[MODEL].iter(_Q + "item") if i.get("printable") != "0"]
         self.parts, self.used, self.groups = [], set(), []
+        self._seen = [0, 0, 0]                    # shapes looked at, corners, triangles
         for i in self.items:
             start = len(self.parts)
             self._add(i.get(PATH), i.get("objectid"), _matrix(i.get("transform")), i.get("objectid"), None, 0)
@@ -105,6 +107,7 @@ class Plate:
         o = self.shapes.get((where, oid))
         if o is None or depth > 8:
             raise ValueError("that 3MF is damaged")
+        self._count(1, 0, 0)
         for c in o.iter(_Q + "component"):
             self._add(c.get(PATH) or "/" + where, c.get("objectid"), place @ _matrix(c.get("transform")), top, part or c.get("objectid"), depth + 1)
         mesh = o.find(_Q + "mesh")
@@ -120,9 +123,15 @@ class Plate:
             which.append(max(shares, key=shares.get) or own)
         if any(not 0 <= i < len(points) for f in faces for i in f):
             raise ValueError("that 3MF is damaged")
+        self._count(0, len(points), len(faces))
         m = trimesh.Trimesh(points, np.array(faces).reshape(-1, 3), process=False)
         m.apply_transform(place)
         self.parts.append((m, np.array(which, int)))
+
+    def _count(self, *more: int) -> None:
+        self._seen = [a + b for a, b in zip(self._seen, more)]
+        if self._seen[0] > MOST_USES or max(self._seen[1:]) > MOST_CORNERS:
+            raise ValueError("that 3MF is too big")
 
     @property
     def mesh(self) -> trimesh.Trimesh:

@@ -66,6 +66,24 @@ def test_parts_paint_and_places_survive(tag, tmp_path):
     assert colors.Plate(moved).used == {1, 2, 3}                                   # writing changes nothing it holds
 
 
+@pytest.mark.parametrize("on", "01")
+@pytest.mark.parametrize("inside", ["cube", "nothing"])
+def test_a_small_file_that_repeats_itself_is_turned_away(tag, tmp_path, monkeypatch, on, inside):
+    monkeypatch.setenv("STUDIO3D_RUST", on)
+    monkeypatch.setattr(colors, "MOST_USES", 5000)                  # Python takes half a minute to count to the real one
+
+    def repeat(x):
+        nest = "".join(f'<object id="{100 + i}"><components>{f"<component objectid=\'{101 + i}\'/>" * 50}</components></object>' for i in range(7))
+        last = re.search(r"<mesh>.*?</mesh>", x, re.S)[0] if inside == "cube" else ""
+        return re.sub(r"<build>.*</build>", '<build><item objectid="100"/></build>', x.replace("</resources>", f'{nest}<object id="107">{last}</object></resources>'))
+    _change(tag, colors.MODEL, repeat)
+    with pytest.raises(ValueError, match="too big"):
+        colors.Plate(tag)
+    assert colors.several(tag) is None
+    with pytest.raises(ValueError, match="too large"):              # and in one color, it isn't opened either
+        pipeline.prepare(tag, out=str(tmp_path / "out"), do_slice=False)
+
+
 def test_the_tower_gets_a_free_spot_or_a_plain_no():
     x, y = colors.room([[140, 150, 190, 170]], (330, 320, 325), (46, 46))
     assert x + 46 <= 134.01 or x >= 196 - .01 or y + 46 <= 144.01 or y >= 176 - .01

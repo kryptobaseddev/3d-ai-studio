@@ -215,6 +215,8 @@ def test_addresses(seed, both):
             + r.choice(["x.org", "X.Org.", "github.com", "makerworld.com", "a.printables.com", "notprintables.com", "me@x.org", "x.org:443", "x.org:8443", "x.org:", "10.0.0.1", "", "makerworld.com.evil.example"]) \
             + r.choice(["", "/", "/a b.stl", "/a/b/blob/main/x.stl", "/a/b/blob/", "/a//blob/x", "/a/b/c/blob/x", "/é%20ü.3mf", "/a%zz"]) + r.choice(["", "?", "?a=b c&d='é'", "#top", "?q#x"]) + r.choice(["", "", " ", "\n"])
         both(link._check, url)
+    for url in ("https://[::1]/a.stl", "https://[2606:4700::1111]:443/a?b", "https://[::1]:8443/a", "https://[zz]/a"):
+        both(link._check, url)
         said = r.choice([None, "attachment", 'attachment; filename="a b.stl"', "attachment; filename=x.3mf; size=5", "attachment; filename*=UTF-8''h%C3%A9.stl; filename=y.stl", 'inline; FileName = " z.stl "', "filename="])
         both(link._name, r.choice(["https://x.org/a/h%C3%A9 b.stl", "https://x.org/", "https://x.org/a/b/?x=/y.stl", "https://x.org/%ff.stl"]), said)
 
