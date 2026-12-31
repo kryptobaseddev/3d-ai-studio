@@ -10,18 +10,20 @@ import { z } from "zod";
 import { forgetPerson } from "./ai/store.server";
 import { engine } from "./engine.server";
 import { configDir } from "./env.server";
+import { browser } from "../lib/text";
 import { forgetNotices } from "./notices.server";
 import { RIGHTS, type Person } from "./rights";
+import { columns, drop, held, holds, list, mayOf, save, setStart, start } from "./roles.server";
 
 /** The first account's folder is the app's own, so everything made before there were others stays where it was. */
 export const MAIN = "main";
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
-interface Row { id: string; name: string; email: string; role?: string | null; banned?: boolean | number | null; home?: string | null; prints?: boolean | number | null; chat?: boolean | number | null; credits?: boolean | number | null }
+interface Row { id: string; name: string; email: string; role?: string | null; banned?: boolean | number | null; home?: string | null }
 
 export function asPerson(u: Row): Person {
-  const admin = u.role === "admin";
-  return { id: u.id, name: u.name, email: u.email, admin, home: u.home || u.id, may: admin ? ["admin", ...RIGHTS] : RIGHTS.filter((r) => !!u[r]) };
+  const may = mayOf(u.role);
+  return { id: u.id, name: u.name, email: u.email, admin: may.includes("admin"), home: u.home || u.id, may };
 }
 
 // ---- settings an admin changes, beside the accounts
@@ -58,7 +60,7 @@ function outside(h: Headers | undefined) {
   return from.map((x) => x.trim().replace(/^::ffff:(?=\d+\.)/i, "")).some((x) => x && x !== "unknown" && !(isIP(x) && home.check(x, isIP(x) === 6 ? "ipv6" : "ipv4")));
 }
 
-/** What a new account starts with. The first person gets everything; anyone else gets nothing until an admin says so. */
+/** What a new account starts with. The first person gets everything; anyone else gets the role an admin chose for new people. */
 export function newcomer(db: DatabaseSync, user: { email: string }, path: string | undefined, headers?: Headers) {
   if (!anyone(db)) {
     if (!adminEmail() && outside(headers))
@@ -70,7 +72,8 @@ export function newcomer(db: DatabaseSync, user: { email: string }, path: string
   const chief = !!adminEmail() && user.email.toLowerCase() === adminEmail();
   // nobody checks that an address is really theirs, so signing up with the admin's must not make anyone an admin
   if (chief && path?.startsWith("/sign-up")) throw new APIError("FORBIDDEN", { message: "Ask an admin for an account with that address." });
-  return { role: chief ? "admin" : "user" };
+  const role = chief ? "admin" : holds(start(db), []);
+  return { role, ...columns(role) };
 }
 
 // ---- what admins do with people
@@ -93,7 +96,8 @@ const adminOnly = createAuthMiddleware({ use: [sessionMiddleware] }, async (c) =
 });
 const Email = z.email().max(200).transform((s) => s.toLowerCase());
 const Name = z.string().trim().min(1).max(60);
-const Allowed = z.object({ admin: z.boolean(), prints: z.boolean(), chat: z.boolean(), credits: z.boolean() }).partial();
+/** A role ("admin", one that was made, or none) and what they may do on top of it. */
+const Has = z.object({ role: z.string().max(40).nullable(), extra: z.array(z.enum(RIGHTS)).max(RIGHTS.length) }).partial();
 
 export const people = (db: DatabaseSync) => {
   const one = (id: string) => {
@@ -109,6 +113,8 @@ export const people = (db: DatabaseSync) => {
     await c.context.internalAdapter.createVerificationValue({ identifier: `join:${id}`, value: code, expiresAt: new Date(Date.now() + WEEK) });
     return { code: `${id}.${code}` };
   };
+  /** The first account, and the one in STUDIO3D_ADMIN, are out of other admins' reach. */
+  const fixed = (r: Row) => r.home === MAIN || r.email.toLowerCase() === adminEmail();
   return {
     id: "people",
     schema: { user: { fields: {
@@ -123,35 +129,53 @@ export const people = (db: DatabaseSync) => {
           exists(select 1 from account a where a."userId"=u.id and a.password is not null) ready from "user" u order by u."createdAt", u.rowid`).all() as unknown as (Row & { seen: string | null; ready: number })[];
         return c.json({ signups: signupsOpen(db), people: rows.map((r) => {
           const p = asPerson(r);
-          return { id: p.id, name: p.name, email: p.email, first: p.home === MAIN, blocked: !!r.banned, ready: !!r.ready, seen: r.seen && new Date(r.seen).toISOString(), admin: p.admin, prints: p.may.includes("prints"), chat: p.may.includes("chat"), credits: p.may.includes("credits") };
-        }) });
+          return { id: p.id, name: p.name, email: p.email, first: p.home === MAIN, fixed: fixed(r), blocked: !!r.banned, ready: !!r.ready, seen: r.seen && new Date(r.seen).toISOString(), ...held(r.role), may: p.may };
+        }), roles: list(db), start: start(db) });
       }),
       setSignups: createAuthEndpoint("/people/signups", { method: "POST", use: [adminOnly], body: z.object({ on: z.boolean() }) }, async (c) => { openSignups(db, c.body.on); return c.json({ on: c.body.on }); }),
-      addPerson: createAuthEndpoint("/people/add", { method: "POST", use: [adminOnly], body: Allowed.extend({ name: Name, email: Email }) }, async (c) => {
-        const { name, email, admin, ...may } = c.body;
+      setStart: createAuthEndpoint("/people/start", { method: "POST", use: [adminOnly], body: z.object({ role: z.string().max(40).nullable() }) }, async (c) => { setStart(db, c.body.role); return c.json({ ok: true }); }),
+      saveRole: createAuthEndpoint("/people/role", { method: "POST", use: [adminOnly], body: z.object({ id: z.string().max(40).optional(), name: z.string().trim().min(1).max(30), may: z.array(z.enum(RIGHTS)).max(RIGHTS.length) }) }, async (c) => c.json(save(db, c.body))),
+      dropRole: createAuthEndpoint("/people/role-remove", { method: "POST", use: [adminOnly], body: z.object({ id: z.string().max(40) }) }, async (c) => { drop(db, c.body.id); return c.json({ ok: true }); }),
+      // which browsers, and never from where or with which token
+      personLogins: createAuthEndpoint("/people/logins", { method: "GET", use: [adminOnly], query: z.object({ id: z.string() }) }, async (c) => {
+        const rows = db.prepare(`select s.id, s."userAgent" agent, s."createdAt" made, s."updatedAt" changed, l.seen, s."expiresAt" until from session s left join logins l on l.session=s.id where s."userId"=?`).all(one(c.query.id).id) as unknown as { id: string; agent: string | null; made: string; changed: string; seen: number | null; until: string }[];
+        return c.json(rows.filter((r) => new Date(r.until) > new Date()).map((r) => ({ id: r.id, on: browser(r.agent), made: new Date(r.made).toISOString(), seen: new Date(r.seen ? r.seen * 1000 : r.changed).toISOString() })).sort((a, b) => b.seen.localeCompare(a.seen)));
+      }),
+      endLogin: createAuthEndpoint("/people/sign-out", { method: "POST", use: [adminOnly], body: z.object({ id: z.string(), login: z.string().optional() }) }, async (c) => {
+        const who = one(c.body.id);
+        if (fixed(who) && who.id !== c.context.session.user.id) throw new APIError("FORBIDDEN", { message: "Only they can do that." });
+        if (!c.body.login) await c.context.internalAdapter.deleteUserSessions(who.id);
+        else {
+          const s = db.prepare('select token from session where id=? and "userId"=?').get(c.body.login, who.id) as { token: string } | undefined;
+          if (s) await c.context.internalAdapter.deleteSession(s.token);
+        }
+        return c.json({ ok: true });
+      }),
+      addPerson: createAuthEndpoint("/people/add", { method: "POST", use: [adminOnly], body: Has.extend({ name: Name, email: Email }) }, async (c) => {
+        const { name, email } = c.body, role = holds(c.body.role === undefined ? start(db) : c.body.role, c.body.extra ?? []);
         if (await c.context.internalAdapter.findUserByEmail(email)) throw new APIError("BAD_REQUEST", { message: "Someone already has that email address." });
         const u = await c.context.internalAdapter.createUser({ name, email, emailVerified: false }, { method: "admin" });
-        await c.context.internalAdapter.updateUser(u.id, { ...may, role: admin ? "admin" : "user" });
+        await c.context.internalAdapter.updateUser(u.id, { role, ...columns(role) });
         return c.json({ id: u.id, ...(await link(c, u.id)) });
       }),
-      changePerson: createAuthEndpoint("/people/change", { method: "POST", use: [adminOnly], body: Allowed.extend({ id: z.string(), name: Name.optional(), email: Email.optional(), blocked: z.boolean().optional() }) }, async (c) => {
-        const { id, admin, blocked, ...rest } = c.body, was = one(id);
-        const fixed = was.home === MAIN || was.email.toLowerCase() === adminEmail();
-        if (fixed && (admin === false || blocked)) throw new APIError("BAD_REQUEST", { message: "This account always stays an admin." });
+      changePerson: createAuthEndpoint("/people/change", { method: "POST", use: [adminOnly], body: Has.extend({ id: z.string(), name: Name.optional(), email: Email.optional(), blocked: z.boolean().optional() }) }, async (c) => {
+        const { id, role: to, extra, blocked, ...rest } = c.body, was = one(id), had = held(was.role);
+        const role = to === undefined && !extra ? undefined : holds(to === undefined ? had.role : to, extra ?? had.extra), admin = role === undefined ? undefined : role === "admin";
+        if (fixed(was) && (admin === false || blocked)) throw new APIError("BAD_REQUEST", { message: "This account always stays an admin." });
         if (id === c.context.session.user.id && (admin === false || blocked)) throw new APIError("BAD_REQUEST", { message: "You can't do that to yourself. Ask another admin." });
         if (rest.email && rest.email !== was.email && await c.context.internalAdapter.findUserByEmail(rest.email)) throw new APIError("BAD_REQUEST", { message: "Someone already has that email address." });
-        await c.context.internalAdapter.updateUser(id, { ...rest, ...(admin !== undefined && { role: admin ? "admin" : "user" }), ...(blocked !== undefined && { banned: blocked }) });
+        await c.context.internalAdapter.updateUser(id, { ...rest, ...(role !== undefined && { role, ...columns(role) }), ...(blocked !== undefined && { banned: blocked }) });
         if (blocked) await c.context.internalAdapter.deleteUserSessions(id);
         return c.json({ ok: true });
       }),
       passwordLink: createAuthEndpoint("/people/link", { method: "POST", use: [adminOnly], body: z.object({ id: z.string() }) }, async (c) => {
         const was = one(c.body.id);
-        if (was.home === MAIN && was.id !== c.context.session.user.id) throw new APIError("FORBIDDEN", { message: "Only they can change that password." });
+        if (fixed(was) && was.id !== c.context.session.user.id) throw new APIError("FORBIDDEN", { message: "Only they can change that password." });
         return c.json(await link(c, was.id));
       }),
       removePerson: createAuthEndpoint("/people/remove", { method: "POST", use: [adminOnly], body: z.object({ id: z.string() }) }, async (c) => {
         const was = one(c.body.id), me = asPerson(one(c.context.session.user.id));
-        if (was.home === MAIN) throw new APIError("BAD_REQUEST", { message: "The first account can't be removed." });
+        if (fixed(was)) throw new APIError("BAD_REQUEST", { message: "This account can't be removed." });
         if (was.id === me.id) throw new APIError("BAD_REQUEST", { message: "You can't remove yourself. Ask another admin." });
         // signed out first, so nothing new is made while their things go
         await c.context.internalAdapter.updateUser(was.id, { banned: true });

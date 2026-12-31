@@ -21,6 +21,7 @@ def _status(req: Request) -> dict:
 
 
 def _new_agent(req: Request) -> dict:
+    req.app.need("agents")
     return auth.new_agent(req.json().get("name") or "", req.app.home)
 
 
@@ -61,6 +62,7 @@ def _whose(req: Request) -> dict:
 
 def _connected(req: Request) -> dict:
     """The person pressed Allow for an agent that signs in."""
+    req.app.need("agents")
     d = req.json()
     return auth.connected(d["client"], d.get("name") or "", req.app.home)
 

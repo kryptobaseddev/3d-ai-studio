@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { useWork } from "../../lib/work";
 import { Button, ErrorNote, Page, Skeleton } from "../../ui";
 import { Menu } from "../../ui/Menu";
@@ -36,6 +36,7 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
   const [sheet, setSheet] = useState<"save" | "edit" | "delete" | null>(null);
   const mark = useMark();
   const { data: lib } = useQuery(shelf);
+  const may = useMay();
   const fresh = useFresh();
   const navigate = useNavigate();
   const tab = tool.from !== "app" && !tool.adjustable ? "models" as const : "templates" as const;
@@ -77,7 +78,7 @@ function OneTool({ tool, groups }: { tool: Tool; groups: Catalog["groups"] }) {
     { label: tool.hide ? "Show" : "Hide", icon: tool.hide ? <Eye {...icon} /> : <EyeSlash {...icon} />, run: () => void mark.run(tool.id, { hide: !tool.hide }) },
     ...(tool.mine || (tool.from === "shared" && lib?.admin) ? [{ label: "Delete", icon: <Trash {...icon} />, danger: true, run: () => setSheet("delete") }] : []),
     { label: "Star", icon: <Star size={20} weight={tool.star ? "fill" : "regular"} aria-hidden />, pressed: !!tool.star, run: () => void mark.run(tool.id, { star: !tool.star }) },
-    ...(tool.mine ? [{ label: tool.shared ? "Shared" : "Share", icon: <UsersThree size={20} weight={tool.shared ? "fill" : "regular"} aria-hidden />, pressed: !!tool.shared, busy: share.busy, run: () => void share.run() }]
+    ...(tool.mine ? !tool.shared && !may("share") ? [] : [{ label: tool.shared ? "Shared" : "Share", icon: <UsersThree size={20} weight={tool.shared ? "fill" : "regular"} aria-hidden />, pressed: !!tool.shared, busy: share.busy, run: () => void share.run() }]
       : tool.from === "shared" && lib?.admin ? [{ label: "Stop sharing", icon: <UsersThree {...icon} />, busy: share.busy, run: () => void share.run() }] : []),
     ...(begun ? [{ label: "Start over", icon: <ArrowCounterClockwise {...icon} />, run: again }] : [])];
   const notes = made ? [...(made.warnings ?? []), ...(made.notes ?? [])] : [];

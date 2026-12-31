@@ -18,6 +18,7 @@ import { prepareLogins, seen } from "./logins.server";
 import { prepareNotices, signedIn } from "./notices.server";
 import { anyone, asPerson, newcomer, people, personAt, personWith, prepare, settle, signupsOpen } from "./people.server";
 import type { Person } from "./rights";
+import { prepareRoles, roles } from "./roles.server";
 
 const LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const tidy = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -64,7 +65,7 @@ function build(db: DatabaseSync) {
     } } } },
     // roles and blocking come from the admin plugin. Its own addresses are off: people.server.ts has the few we need, with our rules
     disabledPaths: [...ADMIN, "/token"],
-    plugins: [pairing, people(db), admin({ bannedUserMessage: "This account is blocked. Ask an admin." }), twoFactor({ issuer: brand.name }), ...connecting(db), tanstackStartCookies()],
+    plugins: [pairing, people(db), admin({ roles, bannedUserMessage: "This account is blocked. Ask an admin." }), twoFactor({ issuer: brand.name }), ...connecting(db), tanstackStartCookies()],
   });
 }
 type Auth = ReturnType<typeof build>;
@@ -83,6 +84,7 @@ function open() {
     prepareNotices(db);
     prepareLogins(db);
     settle(db);
+    prepareRoles(db);
     return { auth, db };
   })());
 }

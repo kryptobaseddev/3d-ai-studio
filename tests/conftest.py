@@ -12,4 +12,4 @@ def private_config(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO3D_CONFIG", str(tmp_path / "cfg"))
 
 
-HOME = {"X-Home": "main", "X-May": "admin,prints,chat,credits"}     # what the web server says about the first account
+HOME = {"X-Home": "main", "X-May": "admin,prints,filament,settings,share,agents,chat,credits"}     # what the web server says about the first account

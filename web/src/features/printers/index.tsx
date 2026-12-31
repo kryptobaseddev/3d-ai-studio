@@ -36,7 +36,7 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
   const act = useAction((action: string, value?: string) => api("/api/printer/control", { name: p.name, action, value }));
   const remove = useAction(async () => { await api("/api/printer/remove", { name: p.name }); await Promise.all([printers.queryKey, ["/api/home"], ["nearby"]].map((queryKey) => qc.invalidateQueries({ queryKey }))); });
   const may = useMay();
-  const can = s?.developer_mode !== false && may("prints");
+  const can = s?.developer_mode !== false && may("prints"), fills = s?.developer_mode !== false && may("filament");
   const bay = s?.filament_units.flatMap((u) => (u.kind === 6 ? u.zones : [])).find((z) => z.slots?.length === 2);
   const damp = s?.filament_units.flatMap((u) => u.zones).find((z) => z.humidity_percent !== null)?.humidity_percent;
   return (
@@ -54,7 +54,7 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
         {s.filaments.length > 0 && <h3>Loaded filament</h3>}
         {s.filaments.length > 0 && <ul className="loaded">{s.filaments.map((f) => {
           const inside = <><i style={f.loaded && f.color ? { background: f.color } : undefined} /><b>{f.loaded ? f.filament || f.name || f.material || "Unknown" : "Empty"}</b><small>{f.label}{f.active ? (s.busy ? ", in use" : ", last used") : ""}{f.remaining_percent != null ? `, ${f.remaining_percent}%` : ""}</small></>;
-          return <li key={`${f.unit}-${f.slot}`} className={f.active ? "on" : ""}>{can && !s.busy && f.loaded && f.kind ? <button type="button" onClick={() => setSlot(f)}>{inside}</button> : <div>{inside}</div>}</li>;
+          return <li key={`${f.unit}-${f.slot}`} className={f.active ? "on" : ""}>{fills && !s.busy && f.loaded && f.kind ? <button type="button" onClick={() => setSlot(f)}>{inside}</button> : <div>{inside}</div>}</li>;
         })}</ul>}
         {bay && (bay.drying_minutes_left ?? 0) > 0 && <p className="soft">Drying slots {bay.slots!.join(" and ")}, {duration(bay.drying_minutes_left ?? 0)} left.</p>}
         {can ? <>

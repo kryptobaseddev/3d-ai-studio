@@ -4,7 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useState, type DragEvent, type ReactNode } from "react";
 import { z } from "zod";
 import { api, call } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { Button, Empty, ErrorNote, Page, Sheet, Skeleton } from "../../ui";
 import { Kind } from "../../ui/Kind";
 import { Menu } from "../../ui/Menu";
@@ -122,6 +122,7 @@ function Card({ r, big, on, flip, star }: { r: Row; big: boolean; on?: boolean; 
 function Bar({ rows, admin, known, hidden, all, done }: { rows: Row[]; admin: boolean; known: Row[]; hidden: boolean; all: ReactNode; done: () => void }) {
   const [sheet, setSheet] = useState<"move" | "delete">();
   const [said, say] = useState<string>();
+  const may = useMay();
   const fresh = useFresh();
   const mark = useShelfMark();
   const ids = rows.map((r) => r.id);
@@ -136,7 +137,7 @@ function Bar({ rows, admin, known, hidden, all, done }: { rows: Row[]; admin: bo
     <ErrorNote>{share.error ?? mark.error ?? said}</ErrorNote>
     <div className="p-bar" role="group" aria-label="With the selected ones">
       <b>{rows.length} selected</b>{all}
-      {(mine || (admin && others && !on)) && <Button icon={<UsersThree {...icon} />} busy={share.busy} onClick={() => void share.run()}>{on ? "Share" : "Stop sharing"}</Button>}
+      {((mine && (!on || may("share"))) || (admin && others && !on)) && <Button icon={<UsersThree {...icon} />} busy={share.busy} onClick={() => void share.run()}>{on ? "Share" : "Stop sharing"}</Button>}
       {mine && <Button icon={<FolderSimple {...icon} />} onClick={() => setSheet("move")}>Collection</Button>}
       {others && <a className="btn" href={`/api/shelf/download?ids=${ids.join(",")}`} download><DownloadSimple {...icon} /><span>Download</span></a>}
       <Button icon={hidden ? <Eye {...icon} /> : <EyeSlash {...icon} />} disabled={!some} busy={mark.busy} onClick={() => void mark.run(ids, { hide: !hidden }).then(done)}>{hidden ? "Show" : "Hide"}</Button>

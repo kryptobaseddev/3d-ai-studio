@@ -5,7 +5,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import type { BetterAuthPlugin } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, sessionMiddleware } from "better-auth/api";
 import { jwt } from "better-auth/plugins/jwt";
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
@@ -39,7 +39,12 @@ const doors = (db: DatabaseSync) => ({
     u.searchParams.set("prompt", "consent");
     return { request: new Request(u, request) };
   },
-  hooks: { after: [{
+  hooks: { before: [{
+    matcher: (c) => c.path === "/oauth2/consent" && c.body?.accept === true,
+    handler: createAuthMiddleware({ use: [sessionMiddleware] }, async (c) => {
+      if (!personWith(db, c.context.session.user.id)?.may.includes("agents")) throw new APIError("FORBIDDEN", { message: "An admin hasn't let you connect agents yet." });
+    }),
+  }], after: [{
     matcher: (c) => c.path === "/oauth2/consent",
     // the person pressed Allow, and the answer that goes back to the agent carries a code: now it exists
     handler: createAuthMiddleware(async (c) => {

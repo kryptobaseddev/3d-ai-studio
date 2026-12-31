@@ -2,6 +2,14 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 08:05 Roles, and a page for each person
+- New: **Roles.** Settings, People has Maker, Designer and Guest. Change what each may do, or make your own. A change counts at once for everyone with that role.
+- New: **Finer permissions.** Filament, saved print settings, sharing in the Library and connecting agents can each be allowed by themselves, on top of someone's role.
+- New: **A page for each person.** Their role, where they are signed in, with a button to sign them out, and a link to choose a new password.
+- New: Search people, or show only one role, the blocked ones or those without a password.
+- New: Choose the role new people start with.
+- Better: Everyone keeps what they could do before. Whoever has exactly what a role allows, now has that role.
+
 ## 2026-12-31 07:45 See what is connected, and if it is used
 - New: **Connections.** One list of everything that can use Bambuly as you: your agents, and the browsers and phones you are signed in on. Search it, filter it, give each one a name, and see its ID, when it was last used and how often. It tells apart what is in use, what only connected, and what was never used.
 - New: **Check the connection.** Open an agent and Bambuly checks its address, its key or sign-in and its tools, then waits for the agent to call.
