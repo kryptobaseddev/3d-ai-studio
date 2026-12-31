@@ -13,6 +13,9 @@ from xml.etree import ElementTree as ET
 import numpy as np
 import trimesh
 
+from .. import native, rust
+from ..rust import either
+
 CORE = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
 PATH = "{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path"
 MODEL, PARTS, MAIN = "3D/3dmodel.model", "Metadata/model_settings.config", "Metadata/project_settings.config"
@@ -64,6 +67,9 @@ def _matrix(text: str | None) -> np.ndarray:
 class Plate:
     """`parts` is [(mesh on the plate, filament of each face)]; `used` the filaments that are somewhere on it."""
 
+    def __new__(cls, path: str):
+        return object.__new__(_RustPlate if cls is Plate and rust.on() and native.has("Plate") else cls)
+
     def __init__(self, path: str):
         with zipfile.ZipFile(path) as z:
             if sum(i.file_size for i in z.infolist()) > BIGGEST:
@@ -112,6 +118,8 @@ class Plate:
             shares = _paint(code) if (code := t.get("paint_color")) else {0: 1.0}
             self.used |= {s or own for s in shares}
             which.append(max(shares, key=shares.get) or own)
+        if any(not 0 <= i < len(points) for f in faces for i in f):
+            raise ValueError("that 3MF is damaged")
         m = trimesh.Trimesh(points, np.array(faces).reshape(-1, 3), process=False)
         m.apply_transform(place)
         self.parts.append((m, np.array(which, int)))
@@ -174,6 +182,19 @@ class Plate:
             t.set("paint_color", code)
 
 
+class _RustPlate(Plate):
+    """The same, read and written by rust/ready."""
+
+    def __init__(self, path: str):
+        p = self._plate = native.module().Plate(path)
+        self.colors, self.plates, self.used = p.colors, p.plates, set(p.used)
+        self.parts = [(trimesh.Trimesh(v, f, process=False), which) for v, f, which in p.parts()]
+        self.groups = [self.parts[a:b] for a, b in p.groups]
+
+    def write(self, path: str, move=(0, 0, 0), one: bool = False) -> None:
+        self._plate.write(path, [float(x) for x in move], one)
+
+
 def _meta(o: ET.Element, key: str) -> str | None:
     return next((m.get("value") for m in o.findall("metadata") if m.get("key") == key), None)
 
@@ -193,6 +214,7 @@ def _colors(z: zipfile.ZipFile, names: set) -> list[str]:
     return []
 
 
+@either
 def clean(color) -> str:
     m = re.fullmatch(r"#?([0-9a-fA-F]{6})([0-9a-fA-F]{2})?", str(color or "").strip())
     if not m:
@@ -200,6 +222,7 @@ def clean(color) -> str:
     return "#" + m[1].lower()
 
 
+@either
 def several(path: str) -> list[str] | None:
     """The colors in this file, if it can be printed in them from here. Otherwise None, and it prints in one color as before."""
     if not path.lower().endswith(".3mf"):
@@ -209,11 +232,12 @@ def several(path: str) -> list[str] | None:
             if len(_colors(z, set(z.namelist()))) < 2:
                 return None
         p = Plate(path)
-    except (ValueError, zipfile.BadZipFile, ET.ParseError):
+    except (ValueError, TypeError, zipfile.BadZipFile, ET.ParseError):
         return None
     return p.colors if len(p.used) > 1 and max(p.used) <= min(len(p.colors), MOST) and p.plates < 2 else None
 
 
+@either
 def far(a: str | None, b: str | None) -> float:
     """How different two colors look, 0 to about 765."""
     if not a or not b:
@@ -225,6 +249,7 @@ def far(a: str | None, b: str | None) -> float:
 
 # ---- the small tower the slicer adds, where each color starts cleanly
 
+@either
 def room(boxes: list, bed, size, gap: float = 6) -> tuple[float, float] | None:
     """The front left corner of a free spot, as near to the parts as it goes. Boxes are x0, y0, x1, y1."""
     w, d = size
@@ -241,6 +266,7 @@ def room(boxes: list, bed, size, gap: float = 6) -> tuple[float, float] | None:
     return best and best[1:]
 
 
+@either
 def tower_in(path: str) -> list | None:
     """Where the slicer really put it."""
     with zipfile.ZipFile(path) as z:

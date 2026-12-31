@@ -33,11 +33,20 @@ def status() -> dict:
 
 def call(name: str, *args):
     """The Rust answer, or None when the caller should use its Python version."""
+    try:
+        return ask(name, *args)
+    except ValueError as e:
+        logging.getLogger(__name__).warning("Rust %s refused, using Python instead: %s", name, e)
+        return None
+
+
+def ask(name: str, *args):
+    """The same, for a function that may say no: a ValueError is its answer."""
     if not on():
         return None
     try:
         return getattr(_module, name)(*args)
-    except (KeyboardInterrupt, SystemExit):
+    except (KeyboardInterrupt, SystemExit, ValueError):
         raise
     except BaseException as e:            # a Rust panic is not an Exception
         logging.getLogger(__name__).warning("Rust %s failed, using Python instead: %s", name, e)

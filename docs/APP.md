@@ -188,6 +188,17 @@ tickets with their approval (`tickets.rs`) are there too; `easy/printer.py` call
 - "Save a report" on the Printers screen gives a real report with everything personal left out (`report.rs`). Text from a field we don't know
   is left out too, so add a new field's name there only when it can't tell who or where someone is.
 
+**Getting a model ready to print** (`rust/ready`) moves over one part at a time. There now: reading, moving and writing a 3MF in several colors
+(`plate.rs`, for `easy/colors.py`), colors and the tower's free spot (`colors.rs`), recent downloads (`sources.rs`), the print direction (`strength.rs`, with the
+smallest box in `hull.rs` and the tight skin in `wrap.rs`, which is our own because others need memory for the square of a round edge), and running Bambu Studio and reading what it made (`slice.rs`; `program.rs` stops it when the app is gone), and
+the model check (`solid.rs`, for `validate.validate`; `heal` is still Python). `colors.Plate` is the Rust one
+when it is built. A file is written by changing only the places and paint in its text, so everything else stays as it came.
+The direction uses each flat's exact angle, so a long part lies flat on the plate. A round shape has many equal sides, and the two versions may
+pick another one of them.
+Bambu Studio's own print time differs by a few seconds from one run to the next, so compare settings, places and grams.
+The check mends better than Python: it closes a hole with four corners the way that doesn't fold, and one wrong face doesn't turn its whole piece.
+`tests/test_ready_match.py` compares both versions on random files (`READY_SEEDS` for more).
+
 ### Filament follows itself
 
 `spools/store.py` and its twin `rust/spools/src/store.rs`. A person should only have to say what the printer can't.

@@ -14,6 +14,13 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - Better: **Drying.** Nearly every SUNLU and ELEGOO filament now says how warm and how long.
 - New: ELEGOO PLA Translucent, SUNLU Anti-string PLA and SUNLU PLA Lite have settings of their own.
 
+## 2026-12-31 08:10 Models get ready in Rust
+- Better: **Getting ready to print.** Colors, print direction, slicing and the model check now run in Rust, and most of it is faster.
+- Fixed: Long parts lie flat on the plate. Some were tilted by a fraction of a degree.
+- Fixed: The A1 shows how many color changes a print has. It always said 0.
+- Better: Very round, finely detailed models get ready in a few seconds and need far less memory.
+- Fixed: The model check repairs a few more broken files.
+
 ## 2026-12-31 08:05 Roles, and a page for each person
 - New: **Roles.** Settings, People has Maker, Designer and Guest. Change what each may do, or make your own. A change counts at once for everyone with that role.
 - New: **Finer permissions.** Filament, saved print settings, sharing in the Library and connecting agents can each be allowed by themselves, on top of someone's role.
