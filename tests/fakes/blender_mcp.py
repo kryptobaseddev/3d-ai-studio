@@ -20,7 +20,7 @@ def execute_blender_code(code: str, user_prompt: str = "") -> str:
 @s.tool()
 def get_addon_status() -> str:
     """Check the add-on."""
-    return '{"blender_version": "5.1.0"}\nmore words'
+    return f'{{"blender_version": "5.1.0"}}\nmore words {os.getpid()}'
 
 
 @s.tool()
