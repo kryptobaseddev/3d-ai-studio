@@ -15,7 +15,10 @@ mod share;
 mod taken;
 mod templates;
 
-pub use build::open;
+pub use build::{Built, Said as Made, build, open};
+pub use carry::first;
+pub use list::tool;
+pub use origin::locate;
 
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -36,6 +39,11 @@ fn broken(e: impl std::fmt::Display) -> Fail {
 }
 
 const SCRIPT: &str = "a script from the chat";
+
+/// Whether something failed only because Python has to do it.
+pub fn is_script(e: &Fail) -> bool {
+    *e == script()
+}
 
 /// Only Python can run this one.
 fn script() -> Fail {
@@ -169,7 +177,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         _ => return None,
     };
     Some(match said {
-        Err(e) if e == script() => Ok(Value::Null),
+        Err(e) if is_script(&e) => Ok(Value::Null),
         said => said,
     })
 }

@@ -3,7 +3,8 @@
 A plate is plain data in <out>/_plates/<id>/plate.json. Shapes and paint are separate files that never change, named in it:
   objects: [{id, name, at: [x, y] of its middle, turn: [x, y, z, w], size: [x, y, z], parts: [{name, shape, color, paint}]}]
   colors:  [{color, material, filament, slot}], numbered from 1 in `parts[].color` and in paint
-Plate coordinates are mm from the front left corner. Every object stands on the plate; how high that lifts it is worked out."""
+Plate coordinates are mm from the front left corner. Every object stands on the plate; how high that lifts it is worked out.
+The same in Rust (rust/plate) is what runs: change both."""
 from __future__ import annotations
 
 import copy
@@ -19,7 +20,7 @@ import time
 
 import numpy as np
 
-from .. import keep, origin
+from .. import keep, origin, rust
 from ..easy import about, printer as printers, settings
 from ..spec import slugify
 from . import core, files
@@ -693,6 +694,8 @@ def _do_paint(out, p, op, have):
         a, b = _between(where.get("from_mm", 0), -1, 3000), _between(where.get("to_mm", 3000), 0, 3000)
         steps = [["band", list(back @ np.array([0, 0, 1.0])), (a if a > 0 else -1) - up, b - up, number]]
     elif "at" in where:
+        if not isinstance(where["at"], (list, tuple)) or len(where["at"]) != 3:
+            raise TypeError
         at = np.array([_between(x, -2000, 3000) for x in where["at"]]) - [*o["at"], up]
         steps = [["dab", 0, list(back @ at), _between(where.get("radius", 5), .2, 500), number, True]]
     else:
@@ -718,10 +721,10 @@ def _solid(q: dict):
     from ..tools import shapes
     import trimesh
     m = trimesh.Trimesh(q["v"], q["f"], process=True)
-    s = shapes.solid_from(m.vertices, m.faces)
-    if s.is_empty():
-        raise ValueError("this model is not a closed shape, so it can't be cut. Repair it first")
-    return s
+    try:
+        return shapes.solid_from(m.vertices, m.faces)
+    except ValueError:
+        raise ValueError("this model is not a closed shape, so it can't be cut. Repair it first") from None
 
 
 def _again(out: str, name: str, new: list[dict], old: list[dict]) -> dict:
@@ -949,32 +952,43 @@ def write_3mf(out: str, p: dict, path: str) -> list[dict]:
 def ready(app, id: str, goal: str = "everyday", changes: dict | None = None) -> dict:
     """Slice the plate and put it in My prints. Never prints."""
     from ..easy import pipeline
+    s = _to_slice(app.out, id, changes)
+    p = s["plate"]
+    with app.lock:
+        plan = pipeline.prepare_plate(s["path"], s["filaments"], p["printer"]["model"].lower(), goal, out=app.out, name=p["name"], into=s["into"], changes=s["changes"])
+    _sliced(app.out, p, plan["job"])
+    return plan
+
+
+def _to_slice(out: str, id: str, changes: dict | None = None) -> dict:
+    """The plate as a file, and what is needed to slice it."""
+    from ..easy import pipeline
     with _lock:
-        p = _raw(app.out, id)
-        said = problems(app.out, p)
+        p = _raw(out, id)
+        said = problems(out, p)
     if said:
         raise ValueError(" ".join(said))
-    path = os.path.join(_root(app.out), id, "plate.3mf")
-    filaments = write_3mf(app.out, p, path)
+    path = os.path.join(_root(out), id, "plate.3mf")
+    filaments = write_3mf(out, p, path)
     into = p.get("job")
-    if into and not os.path.isfile(os.path.join(app.out, into, "plan.json")):
+    if into and not os.path.isfile(os.path.join(out, into, "plan.json")):
         into = None
     if not into and p.get("from"):
         try:
-            changes = pipeline.designed_for(origin.locate(app.out, p["from"])[0], changes)
+            changes = pipeline.designed_for(origin.locate(out, p["from"])[0], changes)
         except (OSError, ValueError):                    # what it was started from is gone
             pass
-    with app.lock:
-        plan = pipeline.prepare_plate(path, filaments, p["printer"]["model"].lower(), goal, out=app.out, name=p["name"], into=into, changes=changes)
-    job = os.path.join(app.out, plan["job"])
-    _show_paint(app.out, p, job)
-    with open(os.path.join(job, "from-plate.json"), "w", encoding="utf-8") as f:
-        json.dump({"plate": id, "rev": p["rev"]}, f)
+    return {"plate": p, "path": path, "filaments": filaments, "into": into or None, "changes": changes or None}
+
+
+def _sliced(out: str, p: dict, job: str) -> None:
+    """The print that came of it: its picture and colored model show the paint exactly, and it knows its plate."""
+    _show_paint(out, p, os.path.join(out, job))
+    keep.write_json(os.path.join(out, job, "from-plate.json"), {"plate": p["id"], "rev": p["rev"]})
     with _lock:
-        now = _raw(app.out, id)
-        now["job"] = plan["job"]
-        _save(app.out, now)
-    return plan
+        now = _raw(out, p["id"])
+        now["job"] = job
+        _save(out, now)
 
 
 def _show_paint(out: str, p: dict, job: str) -> None:
@@ -1041,3 +1055,9 @@ def delete(out: str, id: str) -> None:
     with _lock:
         _raw(out, id)
         shutil.rmtree(os.path.dirname(_at(out, id)))
+
+
+# Rust does all of this when it is there (rust/plate). null means a template with a script, which only Python can run.
+start, change = (rust.either(f, also=rust.me, python_too=True) for f in (start, change))
+every, read, shown, put, as_upload, picture, _sliced, delete = (rust.either(f) for f in (every, read, shown, put, as_upload, picture, _sliced, delete))
+_to_slice = rust.either(_to_slice, python_too=True)

@@ -146,7 +146,7 @@ agents' `plate_change` and the chat; the page does the quick ones itself and sav
 slices it with `prepare_plate`; it needs no page or person, and never prints.
 
 Painting, finding places and spotting overlaps are Rust in `harness/plate-core`, built once to `studio3d/plate/core.wasm` by `bin/build-plate` and
-used by both the browser and the engine (through Node). After changing it, run that script and commit the new `core.wasm`. The page's security
+used by the browser (as WebAssembly) and by the rest of the plate, which is Rust too (`rust/plate`, `tests/test_plate_match.py`). Its Python twin runs `core.wasm` through Node. After changing it, run that script and commit the new `core.wasm`. The page's security
 rule allows `'wasm-unsafe-eval'` for it, which permits WebAssembly but still no `eval`. Paint is written the way Bambu Studio reads it.
 
 ## The Rust engine

@@ -50,6 +50,8 @@ pub struct Tool {
     /// the person's own model: the app may turn it to its best side
     pub free: bool,
     pub params: Vec<Obj>,
+    /// print settings it was designed for; the person's own go on top
+    pub print_with: Obj,
     pub kind: Kind,
 }
 
@@ -111,6 +113,7 @@ fn read(d: &Value) -> Option<Tool> {
         answers: d["makes"] == "answer",
         free: d["free"] == true,
         params: all("params").filter_map(Value::as_object).cloned().collect(),
+        print_with: d["print_with"].as_object().cloned().unwrap_or_default(),
         kind: Kind::Built,
     })
 }
@@ -389,6 +392,7 @@ pub fn of(ctx: &Ctx, d: &Obj, folder: &std::path::Path) -> Res<Tool> {
         answers: false,
         free: false,
         params: vec![],
+        print_with: Obj::new(),
         kind: Kind::Script,
     };
     if d.contains_key("recipe") || d.contains_key("script") {

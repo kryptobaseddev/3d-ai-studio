@@ -28,6 +28,7 @@ pub fn run(py: Python<'_>, places: &str, name: &str, args: &str) -> PyResult<(&'
                 .or_else(|| studio3d_job::call(&ctx, name, args))
                 .or_else(|| studio3d_know::call(&ctx, name, args))
                 .or_else(|| studio3d_maker::call(&ctx, name, args))
+                .or_else(|| studio3d_plate::call(&ctx, name, args))
                 .or_else(|| studio3d_printers::call(&ctx, name, args))
                 .or_else(|| studio3d_prints::call(&ctx.data, name, args))
                 .or_else(|| studio3d_ready::call(&ctx, name, args))

@@ -81,7 +81,9 @@ pub fn add_model(ctx: &Ctx, a: &Obj) -> Res {
     let Some(end) = ending(&path.to_string_lossy()) else {
         return no(format!("use one of {}", EXTS.join(", ")));
     };
-    let sha: Value = noted::digest(&path).map_err(|_| Fail::NoFile("that file is gone".into()))?.into();
+    let sha: Value = noted::digest(&path)
+        .map_err(|_| Fail::NoFile("that file is gone".into()))?
+        .into();
     let had = shelf::same(ctx, &who, &sha)?;
     if let Some(id) = had.as_str() {
         let d = shelf::get(ctx, &who, id, false)?;

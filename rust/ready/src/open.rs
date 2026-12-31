@@ -27,8 +27,8 @@ fn no<T>(why: &str) -> Said<T> {
 }
 
 /// A small file can use one shape a million times over.
-pub(crate) const MOST: usize = 60_000_000;
-pub(crate) const MOST_USES: usize = 100_000;
+pub const MOST: usize = 60_000_000;
+pub const MOST_USES: usize = 100_000;
 
 #[derive(Default)]
 struct Soup {
