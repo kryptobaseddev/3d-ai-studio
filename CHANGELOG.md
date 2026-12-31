@@ -8,6 +8,7 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - New: **Quiet hours.** Nothing is sent then, except urgent ones if you want.
 - New: **What was sent.** The page lists your notifications of the last 30 days.
 - Better: If you had notifications on, you keep the ones you had. Nothing new comes until you turn it on.
+- Better: Switches stand in one line, with the help button beside the name.
 - Fixed: Settings no longer scrolls sideways on a small phone when a folder has a long name.
 
 ## 2026-12-31 03:20 A log of what happened

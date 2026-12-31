@@ -237,6 +237,7 @@ def watch(_app=None, stop: threading.Event | None = None) -> threading.Event:
     stop, threads = stop or threading.Event(), {}
 
     def run():
+        notices.begin()
         while not stop.is_set():
             for p in printer.list_printers():
                 t = threads.get(p["name"])

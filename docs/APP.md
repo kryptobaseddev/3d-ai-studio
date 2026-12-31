@@ -288,17 +288,21 @@ The list is `web/src/lib/kinds.ts`. A new kind needs a line there, its words in 
 
 - **Noticing** is in the engine: `spools/track.py` hands every report to `notices.look`, which tells the end of a print, and `notices.also`, which tells the rest.
   `notices.step` and `notices.more` decide and are pure functions; their cases are in `tests/fakes/notices.json` and `notices-more.json`, for a Rust version too. What is known
-  about each printer and what is still to be sent are in `notices.json` in the settings folder. A print someone canceled is no news.
+  about each printer and what is still to be sent are in `notices.json` in the settings folder. Its list `waiting` has only the first three kinds, because an older
+  version refuses a list with one it doesn't know and then sends nothing; the rest is in `waiting_more`. A print someone canceled is no news.
 - **A value the printer doesn't give stays silent.** So does one that was already past its limit when the print was first seen: it may be left from the print before.
   No real printer has been seen to report every one of layer, minutes left, humidity and drying time; `prints.report` in the activity log says what yours gives.
 - **Once.** `_once` tells when something has been so for a while, and only again after it was over for an hour. Humidity is over 5% below its limit, filament at 20% or 200 g.
   Filament is the printer's own percent for tagged Bambu spools, and our own count for a spool someone placed in that slot. Anything else is never guessed.
-  A printer is `lost` after three minutes. Switched off and a broken network look the same, and the words say so.
+  A printer is `lost` after three minutes, counted from the first failure after the app's start. What is over before it was sent (the printer is back, a backup worked) is dropped.
+  Switched off and a broken network look the same, and the words say so.
 - **People** can hear about their own work (`notices.ready`, `notices.asks`, `answered` in `notices.server.ts`). These wait 25 seconds, and the page takes them back with `useSeen` while it
-  shows the chat, the print or the question. A question that was answered meanwhile is dropped.
+  shows the chat, the print or the question. A question that was answered meanwhile is dropped. A chat that ends by asking for a yes sends only the question.
 - **Choosing.** A person has one list of kinds (`notify_choices` in `accounts.db`), and a device can only leave some of them out (`devices.off`). Also theirs: the limits, printers to
   leave out, and quiet hours in their own time zone. In quiet hours only `paused`, `stopped` and `lost` are sent, if they want. The rest is written down as not sent, and never sent later.
-- **Defaults.** Whoever had notifications before there was a choice has `finished`, `stopped` and `paused`, and nothing new. Anyone else starts with those and `lost`, admins with `backup` too.
+- **Defaults.** Whoever had notifications before there was a choice has `finished`, `stopped` and `paused`, and nothing new. Anyone else starts with those, `lost` and `signin`, admins with `backup` too.
+  That is saved when they turn on their first device, so becoming an admin later adds nothing. At every start, whoever has a device but no choices gets the old three: they turned it on
+  with an older version.
   A kind added later is off for everyone who has chosen before.
 - **Sending** is in the web server (`server/notify.server.ts`), which asks the engine every five seconds. It goes through the browser maker's own
   service (Apple, Google, Mozilla or Microsoft), locked so that only the device can read it (`push.server.ts`). What can't be sent is tried again for 12 hours; how far a print is, for

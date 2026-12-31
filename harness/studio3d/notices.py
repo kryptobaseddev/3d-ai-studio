@@ -17,7 +17,9 @@ from . import journal, keep
 from .bambu.state import BUSY, STATES
 from .profiles import config_dir
 
-FILE = "notices.json"            # {"printers": {name: known}, "more": {name: known}, "started": {name: who}, "app": {kind: what}, "waiting": [notice]}
+FILE = "notices.json"            # {"printers": {name: known}, "more": {name: known}, "started": {name: who}, "app": {kind: what}, "asked": {chat: question},
+                                 #  "waiting": [notice], "waiting_more": [notice]}. An older version refuses a list with a kind it doesn't know, so only the first three are in "waiting"
+FIRST = ("finished", "stopped", "paused")
 PAUSED = 120                     # a slot that doesn't feed pauses the print, and the printer often goes on by itself within a minute
 SETTLE = 8                       # why a print stopped can come just after the word that it did
 KEPT = 12 * 3600                 # an older notice is no news
@@ -129,19 +131,27 @@ def more(was: dict | None, s: dict | None, now: float) -> tuple[dict | None, lis
         return was, []                                        # it has not said yet
     _once(marks, "lost", False, now)
     if state in BUSY:
-        if not p or p["job"] != job:
+        layer, percent, left = s.get("layer"), s.get("progress_percent"), s.get("minutes_left")
+        # one that ran and now gets ready, or is back at its beginning, is another print, also when nobody saw the end and the name is the same.
+        # Another name alone is not: it was renamed
+        back = p and p.get("ran") and (state in ("PREPARE", "SLICING") or percent is not None and percent + 10 <= p.get("far", 0)
+                                       or p["job"] != job and p.get("layer") == "over" and layer is not None and layer <= 1)
+        if not p or back or p["job"] != job and not p.get("ran"):
             p = k["print"] = {"job": job, "started": first}
+        p["job"] = job
         if state == "RUNNING":                                # before that it still says things about the last print
-            if not p["started"]:
+            p["ran"] = True
+            if percent is not None:
+                p["far"] = max(p.get("far", 0), percent // 5 * 5)
+            # well under way when first seen: too late to say so. It may also be what is left of the last print, and then it starts from the beginning soon
+            if not p["started"] and (percent or 0) < 5 and (layer or 0) <= 1:
                 p["started"] = True
                 tell("started", job)
-            layer = s.get("layer")
             if layer is not None and layer <= 1 and not p.get("layer"):
                 p["layer"] = "first"
             elif layer is not None and layer > 1 and p.get("layer") == "first":
                 p["layer"] = "over"
                 tell("layer", job)
-            percent, left = s.get("progress_percent"), s.get("minutes_left")
             if (new := _passed(p, "percent", PERCENT, percent, True)) and percent < 100:
                 tell("percent", job, passed=new, value=percent)
             if (new := _passed(p, "minutes", MINUTES, left or None, False)):
@@ -162,7 +172,7 @@ def more(was: dict | None, s: dict | None, now: float) -> tuple[dict | None, lis
             key = f"problem {x['code']}"
             here.add(key)
             if with_print:
-                marks[key] = {"told": True}
+                marks[key] = {"told": True}                   # and stays so until the print is over, however often it comes and goes
             elif once(key, True, 30):
                 bad.append(x)
     if bad:
@@ -189,7 +199,7 @@ def more(was: dict | None, s: dict | None, now: float) -> tuple[dict | None, lis
                     k["dry"][at] = end
             elif left == 0 and at in k["dry"] and now >= k["dry"].pop(at) - 600:              # else someone stopped it
                 tell("dried", where)
-    for key in [x for x in marks if x != "lost" and x not in here]:
+    for key in [x for x in marks if x != "lost" and x not in here and not (with_print and x.startswith("problem "))]:
         _once(marks, key, False, now)
     return k, out
 
@@ -208,12 +218,14 @@ def _read() -> dict:
             d = json.load(f)
     except (OSError, ValueError):
         d = {}
-    return {k: d.get(k) or none for k, none in (("printers", {}), ("more", {}), ("started", {}), ("app", {}), ("waiting", []))}
+    d = {k: d.get(k) or none for k, none in (("printers", {}), ("more", {}), ("started", {}), ("app", {}), ("asked", {}), ("waiting", []), ("waiting_more", []))}
+    d["waiting"] = sorted(d["waiting"] + d.pop("waiting_more"), key=lambda n: n["at"])       # one list for everything here; _write takes it apart
+    return d
 
 
 def _write(d: dict) -> None:
-    d["waiting"] = [n for n in d["waiting"] if time.time() - n["at"] < KEPT]
-    keep.write_json(_path(), d, 0o600)
+    left = [n for n in d["waiting"] if time.time() - n["at"] < KEPT]
+    keep.write_json(_path(), {**d, "waiting": [n for n in left if n["kind"] in FIRST], "waiting_more": [n for n in left if n["kind"] not in FIRST]}, 0o600)
 
 
 def started(printer: str, title: str, home: str, job: str) -> None:
@@ -247,12 +259,36 @@ def also(printer: str, s: dict | None, now: float | None = None) -> None:
         d = _read()
         was = d["more"].get(printer)
         known, told = more(was, s, now)
+        if s is not None and s.get("state") in STATES:
+            left = [n for n in d["waiting"] if n["kind"] != "lost" or n["printer"] != printer]
+            if len(left) < len(d["waiting"]):                 # it is back before anyone was told
+                d["waiting"] = left
+                known["marks"].pop("lost", None)
+                was = None
         if known == was and not told:
             return
         d["more"][printer] = known
         for n in told:
             _of_printer(d, printer, n, now)
         _write(d)
+
+
+def begin() -> None:
+    """The app has started. How long a printer was out of reach before that says nothing: nobody was looking since."""
+    def go(d):
+        for k in d["more"].values():
+            if k and not k["marks"].get("lost", {}).get("told"):
+                k["marks"].pop("lost", None)
+    _safely(go)
+
+
+def removed(printer: str) -> None:
+    """No longer a saved printer. Another one may get its name."""
+    def go(d):
+        for k in ("printers", "more", "started"):
+            d[k].pop(printer, None)
+        d["waiting"] = [n for n in d["waiting"] if n["kind"] != "lost" or n["printer"] != printer]
+    _safely(go)
 
 
 OF_PRINT = ("finished", "stopped", "paused", "started", "layer", "percent", "minutes", "lost")
@@ -282,13 +318,15 @@ def _safely(fn) -> None:
 
 
 def app(kind: str, what: str | None) -> None:
-    """For admins: told once until `what` is another. None: it is over."""
+    """For admins: told once until `what` is another. None: it is over, and no news any more."""
     def go(d):
         if d["app"].get(kind) == what:
             return False
         d["app"][kind] = what
         if what:
             _add(d, {"kind": kind})
+        else:
+            d["waiting"] = [n for n in d["waiting"] if n["kind"] != kind]
     _safely(go)
 
 
@@ -304,10 +342,27 @@ def asks(still: dict, printer: str | None = None, job: str | None = None, chat: 
         title = about.read(still["folder"])["name"][:200] if job else ""
         _add(d, {"kind": "yes", "title": title, "printer": printer, "home": journal.home.get() or "main", "job": job, "chat": chat, "ask": ask, "paid": paid,
                  "still": still, "after": time.time() + LOOKING})
+        if chat:
+            d["asked"] = {c: q for c, q in d["asked"].items() if _open(q) is not False} | {chat: still}
     _safely(go)
 
 
-def _open(still: dict) -> bool:
+def asking(chat: str) -> bool:
+    """Does this chat wait for a yes? Then that is what its person hears, and not also that it has answered."""
+    with _lock:
+        still = _read()["asked"].get(chat)
+    return bool(still) and _open(still) is not False
+
+
+def _open(still: dict) -> bool | None:
+    """Does it still wait? None when nobody can tell now."""
+    try:
+        return _waits(still)
+    except Exception:  # noqa: BLE001  (one that can't be read must not hold up the others)
+        return None
+
+
+def _waits(still: dict) -> bool:
     if "folder" in still:
         from .easy import printer
         return (printer.waiting(still["folder"]) or {}).get("ticket") == still["ticket"]
@@ -331,6 +386,7 @@ def forget(home: str) -> None:
     """An account was removed."""
     def go(d):
         d["waiting"] = [n for n in d["waiting"] if n["home"] != home]
+        d["asked"] = {c: q for c, q in d["asked"].items() if _open(q) is not False}
         d["started"] = {k: v for k, v in d["started"].items() if v.get("home") != home}
     _safely(go)
 
@@ -340,11 +396,12 @@ def waiting() -> list[dict]:
     now = time.time()
     with _lock:
         d = _read()
-        old = [n for n in d["waiting"] if now - n["at"] >= KEPT or n.get("still") and n["after"] <= now and not _open(n["still"])]
+        old = [n for n in d["waiting"] if now - n["at"] >= KEPT or n.get("still") and n["after"] <= now and _open(n["still"]) is False]
         if old:
             d["waiting"] = [n for n in d["waiting"] if n not in old]
             _write(d)
-    return [{k: v for k, v in n.items() if k not in ("still", "after")} for n in d["waiting"] if n.get("after", 0) <= now]
+    return [{k: v for k, v in n.items() if k not in ("still", "after")} for n in d["waiting"]
+            if n.get("after", 0) <= now and not (n.get("still") and _open(n["still"]) is None)]
 
 
 def sent(ids: list[str]) -> None:

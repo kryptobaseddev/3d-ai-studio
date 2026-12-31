@@ -58,8 +58,7 @@ function build(db: DatabaseSync) {
       after: async () => settle(db),
     } }, session: { create: { after: async (s, c) => {
       const was = c?.context?.session?.user;
-      // the same person getting a fresh login is no new sign-in, and with two-step sign-in the password alone is not one yet
-      if (was?.id === s.userId || c?.path === "/sign-in/email" && (db.prepare('select "twoFactorEnabled" t from "user" where id=?').get(s.userId) as { t: number | null } | undefined)?.t) return;
+      if (was?.id === s.userId) return;                      // the same person getting a fresh login is no new sign-in
       try { signedIn(db, s.userId, s.id, browser(s.userAgent)); } catch (e) { console.error(`a sign-in was not noted: ${(e as Error).name}`); }       // never keeps anyone out
     } } } },
     // roles and blocking come from the admin plugin. Its own addresses are off: people.server.ts has the few we need, with our rules

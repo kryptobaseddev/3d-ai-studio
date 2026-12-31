@@ -19,7 +19,7 @@ import time
 from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError, connect
 from ..bambu.state import SPEEDS, describe_filaments, print_slot
 from . import brands, colors
-from .. import journal, keep
+from .. import journal, keep, notices
 from ..profiles import config_dir
 from .about import read as about
 
@@ -62,6 +62,7 @@ def remove_printer(name: str) -> dict:
     cfg = load_config()
     del cfg["printers"][name]
     _write(cfg)
+    notices.removed(name)
     with _lock:
         old = _links.pop(name, None)
     if old:

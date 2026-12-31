@@ -19,11 +19,9 @@ export function prepareNotices(db: DatabaseSync) {
   try {
     db.exec("create table if not exists devices(endpoint text primary key, p256dh text not null, auth text not null, user text not null, session text not null, site text not null, at integer not null)");
     if (!db.prepare("select 1 from pragma_table_info('devices') where name='off'").get()) db.exec("alter table devices add column off text not null default '[]'");
-    if (!db.prepare("select 1 from sqlite_master where name='notify_choices'").get()) {
-      db.exec("create table notify_choices(user text primary key, said text not null)");
-      // whoever had notifications before there was a choice keeps those three, and hears of nothing new
-      db.prepare("insert into notify_choices(user, said) select distinct user, ? from devices").run(JSON.stringify({ on: OLD }));
-    }
+    db.exec("create table if not exists notify_choices(user text primary key, said text not null)");
+    // whoever turned them on with a version that had no choice keeps those three, and hears of nothing new. At every start, since they may have gone back to one for a while
+    db.prepare("insert into notify_choices(user, said) select distinct user, ? from devices where user not in (select user from notify_choices)").run(JSON.stringify({ on: OLD }));
     db.exec(`create table if not exists notify_own(id text primary key, user text not null, at integer not null, after integer not null, said text not null);
       create table if not exists notify_sent(id text not null, user text not null, at integer not null, kind text not null, title text not null, body text not null, path text not null, how text not null, primary key(id, user))`);
     db.exec("commit");
@@ -41,7 +39,7 @@ export const Said = z.object({
 }).partial();
 
 /** Nobody has chosen yet: what a first device starts with. */
-const usual = (p: Person): Choices => ({ on: [...OLD, "lost", ...(p.admin ? ["backup" as const] : [])], percent: 0, minutes: 0, humidity: 0, quiet: { on: false, from: "22:00", to: "07:00", urgent: true }, zone: "UTC", without: [] });
+const usual = (p: Person): Choices => ({ on: [...OLD, "lost", "signin", ...(p.admin ? ["backup" as const] : [])], percent: 0, minutes: 0, humidity: 0, quiet: { on: false, from: "22:00", to: "07:00", urgent: true }, zone: "UTC", without: [] });
 export function choices(db: DatabaseSync, p: Person): Choices {
   const r = db.prepare("select said from notify_choices where user=?").get(p.id) as { said: string } | undefined;
   if (!r) return usual(p);
@@ -55,6 +53,9 @@ export function choose(db: DatabaseSync, p: Person, said: z.infer<typeof Said>) 
   db.prepare("insert into notify_choices(user, said) values(?,?) on conflict(user) do update set said=excluded.said").run(p.id, JSON.stringify(all));
 }
 
+/** They turn on their first device: from here on what they start with is theirs, whatever they may do later. */
+export const begins = (db: DatabaseSync, p: Person) => void db.prepare("insert or ignore into notify_choices(user, said) values(?,?)").run(p.id, JSON.stringify(usual(p)));
+
 /** Is it quiet for them at this moment? */
 export function quiet(c: Choices, at: number) {
   if (!c.quiet.on || c.quiet.from === c.quiet.to) return false;
@@ -66,19 +67,21 @@ export function quiet(c: Choices, at: number) {
 
 // ---- what the engine doesn't know of
 
-export const Own = z.object({ kind: z.enum(["ready", "signin"]), chat: z.string().optional(), session: z.string().optional(), failed: z.boolean().optional(), title: z.string().optional() });
+export const Own = z.object({ kind: z.enum(["ready", "signin"]), chat: z.string().optional(), session: z.string().optional(), failed: z.boolean().optional(), asking: z.boolean().optional(), title: z.string().optional() });
 /** Nothing is kept for someone without a device. */
 function own(db: DatabaseSync, user: string, said: z.infer<typeof Own>, after = 0) {
   if (!db.prepare("select 1 from devices where user=? and session<>?").get(user, said.session ?? "")) return;
   db.prepare("insert into notify_own(id, user, at, after, said) values(?,?,?,?,?)").run(randomBytes(8).toString("hex"), user, Date.now(), Date.now() + after, JSON.stringify(said));
 }
-/** A chat's answer has ended. Not sent when they have it on screen. */
-export const answered = (db: DatabaseSync, user: string, chat: string, failed: boolean) => own(db, user, { kind: "ready", chat, failed }, LOOKING);
-/** `on` is the kind of device, never where it is. */
-export const signedIn = (db: DatabaseSync, user: string, session: string, on: string) => own(db, user, { kind: "signin", session, title: on });
+/** A chat's answer has ended. Not sent when they have it on screen. `asking`: it waits for a yes, which they hear about anyway. */
+export const answered = (db: DatabaseSync, user: string, chat: string, failed: boolean, asking: boolean) => own(db, user, { kind: "ready", chat, failed, asking }, LOOKING);
+/** `on` is the kind of device, never where it is. Told only if the login is still there when it is sent: with two-step sign-in the one for the password alone is
+ * taken back at once, unless the device is trusted. */
+export const signedIn = (db: DatabaseSync, user: string, session: string, on: string) => own(db, user, { kind: "signin", session, title: on }, 3000);
 export const seenChat = (db: DatabaseSync, user: string, chat: string) => void db.prepare("delete from notify_own where user=? and json_extract(said, '$.chat')=?").run(user, chat);
 export const owns = (db: DatabaseSync) => {
   db.prepare("delete from notify_own where at<?").run(Date.now() - KEPT);
+  db.prepare("delete from notify_own where after<=? and json_extract(said, '$.kind')='signin' and json_extract(said, '$.session') not in (select id from session)").run(Date.now());
   return (db.prepare("select * from notify_own where after<=? order by at").all(Date.now()) as unknown as { id: string; user: string; at: number; said: string }[]).map((r) => ({ id: r.id, user: r.user, at: r.at, ...Own.parse(JSON.parse(r.said)) }));
 };
 export const ownSent = (db: DatabaseSync, id: string) => void db.prepare("delete from notify_own where id=?").run(id);

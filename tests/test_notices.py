@@ -3,6 +3,7 @@ import base64
 import contextlib
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import threading
@@ -293,7 +294,7 @@ def test_a_failed_backup_is_told_once_until_one_works(tmp_path, monkeypatch):
     for _ in range(5):
         b.make()
         told.append(len(kinds()))
-    assert told == [1, 1, 1, 2, 2] and set(kinds()) == {"backup"} and "path" not in json.dumps(notices.waiting())
+    assert told == [1, 1, 0, 1, 1] and set(kinds()) == {"backup"} and "path" not in json.dumps(notices.waiting())
 
 
 def test_an_update_is_told_once_for_the_version_that_runs(monkeypatch):
@@ -352,6 +353,134 @@ def test_no_notice_is_worth_more_than_the_work(monkeypatch):
     monkeypatch.setattr(keep, "write_json", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
     notices.app("backup", "failed"), notices.ready("main", "x", "x-1"), notices.asks({"root": "", "ask": ""}), notices.seen("main", "job:x")
     notices.asks({"folder": "/gone", "ticket": "t"}, "H3C", "x-1")
+
+
+def on_disk():
+    with open(notices._path(), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def test_an_older_version_never_sees_a_kind_it_does_not_know():
+    """It refuses the whole list then, and sends nothing. It reads "waiting" and leaves out every other key when it writes."""
+    put("lost", title="a", printer="H3C"), put("finished", title="b", printer="H3C"), put("ready", title="c", home="main", job="c-1", after=0)
+    d = on_disk()
+    assert [n["kind"] for n in d["waiting"]] == ["finished"] and [n["kind"] for n in d["waiting_more"]] == ["lost", "ready"]
+    assert [n["kind"] for n in notices.waiting()] == ["lost", "finished", "ready"]
+    notices.seen("main", "job:c-1"), notices.sent([d["waiting_more"][0]["id"]])
+    assert on_disk()["waiting_more"] == [] and len(on_disk()["waiting"]) == 1
+    put("ready", title="d", home="abcdefgh12", job="d-1")
+    notices.forget("abcdefgh12")
+    assert kinds() == ["finished"]
+
+
+def test_what_is_over_before_it_was_told_is_dropped():
+    now = time.time()
+    run = {"state": "RUNNING", "job": "tag"}
+
+    def away(at):
+        notices.also("H3C", None, at), notices.also("H3C", None, at + 200)
+    notices.also("H3C", run, now - 900), notices.also("A1", run, now - 900)
+    away(now - 800), notices.also("A1", None, now - 800), notices.also("A1", None, now - 600)
+    assert kinds() == ["lost", "lost"]
+    notices.also("H3C", {"state": "UNKNOWN", "job": None}, now - 500)
+    assert kinds() == ["lost", "lost"]                       # it has not said a thing yet
+    notices.also("H3C", run, now - 500)
+    assert [n["printer"] for n in notices.waiting()] == ["A1"]
+    away(now - 400)                                          # nobody was told, so this one counts
+    assert [n["printer"] for n in notices.waiting()] == ["A1", "H3C"]
+    notices.app("backup", "failed"), notices.app("backup", None)
+    assert kinds() == ["lost", "lost"]
+
+
+def test_minutes_out_of_reach_from_before_a_stop_do_not_count():
+    now = time.time()
+    notices.also("H3C", {"state": "RUNNING", "job": "tag"}, now - 9000)
+    notices.also("H3C", None, now - 8000)
+    stop = threading.Event()
+    stop.set()
+    track.watch(stop=stop)
+    for _ in range(50):
+        if "lost" not in notices._read()["more"]["H3C"]["marks"]:
+            break
+        time.sleep(0.05)
+    notices.also("H3C", None, now)
+    assert kinds() == []
+    notices.also("H3C", None, now + 200)
+    assert kinds() == ["lost"]
+    notices.begin()                                          # told is told, also after another restart
+    notices.also("H3C", None, now + 400)
+    assert kinds() == ["lost"]
+
+
+def test_a_removed_printer_leaves_nothing_for_the_next_of_its_name():
+    now = time.time()
+    printing.printer.save_printer("H3C", "h3c", "127.0.0.1", "x", "x")
+    notices.also("H3C", {"state": "RUNNING", "job": "tag"}, now - 900)
+    notices.also("H3C", None, now - 800), notices.also("H3C", None, now - 600)
+    printing.printer.remove_printer("H3C")
+    assert kinds() == []
+    notices.also("H3C", None, now)
+    assert "H3C" not in notices._read()["more"] and kinds() == []
+
+
+def test_a_question_that_can_not_be_read_holds_nothing_up(monkeypatch):
+    monkeypatch.setattr(notices, "LOOKING", 0)
+
+    def waiting(folder):
+        if folder == "/bad":
+            raise OSError("no such disk")
+        return {"ticket": "t"}
+    monkeypatch.setattr(printing.printer, "waiting", waiting)
+    for folder in ("/bad", "/good"):
+        put("yes", home="main", job="x", still={"folder": folder, "ticket": "t"}, after=0, title=folder)
+    put("finished", title="tag", printer="H3C")
+    assert [n["title"] for n in notices.waiting()] == ["/good", "tag"] and len(kinds()) == 3
+    monkeypatch.setattr(printing.printer, "waiting", lambda d: {"ticket": "t"})
+    assert len(notices.waiting()) == 3
+
+
+def test_a_problem_that_comes_and_goes_in_a_print_is_written_once(monkeypatch):
+    now, written, write = time.time(), [], keep.write_json
+    monkeypatch.setattr(keep, "write_json", lambda *a, **k: written.append(1) or write(*a, **k))
+    bad = [{"code": "A", "level": "serious", "help": "x"}]
+    for i in range(20):
+        notices.also("H3C", {"state": "RUNNING", "job": "tag", "problems": bad if i % 2 else []}, now + i * 10)
+    assert len(written) == 2                                 # the print, and the problem
+
+
+def test_a_chat_that_waits_for_a_yes_says_so(monkeypatch, tmp_path):
+    open_ = {"ticket": "t"}
+    monkeypatch.setattr(printing.printer, "waiting", lambda d: open_)
+    (tmp_path / "plan.json").write_text('{"name": "Name tag", "source": "tag.stl"}')
+    notices.asks({"folder": str(tmp_path), "ticket": "t"}, "H3C", "tag-1", chat="c1")
+    [n] = notices._read()["waiting"]
+    notices.sent([n["id"]])                                  # sent or not
+    assert notices.asking("c1") and not notices.asking("c2")
+    open_["ticket"] = "u"
+    assert not notices.asking("c1")
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_changes_that_fail_come_back_once_nothing_is_left_to_save():
+    """web/src/lib/queue.ts, with a server that refuses the first of two."""
+    code = """
+    const { queue } = await import(process.argv[1]);
+    let on = { a: 0, b: 0 }, asked = 0; const seen = [], tick = () => new Promise((r) => setTimeout(r, 5));
+    const add = queue(() => on, (x) => { on = x; seen.push({ ...x }); }, () => { asked++; seen.push("again"); });
+    add((x) => ({ ...x, a: 1 }), async () => { await tick(); throw new Error("full"); }, (e) => seen.push(e.message));
+    await add((x) => ({ ...x, b: 1 }), tick, () => {});
+    await add((x) => ({ ...x, a: 2 }), tick, () => {});
+    console.log(JSON.stringify(seen));"""
+    r = subprocess.run(["node", "--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", code, "file://" + os.path.join(ROOT, "web/src/lib/queue.ts")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [{"a": 1, "b": 0}, {"a": 1, "b": 1}, "full", {"a": 0, "b": 1}, "again", {"a": 2, "b": 1}]
+
+
+def test_a_whole_entry_of_the_history_is_the_link():
+    """Its words alone are only a line high, too little for a thumb."""
+    with open(os.path.join(ROOT, "web/src/features/settings/notifications.css"), encoding="utf-8") as f:
+        css = f.read()
+    assert ".sent a::after { content: \"\"; position: absolute; inset: 0; }" in css and ".sent li { position: relative;" in css
 
 
 def test_agents_can_change_nothing():
@@ -423,7 +552,32 @@ def test_who_had_them_before_keeps_exactly_those_three(tmp_path, service):
             all_kinds()
             drained(service, before + 3)
             assert {k: set(v) for k, v in to(service, before).items()} == {"old": THREE}
-            assert "lost" in mine(site, ann)["choices"]["on"]                      # she had none, so she starts like anyone new
+            assert mine(site, ann)["choices"]["on"] == ["finished", "stopped", "paused", "lost", "signin"]          # she had none, so she starts like anyone new
+            ok(site("/api/notify", {"do": "on", **device("old")}, me))                                 # also on a device they add later
+            assert mine(site, me)["choices"]["on"] == ["finished", "stopped", "paused"]
+
+
+@needs_web
+def test_what_someone_starts_with_stays_theirs(tmp_path, service):
+    path = tmp_path / "cfg" / "studio3d" / "accounts.db"
+    with serving(tmp_path) as site:
+        me = cookies(site("/api/auth/sign-up/email", ME)[2])
+        ann_id, ann = add(site, me, {"name": "Ann", "email": "ann@example.com"}, prints=True)
+        cat_id, cat = add(site, me, {"name": "Cat", "email": "cat@example.com"}, prints=True)
+        ok(site("/api/notify", {"do": "on", **device("anns")}, ann))
+        was = mine(site, ann)["choices"]["on"]
+        ok(site("/api/auth/people/change", {"id": ann_id, "admin": True}, me))
+        assert mine(site, ann)["choices"]["on"] == was and "backup" not in was      # an admin only now, and chose nothing new
+        assert "backup" in mine(site, me)["choices"]["on"]
+    # back to the version before for a while: Cat turns them on there, which knows nothing of choices
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        session = db.execute('select id from session where "userId"=?', (cat_id,)).fetchone()[0]
+        d = device("cats")
+        db.execute("insert into devices(endpoint, p256dh, auth, user, session, site, at) values(?,?,?,?,?,?,?)", (d["endpoint"], d["p256dh"], d["auth"], cat_id, session, "http://127.0.0.1", 1))
+    with serving(tmp_path) as site:
+        assert mine(site, cat)["choices"]["on"] == ["finished", "stopped", "paused"] and mine(site, ann)["choices"]["on"] == was
+        assert says_(site, cat, do="kind", kind="finished", on=False, one=True)[0] == 400           # one device, but which? Never all of them
+        assert "finished" in mine(site, cat)["choices"]["on"]
 
 
 @needs_web
@@ -575,7 +729,6 @@ def test_a_new_sign_in_is_told_on_the_other_devices(tmp_path, service):
     with serving(tmp_path) as site:
         me = cookies(site("/api/auth/sign-up/email", ME)[2])
         ok(site("/api/notify", {"do": "on", **device("mine")}, me))
-        ok(says_(site, me, do="kind", kind="signin", on=True))
         assert site("/api/auth/sign-in/email", {**ME, "password": "wrong horse"})[0] == 401
         new = cookies(site("/api/auth/sign-in/email", ME, **phone)[2])
         ok(site("/api/notify", {"do": "on", **device("phone")}, new))
@@ -591,13 +744,20 @@ def test_a_new_sign_in_is_told_on_the_other_devices(tmp_path, service):
         half = "; ".join(c for c in cookies(site("/api/auth/sign-in/email", ME)[2]).split("; ") if not c.endswith("="))
         time.sleep(7)
         assert len(service.got) == 1
-        assert site("/api/auth/two-factor/verify-backup-code", {"code": setup["backupCodes"][0]}, half)[0] == 200
+        status, _, h = site("/api/auth/two-factor/verify-backup-code", {"code": setup["backupCodes"][0], "trustDevice": True}, half)
+        assert status == 200
         service.wait(3)
         assert set(to(service, 1)) == {"mine", "phone"}
+        # on a device it trusts, the password is enough: that is a sign-in too
+        trusted = "; ".join(c for c in cookies(h).split("; ") if "trust" in c)
+        r = site("/api/auth/sign-in/email", ME, trusted)
+        assert trusted and "twoFactorRedirect" not in json.loads(r[1])
+        service.wait(5)
+        assert set(to(service, 3)) == {"mine", "phone"}
 
 
 @needs_web
-def test_a_chat_answer_is_told_unless_it_is_on_screen(app, tmp_path):  # noqa: F811
+def test_a_chat_answer_is_told_unless_it_is_on_screen(app, tmp_path, monkeypatch):  # noqa: F811
     from fakes.claude import text
     me, d = app.me, device("mine")
     assert me.ask("/api/notify", {"do": "on", **d})[0] == 200
@@ -606,11 +766,35 @@ def test_a_chat_answer_is_told_unless_it_is_on_screen(app, tmp_path):  # noqa: F
         time.sleep(0.5)
         with contextlib.closing(sqlite3.connect(tmp_path / "cfg" / "accounts.db", timeout=20)) as db:
             return [(json.loads(s), after - at) for s, at, after in db.execute("select said, at, after from notify_own order by at")]
-    app.fake.script = [[text("My secret answer.")]] * 2
+    app.fake.script = [[text("My secret answer.")]] * 3
     chat = me.new()
     me.say(chat, "my secret question")
-    assert waiting() == [({"kind": "ready", "chat": chat, "failed": False}, 25_000)]            # and nothing of what was said
+    assert waiting() == [({"kind": "ready", "chat": chat, "failed": False, "asking": False}, 25_000)]            # and nothing of what was said
     other = me.new()
     me.say(other, "another", run="r2")
     assert me.ask("/api/notify", {"do": "seen", "what": f"chat:{chat}"})[0] == 200
     assert [s["chat"] for s, _ in waiting()] == [other]
+    monkeypatch.setattr(notices, "asking", lambda c: True)
+    me.say(chat, "print it", run="r3")
+    assert waiting()[-1][0] == {"kind": "ready", "chat": chat, "failed": False, "asking": True}
+
+
+@needs_web
+def test_a_chat_that_ends_with_a_question_sends_only_the_question(tmp_path, service):
+    with serving(tmp_path) as site:
+        me = cookies(site("/api/auth/sign-up/email", ME)[2])
+        ok(site("/api/notify", {"do": "on", **device("mine")}, me)), ok(site("/api/notify", {"do": "on", **device("desk")}, me))
+        ok(says_(site, me, do="kind", kind="ready", on=True)), ok(says_(site, me, do="kind", kind="yes", on=True))
+        ok(says_(site, me, do="kind", kind="yes", on=False, one=True, endpoint=device("desk")["endpoint"]))
+
+        def chat(**said):
+            with contextlib.closing(sqlite3.connect(tmp_path / "cfg" / "studio3d" / "accounts.db", timeout=20)) as db, db:
+                user = db.execute('select id from "user"').fetchone()[0]
+                db.execute("insert into notify_own values(?,?,?,?,?)", (said["chat"], user, time.time() * 1000, 0, json.dumps({"kind": "ready", **said})))
+        put("yes", title="tag", printer="H3C", home="main", job="tag-1")
+        chat(chat="c1", asking=True)
+        service.wait(2)
+        time.sleep(6)
+        assert to(service) == {"mine": ["A print waits for your yes"], "desk": ["Claude has answered"]}          # desk doesn't hear of questions
+        chat(chat="c2", asking=False)
+        service.wait(4)

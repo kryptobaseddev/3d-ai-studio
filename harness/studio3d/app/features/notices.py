@@ -16,4 +16,5 @@ def _seen(req: Request) -> dict:
 
 
 # no tool and no route for people: what they hear about is theirs to choose, in the web server
-FEATURE = Feature("notices", {}, private={"GET /private/notices": lambda r: {"notices": notices.waiting()}, "POST /private/notices/sent": _sent, "POST /private/notices/seen": _seen})
+FEATURE = Feature("notices", {}, private={"GET /private/notices": lambda r: {"notices": notices.waiting()}, "POST /private/notices/sent": _sent, "POST /private/notices/seen": _seen,
+                                         "POST /private/notices/asking": lambda r: {"asking": notices.asking(str(r.json()["chat"]))}})

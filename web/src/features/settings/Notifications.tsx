@@ -1,13 +1,14 @@
 import { ArrowLeft, Bell, BellSlash, CheckCircle, SlidersHorizontal } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { api, brand, call, load } from "../../lib/api";
 import { useAction, useMay } from "../../lib/hooks";
 import { ALL, has, isLimit, KINDS, LIMITS, type Choices as Chosen, type Kind, type Limit } from "../../lib/kinds";
 import { here, state, tryOut, turnOff, turnOn } from "../../lib/notify";
 import { installed } from "../../lib/place";
+import { queue } from "../../lib/queue";
 import { useReach } from "../../lib/reach";
 import { printers } from "../../lib/schemas";
 import { Button, Choices, Empty, ErrorNote, Field, Page, Skeleton, Switch } from "../../ui";
@@ -72,7 +73,7 @@ const SAYS: Record<Kind, { label: string; help?: string; unit?: (n: number) => s
   lost: { label: "Can't be reached while printing", help: "After a few minutes. The app can't tell a printer that is switched off from a network that is down." },
   problem: { label: "Serious problem", help: "When it isn't printing. A problem that stops a print is told with the print." },
   low: { label: "Filament is low", help: "At 10% for Bambu spools the printer can measure, and under 150 g for spools you count here. Other spools are left out." },
-  humidity: { label: "Filament is getting damp", unit: (n) => `Humidity ${n}% or more`, help: NOT_ALL }, dried: { label: "Drying has ended", help: NOT_ALL },
+  humidity: { label: "Filament is getting damp", unit: (n) => `Humidity ${n}% or more`, help: NOT_ALL }, dried: { label: "Drying has ended", help: `Also when someone stops it in its last minutes. ${NOT_ALL}` },
   ready: { label: "An answer or a print is ready", help: "Only when you don't have it on screen." }, yes: { label: "Something waits for your yes", help: "A print or a paid step. Only when you don't have it on screen." },
   signin: { label: "New sign-in to your account" }, backup: { label: "Backup failed" }, update: { label: "Update ready" },
 };
@@ -86,22 +87,25 @@ const Mine = z.object({
 type Mine = z.infer<typeof Mine>;
 const CHOICES = ["notify-choices"];
 
-/** What they chose. A change shows at once and is saved in the order it was made; when that fails, what is really saved comes back. */
+/** What they chose. A change shows at once and is saved in the order it was made (lib/queue.ts). */
 function useChoices() {
   const { me } = useRouteContext({ from: "/_app" });
-  const qc = useQueryClient(), key = [...CHOICES, me.id];
+  const qc = useQueryClient(), key = useMemo(() => [...CHOICES, me.id], [me.id]);
   const q = useQuery({ queryKey: key, queryFn: async () => call(Mine, "/api/notify", { do: "read", endpoint: await here() }) });
   const [error, setError] = useState<string | null>(null);
-  const last = useRef<Promise<unknown>>(Promise.resolve());
-  const save = (next: (m: Mine) => Mine, body: Record<string, unknown>) => {
+  const add = useMemo(() => queue<Mine>(() => qc.getQueryData(key), (m) => void qc.setQueryData(key, m), () => void qc.invalidateQueries({ queryKey: key })), [qc, key]);
+  const save = (next: (m: Mine) => Mine, body: Record<string, unknown>, one?: boolean) => {
     setError(null);
-    qc.setQueryData<Mine>(key, (m) => m && next(m));
-    last.current = last.current.then(() => api("/api/notify", body)).catch((e: Error) => { setError(`Not saved. ${e.message}`); return qc.invalidateQueries({ queryKey: key }); });
+    void add(next, async () => {
+      const endpoint = one ? await here() : undefined;
+      if (one && !endpoint) throw new Error("This device no longer takes them. Turn them off and on again.");
+      await api("/api/notify", { ...body, ...(one && { one, endpoint }) });
+    }, (e) => setError(`Not saved. ${e.message}`));
   };
   return { mine: q.data, failed: q.error?.message, again: q.refetch, busy: q.isFetching, error,
     choose: (said: Partial<Omit<Chosen, "on">>) => save((m) => ({ ...m, choices: { ...m.choices, ...said } }), { do: "choose", said }),
     turn: (kind: Kind, on: boolean) => save((m) => ({ ...m, choices: { ...m.choices, on: on ? [...m.choices.on, kind] : m.choices.on.filter((k) => k !== kind) } }), { do: "kind", kind, on }),
-    turnHere: async (kind: Kind, on: boolean) => { const endpoint = await here(); save((m) => ({ ...m, off: on ? m.off.filter((k) => k !== kind) : [...m.off, kind] }), { do: "kind", kind, on, endpoint }); } };
+    turnHere: (kind: Kind, on: boolean) => save((m) => ({ ...m, off: on ? m.off.filter((k) => k !== kind) : [...m.off, kind] }), { do: "kind", kind, on }, true) };
 }
 type Use = ReturnType<typeof useChoices>;
 
@@ -141,7 +145,7 @@ function Kinds({ it, mine, here: on }: { it: Use; mine: Mine; here: boolean }) {
           <summary><h2>{name}</h2><small className="soft">{count ? `${count} on` : "Off"}</small></summary>
           <div className="stack">{kinds.map((k) => {
             const { label, help, unit } = SAYS[k];
-            if (only) return <Switch key={k} label={unit ? `${label}, ${unit(c[k as Limit]).toLowerCase()}` : label} checked={!mine.off.includes(k)} onChange={(v) => void it.turnHere(k, v)} />;
+            if (only) return <Switch key={k} label={unit ? `${label}, ${unit(c[k as Limit]).toLowerCase()}` : label} checked={!mine.off.includes(k)} onChange={(v) => it.turnHere(k, v)} />;
             if (!isLimit(k)) return <Switch key={k} label={label} help={help} checked={c.on.includes(k)} onChange={(v) => it.turn(k, v)} />;
             return <Field key={k} label={label} help={help}>{(id, h) => <select id={id} aria-describedby={h} value={c[k]} onChange={(e) => it.choose({ [k]: Number(e.target.value) })}>
               <option value={0}>Off</option>{LIMITS[k].map((n) => <option key={n} value={n}>{unit!(n)}</option>)}</select>}</Field>;

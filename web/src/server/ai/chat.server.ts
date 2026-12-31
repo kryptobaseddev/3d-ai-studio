@@ -181,7 +181,8 @@ async function reply(id: string, who: Person, runId: string, abort: AbortControl
   setDoing(id, { at: Date.now(), tries });
   return toServerSentEventsResponse(told(who, stream as AsyncIterable<StreamChunk>, () => abort.signal.aborted || shown, (failed) => {
     setDoing(id, null); done();
-    if (!abort.signal.aborted) void accounts().then((db) => answered(db, who.id, id, failed)).catch((e) => console.error(`an answer was not noted: ${(e as Error).name}`));
+    if (!abort.signal.aborted) void engine<{ asking: boolean }>("/private/notices/asking", { for: who, body: { chat: id }, signal: AbortSignal.timeout(5000) }).then((r) => r.asking, () => false)
+      .then(async (asking) => answered(await accounts(), who.id, id, failed, asking)).catch((e) => console.error(`an answer was not noted: ${(e as Error).name}`));
   }),
     { abortController: abort, durability: { adapter: memoryStream({ runId }) } });
 }

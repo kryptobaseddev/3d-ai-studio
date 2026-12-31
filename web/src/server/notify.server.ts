@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ALL, has, isLimit, KINDS, URGENT, type Choices, type Kind } from "../lib/kinds";
 import { accounts, whoIs } from "./auth.server";
 import { engine } from "./engine.server";
-import { choices, choose, history, how, KEPT, ownSent, owns, quiet, Said, seenChat, told, type Told } from "./notices.server";
+import { begins, choices, choose, history, how, KEPT, ownSent, owns, quiet, Said, seenChat, told, type Told } from "./notices.server";
 import { personWith } from "./people.server";
 import { deviceOk, push, pushKey, type Device } from "./push.server";
 import { refusal, type Person } from "./rights";
@@ -19,7 +19,7 @@ const Notice = z.object({
   passed: z.array(z.number()).optional(), value: z.number().optional(), paid: z.boolean().optional(), ask: z.string().nullish(),
 });
 /** One of the engine's, or one of ours, which has a `user`. */
-type Notice = z.infer<typeof Notice> & { user?: string; chat?: string; session?: string; failed?: boolean };
+type Notice = z.infer<typeof Notice> & { user?: string; chat?: string; session?: string; failed?: boolean; asking?: boolean };
 
 const drop = (db: DatabaseSync, endpoint: string) => void db.prepare("delete from devices where endpoint=?").run(endpoint);
 
@@ -31,7 +31,7 @@ const Ask = z.discriminatedUnion("do", [
   z.object({ do: z.literal("test"), endpoint }),
   z.object({ do: z.literal("read"), endpoint: endpoint.optional() }),
   // one kind, for the person or for one of their devices. A device can only leave out what the person hears about
-  z.object({ do: z.literal("kind"), kind: z.enum(ALL), on: z.boolean(), endpoint: endpoint.optional() }),
+  z.object({ do: z.literal("kind"), kind: z.enum(ALL), on: z.boolean(), one: z.boolean().optional(), endpoint: endpoint.optional() }),
   z.object({ do: z.literal("choose"), said: Said.omit({ on: true }) }),
   z.object({ do: z.literal("seen"), what: z.string().regex(/^(chat|job|ask):[\w-]{1,100}$/) }),
 ]);
@@ -54,11 +54,11 @@ export async function notify({ request }: { request: Request }) {
   if (d.do === "read") return state(d.endpoint);
   if (d.do === "kind") {
     if (!may(who, d.kind)) return refusal(KINDS[d.kind].needs!);
-    if (d.endpoint) {
-      const it = mine(d.endpoint);
+    if (d.one || d.endpoint) {                // meant for one device: never for all of them, also when the page doesn't know which
+      const it = d.endpoint && mine(d.endpoint);
       if (!it) return Response.json({ error: "This device no longer takes them. Turn them off and on again." }, { status: 400 });
       const rest = offOn(it).filter((k) => k !== d.kind);
-      db.prepare("update devices set off=? where endpoint=?").run(JSON.stringify(d.on ? rest : [...rest, d.kind]), d.endpoint);
+      db.prepare("update devices set off=? where endpoint=?").run(JSON.stringify(d.on ? rest : [...rest, d.kind]), it.endpoint);
     } else {
       if (isLimit(d.kind)) return Response.json({ error: "bad request" }, { status: 400 });
       const rest = choices(db, who).on.filter((k) => k !== d.kind);
@@ -82,6 +82,7 @@ export async function notify({ request }: { request: Request }) {
     const from = request.headers.get("origin"), site = from && URL.canParse(from) ? from : new URL(request.url).origin;
     // a browser that got a new address for them is still the same device, so what it left out stays out. Someone else's choices never carry over
     const off = (db.prepare("select off from devices where user=? and (endpoint=? or session=?) order by endpoint=? desc, at desc limit 1").get(who.id, d.endpoint, who.session, d.endpoint) as { off: string } | undefined)?.off ?? "[]";
+    begins(db, who);
     db.prepare(`insert into devices(endpoint, p256dh, auth, user, session, site, at, off) values(?,?,?,?,?,?,?,?) on conflict(endpoint) do update
       set p256dh=excluded.p256dh, auth=excluded.auth, user=excluded.user, session=excluded.session, site=excluded.site, at=excluded.at, off=excluded.off`).run(d.endpoint, d.p256dh, d.auth, who.id, who.session, site, Date.now(), off);
     db.prepare("delete from devices where user=? and endpoint not in (select endpoint from devices where user=? order by at desc limit ?)").run(who.id, who.id, MOST);
@@ -136,7 +137,9 @@ function hears(db: DatabaseSync, n: Notice): Hearer[] {
     const p = personWith(db, user);
     if (!p || !may(p, n.kind) || (n.kind === "yes" && n.job && !p.may.includes("prints")) || (n.user ? n.user !== p.id : n.home && n.home !== p.home)) return [];
     const c = choices(db, p);
-    return wants(c, n) ? [{ p, c, devices }] : [];
+    // a chat that ended by asking for a yes: one notification, and that is the question's
+    const left = n.asking && p.may.includes("prints") && has(c, "yes") ? devices.filter((d) => offOn(d).includes("yes")) : devices;
+    return wants(c, n) && left.length ? [{ p, c, devices: left }] : [];
   });
 }
 
