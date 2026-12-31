@@ -17,11 +17,80 @@ pub fn between(x: f64, xs: &[f64], ys: &[f64]) -> f64 {
     ys[i - 1] + (ys[i] - ys[i - 1]) / (xs[i] - xs[i - 1]) * (x - xs[i - 1])
 }
 
+/// How steep a line through the points is at each of them. (numpy's `gradient`)
+pub fn slopes(ys: &[f64], xs: &[f64]) -> Vec<f64> {
+    let n = xs.len();
+    let one = |i: usize, j: usize| (ys[j] - ys[i]) / (xs[j] - xs[i]);
+    (0..n)
+        .map(|i| match i {
+            0 => one(0, 1),
+            _ if i == n - 1 => one(n - 2, n - 1),
+            _ => {
+                let (a, b) = (xs[i] - xs[i - 1], xs[i + 1] - xs[i]);
+                (a * a * ys[i + 1] + (b * b - a * a) * ys[i] - b * b * ys[i - 1]) / (a * b * (a + b))
+            }
+        })
+        .collect()
+}
+
+/// A smooth curve through points that never swings past them. (scipy's `PchipInterpolator`)
+pub struct Smooth {
+    xs: Vec<f64>,
+    ys: Vec<f64>,
+    slope: Vec<f64>,
+}
+
+impl Smooth {
+    pub fn through(xs: &[f64], ys: &[f64]) -> Self {
+        let n = xs.len();
+        let h: Vec<f64> = xs.windows(2).map(|x| x[1] - x[0]).collect();
+        let m: Vec<f64> = ys.windows(2).zip(&h).map(|(y, h)| (y[1] - y[0]) / h).collect();
+        let end = |h0: f64, h1: f64, m0: f64, m1: f64| {
+            let d = ((2.0 * h0 + h1) * m0 - h0 * m1) / (h0 + h1);
+            if d * m0 <= 0.0 {
+                0.0
+            } else if m0 * m1 <= 0.0 && d.abs() > 3.0 * m0.abs() {
+                3.0 * m0
+            } else {
+                d
+            }
+        };
+        let mut slope = vec![end(h[0], h[1], m[0], m[1])];
+        for k in 1..n - 1 {
+            let (w1, w2) = (2.0 * h[k] + h[k - 1], h[k] + 2.0 * h[k - 1]);
+            slope.push(if m[k - 1] * m[k] <= 0.0 {
+                0.0
+            } else {
+                (w1 + w2) / (w1 / m[k - 1] + w2 / m[k])
+            });
+        }
+        slope.push(end(h[n - 2], h[n - 3], m[n - 2], m[n - 3]));
+        Self {
+            xs: xs.to_vec(),
+            ys: ys.to_vec(),
+            slope,
+        }
+    }
+
+    pub fn at(&self, x: f64) -> f64 {
+        let i = self.xs.partition_point(|v| *v <= x).clamp(1, self.xs.len() - 1) - 1;
+        let h = self.xs[i + 1] - self.xs[i];
+        let t = (x - self.xs[i]) / h;
+        let (t2, t3) = (t * t, t * t * t);
+        self.ys[i] * (2.0 * t3 - 3.0 * t2 + 1.0)
+            + self.slope[i] * h * (t3 - 2.0 * t2 + t)
+            + self.ys[i + 1] * (3.0 * t2 - 2.0 * t3)
+            + self.slope[i + 1] * h * (t3 - t2)
+    }
+}
+
 /// Chance that comes out the same for the same number, as numpy's `default_rng` rolls it: a design someone saved by its
 /// number must stay the same. (PCG64, seeded through SeedSequence)
 pub struct Dice {
     state: u128,
     step: u128,
+    /// the other half of the last small roll
+    half: Option<u32>,
 }
 
 fn fold(x: u32) -> u32 {
@@ -52,7 +121,11 @@ impl Dice {
         // each pair is one number, low half first; each pair of those is a bigger one, high half first
         let big = |i: usize| (words[i] | words[i + 1] << 32) << 64 | words[i + 2] | words[i + 3] << 32;
         let step = big(4) << 1 | 1;
-        let mut dice = Self { state: step, step };
+        let mut dice = Self {
+            state: step,
+            step,
+            half: None,
+        };
         dice.state = dice.state.wrapping_add(big(0));
         dice.turn();
         dice
@@ -79,8 +152,24 @@ impl Dice {
         lo + (hi - lo) * self.one()
     }
 
-    /// 0, 1, 2 or 3.
-    pub fn quarter(&mut self) -> usize {
-        (self.next() as u32 >> 30) as usize
+    fn small(&mut self) -> u32 {
+        self.half.take().unwrap_or_else(|| {
+            let both = self.next();
+            self.half = Some((both >> 32) as u32);
+            both as u32
+        })
+    }
+
+    /// A whole number from 0, below `n`.
+    pub fn below(&mut self, n: u32) -> u32 {
+        if n < 2 {
+            return 0;
+        }
+        loop {
+            let m = u64::from(self.small()) * u64::from(n);
+            if m as u32 >= n.wrapping_neg() % n {
+                return (m >> 32) as u32;
+            }
+        }
     }
 }

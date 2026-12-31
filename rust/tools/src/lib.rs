@@ -5,10 +5,13 @@ mod fixings;
 mod home;
 mod kit;
 mod names;
+mod play;
 mod sky;
 mod sound;
+mod space;
 mod sums;
 mod text;
+mod wear;
 
 pub use kit::M;
 
@@ -109,6 +112,7 @@ impl Build {
 type Tool = fn(&P) -> Said<Build>;
 
 const TOOLS: &[(&str, Tool)] = &[
+    ("armor_cuff", wear::armor_cuff),
     ("balloon_letters", names::balloon_letters),
     ("bauble", names::bauble),
     ("bolt", fixings::bolt),
@@ -117,8 +121,10 @@ const TOOLS: &[(&str, Tool)] = &[
     ("cake_topper", names::cake_topper),
     ("chain", names::chain),
     ("cup_sleeve", home::cup_sleeve),
+    ("dice", play::dice),
     ("dispenser", home::dispenser),
     ("drawers", home::drawers),
+    ("fidget_slider", play::fidget_slider),
     ("grid_bin", home::grid_bin),
     ("hidden_tag", names::hidden_tag),
     ("hinged_box", home::hinged_box),
@@ -126,26 +132,34 @@ const TOOLS: &[(&str, Tool)] = &[
     ("jar_label", names::jar_label),
     ("letter_beads", names::letter_beads),
     ("lidded_box", home::lidded_box),
+    ("marble_run", play::marble_run),
+    ("maze_box", play::maze_box),
     ("name_cuff", names::name_cuff),
     ("name_keychain", names::name_keychain),
     ("name_organizer", home::name_organizer),
     ("name_sign", names::name_sign),
     ("ornament", names::ornament),
+    ("party_glasses", wear::party_glasses),
     ("pegboard", home::pegboard),
     ("phone_grip_top", names::phone_grip_top),
     ("plant_pot", home::plant_pot),
+    ("potion_bottle", play::potion_bottle),
     ("qr_sign", names::qr_sign),
     ("screw_jar", home::screw_jar),
     ("shelf", home::shelf),
     ("snowflake", names::snowflake),
     ("soap_dish", home::soap_dish),
     ("sound_wave", names::sound_wave),
+    ("space_helmet", wear::space_helmet),
+    ("space_sword", wear::space_sword),
     ("spacer", fixings::spacer),
     ("spirit_bell", names::spirit_bell),
     ("stacking_bin", home::stacking_bin),
     ("star_map", names::star_map),
     ("swing_tower", home::swing_tower),
+    ("tic_tac_toe", play::tic_tac_toe),
     ("tray", home::tray),
+    ("turtle", play::turtle),
 ];
 
 /// The tools that are here.

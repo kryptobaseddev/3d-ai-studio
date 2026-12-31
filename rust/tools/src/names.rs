@@ -693,7 +693,7 @@ pub fn snowflake(p: &P) -> Said<Build> {
     let bar =
         |a: (f64, f64), b: (f64, f64), w: f64| C::hull(&[circle_of(w, 16).at(a.0, a.1), circle_of(w, 16).at(b.0, b.1)]);
     let mut arm = vec![bar((0.0, 0.0), (0.0, r), line)];
-    let angle = f64::to_radians([45.0, 60.0, 60.0, 75.0][dice.quarter()]);
+    let angle = f64::to_radians([45.0, 60.0, 60.0, 75.0][dice.below(4) as usize]);
     let mut places: Vec<f64> = (0..p.whole("branches")).map(|_| dice.between(0.22, 0.9)).collect();
     places.sort_by(f64::total_cmp);
     for d in places {

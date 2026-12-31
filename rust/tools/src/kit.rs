@@ -91,6 +91,37 @@ impl M {
         Self(self.0.transform(&flat))
     }
 
+    pub fn scale(&self, x: f64, y: f64, z: f64) -> Self {
+        Self(self.0.scale(x, y, z))
+    }
+
+    pub fn simplify(&self, off: f64) -> Self {
+        Self(self.0.simplify(off))
+    }
+
+    /// Without what is behind a plane, `off` from the middle.
+    pub fn trim(&self, front: [f64; 3], off: f64) -> Self {
+        Self(self.0.trim_by_plane(front, off))
+    }
+
+    /// The other hand of it: what was in front along this axis is now behind.
+    pub fn flip(&self, axis: [f64; 3]) -> Self {
+        Self(self.0.mirror(axis))
+    }
+
+    /// Its outline at a height.
+    pub fn slice(&self, z: f64) -> C {
+        C(self.0.slice_to_cross_section(z))
+    }
+
+    pub fn hull_points(points: &[[f64; 3]]) -> Self {
+        Self(Manifold::hull_pts(points))
+    }
+
+    pub fn volume(&self) -> f64 {
+        self.0.volume()
+    }
+
     /// What is above this height.
     pub fn above(&self, z: f64) -> Self {
         Self(self.0.trim_by_plane([0.0, 0.0, 1.0], z))
@@ -228,6 +259,11 @@ impl C {
     /// Wider all round by this much, with round corners. Below zero: narrower.
     pub fn grow(&self, by: f64) -> Self {
         Self(self.0.offset(by, JoinType::Round, 2.0, 48))
+    }
+
+    /// Swept round the z axis, starting from x. The drawing's up is z.
+    pub fn revolve(&self, degrees: f64) -> M {
+        M(Manifold::revolve(&self.0, SEG, degrees))
     }
 
     /// Without its holes.
@@ -490,6 +526,14 @@ pub fn shape(kind: &str, w: f64, h: Option<f64>, stretch: Option<bool>) -> Said<
         return Ok(c.scale(w / x, tall / y));
     }
     let k = (w / x).min(tall / y);
+    Ok(c.scale(k, k))
+}
+
+/// A named outline as large as fits, keeping its proportions.
+pub fn fitted(kind: &str, w: f64, h: f64) -> Said<C> {
+    let c = drawn(kind)?.center();
+    let (x, y) = c.size();
+    let k = (w / x).min(h / y);
     Ok(c.scale(k, k))
 }
 
