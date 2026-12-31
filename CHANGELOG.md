@@ -6,7 +6,7 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - Better: **Getting ready to print.** Colors, print direction, slicing and the model check now run in Rust, and most of it is faster.
 - Fixed: Long parts lie flat on the plate. Some were tilted by a fraction of a degree.
 - Fixed: The A1 shows how many color changes a print has. It always said 0.
-- Fixed: Very round or finely detailed models no longer take minutes or gigabytes of memory to get ready.
+- Better: Very round, finely detailed models get ready in a few seconds and need far less memory.
 - Fixed: The model check repairs a few more broken files.
 
 ## 2026-12-31 07:20 Settings in sections
