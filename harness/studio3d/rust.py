@@ -10,6 +10,8 @@ import inspect
 import json
 import os
 import sys
+import threading
+import time
 
 from . import journal, native
 
@@ -40,8 +42,11 @@ def ask(name: str, given: dict):
     """Runs one Rust function by its name. Only when `on()`."""
     kind, answer = native.module().run(json.dumps(places()), name, json.dumps(given, default=vars))
     if native.has("noted"):
-        for code, printer, why in native.module().noted():
-            journal.note(code, printer=printer, error=error(why))
+        for code, printer, why, facts in native.module().noted():
+            facts = json.loads(facts)
+            if why := why or facts.get("error"):
+                facts["error"] = error(why)
+            journal.note(code, printer=printer, **facts)
     if kind:
         raise error(kind, answer)
     return json.loads(answer)
@@ -72,3 +77,41 @@ def me() -> dict:
 
 
 mine = functools.partial(either, also=me)            # for what depends on who asks
+
+
+class Turn:
+    """A lock that Rust knows by its name too, so what runs there and what is still Python take turns."""
+
+    def __init__(self, name: str):
+        self.name, self._own, self._both = name, threading.Lock(), False
+
+    def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
+        end = None if timeout is None or timeout < 0 else time.monotonic() + timeout
+        if not self._own.acquire(blocking, timeout if blocking else -1):
+            return False
+        self._both = on()
+        while self._both:
+            left = 0 if not blocking else 60 if end is None else max(0, end - time.monotonic())
+            if ask("chat.take", {"name": self.name, "seconds": min(60, left)}):
+                break
+            if not blocking or end is not None and time.monotonic() >= end:
+                self._own.release()
+                return False
+        return True
+
+    def release(self) -> None:
+        if self._both:
+            ask("chat.free", {"name": self.name})
+        self._own.release()
+
+    def locked(self) -> bool:
+        return self._own.locked() or on() and ask("chat.busy", {"name": self.name})
+
+    def __enter__(self) -> bool:
+        return self.acquire()
+
+    def __exit__(self, *_) -> None:
+        self.release()
+
+
+WORK = "work"          # slicing and making designs: one at a time in the whole app

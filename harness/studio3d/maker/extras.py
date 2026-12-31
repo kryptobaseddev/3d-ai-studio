@@ -200,6 +200,7 @@ print("RESULT " + json.dumps(r))
 """
 
 
+@either
 def add_on() -> dict:
     """Put the add-on into the person's Blender. -> {ok, text}"""
     from . import engines
@@ -224,6 +225,7 @@ def add_on() -> dict:
     return {"ok": True, "text": "The add-on is in. Open Blender and it connects by itself"}
 
 
+@either
 def test_blender() -> dict:
     """Is Blender open, with the add-on listening? Changes nothing in it."""
     host, port = os.environ.get("BLENDER_HOST", "localhost"), int(os.environ.get("BLENDER_PORT") or 9876)
@@ -248,12 +250,14 @@ def test_blender() -> dict:
         return {"ok": False, "text": "Something is listening, but the Blender add-on didn't answer. Restart Blender"}
 
 
+@either
 def list_tools(service: str) -> list[dict]:
     return [{"name": t["name"], "about": (t.get("description") or "")[:700], "inputs": t["inputSchema"],
              "costs": None if t["name"] in FREE[service] else f"{COST[t['name']]} Meshy credits"}
             for t in _run(service)["tools"] if allowed(service, t["name"])]
 
 
+@either
 def call(service: str, tool: str, args: dict) -> list[dict]:
     """Returns Claude content blocks."""
     if service not in FREE or not allowed(service, tool):

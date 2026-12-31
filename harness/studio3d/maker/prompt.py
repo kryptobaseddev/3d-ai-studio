@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 
+from .. import rust
 from ..app import BRAND
 from ..easy import printer
 from . import incoming, keys, screen
@@ -134,6 +135,8 @@ def _short(v) -> str:
 
 def facts(work, attachments=(), at=None) -> str:
     """What the app adds to a message, fixed at the moment it is sent. The system text never changes, so it stays cached."""
+    if rust.on():
+        return rust.ask("chat.facts", {"desk": work.desk(), "attachments": list(attachments), "at": at})
     s = keys.status()
     on = [{"meshy": "meshy", "blender": "blender (their open window)"}[k] for k in ("meshy", "blender") if s[k]["connected"]]
     out = [incoming.said(work.root, a) for a in attachments]

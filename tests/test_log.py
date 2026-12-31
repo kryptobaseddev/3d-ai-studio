@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 import random
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -14,7 +15,7 @@ import types
 import pytest
 
 from conftest import HOME
-from studio3d import journal, notices
+from studio3d import journal, notices, rust
 from studio3d.app import agents, front, people, server, work
 from studio3d.app.features import backups, updates
 from studio3d.app.server import App
@@ -186,6 +187,10 @@ def test_nothing_private_is_ever_written(tmp_path, monkeypatch):
     monkeypatch.setattr(chat.work, "run", boom)
     assert list(chat.run("c1", "x", {}))[-1]["error"]
     monkeypatch.setattr(chat, "_write", lambda call, d: boom() if "result" in d else None)
+    if rust.on():                                                         # the chat is there, and has nowhere to write now
+        calls = tmp_path / "_maker" / chat.id / "calls"
+        shutil.rmtree(calls)
+        calls.write_text("")
     list(chat.run("c2", "x", {}))
     time.sleep(0.3)
     seen = {e["code"] for e in every(limit=100)}

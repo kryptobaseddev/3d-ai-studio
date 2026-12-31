@@ -155,6 +155,7 @@ def test_waits_for_everything_that_must_not_be_cut_off(quiet, tmp_path, monkeypa
 
 
 def test_waits_until_a_paid_order_is_written_down(quiet, tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_RUST", "0")            # it looks inside; the same for Rust is in tests/test_chat_match.py
     """From Meshy taking the order until its number is in the chat's file: cut off there, the credits would be lost."""
     from studio3d.app.server import Workspace
     from studio3d.maker import extras, keys, meshy, tools

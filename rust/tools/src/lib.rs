@@ -38,6 +38,11 @@ use std::{path::Path, sync::OnceLock};
 
 pub use onto::look;
 
+/// The outlines of plain words `tall` high, around the middle, for a label on a picture.
+pub fn label(fonts: &Path, words: &str, tall: f64) -> Result<Vec<Vec<[f64; 2]>>, String> {
+    text::text(fonts, words, tall, "plain", f64::INFINITY, f64::INFINITY).map(|c| c.lines())
+}
+
 /// What the person is told when it can't be made.
 pub type Said<T> = Result<T, String>;
 

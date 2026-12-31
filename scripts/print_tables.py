@@ -1,5 +1,5 @@
 """Write harness/studio3d/data/print_tables.json: the goals, materials, limits and plain words the Rust print settings read, and tool_names.json
-and tools/tools.json, the built-in design tools and their settings.
+tools/tools.json, the built-in design tools and their settings, and maker/chat.json, what Claude can do in the chat.
 
 The tables are still written in easy/settings.py, easy/options.py and easy/brands.py. Run this after changing one, or adding a tool:
     .venv/bin/python scripts/print_tables.py
@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.join(ROOT, "harness"))
 DATA = os.path.join(ROOT, "harness", "studio3d", "data")
 PATH, NAMES = os.path.join(DATA, "print_tables.json"), os.path.join(DATA, "tool_names.json")
 TOOLS = os.path.join(ROOT, "harness", "studio3d", "tools", "tools.json")
+
+CHAT = os.path.join(ROOT, "harness", "studio3d", "maker", "chat.json")
 
 
 def tables() -> str:
@@ -38,7 +40,17 @@ def tools() -> str:
     return "[\n" + ",\n".join(json.dumps({**t.public(), **more(t)}, ensure_ascii=False) for t in core.TOOLS.values()) + "\n]\n"
 
 
+def chat() -> str:
+    """What Claude can do in the chat, one tool on a line, and the texts that go with it."""
+    from studio3d.maker import look, meshy, tools
+    tools_ = ",\n".join(json.dumps(t, ensure_ascii=False) for t in tools.TOOLS)
+    more = {"guides": {"sculta": tools.SCULTA_GUIDE, "blender": tools.BLENDER_GUIDE}, "look": look.ASK, "cost": {"sculpt": meshy.CREDITS, "picture": meshy.PICTURE}}
+    return f'{{"tools": [\n{tools_}\n],\n' + json.dumps(more, indent=1, ensure_ascii=False)[2:] + "\n"
+
+
 if __name__ == "__main__":
+    with open(CHAT, "w", encoding="utf-8") as f:
+        f.write(chat())
     with open(PATH, "w", encoding="utf-8") as f:
         f.write(tables())
     with open(NAMES, "w", encoding="utf-8") as f:

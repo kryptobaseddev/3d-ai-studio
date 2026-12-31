@@ -1,6 +1,9 @@
 //! The person's keys for Claude, Meshy and Thingiverse. A key only ever goes to its own service.
 
-use crate::web::{self, Lost};
+use crate::{
+    blender, engines,
+    web::{self, Lost},
+};
 use serde_json::{Map, Value, json};
 use std::{
     collections::HashMap,
@@ -52,11 +55,29 @@ pub fn get(ctx: &Ctx, service: &str) -> Res<Option<String>> {
 
 /// Store a key, or remove it when it is empty.
 pub fn save(ctx: &Ctx, service: &str, key: &str) -> Res<()> {
+    mark(ctx, service, if key.is_empty() { Value::Null } else { key.into() })
+}
+
+/// What the app and the agent see. Never a key.
+pub fn status(ctx: &Ctx) -> Res {
+    let on = load(ctx)?.get("blender") == Some(&Value::Bool(true));
+    Ok(json!({
+        "claude": {"connected": get(ctx, "claude")?.is_some(), "needs": "a Claude API key from platform.claude.com (paid per use)"},
+        "meshy": {"connected": get(ctx, "meshy")?.is_some(), "optional": true,
+                  "needs": "a Meshy API key, which needs their Pro plan. Best for faces, animals and characters"},
+        "blender": {"connected": on && blender::command(ctx).is_some_and(|c| !c.is_empty()), "optional": true,
+                    "needs": "the person's own Blender, open, and its switch on in Settings", "engine": engines::status(ctx),
+                    "app": blender::app().is_some() || !blender::here()},
+    }))
+}
+
+/// Keeps one entry of the file, or removes it.
+pub(crate) fn mark(ctx: &Ctx, name: &str, what: Value) -> Res<()> {
     let mut all = load(ctx)?;
-    if key.is_empty() {
-        all.shift_remove(service);
+    if what.is_null() {
+        all.shift_remove(name);
     } else {
-        all.insert(service.into(), key.into());
+        all.insert(name.into(), what);
     }
     let put = || {
         fs::create_dir_all(&ctx.config)?;
@@ -65,7 +86,7 @@ pub fn save(ctx: &Ctx, service: &str, key: &str) -> Res<()> {
     put().map_err(|e: io::Error| broken(e))
 }
 
-fn title(service: &str) -> String {
+pub(crate) fn title(service: &str) -> String {
     let (first, rest) = service.split_at(1);
     first.to_uppercase() + rest
 }

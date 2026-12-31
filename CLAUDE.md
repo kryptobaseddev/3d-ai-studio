@@ -28,7 +28,8 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     `docs/MAKER.md` first. Paid steps need the person's yes; never give an agent a way to answer. The conversation itself is
     TanStack AI in `web/src/server/ai/`. `maker/engines/` runs Sculta and Blender with no window; the app fetches both.
     `keys`, `meshy`, `asks`, `engines` and the connection in `extras` have a Rust twin (`rust/maker`), `incoming` too (`rust/find/src/attach.rs`), `measure` and most of `shape` too (`rust/shape`): change both.
-    Tests: `tests/test_maker.py`, `tests/test_maker_match.py`, `tests/test_find_match.py`, `tests/test_shape_match.py`, `tests/test_engines.py`, `tests/test_chat.py` (needs the built screens).
+    The tools (`tools.py`, `shop.py`) and the chat's room run in Rust (`rust/chat`): change both. What the tools are called and take is `maker/chat.json`: run `scripts/print_tables.py` after changing one.
+    Tests: `tests/test_maker.py`, `tests/test_maker_match.py`, `tests/test_find_match.py`, `tests/test_shape_match.py`, `tests/test_engines.py`, `tests/test_chat_match.py`, `tests/test_chat.py` (needs the built screens).
   - `tools/` — 96 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
     definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
     All of them, with `shapes.py`, `pictures.py` and `onto.py`, have a Rust twin (`rust/tools`), which is what runs: change both. Tests: `tests/test_tools_match.py`.

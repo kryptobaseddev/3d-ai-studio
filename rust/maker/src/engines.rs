@@ -160,21 +160,26 @@ fn size(dir: &Path) -> f64 {
 // ---- fetching them
 
 /// The installer, which comes with the app.
-fn uv(ctx: &Ctx) -> Option<PathBuf> {
-    let beside = env::current_exe().ok().and_then(|p| Some(p.parent()?.join("uv")));
-    let path = env::var_os("PATH").unwrap_or_default();
+pub(crate) fn uv(ctx: &Ctx) -> Option<PathBuf> {
+    let beside = ctx.python.as_ref().and_then(|p| Some(p.parent()?.join("uv")));
     let own = env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/bin/uv"));
     [ctx.data.join("../../.venv/bin/uv")]
         .into_iter()
         .chain(beside)
-        .chain(env::split_paths(&path).map(|d| d.join("uv")))
+        .chain(find("uv"))
         .chain(own)
         .chain([PathBuf::from("/opt/homebrew/bin/uv")])
         .find(|p| p.is_file())
 }
 
+/// A program by its name, as a terminal would find it.
+pub fn find(name: &str) -> Option<PathBuf> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file())
+}
+
 /// A program that gets nothing of ours but what it needs.
-fn clean(cmd: impl AsRef<std::ffi::OsStr>) -> Command {
+pub(crate) fn clean(cmd: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut c = Command::new(cmd);
     c.env_clear()
         .envs(env::vars_os().filter(|(k, _)| k.to_str().is_some_and(|k| ENV.contains(&k.to_uppercase().as_str()))));
@@ -448,8 +453,7 @@ pub fn guide(ctx: &Ctx, topic: &str) -> Res {
 }
 
 fn sculta(ctx: &Ctx, job: &Job, into: &Path) -> Res {
-    let path = env::var_os("PATH").unwrap_or_default();
-    let Some(node) = env::split_paths(&path).map(|d| d.join("node")).find(|p| p.is_file()) else {
+    let Some(node) = find("node") else {
         return stop("Sculta needs Node.js, which the app itself runs on. Start the app from a computer that has it");
     };
     let (lib, dir, ours) = (

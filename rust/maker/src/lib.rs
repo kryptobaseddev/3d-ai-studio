@@ -1,12 +1,13 @@
 //! What the chat works with (docs/MAKER.md). The Python version in harness/studio3d/maker is the reference the tests compare against.
 
-mod asks;
+pub mod asks;
+mod blender;
 pub mod engines;
-mod extras;
+pub mod extras;
 pub mod keys;
 mod mcp;
-mod meshy;
-mod web;
+pub mod meshy;
+pub mod web;
 
 use serde_json::{Value, json};
 use std::path::Path;
@@ -66,10 +67,24 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
             extras::close();
             Ok(Value::Null)
         }
+        "extras.list_tools" => extras::list_tools(ctx, word("service").unwrap_or_default()),
+        "extras.call" => {
+            needs("service").and_then(|s| extras::call(ctx, s, needs("tool")?, a.get("args").unwrap_or(&Value::Null)))
+        }
+        "extras.add_on" => Ok(blender::add_on(ctx)),
+        "extras.test_blender" => Ok(blender::test(ctx)),
+        "keys.status" => keys::status(ctx),
+        "keys.set_blender" => blender::switch(ctx, yes("on")),
+        "keys.blender_command" => Ok(json!(blender::command(ctx))),
         "keys.get" => needs("service").and_then(|s| Ok(keys::get(ctx, s)?.into())),
         "keys._keep" => needs("service").and_then(|s| keys::keep(ctx, s, word("key").unwrap_or_default())),
         "keys.model" => needs("key").map(keys::model),
         "keys._try" => needs("service").and_then(|s| Ok(keys::test(s, needs("key")?))),
+        "meshy.hold" => {
+            meshy::hold(yes("on"));
+            Ok(Value::Null)
+        }
+        "meshy.unfinished" => Ok(meshy::unfinished().into()),
         "meshy.balance" => Ok(meshy::balance(ctx)),
         "meshy.start" => meshy::start(ctx, word("photo"), word("words")),
         "meshy.start_picture" => needs("words").and_then(|w| meshy::start_picture(ctx, w, word("photo"))),

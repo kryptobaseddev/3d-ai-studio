@@ -7,14 +7,14 @@
 mod again;
 mod build;
 mod carry;
-mod list;
-mod make;
-mod origin;
+pub mod list;
+pub mod make;
+pub mod origin;
 mod picture;
 pub mod script;
 mod share;
 mod taken;
-mod templates;
+pub mod templates;
 
 pub use build::{Built, Said as Made, build, open};
 pub use carry::first;

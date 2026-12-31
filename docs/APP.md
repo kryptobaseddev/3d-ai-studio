@@ -190,6 +190,15 @@ tickets with their approval (`tickets.rs`) are there too; `easy/printer.py` call
 - "Save a report" on the Printers screen gives a real report with everything personal left out (`report.rs`). Text from a field we don't know
   is left out too, so add a new field's name there only when it can't tell who or where someone is.
 
+**The chat's tools** (`rust/chat`) stand on all the other parts, so this is also where every function is found by its name (`call` in `lib.rs`).
+
+- A tool runs in Rust from start to end. `chat.start` gives its number, `chat.next` what happened next, and with each question Python says what the person may do now, so a
+  right that is taken away counts at once. `maker/tools.py` and `room.py` do only that when Rust is on.
+- Two turns are shared by both languages, through `rust.Turn`: one for slicing and making designs in the whole app, and one for each chat. Take them only through it.
+- `maker/chat.json` holds the tools' names, texts and inputs. `scripts/print_tables.py` writes it from the Python definitions.
+- Still Python: opening a HEIC photo, the scripts the chat writes itself (`sandbox.py`, started by Rust), what Claude is told at the start (`prompt.py`) and the web addresses (`api.py`).
+- `tests/test_chat_match.py` takes the same steps in both and compares answers, cards and files.
+
 **Getting a model ready to print** (`rust/ready`) moves over one part at a time. There now: reading, moving and writing a 3MF in several colors
 (`plate.rs`, for `easy/colors.py`), colors and the tower's free spot (`colors.rs`), recent downloads (`sources.rs`), the print direction (`strength.rs`, with the
 smallest box in `hull.rs` and the tight skin in `wrap.rs`, which is our own because others need memory for the square of a round edge), and running Bambu Studio and reading what it made (`slice.rs`; `program.rs` stops it when the app is gone), and

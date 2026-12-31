@@ -57,6 +57,7 @@ def test_ordinary_blender_scripts_are_let_through():
 
 
 def test_blender_is_set_up_only_after_a_yes_and_then_the_same_call_goes_on(work, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_RUST", "0")                             # Rust asks the same: tests/test_chat_match.py
     here, fetched = [], []
     monkeypatch.setattr(engines, "blender_kind", lambda: ("5.3.1", "3.13", "blender-5.3.txt"))
     monkeypatch.setattr(engines, "ready", lambda e: bool(here))
@@ -265,7 +266,26 @@ def test_a_paid_call_that_got_no_answer_is_not_sent_again(version, monkeypatch, 
     s.shutdown()
 
 
+def test_switching_on_the_persons_blender_puts_the_add_on_in_from_rust(monkeypatch, tmp_path):
+    if not rust.on() or os.path.exists(os.path.join(os.path.dirname(sys.executable), "uv")):
+        pytest.skip("needs the Rust part, and no uv of its own here")
+    monkeypatch.delenv("STUDIO3D_BLENDER_MCP", raising=False)
+    monkeypatch.setenv("BLENDER_PORT", "9")
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    said = tmp_path / "said"
+    for name, does in (("blender", "true"), ("uv", f'echo noise; echo "RESULT $(cat {said})"')):
+        (tmp_path / name).write_text(f"#!/bin/sh\n{does}\n")
+        (tmp_path / name).chmod(0o755)
+    said.write_text('{"open": true}')
+    s = keys.set_blender(True)
+    assert not s["blender"]["connected"] and "Quit it" in s["said"]["text"]
+    said.write_text('{"open": false, "installed": true, "enabled": true, "lines": []}')
+    assert keys.set_blender(True)["blender"]["connected"]
+    assert not keys.set_blender(False)["blender"]["connected"]
+
+
 def test_switching_on_the_persons_blender_puts_the_add_on_in(monkeypatch):
+    monkeypatch.setenv("STUDIO3D_RUST", "0")
     monkeypatch.delenv("STUDIO3D_BLENDER_MCP", raising=False)
     monkeypatch.setattr(extras, "test_blender", lambda: {"ok": False, "text": "closed"})
     monkeypatch.setattr(extras, "blender_app", lambda: "/usr/bin/blender")
