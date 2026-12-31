@@ -15,9 +15,10 @@ import secrets
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError, connect
-from ..bambu.state import SPEEDS, describe_filaments, print_slot
+from ..bambu.state import SPEEDS, STATES, describe_filaments, print_slot
 from . import brands, colors
 from .. import journal, keep
 from ..profiles import config_dir
@@ -130,6 +131,26 @@ def now() -> list[dict]:
                     "job": s.get("job"), "progress_percent": s.get("progress_percent"), "minutes_left": s.get("minutes_left"),
                     "problems": len(s.get("problems", ()))})
     return out
+
+
+def facts() -> list[dict]:
+    """Model, state and firmware of each saved printer, for a problem report: fixed words and one strict pattern, never a name.
+    Only a printer that is connected already is asked, and only for its version."""
+    saved = load_config()["printers"]
+    with _lock:
+        up = {n: held[1] for n, held in _links.items() if held[1].online}
+
+    def one(name: str) -> dict:
+        state = firmware = None
+        if l := up.get(name):
+            with contextlib.suppress(Exception):          # a printer that says something odd is no reason to have no report
+                state = STATES.get(l.summary()["state"], "connected")
+                modules = l.command("info", "get_version", timeout=3)["module"]
+                firmware = next(m["sw_ver"] for m in modules if m["name"] == "ota")
+        return {"model": saved[name].get("model"), "state": state or "not connected",
+                "firmware": firmware if re.fullmatch(r"\d{2}(\.\d{2}){3}", str(firmware), re.A) else None}
+    with ThreadPoolExecutor(8) as pool:
+        return list(pool.map(one, saved))
 
 
 def _try_link(name: str) -> None:

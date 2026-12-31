@@ -1,4 +1,4 @@
-import { DeviceMobile, DownloadSimple, ListBullets, Trash } from "@phosphor-icons/react";
+import { ChatCircleText, DeviceMobile, DownloadSimple, ListBullets, Trash } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -10,6 +10,7 @@ import { waiting } from "../../lib/install";
 import { kept } from "../../lib/kept";
 import { turnOff } from "../../lib/notify";
 import { installed } from "../../lib/place";
+import { browser } from "../../lib/text";
 import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
@@ -35,7 +36,7 @@ export function Settings() {
   const reload = () => void refetch();
   const may = useMay();
   return (
-    <Page title="Settings" action={<Link to="/log" className="btn"><ListBullets size={20} aria-hidden /><span>Activity</span></Link>}>
+    <Page title="Settings" action={<div className="row"><Link to="/report" className="btn"><ChatCircleText size={20} aria-hidden /><span>Feedback</span></Link><Link to="/log" className="btn"><ListBullets size={20} aria-hidden /><span>Activity</span></Link></div>}>
       <ErrorNote>{error?.message}</ErrorNote>
       {!data ? <Skeleton height={160} /> : (
         <div className="split">
@@ -74,12 +75,6 @@ function Phone({ account }: { account: Account }) {
     </section>
   );
 }
-
-const browser = (ua: string | null | undefined) => {
-  const a = ua ?? "";
-  const what = /iPhone/.test(a) ? "iPhone" : /iPad/.test(a) ? "iPad" : /Android/.test(a) ? "Android" : /Mac/.test(a) ? "Mac" : /Windows/.test(a) ? "Windows PC" : "Computer";
-  return `${what}, ${/Firefox/.test(a) ? "Firefox" : /Edg/.test(a) ? "Edge" : /Chrome|CriOS/.test(a) ? "Chrome" : "Safari"}`;
-};
 
 function Devices() {
   const { me } = useRouteContext({ from: "/_app" });

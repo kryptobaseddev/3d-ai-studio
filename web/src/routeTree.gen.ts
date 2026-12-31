@@ -23,6 +23,7 @@ import { Route as AppLogRouteImport } from './routes/_app/log'
 import { Route as AppPrintRouteImport } from './routes/_app/print'
 import { Route as AppPrintersRouteImport } from './routes/_app/printers'
 import { Route as AppPrintingRouteImport } from './routes/_app/printing'
+import { Route as AppReportRouteImport } from './routes/_app/report'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppWhatsNewRouteImport } from './routes/_app/whats-new'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
@@ -118,6 +119,11 @@ const AppPrintersRoute = AppPrintersRouteImport.update({
 const AppPrintingRoute = AppPrintingRouteImport.update({
   id: '/printing',
   path: '/printing',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReportRoute = AppReportRouteImport.update({
+  id: '/report',
+  path: '/report',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -270,6 +276,7 @@ export interface FileRoutesByFullPath {
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
   '/printing': typeof AppPrintingRoute
+  '/report': typeof AppReportRoute
   '/settings': typeof AppSettingsRoute
   '/whats-new': typeof AppWhatsNewRoute
   '/api/$': typeof ApiSplatRoute
@@ -311,6 +318,7 @@ export interface FileRoutesByTo {
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
   '/printing': typeof AppPrintingRoute
+  '/report': typeof AppReportRoute
   '/settings': typeof AppSettingsRoute
   '/whats-new': typeof AppWhatsNewRoute
   '/api/$': typeof ApiSplatRoute
@@ -355,6 +363,7 @@ export interface FileRoutesById {
   '/_app/print': typeof AppPrintRoute
   '/_app/printers': typeof AppPrintersRoute
   '/_app/printing': typeof AppPrintingRoute
+  '/_app/report': typeof AppReportRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/whats-new': typeof AppWhatsNewRoute
   '/api/$': typeof ApiSplatRoute
@@ -400,6 +409,7 @@ export interface FileRouteTypes {
     | '/print'
     | '/printers'
     | '/printing'
+    | '/report'
     | '/settings'
     | '/whats-new'
     | '/api/$'
@@ -441,6 +451,7 @@ export interface FileRouteTypes {
     | '/print'
     | '/printers'
     | '/printing'
+    | '/report'
     | '/settings'
     | '/whats-new'
     | '/api/$'
@@ -484,6 +495,7 @@ export interface FileRouteTypes {
     | '/_app/print'
     | '/_app/printers'
     | '/_app/printing'
+    | '/_app/report'
     | '/_app/settings'
     | '/_app/whats-new'
     | '/api/$'
@@ -634,6 +646,13 @@ declare module '@tanstack/react-router' {
       path: '/printing'
       fullPath: '/printing'
       preLoaderRoute: typeof AppPrintingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/report': {
+      id: '/_app/report'
+      path: '/report'
+      fullPath: '/report'
+      preLoaderRoute: typeof AppReportRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -835,6 +854,7 @@ interface AppRouteChildren {
   AppPrintRoute: typeof AppPrintRoute
   AppPrintersRoute: typeof AppPrintersRoute
   AppPrintingRoute: typeof AppPrintingRoute
+  AppReportRoute: typeof AppReportRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppWhatsNewRoute: typeof AppWhatsNewRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -860,6 +880,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPrintRoute: AppPrintRoute,
   AppPrintersRoute: AppPrintersRoute,
   AppPrintingRoute: AppPrintingRoute,
+  AppReportRoute: AppReportRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppWhatsNewRoute: AppWhatsNewRoute,
   AppIndexRoute: AppIndexRoute,

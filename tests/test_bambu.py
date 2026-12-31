@@ -466,6 +466,18 @@ def test_every_printer_at_a_glance_without_waiting(fake):
     assert not off["online"] and not off["busy"]
 
 
+def test_a_report_gets_model_state_and_version_and_never_a_name(fake, monkeypatch):
+    printer.save_printer("Off", "h3c", "127.0.0.1", "OTHER", CODE)
+    assert printer.facts() == [{"model": "a1", "state": "not connected", "firmware": None}, {"model": "h3c", "state": "not connected", "firmware": None}]
+    assert not fake.logins                                       # it doesn't connect by itself
+    printer.read("Small", "status")
+    push = fake.push
+    for version, kept in (("01.04.00.00", "01.04.00.00"), (SERIAL, None)):
+        monkeypatch.setattr(fake, "push", lambda body, kind="print", v=version: push({**body, "module": [{"name": "ota", "sw_ver": v, "sn": SERIAL}]}, kind))
+        assert printer.facts()[0] == {"model": "a1", "state": "Ready", "firmware": kept}
+    assert [b["command"] for b in fake.got] == ["get_version"] * 2
+
+
 def test_a_silent_printer_does_not_hold_up_another(fake):
     with socket.create_server(("127.0.0.1", 0)) as silent:          # accepts, then says nothing
         save(fake, "Off")

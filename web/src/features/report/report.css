@@ -1,0 +1,5 @@
+.report textarea { max-height: 50dvh; field-sizing: content; }
+.report-facts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.report-warn { display: grid; gap: 8px; padding: 12px 14px; border: 2px solid var(--accent); border-radius: var(--r); background: var(--accent-wash); }
+.report-warn ul { padding-left: 20px; }
+.report-go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }

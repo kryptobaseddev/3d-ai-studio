@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle, Info, Warning, WarningCircle } from "@phosphor-icons/react";
+import { ArrowLeft, ChatCircleText, CheckCircle, Info, Warning, WarningCircle } from "@phosphor-icons/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
@@ -55,6 +55,7 @@ export function Activity({ search }: { search: Search }) {
         <Choices label="Show" value={search.kind ?? "all"} options={SHOW} onChange={(k) => show({ kind: k === "all" ? undefined : k })} />
         <Field label="Part">{(id) => <select id={id} value={search.part ?? ""} onChange={(e) => show({ part: e.target.value || undefined })}>
           <option value="">All parts</option>{parts.map((p) => <option key={p} value={p}>{named(p)}</option>)}</select>}</Field>
+        <Link to="/report" className="btn"><ChatCircleText size={20} aria-hidden /><span>Report a problem</span></Link>
       </div>
       {!isFetchNextPageError && failed}
       {!data ? error ? <div><Button busy={isFetching} onClick={() => void refetch()}>Try again</Button></div> : <Skeleton /> : <>

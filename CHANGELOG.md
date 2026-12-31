@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 06:40 Report a problem, share an idea
+- New: **Feedback.** Report a problem or share an idea from Settings, the Activity page, or a page that didn't work. Bambuly can add details such as its version, your printer's model and recent error codes. You see and can change every word before GitHub opens, and you can leave the details out. It also warns you when your text seems to hold something private, such as an access code.
+
 ## 2026-12-31 03:20 A log of what happened
 - New: **Activity.** Settings has a list of what went wrong and what happened in the last 30 days, such as errors, printer problems, prints, updates and backups. Each line has a code you can pass on when you ask for help. What it keeps has no names, keys or addresses; this page only adds the names of your printers. An admin also sees other people's errors and alerts, marked "Someone else".
 - New: Agents can read the same list, to help find out what is wrong.
