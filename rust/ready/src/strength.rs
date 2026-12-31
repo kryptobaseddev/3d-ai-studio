@@ -11,6 +11,7 @@ use studio3d_spools::{Res, no, py::round};
 const ON_PLATE: f64 = 0.6;
 /// how many of the skin's flats are tried, besides the six sides
 const FLATS: usize = 18;
+const MOST: usize = 60;
 /// longer than this many times its width snaps across its length
 const LONG: f64 = 1.6;
 
@@ -99,7 +100,9 @@ fn ways(hull: Option<&Hull>) -> Vec<V> {
         .collect();
     flats.sort_by(|a, b| b.1.total_cmp(&a.1));
     // the flat's own direction: a rounded one would leave a long part a hair off the plate
-    for (v, _) in flats.into_iter().take(FLATS) {
+    // those as large as the last one get their turn too, or chance would decide
+    let least = flats.get(FLATS - 1).map_or(0.0, |f| f.1 * (1.0 - 1e-6));
+    for (v, _) in flats.into_iter().take_while(|f| f.1 >= least).take(MOST) {
         let long = dot(&v, &v).sqrt();
         let v = v.map(|x| x / long);
         if long > 0.0 && all.iter().all(|d| dot(&v, d) < 0.995) {

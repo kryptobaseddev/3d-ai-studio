@@ -14,7 +14,7 @@ from .. import native, rust
 from ..validate import _overhang_analysis
 
 
-def _candidates(mesh: trimesh.Trimesh, limit: int = 18) -> list[np.ndarray]:
+def _candidates(mesh: trimesh.Trimesh, limit: int = 18, most: int = 60) -> list[np.ndarray]:
     """'Down' directions worth trying: the six axes plus the largest hull flats."""
     dirs = [np.array(v, float) for v in
             ((0, 0, -1), (0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))]
@@ -23,7 +23,10 @@ def _candidates(mesh: trimesh.Trimesh, limit: int = 18) -> list[np.ndarray]:
     for n, a in zip(hull.face_normals, hull.area_faces):
         key = tuple(np.round(n, 2))
         groups[key] = groups.get(key, 0.0) + np.array([*(n * a), a])
-    for *v, _ in sorted(groups.values(), key=lambda g: -g[3])[:limit]:
+    flats = sorted(groups.values(), key=lambda g: -g[3])
+    # those as large as the last one get their turn too, or chance would decide
+    least = flats[limit - 1][3] * (1 - 1e-6) if len(flats) >= limit else 0.0
+    for *v, _ in [g for g in flats if g[3] >= least][:most]:
         # the flat's own direction: a rounded one would leave a long part a hair off the plate
         v = np.array(v)
         v /= np.linalg.norm(v) or 1.0
