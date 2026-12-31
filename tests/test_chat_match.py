@@ -274,6 +274,13 @@ def test_a_photo_is_kept_upright_and_small(chats, how):
     chats.both(lambda on: tools.attach(chats.work(on).root, "notes.txt", b"words"))
 
 
+def test_a_small_file_that_claims_a_huge_picture_is_refused(chats):
+    b = io.BytesIO()
+    Image.new("1", (20_000, 10_000)).save(b, "PNG")
+    said = chats.both(lambda on: tools.attach(chats.work(on).root, "huge.png", b.getvalue()))
+    assert "too large" in str(said)
+
+
 def test_a_file_is_opened_with_whose_it_is(chats):
     one = trimesh.creation.box((10, 20, 30))
     a, b = chats.add("from others.stl", one.export(file_type="stl"))

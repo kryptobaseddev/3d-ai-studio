@@ -12,6 +12,8 @@ use studio3d_find::attach;
 use studio3d_spools::{Fail, Res, no, py::repr};
 
 const MOST: u32 = 1568;
+/// The biggest photo that is opened, in dots: a small file can claim more than the memory there is. As Pillow does it.
+const MOST_DOTS: u64 = 178_956_970;
 const PHOTOS: [&str; 5] = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
 
 /// The name without what could do harm in a list.
@@ -42,6 +44,10 @@ pub fn photo(root: &Path, name: &str, data: &[u8]) -> Res {
         .with_guessed_format()
         .map_err(|e| unread(e.into()))?;
     let mut decoder = reader.into_decoder().map_err(unread)?;
+    let (w, h) = decoder.dimensions();
+    if u64::from(w) * u64::from(h) > MOST_DOTS {
+        return no("that picture is too large; save a smaller copy first");
+    }
     let turned = decoder.orientation().map_err(unread)?;
     let mut im = DynamicImage::from_decoder(decoder).map_err(unread)?;
     if im.width().max(im.height()) > MOST {
