@@ -2,6 +2,13 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 07:45 See what is connected, and if it is used
+- New: **Connections.** One list of everything that can use Bambuly as you: your agents, and the browsers and phones you are signed in on. Search it, filter it, give each one a name, and see its ID, when it was last used and how often. It tells apart what is in use, what only connected, and what was never used.
+- New: **Check the connection.** Open an agent and Bambuly checks its address, its key or sign-in and its tools, then waits for the agent to call.
+- New: Steps for connecting Codex, VS Code, Antigravity and Kimi Code, beside Claude, Claude Code and Cursor.
+- Better: **Bambuly MCP.** Bambuly now gives this name to agents that connect. Claude may still fill in another one when you add it, and the steps say where to change that. Agents that are connected already keep working.
+- Better: Where you are signed in has moved from Devices to Connections.
+
 ## 2026-12-31 07:40 Settings that suit your model
 - New: **Picked for this model.** Bambuly looks at the shape and sets what suits it, such as finer walls for small letters, slim supports under a flat part, or more walls when you choose Strong. Each has a switch and says why. What you set yourself always stays.
 - New: **Ideas.** Some prints come with a tip you can take up with one press, such as a hollow inside when nobody leans on it.

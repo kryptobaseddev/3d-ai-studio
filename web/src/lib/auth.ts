@@ -19,8 +19,6 @@ export const startTwoStep = (password: string) => twoStep<{ totpURI: string; bac
 export const stopTwoStep = (password: string) => twoStep("disable", { password });
 export const signOut = () => ask(client.signOut());
 export const changePassword = (currentPassword: string, newPassword: string) => ask(client.changePassword({ currentPassword, newPassword, revokeOtherSessions: false }));
-export const sessions = () => ask(client.listSessions());
-export const endSession = (token: string) => ask(client.revokeSession({ token }));
 type Rights = { admin: boolean; prints: boolean; chat: boolean; credits: boolean };
 export interface Member extends Rights { id: string; name: string; email: string; first: boolean; blocked: boolean; ready: boolean; seen: string | null }
 const people = <T,>(path: string, body?: object) => ask(client.$fetch<T>(`/people/${path}`, body ? { method: "POST", body } : { method: "GET" }));
