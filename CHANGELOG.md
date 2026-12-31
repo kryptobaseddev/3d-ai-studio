@@ -2,6 +2,32 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 07:45 See what is connected, and if it is used
+- New: **Connections.** One list of everything that can use Bambuly as you: your agents, and the browsers and phones you are signed in on. Search it, filter it, give each one a name, and see its ID, when it was last used and how often. It tells apart what is in use, what only connected, and what was never used.
+- New: **Check the connection.** Open an agent and Bambuly checks its address, its key or sign-in and its tools, then waits for the agent to call.
+- New: Steps for connecting Codex, VS Code, Antigravity and Kimi Code, beside Claude, Claude Code and Cursor.
+- Better: **Bambuly MCP.** Bambuly now gives this name to agents that connect. Claude may still fill in another one when you add it, and the steps say where to change that. Agents that are connected already keep working.
+- Better: Where you are signed in has moved from Devices to Connections.
+
+## 2026-12-31 07:40 Settings that suit your model
+- New: **Picked for this model.** Bambuly looks at the shape and sets what suits it, such as finer walls for small letters, slim supports under a flat part, or more walls when you choose Strong. Each has a switch and says why. What you set yourself always stays.
+- New: **Ideas.** Some prints come with a tip you can take up with one press, such as a hollow inside when nobody leans on it.
+- New: **Help me choose.** Say what a thing is for and Bambuly names the filament that suits it, first from the spools you have and where they are.
+- New: **Print guide.** What each filament is good at, which ones stick together, and which settings and tricks are worth it, with where that comes from. Open Filament, then Guide.
+- New: The chat and other agents know all of this too, and tell you when a spool in storage suits better than the one that is loaded.
+- Better: **Strong** prints use 6 walls with a lighter inside. By the slicer's estimate that is quicker and uses less filament.
+
+## 2026-12-31 07:36 A second lock on what is yours
+- Better: **Your things stay yours.** The databases with chats, what Claude remembers, notifications and the Library now check for themselves whose they are, on top of the checks the app already made.
+
+## 2026-12-31 07:32 Filament keeps track of itself
+- New: **Edit any spool.** Every spool has an Edit button, in a printer or in storage. Adding details to an unnamed spool in a printer puts it on your list.
+- New: **Stock.** Identical spools stand together with a count: in a printer, opened and unopened. Plus and minus change how many unopened ones you have.
+- New: **Swaps are followed.** When a spool comes out, Bambuly keeps how much is left and asks where it went. When one goes in, it works out which it is if only one fits, and you can correct it.
+- New: **No print is forgotten.** Filament used from a slot without a named spool comes off as soon as you name it. This includes the last week's prints.
+- New: **Common storage places** to pick with one tap, and an exact spot if you want one.
+- New: Each spool shows its history. A spool added by mistake can be deleted.
+
 ## 2026-12-31 07:20 Settings in sections
 - Better: **Settings.** No more long list. It has sections: Account, Notifications, Devices, AI and tools, Connections, People, System and Help. On a phone you see them all at once, and switch between them with tabs at the top. On a computer they stand beside what you have open.
 - Better: **Notifications.** Everything about them is in one place: what you want to hear about, your quiet hours, and what was sent in the last 30 days.

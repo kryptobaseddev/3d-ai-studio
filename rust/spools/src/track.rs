@@ -112,7 +112,15 @@ fn close(ctx: &Ctx, r: &Obj, done: f64) -> Res<()> {
     let mut ask = vec![];
     if truthy(&r["usage"]) {
         let job = json!(format!("print {}", r["id"]));
-        store::use_slots(ctx, &r["printer"], &job, &parse(&r["usage"]), &json!(done))?;
+        let paid = parse(&r["charged"]); // by a spool that was swapped halfway
+        let rest: Vec<Value> = store::totals(&parse(&r["usage"]))
+            .into_iter()
+            .map(|(slot, g)| {
+                let paid = slot.as_str().and_then(|s| paid[s].as_f64()).unwrap_or(0.0);
+                json!({"slot": slot, "grams": (g * done - paid).max(0.0)})
+            })
+            .collect();
+        store::use_slots(ctx, &r["printer"], &job, &json!(rest), &json!(1.0), &r["title"])?;
     }
     store::with(ctx, |c| {
         if !truthy(&r["usage"]) {

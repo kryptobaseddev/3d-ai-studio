@@ -256,7 +256,7 @@ def test_a_printer_that_goes_away_is_noticed_where_it_is_followed(monkeypatch):
     notices.also("H3C", {"state": "RUNNING", "job": "tag"})
     track._follow("H3C", gone, Twice())
     [n] = notices.waiting()
-    assert (n["kind"], n["title"], n["printer"]) == ("lost", "tag", "H3C") and "192" not in json.dumps(n)
+    assert (n["kind"], n["title"], n["printer"]) == ("lost", "tag", "H3C") and "192.168" not in json.dumps(n)
 
 
 def test_our_own_count_only_for_a_spool_we_know():

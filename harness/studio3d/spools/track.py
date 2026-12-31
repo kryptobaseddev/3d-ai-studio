@@ -70,7 +70,9 @@ def observe(printer: str, report: dict, active: list[str]) -> None:
 
 def _close(row, done: float) -> None:
     if row["usage"]:
-        store.use_slots(row["printer"], f"print {row['id']}", json.loads(row["usage"]), done)
+        paid = json.loads(row["charged"] or "{}")              # by a spool that was swapped halfway
+        rest = [{"slot": k, "grams": max(0.0, g * done - paid.get(k, 0))} for k, g in store._totals(json.loads(row["usage"])).items()]
+        store.use_slots(row["printer"], f"print {row['id']}", rest, 1.0, row["title"])
         ask = []
     else:
         with store.db() as c:

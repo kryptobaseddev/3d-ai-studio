@@ -3,6 +3,7 @@ import asyncio
 import base64
 import json
 import os
+import pathlib
 import re
 import sys
 import threading
@@ -63,7 +64,7 @@ def test_a_real_client_makes_and_prepares_a_model_through_the_whole_app(site, mo
 
     async def go(c):
         assert c.protocol_version == ("2026-07-28" if mode == "auto" else "2025-11-25")
-        assert c.server_info.title == "Bambuly" and "overview" in c.instructions
+        assert c.server_info.title == "Bambuly MCP" and "overview" in c.instructions
         assert {"print_prepare", "printer_control", "spools_save", "build_model"} <= {t.name for t in (await c.list_tools()).tools}
         assert (await c.list_resources()).resources
         made = await c.call_tool("design_make", {"tool": "spacer", "params": {"outside": 30}, "name": "foot"})
@@ -283,3 +284,26 @@ def test_an_opened_model_comes_back_with_the_apps_name_for_it(engine):
         r = data(await c.call_tool("open_model", {"project": "peg"}))
         assert r["file"].startswith("peg") and "/" not in r["file"] and r["adjustable"] and "box(9" in r["script"]
     engine(go)
+
+
+def test_calls_are_counted_and_old_days_forgotten(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_CONFIG", str(tmp_path))
+    aid = auth.new_agent("Desk")["id"]
+    kept = pathlib.Path(auth._path())
+    for _ in range(5):
+        auth.saw(aid, "Codex", version="1.0", tool="overview")
+    auth.saw(aid)
+    stored = json.loads(kept.read_text())["agents"][0]
+    assert sum(stored["days"].values()) == 1                      # written at once, then once a minute at most
+    [a] = auth.agents()
+    assert (a["today"], a["month"], a["last"]) == (5, 5, {"tool": "overview", "ok": True})
+    auth._write_all()
+    stored = json.loads(kept.read_text())
+    assert sum(stored["agents"][0]["days"].values()) == 5 and auth.agents()[0]["month"] == 5
+    stored["agents"][0]["days"] = {"2020-01-01": 9, auth._day(29): 2, auth._day(30): 4}
+    kept.write_text(json.dumps(stored))
+    assert auth.agents()[0]["month"] == 2
+    auth.saw(aid, tool="overview")
+    auth.remove_agent(aid)
+    auth._write_all()                                             # one that is gone doesn't come back
+    assert auth.agents() == []

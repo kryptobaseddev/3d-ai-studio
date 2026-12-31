@@ -38,7 +38,11 @@ export type Ask = z.infer<typeof Ask>;
 /** Settings a person changed, on top of the usual ones. */
 export const Changes = z.object({ process: z.record(z.string(), z.string()).default({}), filament: z.record(z.string(), z.string()).default({}), fins: z.record(z.string(), z.string()).default({}) });
 export type Changes = z.infer<typeof Changes>;
+const Advice = z.object({ id: z.string(), name: z.string(), say: z.string(), why: z.string(), sources: z.array(z.object({ name: z.string(), url: z.string().nullable() })) });
+/** A setting that was picked for the shape of a model, or an idea for it. */
+export type Advice = z.infer<typeof Advice>;
 export const Job = z.object({
+  advice: z.object({ used: z.array(Advice), off: z.array(Advice), ideas: z.array(Advice) }).nullish(),
   adjustable: z.boolean().default(false),
   job: z.string(), name: z.string(), note: z.string(), source: z.string(), printer: z.string(), material: z.string(), goal: z.string(), made: z.number(), size_mm: z.array(z.number()),
   slice: z.object({ sliced: z.boolean(), reason: z.string().nullish(), print_time: z.string().nullish(), filament_g: z.number().nullish() }),

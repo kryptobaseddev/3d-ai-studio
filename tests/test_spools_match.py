@@ -4,6 +4,7 @@ import os
 import random
 import sqlite3
 import sys
+import time
 
 import pytest
 
@@ -57,22 +58,22 @@ class Both:
         def dump(f):
             c = sqlite3.connect(f)
             c.row_factory = sqlite3.Row
-            out = {t: [dict(r) for r in c.execute(f"SELECT * FROM {t} ORDER BY rowid")] for t in ("spools", "events", "slots", "printers", "prints", "meta", "codes")}
+            out = {t: [dict(r) for r in c.execute(f"SELECT * FROM {t} ORDER BY rowid")] for t in ("spools", "events", "slots", "printers", "prints", "meta", "codes", "owed")}
             layout = [tuple(r) for r in c.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name")]
             c.close()
             return steady(out), layout
         assert dump(self.files["python"]) == dump(self.files["rust"])
 
 
-TIMES = {"at", "seen", "created", "dried_at", "weighed_at"}
-DATA = {"slots", "usage", "what", "label", "v"}
+TIMES = {"at", "seen", "created", "dried_at", "weighed_at", "opened", "out_at", "guess_at"}
+DATA = {"slots", "usage", "what", "label", "v", "out_of", "charged"}
 
 
 def steady(x):
     """Without what differs from one moment to the next: the clock and the random keys. Kept JSON is compared as data."""
     if isinstance(x, dict):
         return {k: bool(v) if k in TIMES else len(v) if k == "key" else
-                steady(json.loads(v)) if k in DATA and isinstance(v, str) and v[:1] in "[{" else steady(v) for k, v in x.items()}
+                steady(json.loads(v)) if k in DATA and isinstance(v, str) and v[:1] in ("[", "{") else steady(v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
         return [steady(v) for v in x]
     return (type(x).__name__, x)                      # 1 and 1.0 are not the same answer
@@ -118,12 +119,13 @@ def step(r, both):
         brand=odd(b["brand"], b["brand"].lower(), "Prusament"), line=odd(x["line"], x["line"].upper(), "Nothing"), name=odd(c["name"], "My own"),
         code=odd(*CODES), label=r.choice(LABELS), net_g=odd(1000, "750", 250.0), left_g=odd(500, "33.3", None, ""), empty_g=odd(180, 201.5, None),
         more_colors=odd([], ["#00ff00"], "#00ff00,#0000ff"), finish=odd("matte", "Silk", None), count=odd(1, 2, "3"), location=odd("Shelf", "Dry box"),
-        notes=odd("hello", None), bambu_id=odd("GFA00", None))}
+        notes=odd("hello", None), bambu_id=odd("GFA00", None), spot=odd("Top", None))}
     if r.random() < 0.3:
         what = {k: v for k, v in what.items() if k not in ("material", "color")}
     spool, printer, slot = odd(1, 2, "3", 4, 5, 99), odd("H3C", "A1"), odd("32:0", "Slot 1", "0:0", "0:1", "Slot 2", "ext:254", "32:5")
     said = {"weigh": some(scale_g=odd(500, 100, "300"), left_g=odd(400, 10)), "use": {"grams": odd(12, 5.55, "3"), **some(job=odd("a", "b"), note=odd("n"))},
-            "take-out": some(location=odd("Shelf", None)), "tag": {}, "dried": {}, "archive": {}, "restore": {}, "get": {}, "update": what}
+            "take-out": some(location=odd("Shelf", None)), "tag": {}, "dried": {}, "archive": {}, "restore": {}, "get": {}, "update": {**what, **some(all=odd(True, False))},
+            "remove": {}, "count": some(sealed=odd(0, 1, 3, "2"), location=odd("Shelf", None))}
     act = r.choice(list(said))
     pick = r.random()
     if pick < 0.17:
@@ -151,6 +153,8 @@ def step(r, both):
     if pick < 0.78:
         for q in both.same(track.questions) or []:
             both.same(track.answer, q["print"], r.choice([None, {str(q["spools"][0]): odd(12, 0)}]))
+        for o in (both.same(store.overview) or {}).get("unclaimed", []):
+            both.same(api.run, "claim", {"owed": o["id"], **some(spool=odd(*(o["maybe"] or [1])))})
         return both.same(track.answer, 999, None)
     if pick < 0.82:
         return both.same(store.use_slots, "H3C", odd("j1", "j2"), [{"slot": r.choice(["32:0", "32:1", "0:0"]), "grams": odd(5, 7.77)} for _ in range(3)], r.choice([1, 0.5, 0.333, 2]))
@@ -228,8 +232,42 @@ def test_an_old_file_is_carried_over_the_same(both):
         for i, (color, brand, name, more, clear) in enumerate([("#000000", "Bambu Lab", "PLA Basic", None, 0), ("#112233", None, "Ocean", None, 1),
                                                                 ("#112233", None, None, "#445566", 0), ("#808080", "sunlu", "petg", None, 0), ("#E24585", "Bambu Lab", "PLA Palette", None, 1)]):
             c.execute(row, (str(i), "PLA", color, brand, name, more, clear))
+        usage = json.dumps([{"slot": "32:5", "grams": 67.1}, {"slot": "32:0", "grams": 5}])
+        c.execute("INSERT INTO prints(printer,title,state,usage,slots,pct,at) VALUES('H3C','case','done',?,'[]',100,?)", (usage, time.time() - 60))
+        c.execute("INSERT INTO prints(printer,title,state,usage,slots,pct,at) VALUES('H3C','old','done',?,'[]',100,1)", (usage,))
+        c.execute("INSERT INTO slots VALUES('H3C','32:0',1,'x',1)")
         c.commit()
         c.close()
-    both.same(store.overview)
+    assert [o["grams"] for o in both.same(store.overview)["unclaimed"]] == [5.0]         # another spool may have printed that one
     both.files_match()
     assert both.same(tags.link_base, None) is None
+
+
+@pytest.mark.parametrize("seed", range(int(os.environ.get("SPOOL_SEEDS", 12))))
+def test_a_printer_followed_for_a_while(both, seed):
+    """Only sensible calls, so spools really move, are recognized, corrected and charged."""
+    colors = ["FFFFFFFF", "000080FF", "111111FF"]
+    r = random.Random(seed)
+    inside, known = {}, []
+    for _ in range(60):
+        do = r.random()
+        if do < 0.15 or not known:
+            both.same(api.run, "add", {"material": "PETG", "brand": "SUNLU", "color": "#" + r.choice(colors)[:6], "count": r.randint(1, 3), "left_g": r.choice([None, 120, 600])})
+        elif do < 0.5:
+            i = r.choice([0, 1, 5])
+            if i in inside and r.random() < 0.7:
+                del inside[i]
+            else:
+                inside[i] = r.choice(colors)
+            both.same(store.sync, "H3C", h3c({k: tray(k, "PETG", v) for k, v in inside.items()}))
+        elif do < 0.6:
+            both.same(track.expect, "H3C", "hook", [{"slot": "32:0", "grams": 40}, {"slot": "32:5", "grams": 7.5}])
+            both.same(track.observe, "H3C", {"gcode_state": "RUNNING", "subtask_name": "hook", "mc_percent": 5}, ["32:0"])
+        elif do < 0.75:
+            both.same(track.observe, "H3C", {"gcode_state": r.choice(["RUNNING", "FINISH", "FAILED"]), "subtask_name": "hook", "mc_percent": r.choice([20, 55, 90])}, ["32:0"])
+        elif do < 0.9 and inside:
+            both.same(api.run, "place", {"spool": r.choice(known)["id"], "printer": "H3C", "slot": f"32:{r.choice(list(inside))}"})
+        else:
+            both.same(api.run, r.choice(["take-out", "archive", "remove"]), {"spool": r.choice(known)["id"]})
+        known = both.same(store.overview)["spools"]
+    both.files_match()
