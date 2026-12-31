@@ -1697,6 +1697,7 @@ dependencies = [
  "plist",
  "regex",
  "serde_json",
+ "studio3d-maker",
  "studio3d-spools",
  "ureq",
  "url",
@@ -1713,6 +1714,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio3d-maker"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "serde_json",
+ "studio3d-spools",
+ "ureq",
+]
+
+[[package]]
 name = "studio3d-native"
 version = "0.1.1"
 dependencies = [
@@ -1723,6 +1734,7 @@ dependencies = [
  "serde_json",
  "studio3d-find",
  "studio3d-know",
+ "studio3d-maker",
  "studio3d-printers",
  "studio3d-prints",
  "studio3d-ready",

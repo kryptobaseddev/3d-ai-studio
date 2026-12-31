@@ -4,7 +4,6 @@
 //! The Python version in harness/studio3d/find is the reference the tests compare against.
 
 mod inbox;
-mod keys;
 mod licenses;
 mod sites;
 mod thingiverse;
@@ -15,6 +14,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
 };
+use studio3d_maker::keys;
 use studio3d_spools::{
     Ctx, Fail, Res, keep, must, no,
     py::{Obj, at, or_text, text},
@@ -95,7 +95,7 @@ pub enum Answer {
 
 fn status(ctx: &Ctx) -> Res {
     Ok(
-        json!({"thingiverse": {"connected": keys::get(ctx)?.is_some(), "get_a_token": STEPS}, "sites": sites::listing("")}),
+        json!({"thingiverse": {"connected": keys::get(ctx, "thingiverse")?.is_some(), "get_a_token": STEPS}, "sites": sites::listing("")}),
     )
 }
 
@@ -109,7 +109,7 @@ fn connect(ctx: &Ctx, token: &Value) -> Res {
         }
         thingiverse::check(token)?;
     }
-    keys::save(ctx, token)?;
+    keys::save(ctx, "thingiverse", token)?;
     status(ctx)
 }
 
@@ -119,7 +119,7 @@ fn search(ctx: &Ctx, query: &str, page: i64, sort: &str) -> Res {
     if query.is_empty() {
         return no("type what you're looking for");
     }
-    let key = keys::get(ctx)?;
+    let key = keys::get(ctx, "thingiverse")?;
     let mut out = json!({"query": query, "sites": sites::listing(query), "results": [], "more": false, "total": null, "page": page,
                          "connected": key.is_some(), "problem": null});
     if let Some(key) = key {
@@ -139,7 +139,7 @@ fn search(ctx: &Ctx, query: &str, page: i64, sort: &str) -> Res {
 /// What a pasted link is, and whether the app can fetch it.
 fn show(ctx: &Ctx, link: &str) -> Res {
     let mut d = sites::read_link(link)?;
-    d["model"] = match (d["site"].as_str(), d["id"].as_str(), keys::get(ctx)?) {
+    d["model"] = match (d["site"].as_str(), d["id"].as_str(), keys::get(ctx, "thingiverse")?) {
         (Some("thingiverse"), Some(id), Some(key)) => thingiverse::model(&key, id)?,
         _ => Value::Null,
     };
@@ -147,7 +147,7 @@ fn show(ctx: &Ctx, link: &str) -> Res {
 }
 
 fn fetch(ctx: &Ctx, place: &Place, model: &Value, file: &Value) -> Res {
-    let key = keys::get(ctx)?.ok_or_else(|| Fail::Runtime(thingiverse::OFF.into()))?;
+    let key = keys::get(ctx, "thingiverse")?.ok_or_else(|| Fail::Runtime(thingiverse::OFF.into()))?;
     let mut part = Part::new(&place.uploads).map_err(broken)?;
     let (name, source) = thingiverse::fetch(&key, &text(model), &text(file), &mut part)?;
     let upload = part.keep(&name)?;
@@ -207,7 +207,7 @@ pub fn web(
     let answer = match (method, path.strip_prefix("/api/find")?) {
         ("GET", "") => status(ctx),
         ("GET", "/search") => search_or_link(ctx, q("q"), q("page"), q("sort")),
-        ("GET", "/licences") => keys::get(ctx).and_then(|k| {
+        ("GET", "/licences") => keys::get(ctx, "thingiverse").and_then(|k| {
             let ids: Vec<_> = q("ids")
                 .split(',')
                 .filter(|i| !i.is_empty())
@@ -215,7 +215,7 @@ pub fn web(
                 .collect();
             Ok(json!({"licences": thingiverse::licenses_for(k.as_deref(), &ids)?}))
         }),
-        ("GET", "/model") => keys::get(ctx).and_then(|k| thingiverse::model_with(k, q("id"))),
+        ("GET", "/model") => keys::get(ctx, "thingiverse").and_then(|k| thingiverse::model_with(k, q("id"))),
         ("GET", "/downloads") => Ok(inbox::recent(place.downloads.as_deref(), inbox::DAYS, inbox::SHOWN)),
         ("GET", "/source") => Ok(json!({"source": place.source(q("upload"))})),
         ("GET", "/picture") => return Some(picture(place, q("u"), q("where"), q("file"))),
@@ -270,12 +270,12 @@ pub fn call(ctx: &Ctx, name: &str, a: &Map<String, Value>) -> Option<Res> {
         "api.show" => show(ctx, &word("link")),
         "api.fetch" => place().and_then(|p| fetch(ctx, &p, v("model"), v("file"))),
         "api.use" => place().and_then(|p| take(&p, &word("where"), &word("file"), inside, &word("page"))),
-        "thingiverse.licences_for" => keys::get(ctx).and_then(|k| {
+        "thingiverse.licences_for" => keys::get(ctx, "thingiverse").and_then(|k| {
             let ids: Vec<_> = v("ids").as_array().into_iter().flatten().map(text).collect();
             thingiverse::licenses_for(k.as_deref(), &ids)
         }),
-        "thingiverse.model" => keys::get(ctx).and_then(|k| thingiverse::model_with(k, &text(v("tid")))),
-        "thingiverse.connected" => keys::get(ctx).map(|k| json!(k.is_some())),
+        "thingiverse.model" => keys::get(ctx, "thingiverse").and_then(|k| thingiverse::model_with(k, &text(v("tid")))),
+        "thingiverse.connected" => keys::get(ctx, "thingiverse").map(|k| json!(k.is_some())),
         "inbox.recent" => Ok(inbox::recent(
             v("downloads").as_str().map(Path::new),
             v("days").as_f64().unwrap_or(inbox::DAYS),
