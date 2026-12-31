@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { serve } from "srvx";
 import app from "./dist/server/server.js";
 
+process.env.STUDIO3D_KNOWLEDGE_PACK ??= fileURLToPath(new URL("../docs/knowledge/pack.json", import.meta.url));      // what the app knows about printing
+
 const root = resolve(fileURLToPath(new URL("./dist/client", import.meta.url)));
 const TYPES = { ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".json": "application/json", ".wasm": "application/wasm" };
 

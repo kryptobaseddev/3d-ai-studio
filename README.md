@@ -61,7 +61,7 @@ printers. An Apple silicon Mac runs the image through Rosetta, which OrbStack do
 **On a NAS, behind a reverse proxy, or on your phone:** [docs/NAS.md](docs/NAS.md). It has the settings for Nginx Proxy Manager, Tailscale
 and your own folders.
 
-**Without Docker**, with Python 3.12 or newer, Node 22.13 or newer and Bambu Studio on this computer:
+**Without Docker**, with Python 3.12 or newer, Node 22.18 or newer and Bambu Studio on this computer:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r harness/requirements.txt

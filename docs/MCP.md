@@ -19,7 +19,7 @@ A key belongs to the person who made it. The agent sees their things only, and c
 Agents get everything a person can do in the app: printers, print jobs, all print and filament settings, spools, files, finding
 models, the design tools, and building models from scripts. Ask one for `overview` to see it work.
 
-**The list is short on purpose.** An agent reads the whole list before it does anything, and some apps stop at 40 tools. `tools/list` gives the 29
+**The list is short on purpose.** An agent reads the whole list before it does anything, and some apps stop at 40 tools. `tools/list` gives the 33
 in `DAILY` (`app/agents.py`); `find_tools` finds the rest and `use_tool` runs them. Add `?tools=all` to the address, or `--all-tools` to
 `studio3d mcp`, for an app that loads tools as needed.
 

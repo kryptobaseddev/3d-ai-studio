@@ -2,7 +2,7 @@
 
 Two programs, started together by `studio3d app serve`:
 
-- **The web server** (`web/`, TanStack Start on Node 22.13+) is the only door. It has the screens, sign-in (Better Auth), the
+- **The web server** (`web/`, TanStack Start on Node 22.18+) is the only door. It has the screens, sign-in (Better Auth), the
   Claude chat (TanStack AI, see [MAKER.md](MAKER.md)), and passes `/api`, `/files` and `/mcp` on.
 - **The engine** (`harness/studio3d/app`, Python) does the work: models, slicing, printers, spools. It listens on this computer
   only, on a random port, and answers only calls that carry a secret made at each start.
@@ -217,7 +217,7 @@ and anything that waits for a printer or a web service. To add one: measure firs
 break the Rust on purpose once and check that the test fails.
 
 `brand` in all of these is the filament in words, brand first: `SUNLU PETG`, `ELEGOO PLA PRO`, `Bambu PLA Palette`. `easy/brands.py` turns it
-into settings: Bambu's own profile for its filaments, the maker's temperatures (`data/filament_lines.json`) at the speed the print really reaches
+into settings: Bambu's own profile for its filaments, the maker's temperatures (`docs/knowledge/lines.json`) at the speed the print really reaches
 for SUNLU and ELEGOO, and what a person typed off the box over both. Each slot in the live report carries it as `filament` when known.
 `POST /api/printer/plate` sends one camera picture to Claude, only when a person presses the button; it can warn, never approve.
 

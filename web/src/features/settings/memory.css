@@ -1,0 +1,8 @@
+.kept-list h3 { margin: 12px 0 0; font-size: 1rem; }
+.kept-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.kept-list li small { display: block; color: var(--soft); }
+.kept-note { white-space: pre-line; max-height: 6em; overflow: hidden; }
+.kept-list li > .kept-do { display: flex; flex-direction: row; flex: none; gap: 0; }
+.kept-list li + li { margin-top: 8px; }
+.kept-form { display: grid; gap: 14px; }
+.kept-form textarea { width: 100%; resize: vertical; }

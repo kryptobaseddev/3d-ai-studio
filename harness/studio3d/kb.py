@@ -49,8 +49,13 @@ def _chunk_markdown(text: str, source: str) -> list[dict]:
     return chunks
 
 
-@lru_cache(maxsize=1)
 def _corpus() -> tuple:
+    from . import know
+    return _made(know.stamp())
+
+
+@lru_cache(maxsize=1)
+def _made(stamp: int) -> tuple:
     """Build (chunks, df, n_docs). Cached for the process lifetime."""
     files = []
     for root in (_KB_DIR, _REGISTRY):

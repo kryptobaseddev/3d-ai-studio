@@ -1,27 +1,24 @@
 """What each maker says about printing its filament, and how that becomes settings.
 
 A filament is named in words, brand first: "SUNLU PETG", "ELEGOO PLA PRO", "Bambu PLA Palette". Bambu's own have an exact profile in
-Bambu Studio, so those are used as they are. SUNLU and ELEGOO come from data/filament_lines.json (scripts/filament_lines.py).
+Bambu Studio, so those are used as they are. SUNLU and ELEGOO come from docs/knowledge/lines.json (know.py).
 """
 from __future__ import annotations
 
 import functools
-import json
 import os
 import re
 
 from ..rust import either
 
-_DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "filament_lines.json")
 # stock profiles that behave differently from plain PLA or PETG, on both printers
 _KIN = (("silk", "PLA", "Generic PLA Silk"), ("high speed", "PLA", "Generic PLA High Speed"), ("rapid", "PLA", "Generic PLA High Speed"))
 _GRITTY = ("glow", "luminous", "sparkle", "twinkling", "galaxy", "metal", "wood", "marble")
 
 
-@functools.cache
 def table() -> list[dict]:
-    with open(_DATA, encoding="utf-8") as f:
-        return json.load(f)
+    from .. import know
+    return know.read("lines")
 
 
 def _words(s) -> str:

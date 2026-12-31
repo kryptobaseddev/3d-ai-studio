@@ -1,6 +1,7 @@
 import { toolDefinition, type AnyTool, type ContentPart, type JSONSchema, type ModelMessage } from "@tanstack/ai";
 import { Show } from "../../features/chat/show";
 import { engine, EngineAway, engineBack, engineRaw } from "../engine.server";
+import { search } from "../knowledge/mine.server";
 import type { Person } from "../rights";
 
 interface Toolbox { system: string; tools: { name: string; description: string; input_schema: JSONSchema }[] }
@@ -19,6 +20,11 @@ export async function toolbox(chat: string, who: Person): Promise<{ system: stri
     tools: box.tools.map((t) => toolDefinition({ name: t.name, description: t.description, inputSchema: t.input_schema }).server(async (inputs, ctx) => {
       const { parts, error } = await ask(who, { chat, call: ctx?.toolCallId, tool: t.name, inputs }, ctx?.abortSignal, (e) => ctx?.emitCustomEvent(e.type, e));
       if (error) throw new Error(parts.map((p) => (p.type === "text" ? p.content : "")).join("\n"));
+      // what they and their agent found out themselves stands beside what Bambuly knows, and counts for more
+      if (t.name === "look_up") {
+        const own = await search(who, String((inputs as { question?: unknown }).question ?? "")).catch(() => []);
+        if (own.length) parts.unshift({ type: "text", content: `Their own knowledge, which wins over the rest: ${JSON.stringify(own)}` });
+      }
       return parts;
     })),
   };

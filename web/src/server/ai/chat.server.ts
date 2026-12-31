@@ -8,7 +8,8 @@ import { engine, EngineAway, engineBack, engineRaw, report } from "../engine.ser
 import { answered } from "../notices.server";
 import { refusal, type Person } from "../rights";
 import { addCost, doing, listChats, loadChat, saveChat, setDoing, startChat } from "./store.server";
-import { forget, forgetAll, memories, memoryTools, recall } from "./memory.server";
+import { memoryTools, recall } from "./memory.server";
+import { forget, forgetAll, keepNote, mine, NoteIn, remember, Text } from "../knowledge/mine.server";
 import { endedWithShow, open as unanswered, settled, showTool, toolbox } from "./tools.server";
 import { siteSearchTool } from "../find.server";
 
@@ -173,7 +174,7 @@ async function reply(id: string, who: Person, runId: string, abort: AbortControl
   let shown = false;
   const stream = chat({
     adapter: claude(s.key, use, who), messages, threadId: id, runId, abortController: abort,
-    systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who.id, id), siteSearchTool()], reasoning: { level: EFFORT, summary: false },
+    systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who, id), siteSearchTool()], reasoning: { level: EFFORT, summary: false },
     // the adapter sends `fallbacks` for this model but its types do not list it yet
     modelOptions: { max_tokens: 64_000, ...({ fallbacks: "default" } as object) }, promptCache: "short",
     agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, who.id, use, told_)],
@@ -215,7 +216,7 @@ export const send = answer(async (request, who) => {
     const [s, box, facts] = await Promise.all([settings(), toolbox(id, who),
       engine<{ text: string }>("/api/maker/facts", { for: who, body: { chat: id, attachments: files.map((f) => f.id), at: p.forwardedProps?.at } })]);
     startChat(id, who.id, text || (files[0]?.name ? decodeURIComponent(files[0].name.slice(1)) : "From a photo"));
-    const known = recall(who.id, id);
+    const known = await recall(who, id);
     const message: ModelMessage = { role: "user", content: [
       ...files.map(({ id: a, photo, name }): ContentPart => ({ type: photo ? "image" : "document", source: { type: "url", value: `/api/maker/file?attachment=${a}${photo ? "" : name}` } } as ContentPart)),
       { type: "text", content: `[App: ${facts.text}${known.text}]` },
@@ -281,11 +282,14 @@ export const list = answer(async (_request, who) => {
   return Response.json({ chats: listChats(who.id).map((c) => ({ ...c, at: c.at / 1000, busy: running.has(c.chat), preview: previews[c.chat] ?? null })) });
 });
 
-/** What it remembers about the person: read it, or delete one or all of it. */
+/** What is kept about the person: read it, correct it, or delete one or all of it. */
 export const memory = answer(async (request, who) => {
-  if (request.method === "GET") return Response.json({ memories: memories(who.id) });
-  const { forget: what } = (await request.json()) as { forget: unknown };
-  if (what === "all") forgetAll(who.id);
-  else if (typeof what !== "number" || !forget(who.id, what)) throw new Error("that is already gone");
-  return Response.json({ memories: memories(who.id) });
+  if (request.method === "GET") return Response.json(await mine(who));
+  const d = (await request.json()) as { forget?: unknown; id?: unknown; text?: unknown; title?: unknown };
+  const you = { by: "human" } as const, id = typeof d.id === "number" ? d.id : undefined;
+  if (d.forget === "all") await forgetAll(who);
+  else if (d.forget !== undefined) { if (typeof d.forget !== "number" || !(await forget(who, d.forget))) throw new Error("that is already gone"); }
+  else if (d.title !== undefined) await keepNote(who, NoteIn.parse(d), you, id);
+  else await remember(who, Text.parse(d.text), you, id);
+  return Response.json(await mine(who));
 });
