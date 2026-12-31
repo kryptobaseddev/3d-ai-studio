@@ -32,6 +32,7 @@ import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiChatsRouteImport } from './routes/api/chats'
 import { Route as ApiConnectedRouteImport } from './routes/api/connected'
+import { Route as ApiKnowledgeRouteImport } from './routes/api/knowledge'
 import { Route as ApiMemoryRouteImport } from './routes/api/memory'
 import { Route as ApiNotifyRouteImport } from './routes/api/notify'
 import { Route as ConnectStartRouteImport } from './routes/connect_.start'
@@ -59,7 +60,10 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiChatContinueRouteImport } from './routes/api/chat_.continue'
 import { Route as ApiChatStopRouteImport } from './routes/api/chat_.stop'
 import { Route as ApiFindWebRouteImport } from './routes/api/find.web'
+import { Route as ApiKnowledgeAgentRouteImport } from './routes/api/knowledge_.agent'
 import { Route as McpFilesSplatRouteImport } from './routes/mcp_.files.$'
+import { Route as AppSettingsPeopleIndexRouteImport } from './routes/_app/settings.people.index'
+import { Route as AppSettingsPeopleIdRouteImport } from './routes/_app/settings.people.$id'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -173,6 +177,11 @@ const ApiChatsRoute = ApiChatsRouteImport.update({
 const ApiConnectedRoute = ApiConnectedRouteImport.update({
   id: '/api/connected',
   path: '/api/connected',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiKnowledgeRoute = ApiKnowledgeRouteImport.update({
+  id: '/api/knowledge',
+  path: '/api/knowledge',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMemoryRoute = ApiMemoryRouteImport.update({
@@ -311,10 +320,25 @@ const ApiFindWebRoute = ApiFindWebRouteImport.update({
   path: '/api/find/web',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiKnowledgeAgentRoute = ApiKnowledgeAgentRouteImport.update({
+  id: '/api/knowledge_/agent',
+  path: '/api/knowledge/agent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const McpFilesSplatRoute = McpFilesSplatRouteImport.update({
   id: '/mcp_/files/$',
   path: '/mcp/files/$',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppSettingsPeopleIndexRoute = AppSettingsPeopleIndexRouteImport.update({
+  id: '/people/',
+  path: '/people/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsPeopleIdRoute = AppSettingsPeopleIdRouteImport.update({
+  id: '/people/$id',
+  path: '/people/$id',
+  getParentRoute: () => AppSettingsRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -340,6 +364,7 @@ export interface FileRoutesByFullPath {
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/connected': typeof ApiConnectedRoute
+  '/api/knowledge': typeof ApiKnowledgeRoute
   '/api/memory': typeof ApiMemoryRoute
   '/api/notify': typeof ApiNotifyRoute
   '/connect/start': typeof ConnectStartRoute
@@ -361,6 +386,7 @@ export interface FileRoutesByFullPath {
   '/api/chat/continue': typeof ApiChatContinueRoute
   '/api/chat/stop': typeof ApiChatStopRoute
   '/api/find/web': typeof ApiFindWebRoute
+  '/api/knowledge/agent': typeof ApiKnowledgeAgentRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
   '/library/': typeof AppLibraryIndexRoute
   '/plate/': typeof AppPlateIndexRoute
@@ -368,6 +394,8 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof AppSettingsIndexRoute
   '/spools/': typeof AppSpoolsIndexRoute
   '/tools/': typeof AppToolsIndexRoute
+  '/settings/people/$id': typeof AppSettingsPeopleIdRoute
+  '/settings/people/': typeof AppSettingsPeopleIndexRoute
 }
 export interface FileRoutesByTo {
   '/connect': typeof ConnectRoute
@@ -390,6 +418,7 @@ export interface FileRoutesByTo {
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/connected': typeof ApiConnectedRoute
+  '/api/knowledge': typeof ApiKnowledgeRoute
   '/api/memory': typeof ApiMemoryRoute
   '/api/notify': typeof ApiNotifyRoute
   '/connect/start': typeof ConnectStartRoute
@@ -412,6 +441,7 @@ export interface FileRoutesByTo {
   '/api/chat/continue': typeof ApiChatContinueRoute
   '/api/chat/stop': typeof ApiChatStopRoute
   '/api/find/web': typeof ApiFindWebRoute
+  '/api/knowledge/agent': typeof ApiKnowledgeAgentRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
   '/library': typeof AppLibraryIndexRoute
   '/plate': typeof AppPlateIndexRoute
@@ -419,6 +449,8 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsIndexRoute
   '/spools': typeof AppSpoolsIndexRoute
   '/tools': typeof AppToolsIndexRoute
+  '/settings/people/$id': typeof AppSettingsPeopleIdRoute
+  '/settings/people': typeof AppSettingsPeopleIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -444,6 +476,7 @@ export interface FileRoutesById {
   '/api/chat': typeof ApiChatRoute
   '/api/chats': typeof ApiChatsRoute
   '/api/connected': typeof ApiConnectedRoute
+  '/api/knowledge': typeof ApiKnowledgeRoute
   '/api/memory': typeof ApiMemoryRoute
   '/api/notify': typeof ApiNotifyRoute
   '/connect_/start': typeof ConnectStartRoute
@@ -466,6 +499,7 @@ export interface FileRoutesById {
   '/api/chat_/continue': typeof ApiChatContinueRoute
   '/api/chat_/stop': typeof ApiChatStopRoute
   '/api/find/web': typeof ApiFindWebRoute
+  '/api/knowledge_/agent': typeof ApiKnowledgeAgentRoute
   '/mcp_/files/$': typeof McpFilesSplatRoute
   '/_app/library/': typeof AppLibraryIndexRoute
   '/_app/plate/': typeof AppPlateIndexRoute
@@ -473,6 +507,8 @@ export interface FileRoutesById {
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/spools/': typeof AppSpoolsIndexRoute
   '/_app/tools/': typeof AppToolsIndexRoute
+  '/_app/settings/people/$id': typeof AppSettingsPeopleIdRoute
+  '/_app/settings/people/': typeof AppSettingsPeopleIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -499,6 +535,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/chats'
     | '/api/connected'
+    | '/api/knowledge'
     | '/api/memory'
     | '/api/notify'
     | '/connect/start'
@@ -520,6 +557,7 @@ export interface FileRouteTypes {
     | '/api/chat/continue'
     | '/api/chat/stop'
     | '/api/find/web'
+    | '/api/knowledge/agent'
     | '/mcp/files/$'
     | '/library/'
     | '/plate/'
@@ -527,6 +565,8 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/spools/'
     | '/tools/'
+    | '/settings/people/$id'
+    | '/settings/people/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/connect'
@@ -549,6 +589,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/chats'
     | '/api/connected'
+    | '/api/knowledge'
     | '/api/memory'
     | '/api/notify'
     | '/connect/start'
@@ -571,6 +612,7 @@ export interface FileRouteTypes {
     | '/api/chat/continue'
     | '/api/chat/stop'
     | '/api/find/web'
+    | '/api/knowledge/agent'
     | '/mcp/files/$'
     | '/library'
     | '/plate'
@@ -578,6 +620,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/spools'
     | '/tools'
+    | '/settings/people/$id'
+    | '/settings/people'
   id:
     | '__root__'
     | '/_app'
@@ -602,6 +646,7 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/chats'
     | '/api/connected'
+    | '/api/knowledge'
     | '/api/memory'
     | '/api/notify'
     | '/connect_/start'
@@ -624,6 +669,7 @@ export interface FileRouteTypes {
     | '/api/chat_/continue'
     | '/api/chat_/stop'
     | '/api/find/web'
+    | '/api/knowledge_/agent'
     | '/mcp_/files/$'
     | '/_app/library/'
     | '/_app/plate/'
@@ -631,6 +677,8 @@ export interface FileRouteTypes {
     | '/_app/settings/'
     | '/_app/spools/'
     | '/_app/tools/'
+    | '/_app/settings/people/$id'
+    | '/_app/settings/people/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -645,6 +693,7 @@ export interface RootRouteChildren {
   ApiChatRoute: typeof ApiChatRoute
   ApiChatsRoute: typeof ApiChatsRoute
   ApiConnectedRoute: typeof ApiConnectedRoute
+  ApiKnowledgeRoute: typeof ApiKnowledgeRoute
   ApiMemoryRoute: typeof ApiMemoryRoute
   ApiNotifyRoute: typeof ApiNotifyRoute
   ConnectStartRoute: typeof ConnectStartRoute
@@ -653,6 +702,7 @@ export interface RootRouteChildren {
   ApiChatContinueRoute: typeof ApiChatContinueRoute
   ApiChatStopRoute: typeof ApiChatStopRoute
   ApiFindWebRoute: typeof ApiFindWebRoute
+  ApiKnowledgeAgentRoute: typeof ApiKnowledgeAgentRoute
   McpFilesSplatRoute: typeof McpFilesSplatRoute
 }
 
@@ -817,6 +867,13 @@ declare module '@tanstack/react-router' {
       path: '/api/connected'
       fullPath: '/api/connected'
       preLoaderRoute: typeof ApiConnectedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/knowledge': {
+      id: '/api/knowledge'
+      path: '/api/knowledge'
+      fullPath: '/api/knowledge'
+      preLoaderRoute: typeof ApiKnowledgeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/memory': {
@@ -1008,12 +1065,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFindWebRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/knowledge_/agent': {
+      id: '/api/knowledge_/agent'
+      path: '/api/knowledge/agent'
+      fullPath: '/api/knowledge/agent'
+      preLoaderRoute: typeof ApiKnowledgeAgentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/mcp_/files/$': {
       id: '/mcp_/files/$'
       path: '/mcp/files/$'
       fullPath: '/mcp/files/$'
       preLoaderRoute: typeof McpFilesSplatRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/settings/people/': {
+      id: '/_app/settings/people/'
+      path: '/people'
+      fullPath: '/settings/people/'
+      preLoaderRoute: typeof AppSettingsPeopleIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/people/$id': {
+      id: '/_app/settings/people/$id'
+      path: '/people/$id'
+      fullPath: '/settings/people/$id'
+      preLoaderRoute: typeof AppSettingsPeopleIdRouteImport
+      parentRoute: typeof AppSettingsRoute
     }
   }
 }
@@ -1025,6 +1103,8 @@ interface AppSettingsRouteChildren {
   AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsWhatsNewRoute: typeof AppSettingsWhatsNewRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+  AppSettingsPeopleIdRoute: typeof AppSettingsPeopleIdRoute
+  AppSettingsPeopleIndexRoute: typeof AppSettingsPeopleIndexRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
@@ -1034,6 +1114,8 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsWhatsNewRoute: AppSettingsWhatsNewRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
+  AppSettingsPeopleIdRoute: AppSettingsPeopleIdRoute,
+  AppSettingsPeopleIndexRoute: AppSettingsPeopleIndexRoute,
 }
 
 const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
@@ -1110,6 +1192,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatRoute: ApiChatRoute,
   ApiChatsRoute: ApiChatsRoute,
   ApiConnectedRoute: ApiConnectedRoute,
+  ApiKnowledgeRoute: ApiKnowledgeRoute,
   ApiMemoryRoute: ApiMemoryRoute,
   ApiNotifyRoute: ApiNotifyRoute,
   ConnectStartRoute: ConnectStartRoute,
@@ -1118,6 +1201,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatContinueRoute: ApiChatContinueRoute,
   ApiChatStopRoute: ApiChatStopRoute,
   ApiFindWebRoute: ApiFindWebRoute,
+  ApiKnowledgeAgentRoute: ApiKnowledgeAgentRoute,
   McpFilesSplatRoute: McpFilesSplatRoute,
 }
 export const routeTree = rootRouteImport

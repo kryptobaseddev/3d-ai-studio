@@ -2,8 +2,35 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
-## 2026-12-31 08:13 Agents can prepare a report
+## 2026-12-31 08:50 Agents can prepare a report
 - New: **Your agent can prepare a report.** Let it write up a problem or an idea for you. It waits under Report a problem or idea, where you read it, change it and decide. Only you can open it on GitHub. This is off for every agent until you turn on "Prepare reports for me" under Settings, Connections.
+
+## 2026-12-31 08:40 Bambuly learns, and so does yours
+- New: **Print knowledge renews itself.** New temperatures, settings and tips reach your Bambuly without an app update or a restart. Settings, System shows which version you have, and has a switch to turn it off.
+- New: **Your own print settings.** When something worked on your printer, tell the chat to keep it. Every later print it fits uses it by itself, before what Bambuly picks.
+- New: **Notes.** Claude can keep longer notes for you, such as how you dry a spool, and looks there first when you ask.
+- Better: **What Bambuly remembers.** You can now add to it and correct it yourself, under Settings, AI and tools. Everyone's is kept apart from everyone else's.
+- New: Other agents you connected can read and add to it, too.
+
+## 2026-12-31 08:20 Newer numbers from SUNLU and ELEGOO
+- Better: **Filament settings.** Temperatures for SUNLU and ELEGOO follow the makers' newest sheets, and for many SUNLU types the speed too. ELEGOO PETG, RAPID PETG and PLA-CF now use a hotter range.
+- Better: **Drying.** Nearly every SUNLU and ELEGOO filament now says how warm and how long.
+- New: ELEGOO PLA Translucent, SUNLU Anti-string PLA and SUNLU PLA Lite have settings of their own.
+
+## 2026-12-31 08:10 Models get ready in Rust
+- Better: **Getting ready to print.** Colors, print direction, slicing and the model check now run in Rust, and most of it is faster.
+- Fixed: Long parts lie flat on the plate. Some were tilted by a fraction of a degree.
+- Fixed: The A1 shows how many color changes a print has. It always said 0.
+- Better: Very round, finely detailed models get ready in a few seconds and need far less memory.
+- Fixed: The model check repairs a few more broken files.
+
+## 2026-12-31 08:05 Roles, and a page for each person
+- New: **Roles.** Settings, People has Maker, Designer and Guest. Change what each may do, or make your own. A change counts at once for everyone with that role.
+- New: **Finer permissions.** Filament, saved print settings, sharing in the Library and connecting agents can each be allowed by themselves, on top of someone's role.
+- New: **A page for each person.** Their role, where they are signed in, with a button to sign them out, and a link to choose a new password.
+- New: Search people, or show only one role, the blocked ones or those without a password.
+- New: Choose the role new people start with.
+- Better: Everyone keeps what they could do before. Whoever has exactly what a role allows, now has that role.
 
 ## 2026-12-31 07:50 Report a problem, share an idea
 - New: **Report a problem, share an idea.** Do it under Settings, Help, from the Activity page, or from a page that didn't work. Bambuly can add details such as its version, your printer's model and recent error codes. You see and can change every word before GitHub opens, and you can leave the details out. It also warns you when your text seems to hold something private, such as an access code.

@@ -11,6 +11,7 @@ use studio3d_spools::{
 const IDEAS: usize = 3;
 
 /// `file` is the part as it lies. `chosen` are the settings a person or design set, `skip` the rules a person turned off ("*" is all),
+/// `own` are the rules a person or their agent wrote down, which come before what ships.
 /// `dropped` settings chosen that are the usual value: a plan doesn't keep those, so the rules about them are turned off for good.
 pub fn advise(ctx: &Ctx, a: &Obj) -> Res {
     let mut known = facts::of_file(at(a, "file"))?;
@@ -19,18 +20,19 @@ pub fn advise(ctx: &Ctx, a: &Obj) -> Res {
     if let (Some(k), Value::Object(m)) = (known.as_object_mut(), more) {
         k.extend(m);
     }
-    let rules = read(ctx, "rules.json")?;
-    let sources = read(ctx, "sources.json")?;
+    let mut rules: Vec<Value> = list(at(a, "own")).cloned().collect();
+    rules.extend(list(&read(ctx, "rules")?).cloned());
+    let sources = read(ctx, "sources")?;
     let (chosen, dropped) = (at(a, "chosen"), at(a, "dropped"));
     let mut skip: Vec<Value> = list(at(a, "skip")).cloned().collect();
-    for r in list(&rules) {
+    for r in &rules {
         if !skip.contains(&r["id"]) && list(&r["leave"]).any(|k| list(dropped).any(|d| d == k)) {
             skip.push(r["id"].clone());
         }
     }
     let off = Value::from(skip.clone());
     let (mut used, mut ideas, mut turned_off, mut set) = (vec![], vec![], vec![], Map::new());
-    for r in list(&rules).filter(|r| fits(&r["when"], &known)) {
+    for r in rules.iter().filter(|r| fits(&r["when"], &known)) {
         if list(&r["leave"]).any(|k| list(chosen).any(|c| c == k) && !list(dropped).any(|d| d == k)) {
             continue;
         }
@@ -43,6 +45,9 @@ pub fn advise(ctx: &Ctx, a: &Obj) -> Res {
         }
         let mut said = json!({"id": r["id"], "name": r["name"], "say": r["say"], "why": r["why"], "sure": r["sure"], "set": r["set"],
             "sources": list(&r["sources"]).map(|s| named(&sources, s)).collect::<Vec<_>>()});
+        if r["mine"] == true {
+            said["mine"] = true.into();
+        }
         let stopped = has(&off, "*") || has(&off, r["id"].as_str().unwrap_or_default());
         if r["apply"] != true {
             if !stopped && ideas.len() < IDEAS {

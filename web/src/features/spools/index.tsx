@@ -146,7 +146,7 @@ export function Spools({ spool: ref, add: adding = false, of }: { spool?: string
   if (!d) return <Page title="Filament">{error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton />}</Page>;
   if (ref === "labels") return <Labels d={d} reload={reload} />;
 
-  const mine = may("prints");
+  const mine = may("filament");
   const at = d.printers.find((p) => p.name === shownPrinter)?.name ?? (shownPrinter === "*" ? "*" : d.printers[0]?.name);
   const see = (p: string) => { setPrinter(p); localStorage.setItem("spools-printer", p); };
   const open = known ?? (ref ? gone : null);

@@ -82,6 +82,13 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
     }
 }
 
+/// How wide, deep and tall this printer can print.
+pub fn bed(ctx: &Ctx, printer: &Value) -> Res<Vec<f64>> {
+    let t = tables(ctx)?;
+    let bed = &t.printer(printer)?.1["bed"];
+    Ok(bed.as_array().into_iter().flatten().filter_map(Value::as_f64).collect())
+}
+
 fn given_text(v: &Value) -> Option<String> {
     (!v.is_null()).then(|| studio3d_spools::py::text(v))
 }

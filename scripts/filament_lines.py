@@ -1,9 +1,11 @@
-"""Make harness/studio3d/data/filament_lines.json: what SUNLU and ELEGOO say about printing each of their filaments.
+"""Make docs/knowledge/lines.json: what SUNLU and ELEGOO say about printing each of their filaments.
 
     git clone --depth 1 https://github.com/OpenFilamentCollective/open-filament-database /tmp/ofd
     python scripts/filament_lines.py /tmp/ofd
 
 Ranges come from that database (MIT, SimplyPrint ApS and contributors). MAKER holds what the maker's own page or label says, and wins.
+filament_checked.json holds numbers read from each maker's own sheet or page and opened twice (2026-12-31). It wins over both, but
+the label on the spool stays (SUNLU PETG). To put only those in: python scripts/filament_lines.py
 Bambu Lab's own filaments are not here: Bambu Studio has an exact profile for each.
 """
 import glob
@@ -11,7 +13,8 @@ import json
 import os
 import sys
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "harness", "studio3d", "data", "filament_lines.json")
+OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "knowledge", "lines.json")
+CHECKED = os.path.join(os.path.dirname(__file__), "filament_checked.json")
 WIKI = "https://www.sunlu.com/wiki/"
 GEN, LOOK, FAST = WIKI + "general-filament", WIKI + "esthetic-filament", WIKI + "high-speed-filament"
 
@@ -71,9 +74,25 @@ def main(src: str) -> None:
                         "bed_c": list(bed) if bed else None, "dry": {"temp_c": dry[0], "hours": dry[1]} if dry else None, "source": where})
     if MAKER:
         raise SystemExit(f"not in the database under these names: {sorted(MAKER)}")
+    write(out)
+
+
+def write(out: list) -> None:
+    with open(CHECKED, encoding="utf-8") as fp:
+        for new in json.load(fp):
+            old = next((x for x in out if (x["brand"], x["line"]) == (new["brand"], new["line"])), None)
+            if old:
+                old.update(new)
+            elif "nozzle" in new:
+                last = max((i for i, x in enumerate(out) if x["brand"] == new["brand"]), default=-1)
+                out.insert(last + 1, {"bed_c": None, "dry": None, **new})
     with open(OUT, "w", encoding="utf-8") as fp:
         fp.write("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in out) + "\n]\n")
     print(len(out), "lines")
 
 
-main(sys.argv[1])
+if len(sys.argv) > 1:
+    main(sys.argv[1])
+else:
+    with open(OUT, encoding="utf-8") as now:
+        write(json.load(now))

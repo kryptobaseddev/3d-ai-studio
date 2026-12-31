@@ -4,7 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
 import { z } from "zod";
 import { api, call } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { Uploaded } from "../../lib/schemas";
 import { Button, ErrorNote, Field, Page, Sheet, Skeleton } from "../../ui";
 import { Kind } from "../../ui/Kind";
@@ -41,13 +41,14 @@ function Shown({ m, admin }: { m: Item; admin: boolean }) {
     const r = await api<{ chat: string }>("/api/maker/open", { from: `file:${u}` });
     return navigate({ to: "/chat/$chatId", params: { chatId: r.chat } });
   });
+  const may = useMay();
   const icon = { size: 20, "aria-hidden": true } as const;
   const actions: ModelAction[] = [
     ...(m.mine ? [{ label: "Edit", icon: <PencilSimple {...icon} />, run: () => setSheet("edit") }] : []),
     { label: m.hide ? "Show" : "Hide", icon: m.hide ? <Eye {...icon} /> : <EyeSlash {...icon} />, run: () => void mark.run(m.id, { hide: !m.hide }) },
     ...(m.mine || admin ? [{ label: "Delete", icon: <Trash {...icon} />, danger: true, run: () => setSheet("delete") }] : []),
     { label: "Star", icon: <Star size={20} weight={m.star ? "fill" : "regular"} aria-hidden />, pressed: m.star, run: () => void mark.run(m.id, { star: !m.star }) },
-    ...(m.mine ? [{ label: m.shared ? "Shared" : "Share", icon: <UsersThree size={20} weight={m.shared ? "fill" : "regular"} aria-hidden />, pressed: m.shared, busy: share.busy, run: () => void share.run() }]
+    ...(m.mine ? !m.shared && !may("share") ? [] : [{ label: m.shared ? "Shared" : "Share", icon: <UsersThree size={20} weight={m.shared ? "fill" : "regular"} aria-hidden />, pressed: m.shared, busy: share.busy, run: () => void share.run() }]
       : [...(admin ? [{ label: "Stop sharing", icon: <UsersThree {...icon} />, busy: share.busy, run: () => void share.run() }] : []), { label: "Save a copy", icon: <CopySimple {...icon} />, busy: copy.busy, run: () => void copy.run() }])];
   const facts: [string, React.ReactNode][] = [
     ["Kind", <Kind adjustable={m.adjustable} />], ...(m.size_mm ? [["Size", `${m.size_mm.map((n) => Math.round(n * 10) / 10).join(" x ")} mm`] as [string, string]] : []),

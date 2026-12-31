@@ -130,7 +130,7 @@ def test_a_zip_and_a_bad_file(app, cube, tmp_path):
 
 
 def test_upload_folder_and_download_names(app, cube, tmp_path):
-    ann = As(app, ANN, "Ann")
+    ann = As(app, ANN, "Ann", ["share"])
     for s in (10, 11):
         with open(cube(s), "rb") as f:
             send(ann, api._add, query={"folder": "Kitchen", "shared": "1"}, body=f.read(), name="Bag%20clip.stl")

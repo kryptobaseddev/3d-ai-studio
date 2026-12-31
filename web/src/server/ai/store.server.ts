@@ -16,6 +16,7 @@ function open() {
   const path = join(configDir(), "chats.db");
   db = new DatabaseSync(path);
   chmodSync(path, 0o600);
+  db.exec("pragma secure_delete=on");       // what someone deletes is gone from the file, too
   db.exec(`create table if not exists chats(id text primary key, person text not null, title text not null, at integer not null,
     usd real not null default 0, messages text not null default '[]');
     create table if not exists memories(id integer primary key autoincrement, person text not null, text text not null, at integer not null)`);

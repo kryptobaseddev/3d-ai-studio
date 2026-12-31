@@ -4,7 +4,7 @@ import { useDeferredValue, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
 import { call, load } from "../../lib/api";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { Changes } from "../../lib/schemas";
 import { Button, ErrorNote, Field, Sheet, Skeleton, useHelp } from "../../ui";
 import { ScrollRow } from "../../ui/ScrollRow";
@@ -105,6 +105,7 @@ function Sets({ setup, changes, onChange }: { setup: Setup; changes: Changes; on
   const { data } = useQuery(saved);
   const [on, setOn] = useState("");
   const [name, setName] = useState<string>();
+  const may = useMay()("settings");
   const fits = data?.saved.filter((s) => s.printer.toUpperCase() === setup.printer.toUpperCase() && s.material === setup.material) ?? [];
   const at = fits.find((s) => s.name === on);
   const fresh = () => qc.invalidateQueries({ queryKey: saved.queryKey });
@@ -113,16 +114,16 @@ function Sets({ setup, changes, onChange }: { setup: Setup; changes: Changes; on
   const drop = useAction(async (s: Kept) => { await call(z.object({ removed: z.boolean() }), "/api/print-settings/delete", { name: s.name }); setOn(""); await fresh(); });
   const [sure, setSure] = useState(false);
   const edited = at && JSON.stringify(at.changes) !== JSON.stringify(changes);
-  if (!fits.length && !count(changes)) return null;
+  if (!fits.length && !(may && count(changes))) return null;
   return (
     <div className="stack">
       <div className="row">
         {fits.length > 0 && <select className="tune-sets" aria-label="My settings" value={at ? on : ""} onChange={(e) => { const s = fits.find((x) => x.name === e.target.value); setOn(s?.name ?? ""); setSure(false); onChange(s?.changes ?? none, s); }}>
           <option value="">Usual settings</option>{fits.map((s) => <option key={s.name}>{s.name}</option>)}</select>}
-        {edited && <Button busy={keep.busy} onClick={() => void keep.run(at.name)}>Update {at.name}</Button>}
-        {count(changes) > 0 && name === undefined && (!at || edited) && <Button kind={at ? "quiet" : "plain"} onClick={() => setName("")}>Save as</Button>}
-        {at?.can_undo && !edited && <Button kind="quiet" busy={undo.busy} onClick={() => void undo.run(at)}>Undo last save</Button>}
-        {at && !edited && (sure ? <Button kind="danger" busy={drop.busy} onClick={() => void drop.run(at).then(() => setSure(false))}>Delete {at.name}?</Button>
+        {may && edited && <Button busy={keep.busy} onClick={() => void keep.run(at.name)}>Update {at.name}</Button>}
+        {may && count(changes) > 0 && name === undefined && (!at || edited) && <Button kind={at ? "quiet" : "plain"} onClick={() => setName("")}>Save as</Button>}
+        {may && at?.can_undo && !edited && <Button kind="quiet" busy={undo.busy} onClick={() => void undo.run(at)}>Undo last save</Button>}
+        {may && at && !edited && (sure ? <Button kind="danger" busy={drop.busy} onClick={() => void drop.run(at).then(() => setSure(false))}>Delete {at.name}?</Button>
           : <Button kind="quiet" aria-label={`Delete ${at.name}`} icon={<Trash size={20} aria-hidden />} onClick={() => setSure(true)} />)}
       </div>
       {name !== undefined && <form className="stack" onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void keep.run(name); }}>

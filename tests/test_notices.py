@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from test_app import ME, ROOT, _code, cookies, pytestmark as needs_web, serving
 from test_chat import app  # noqa: F401
-from test_people import add, ok
+from test_people import add, ok, has
 from test_spools import h3c, tray
 
 from studio3d import journal, keep, notices
@@ -566,7 +566,7 @@ def test_what_someone_starts_with_stays_theirs(tmp_path, service):
         cat_id, cat = add(site, me, {"name": "Cat", "email": "cat@example.com"}, prints=True)
         ok(site("/api/notify", {"do": "on", **device("anns")}, ann))
         was = mine(site, ann)["choices"]["on"]
-        ok(site("/api/auth/people/change", {"id": ann_id, "admin": True}, me))
+        ok(site("/api/auth/people/change", {"id": ann_id, **has(admin=True)}, me))
         assert mine(site, ann)["choices"]["on"] == was and "backup" not in was      # an admin only now, and chose nothing new
         assert "backup" in mine(site, me)["choices"]["on"]
     # back to the version before for a while: Cat turns them on there, which knows nothing of choices
@@ -606,11 +606,11 @@ def test_what_a_first_device_starts_with_and_each_kind_by_right(tmp_path, servic
         assert {g["title"] for g in got} == THREE | {
             "Print started", "First layer done", "Print 52% done", "About 29 minutes left", "Can't reach H3C", "H3C reports a problem", "Filament is low",
             "Filament is getting damp", "Drying has ended", "Ready to print", "A question waits for you", "The backup failed", "An update is ready"}
-        ok(site("/api/auth/people/change", {"id": people["Ann"], "prints": False}, me))
+        ok(site("/api/auth/people/change", {"id": people["Ann"], **has(prints=False)}, me))
         all_kinds()
         drained(service, 37 + 16)
         assert "anns" not in to(service, 37)
-        ok(site("/api/auth/people/change", {"id": people["Ann"], "admin": True}, me))
+        ok(site("/api/auth/people/change", {"id": people["Ann"], **has(admin=True)}, me))
         ok(says_(site, ann, do="kind", kind="backup", on=True))
         put("backup")
         drained(service, 55)

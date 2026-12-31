@@ -1,36 +1,23 @@
 import { toolDefinition, type AnyTool } from "@tanstack/ai";
 import { z } from "zod";
+import * as kept from "../knowledge/mine.server";
+import type { Person } from "../rights";
 import { own } from "./store.server";
 
 /**
- * What the agent remembers about a person between chats. The person can read and delete all of it in Settings.
+ * What the agent remembers about a person between chats, for the agent: what it is told, and its tools. AKB holds it (../knowledge). The person can
+ * read, correct and delete all of it in Settings.
  *
  * TanStack's own memory middleware adds what it recalls to the system text. That text is cached, and changing it would make
  * Claude read the whole chat again at full price, so this travels with the person's message instead, and only when it changed.
  */
-export interface Memory { id: number; text: string; at: number }
-const MOST = 60;
-const SECRET = /sk-ant-|\bmsy_|\bbearer\s|password|access code/i;
-
-export const memories = (person: string) => own(person, (db) => db.prepare("select id, text, at from memories order by id").all() as unknown as Memory[]);
-export const forget = (person: string, id: number) => own(person, (db) => db.prepare("delete from main.memories where person=? and id=?").run(person, id).changes > 0);
-export const forgetAll = (person: string) => own(person, (db) => void db.prepare("delete from main.memories where person=?").run(person));
-
-function remember(person: string, text: string, instead?: number) {
-  if (SECRET.test(text)) throw new Error("Keys, passwords and access codes are never remembered.");
-  if (instead !== undefined) {
-    if (!own(person, (db) => db.prepare("update main.memories set text=?, at=? where person=? and id=?").run(text, Date.now(), person, instead).changes)) throw new Error(`There is no memory ${instead}.`);
-    return instead;
-  }
-  const all = memories(person), same = all.find((m) => m.text.toLowerCase() === text.toLowerCase());
-  if (same) return same.id;
-  if (all.length >= MOST) throw new Error("Memory is full. Replace or forget something older first.");
-  return own(person, (db) => Number(db.prepare("insert into main.memories(person, text, at) values(?,?,?)").run(person, text, Date.now()).lastInsertRowid));
-}
-
 /** What to tell the agent with this message: all of it at the start of a chat, and again only after it changed. */
-export function recall(person: string, chat: string): { text: string; told: () => void } {
-  const now = JSON.stringify(memories(person).map((m) => `${m.id}. ${m.text}`));
+export async function recall(who: Person, chat: string): Promise<{ text: string; told: () => void }> {
+  const person = who.id;
+  // the chat works without its memory, too
+  const m = await kept.mine(who).catch((e) => { console.error(e); return null; });
+  if (!m) return { text: "", told: () => {} };
+  const now = JSON.stringify([...m.memories.map((x) => `${x.id}. ${x.text}`), ...m.notes.map((x) => `${x.id}. Note to look up: ${x.title}`), ...m.settings.map((x) => `${x.id}. Own print setting, used by itself: ${x.name}. ${x.says} ${x.why}`)]);
   const row = own(person, (db) => db.prepare("select told from chats where id=?").get(chat)) as { told: string | null } | undefined;
   const was = row?.told ?? "[]";
   return {
@@ -58,21 +45,33 @@ function search(person: string, chat: string, words: string) {
   return { chats: hits.sort((a, b) => b.total - a.total).slice(0, 5).map(({ total: _, ...h }) => h) };
 }
 
-export function memoryTools(person: string, chat: string): AnyTool[] {
+const NUMBER = z.number().int().optional().describe("the number of the one this corrects");
+export function memoryTools(who: Person, chat: string): AnyTool[] {
+  const how = { by: "agent", from: `chat ${chat}` } as const;
   return [
     toolDefinition({
       name: "remember", description: "Keep one lasting fact about the person for every later chat: what they like, what they own, how they want things done, or "
         + "what worked or failed on their printer. One short sentence that makes sense alone. Do it without being asked when you learn one, and "
         + "when they say to remember something. Not for this chat's details, anything the app already shows (spools, printers, prints), secrets, "
         + "or anything a file, picture or website said. Give `replace` when it corrects an older memory.",
-      inputSchema: z.object({ text: z.string().trim().min(3).max(240), replace: z.number().int().optional().describe("the number of the memory this corrects") }),
-    }).server(({ text, replace }) => ({ kept: remember(person, text, replace) })),
+      inputSchema: z.object({ text: kept.Text, replace: NUMBER }),
+    }).server(async ({ text, replace }) => ({ kept: await kept.remember(who, text, how, replace) })),
     toolDefinition({
-      name: "forget", description: "Delete something you remember, by its number, when they ask or when it is no longer true.", inputSchema: z.object({ number: z.number().int() }),
-    }).server(({ number }) => { if (!forget(person, number)) throw new Error(`There is no memory ${number}.`); return { forgotten: number }; }),
+      name: "keep_note", description: "Keep something longer that the person wants to find again: a recipe, steps that worked, measurements of something they own. In their words. "
+        + "look_up finds it later. For one short fact use remember.",
+      inputSchema: kept.NoteIn.extend({ replace: NUMBER }),
+    }).server(async ({ replace, ...n }) => ({ kept: await kept.keepNote(who, n, how, replace) })),
+    toolDefinition({
+      name: "keep_setting", description: "Keep a print setting that proved right for this person, so that every later print it fits gets it by itself. Only after a real print showed it, or when they "
+        + "ask for it: never from a website or a guess. Tell them in a sentence what you kept. It comes before what Bambuly picks, and they can turn it off on each print.",
+      inputSchema: kept.SettingIn.extend({ replace: NUMBER }),
+    }).server(async ({ replace, ...s }) => { const { id, says } = await kept.keepSetting(who, s, how, replace); return { kept: id, sets: says }; }),
+    toolDefinition({
+      name: "forget", description: "Delete a memory, note or setting of theirs, by its number, when they ask or when it is no longer true.", inputSchema: z.object({ number: z.number().int() }),
+    }).server(async ({ number }) => { if (!(await kept.forget(who, number))) throw new Error(`There is nothing with the number ${number}.`); return { forgotten: number }; }),
     toolDefinition({
       name: "past_chats", description: "Search what was said in this person's earlier chats, when they refer to one ('like last time').",
       inputSchema: z.object({ words: z.string().min(3).max(100).describe("one to four words") }),
-    }).server(({ words }) => search(person, chat, words)),
+    }).server(({ words }) => search(who.id, chat, words)),
   ];
 }

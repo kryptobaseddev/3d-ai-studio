@@ -9,10 +9,12 @@ import sys
 
 import pytest
 
+from studio3d.app.people import RIGHTS as ALL
 from studio3d.app.server import load_features
 from test_app import ME, ROOT, cookies, pytestmark, serving, site  # noqa: F401
 
 BEN = {"name": "Ben", "email": "ben@example.com"}
+RIGHTS = list(ALL[1:])
 SOLID = b"solid x\n" + b"".join(b"facet normal 0 0 0\nouter loop\nvertex %s\nvertex %s\nvertex %s\nendloop\nendfacet\n" % t for t in
                               ((b"0 0 0", b"0 20 0", b"20 0 0"), (b"0 0 0", b"20 0 0", b"0 0 20"), (b"0 0 0", b"0 0 20", b"0 20 0"), (b"20 0 0", b"0 20 0", b"0 0 20"))) + b"endsolid x\n"
 
@@ -26,9 +28,15 @@ def first(go):
     return cookies(go("/api/auth/sign-up/email", ME)[2])
 
 
+def has(*, admin=False, **may):
+    """What to send for a person who may do these. Everyone may share and connect agents unless a test says otherwise."""
+    may = {"share": True, "agents": True, **may}
+    return {"role": "admin" if admin else None, "extra": [k for k, on in may.items() if on]}
+
+
 def add(go, me, who=BEN, **may):
     """An admin adds someone, who then opens their link and chooses a password."""
-    r = ok(go("/api/auth/people/add", {**who, "admin": False, "prints": False, "chat": False, "credits": False, **may}, me))
+    r = ok(go("/api/auth/people/add", {**who, **has(**may)}, me))
     status, body, h = go("/api/auth/people/join", {"code": r["code"], "password": "battery staple"})
     assert status == 200 and not json.loads(body)["signIn"]
     return r["id"], cookies(h)
@@ -48,8 +56,8 @@ def test_sign_up_is_shut_until_an_admin_opens_it(site):
     assert status == 200 and site("/api/auth/people/list", cookie=ann_in)[0] == 403
     site("/api/auth/update-user", {"role": "admin", "credits": True, "home": "main"}, ann_in)
     listed = ok(site("/api/auth/people/list", cookie=me))
-    assert listed["signups"] and [(p["name"], p["first"], p["admin"], p["prints"], p["chat"], p["credits"]) for p in listed["people"]] == [
-        ("Ada", True, True, True, True, True), ("Ann", False, False, False, False, False)]
+    assert listed["signups"] and [(p["name"], p["first"], p["role"], p["may"]) for p in listed["people"]] == [
+        ("Ada", True, "admin", ["admin", *RIGHTS]), ("Ann", False, listed["start"], ["share", "agents"])]
     ok(site("/api/auth/people/signups", {"on": False}, me))
     assert site("/api/auth/sign-up/email", {**ann, "email": "eve@example.com"})[0] == 403
     for path in ("create-user", "set-role", "impersonate-user", "remove-user", "set-user-password", "list-users"):       # the plugin's own doors
@@ -140,14 +148,14 @@ def test_rights_are_given_and_taken_back(site):
             assert site(p, {}, ben)[0] == 403, p
     assert site("/api/printer/report?name=x", cookie=ben)[0] == 403
     assert site("/api/printer/camera.mjpg?name=x", cookie=ben)[0] == 403 and site("/api/chat", {}, ben)[0] == 403
-    ok(site("/api/auth/people/change", {"id": uid, "prints": True}, me))
+    ok(site("/api/auth/people/change", {"id": uid, **has(prints=True, filament=True, settings=True)}, me))
     for p in shut["prints"]:
         assert site(p, {}, ben)[0] == 400, p                                     # let in, then told what is missing
     for p in shut["admin"]:
         assert site(p, {}, ben)[0] == 403, p
-    for path in ("list", "add", "change", "link", "remove", "signups"):
-        assert site(f"/api/auth/people/{path}", None if path == "list" else {"id": uid, "admin": True, "on": True, **BEN}, ben)[0] == 403
-    ok(site("/api/auth/people/change", {"id": uid, "prints": False}, me))
+    for path in ("list", "add", "change", "link", "remove", "signups", "start", "role", "role-remove", "sign-out"):
+        assert site(f"/api/auth/people/{path}", None if path == "list" else {"id": uid, **has(admin=True), "on": True, "may": [], **BEN}, ben)[0] == 403
+    ok(site("/api/auth/people/change", {"id": uid, **has()}, me))
     assert site("/api/print/request", {}, ben)[0] == 403
 
 
@@ -189,11 +197,11 @@ def test_removing_someone_takes_only_their_things(site, tmp_path):
     folder = tmp_path / "out" / "_people" / uid
     assert folder.is_dir()
     myself = next(p["id"] for p in ok(site("/api/auth/people/list", cookie=me))["people"] if p["first"])
-    for what, body in (("remove", {}), ("change", {"admin": False}), ("change", {"blocked": True})):
+    for what, body in (("remove", {}), ("change", has()), ("change", {"blocked": True})):
         assert site(f"/api/auth/people/{what}", {"id": myself, **body}, me)[0] == 400
     # another admin can't take over or throw out the first one
-    ok(site("/api/auth/people/change", {"id": uid, "admin": True}, me))
-    for what, body in (("remove", {}), ("change", {"admin": False}), ("change", {"blocked": True}), ("link", {})):
+    ok(site("/api/auth/people/change", {"id": uid, **has(admin=True)}, me))
+    for what, body in (("remove", {}), ("change", has()), ("change", {"blocked": True}), ("link", {})):
         assert site(f"/api/auth/people/{what}", {"id": myself, **body}, ben)[0] in (400, 403)
     cat, cat_in = add(site, ben, {"name": "Cat", "email": "cat@example.com"})
     ok(site("/api/tools/make", {"tool": "spacer", "params": {}}, cat_in))
@@ -210,6 +218,7 @@ def older(tmp_path):
     db = sqlite3.connect(f"file:{tmp_path / 'cfg' / 'studio3d' / 'accounts.db'}?mode=rw", uri=True)
     db.execute("drop index user_home")
     db.execute("drop table app_settings")
+    db.execute("drop table app_roles")
     for c in ("home", "prints", "chat", "credits", "role", "banned", "banReason", "banExpires"):
         db.execute(f'alter table "user" drop column "{c}"')
     db.execute('alter table session drop column "impersonatedBy"')
@@ -231,7 +240,7 @@ def test_an_update_keeps_the_account_and_makes_it_the_admin(tmp_path, monkeypatc
     p.write_text(json.dumps(d))
     with serving(tmp_path) as go:
         who, = ok(go("/api/auth/people/list", cookie=me))["people"]              # still signed in
-        assert who["first"] and who["admin"]
+        assert who["first"] and who["role"] == "admin"
         assert any(t["name"] == "Old foot" and t["mine"] for t in ok(go("/api/tools", cookie=me))["tools"])
         assert go("/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, Authorization=f"Bearer {key}")[0] == 200
         assert go("/api/auth/sign-up/email", {**BEN, "password": "long enough"})[0] == 403
@@ -274,7 +283,7 @@ def test_nobody_becomes_admin_by_signing_up_with_the_admins_address(tmp_path, mo
         assert go("/api/auth/sign-up/email", {**ME, "email": "someone@example.com"})[0] == 200
 
 
-OPEN = """account/agent designs/use account/agent/allow account/agent/check account/agent/remove account/agent/rename add/look add/done add/open fins/place fins/try find/add find/fetch find/link find/temp/clear find/use job/edit jobs/delete jobs/hide
+OPEN = """designs/use account/agent/allow account/agent/check account/agent/remove account/agent/rename add/look add/done add/open fins/place fins/try find/add find/fetch find/link find/temp/clear find/use job/edit jobs/delete jobs/hide
     library/use prints/tune plates/start plates/paint plates/save plates/change plates/upload plates/ready plates/delete
     maker/* prepare report/delete report/look shelf/add shelf/copy shelf/delete shelf/edit shelf/keep shelf/mark shelf/share shelf/use print-settings print-settings/check print/refuse templates/bring templates/delete templates/edit templates/mark templates/save
     tools/make tools/piece tools/upload upload""".split()
@@ -290,3 +299,102 @@ def test_every_changing_route_is_open_on_purpose():
             if method != "GET" and path.removeprefix("/api/") not in OPEN and not any(p == path or p.endswith("*") and path.startswith(p[:-1]) for _, p in rules):
                 new.append(key)
     assert not new
+
+
+def person(go, me, uid):
+    return next(p for p in ok(go("/api/auth/people/list", cookie=me))["people"] if p["id"] == uid)
+
+
+def test_a_role_decides_for_everyone_who_has_it(site):
+    me = first(site)
+    listed = ok(site("/api/auth/people/list", cookie=me))
+    roles = {r["name"]: r for r in listed["roles"]}
+    assert {n: r["may"] for n, r in roles.items()} == {"Maker": [r for r in RIGHTS if r != "credits"], "Designer": ["share", "agents"], "Guest": []}
+    assert listed["start"] == roles["Designer"]["id"]
+    kid = ok(site("/api/auth/people/role", {"name": "Kid", "may": ["prints"]}, me))
+    uid, ben = add(site, me)
+    ok(site("/api/auth/people/change", {"id": uid, "role": kid["id"], "extra": ["prints", "chat"]}, me))
+    p = person(site, me, uid)
+    assert (p["role"], p["extra"], p["may"]) == (kid["id"], ["chat"], ["prints", "chat"])             # what the role has is no extra
+    assert site("/api/printer/control", {}, ben)[0] == 400
+    assert site("/api/printer/filament", {}, ben)[0] == 403 and site("/api/spools/add", {}, ben)[0] == 403 and site("/api/print-settings/save", {}, ben)[0] == 403
+    # changing the role changes what they may do, from the next click on
+    ok(site("/api/auth/people/role", {"id": kid["id"], "name": "Kid", "may": ["filament"]}, me))
+    assert site("/api/printer/control", {}, ben)[0] == 403 and site("/api/printer/filament", {}, ben)[0] == 400
+    assert person(site, me, uid)["may"] == ["filament", "chat"]
+    # one that is in use, or for new people, stays
+    assert site("/api/auth/people/role-remove", {"id": kid["id"]}, me)[0] == 400
+    assert site("/api/auth/people/role-remove", {"id": listed["start"]}, me)[0] == 400
+    for bad in ({"name": "kid", "may": []}, {"name": "Admin", "may": []}, {"name": "", "may": []}, {"name": "X", "may": ["admin"]}, {"id": "nope", "name": "X", "may": []}):
+        assert site("/api/auth/people/role", bad, me)[0] in (400, 404), bad
+    for bad in ("user", "can:chat", "admin,user", "nope", "constructor", "__proto__", f"{kid['id']},admin"):
+        assert site("/api/auth/people/change", {"id": uid, "role": bad}, me)[0] == 400, bad
+    ok(site("/api/auth/people/change", {"id": uid, "role": None, "extra": []}, me))
+    ok(site("/api/auth/people/role-remove", {"id": kid["id"]}, me))
+    assert person(site, me, uid)["may"] == []
+    ok(site("/api/auth/people/start", {"role": roles["Guest"]["id"]}, me))
+    ok(site("/api/auth/people/signups", {"on": True}, me))
+    ann = cookies(site("/api/auth/sign-up/email", {"name": "Ann", "email": "ann@example.com", "password": "long enough"})[2])
+    assert site("/api/account/agent", {"name": "x"}, ann)[0] == 403
+
+
+def test_sharing_and_agents_can_be_held_back(site):
+    me = first(site)
+    uid, ben = add(site, me)
+    t = ok(site("/api/templates/save", {"tool": "spacer", "name": "Foot", "params": {}}, ben))["id"]
+    ok(site("/api/shelf/share", {"id": t, "on": True}, ben))
+    _, use_his = agent(site, ben)
+    assert use_his("overview")["isError"] is False
+    ok(site("/api/auth/people/change", {"id": uid, "extra": []}, me))
+    assert use_his("overview") == 401 and site("/api/account/agent", {"name": "x"}, ben)[0] == 403
+    ok(site("/api/shelf/share", {"id": t, "on": False}, ben))                      # taking back is always theirs
+    assert site("/api/shelf/share", {"id": t, "on": True}, ben)[0] in (400, 403)
+    ok(site("/api/auth/people/change", {"id": uid, "extra": ["agents"]}, me))
+    assert use_his("overview")["isError"] is False
+
+
+def test_an_admin_sees_and_ends_sign_ins(site):
+    me = first(site)
+    uid, ben = add(site, me)
+    again = cookies(site("/api/auth/sign-in/email", {**BEN, "password": "battery staple"})[2])
+    got = ok(site(f"/api/auth/people/logins?id={uid}", cookie=me))
+    assert len(got) == 2 and set(got[0]) == {"id", "on", "made", "seen"}
+    assert site(f"/api/auth/people/logins?id={uid}", cookie=ben)[0] == 403
+    ok(site("/api/auth/people/sign-out", {"id": uid, "login": got[0]["id"]}, me))
+    assert sorted(site("/api/jobs", cookie=c)[0] for c in (ben, again)) == [200, 401]
+    mine = next(p["id"] for p in ok(site("/api/auth/people/list", cookie=me))["people"] if p["first"])
+    ok(site("/api/auth/people/sign-out", {"id": uid, "login": ok(site(f"/api/auth/people/logins?id={mine}", cookie=me))[0]["id"]}, me))
+    assert site("/api/jobs", cookie=me)[0] == 200                                  # someone else's login under this name does nothing
+    ok(site("/api/auth/people/sign-out", {"id": uid}, me))
+    assert ok(site(f"/api/auth/people/logins?id={uid}", cookie=me)) == []
+    _, cat = add(site, me, {"name": "Cat", "email": "cat@example.com"}, admin=True)
+    assert site("/api/auth/people/sign-out", {"id": mine}, cat)[0] == 403
+
+
+def test_the_update_and_going_back_keep_what_people_may_do(tmp_path):
+    path = tmp_path / "cfg" / "studio3d" / "accounts.db"
+
+    def columns(change=None):
+        with contextlib.closing(sqlite3.connect(path)) as db, db:
+            for q in change or ():
+                db.execute(*q)
+            return {r[0]: r[1:] for r in db.execute('select name, role, prints, chat, credits from "user"')}
+    with serving(tmp_path) as go:
+        me = first(go)
+        ben, _ = add(go, me)
+        cat, _ = add(go, me, {"name": "Cat", "email": "cat@example.com"})
+    # as the version before left them
+    columns([("drop table app_roles",), ("delete from app_settings where name = 'start'",), ("""update "user" set role = 'user', prints = 0, chat = 0, credits = 0 where role != 'admin'""",),
+             ("""update "user" set prints = 1, chat = 1 where name = 'Ben'""",)])
+    with serving(tmp_path) as go:
+        listed = ok(go("/api/auth/people/list", cookie=me))
+        named = {r["id"]: r["name"] for r in listed["roles"]}
+        assert [(p["name"], named.get(p["role"], p["role"]), p["extra"]) for p in listed["people"]] == [("Ada", "admin", []), ("Ben", "Maker", []), ("Cat", "Designer", [])]
+        ok(go("/api/auth/people/change", {"id": cat, "role": None, "extra": ["filament", "credits"]}, me))
+    now = columns()
+    assert now["Ben"][1:] == (1, 1, 0) and now["Cat"][1:] == (0, 0, 1)            # what an older version reads
+    # there, an admin takes Claude from Ben
+    columns([("""update "user" set chat = 0 where name = 'Ben'""",)])
+    with serving(tmp_path) as go:
+        assert person(go, me, ben)["may"] == ["prints", "filament", "settings", "share", "agents"]
+        assert person(go, me, cat)["may"] == ["filament", "credits"]

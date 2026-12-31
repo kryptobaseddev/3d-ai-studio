@@ -19,9 +19,10 @@ use std::{
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+use studio3d_ready::colors::far;
 use studio3d_spools::{
     Ctx, Fail, Res, journal, keep, no,
-    py::{int, or_text, repr, text, truthy},
+    py::{int, or_text, text, truthy},
 };
 
 const TTL: f64 = 30.0 * 60.0;
@@ -284,27 +285,6 @@ fn choose(s: &Value, material: &Value, want: &Value) -> Res {
         ));
     }
     Ok(f.clone())
-}
-
-fn channels(c: &Value) -> Res<[f64; 3]> {
-    let s = or_text(c);
-    let h = s.trim();
-    let h = h.strip_prefix('#').unwrap_or(h);
-    if !matches!(h.len(), 6 | 8) || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return no(format!("{} is not a color like #1b2a4a", repr(c)));
-    }
-    Ok([0, 2, 4].map(|i| f64::from(u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0))))
-}
-
-/// How different two colors look, 0 to about 765.
-fn far(a: &Value, b: &Value) -> Res<f64> {
-    if !truthy(a) || !truthy(b) {
-        return Ok(765.0);
-    }
-    let ([r, g, x], [s, h, y]) = (channels(a)?, channels(b)?);
-    let m = (r + s) / 2.0;
-    let square = |n: f64| n * n;
-    Ok(((2.0 + m / 256.0) * square(r - s) + 4.0 * square(g - h) + (2.0 + (255.0 - m) / 256.0) * square(x - y)).sqrt())
 }
 
 /// A loaded slot for each color of a print: the one asked for, or else the nearest color of the same material. Never one

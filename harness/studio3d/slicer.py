@@ -15,6 +15,7 @@ target — open-source, scriptable headless CLI, reads the Bambu format).
 from __future__ import annotations
 
 import json
+import math
 import os
 import platform
 import re
@@ -24,6 +25,7 @@ import tempfile
 import zipfile
 
 from . import helper
+from .rust import either
 
 _DENSITY = {"PLA": 1.24, "PETG": 1.27, "ABS": 1.04, "ASA": 1.07, "TPU": 1.21,
             "NYLON": 1.14, "RESIN": 1.10}
@@ -185,6 +187,7 @@ def _bbs_profiles(slicer: dict) -> dict:
 # Slice
 # ======================================================================
 
+@either
 def _parse_gcode_text(text: str, material: str) -> dict:
     """Parse print time + filament grams from slicer g-code headers. Handles Bambu/Orca
     (`; total filament weight [g] :`, `; total filament length [mm] :`, `; model printing
@@ -202,7 +205,7 @@ def _parse_gcode_text(text: str, material: str) -> dict:
     if "filament_g" not in out:
         m = re.search(r"(?:total filament length \[mm\]|filament used \[mm\])\s*[:=]\s*([\d., ]+)", text)
         if m:
-            vol_mm3 = total(m) * 3.14159 * (1.75 / 2) ** 2
+            vol_mm3 = total(m) * math.pi * (1.75 / 2) ** 2
             out["filament_g"] = round(vol_mm3 / 1000.0 * _DENSITY.get(material.upper(), 1.24), 2)
     # print time
     for pat in (r"estimated printing time \(normal mode\)\s*=\s*(.+)",

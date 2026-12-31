@@ -18,9 +18,11 @@ from .. import journal
 
 MAIN = "main"
 NOBODY = "nobody"                    # a private call that touches nobody's things. It gets a desk with no folder at all
-RIGHTS = ("admin", "prints", "chat", "credits")
+RIGHTS = ("admin", "prints", "filament", "settings", "share", "agents", "chat", "credits")
 _HOME = re.compile(r"[A-Za-z0-9]{8,64}")
 NO = {"admin": "only an admin can do that", "prints": "an admin hasn't given you the printers yet",
+      "filament": "an admin hasn't let you change filament yet", "settings": "an admin hasn't let you change saved print settings yet",
+      "share": "an admin hasn't let you share with others yet", "agents": "an admin hasn't let you connect agents yet",
       "chat": "an admin hasn't given you the chat yet", "credits": "an admin hasn't let you spend Meshy credits yet"}
 
 # who this call is for: the account's id and the name others see. None on the command line, which acts for the first account

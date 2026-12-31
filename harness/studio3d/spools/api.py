@@ -6,6 +6,7 @@ import os
 import zipfile
 from xml.etree import ElementTree
 
+from ..rust import either
 from . import catalog, store, tags, track
 
 
@@ -28,6 +29,7 @@ def sync_all() -> dict:
     return {"refreshed": done, "problems": problems}
 
 
+@either
 def usage_in_file(path: str, plate: int = 1) -> list[dict]:
     """Filament a sliced .gcode.3mf will use: [{filament, material, color, grams}], from the slicer's own numbers."""
     with zipfile.ZipFile(path) as z:
