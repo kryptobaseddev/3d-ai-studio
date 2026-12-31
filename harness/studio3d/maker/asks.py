@@ -15,6 +15,7 @@ import threading
 import time
 
 from .. import keep, notices
+from ..rust import either
 
 TTL = 30 * 60
 _lock = threading.Lock()
@@ -59,6 +60,7 @@ def _all(root: str) -> list[dict]:
     return out
 
 
+@either
 def pending(root: str) -> list[dict]:
     with _lock:
         return [{k: a[k] for k in ("id", "chat", "text", "cost", "made")}
@@ -67,6 +69,17 @@ def pending(root: str) -> list[dict]:
 
 def raise_or_use(root: str, chat: str, text: str, what: str, cost: str | None = None, once: bool = True) -> dict:
     """Return the matching yes (using it up if `once`), or raise NeedsYes with the open question."""
+    r = _claim(root, chat, text, what, cost, once)
+    if "yes" in r:
+        return r["yes"]
+    if r["new"]:
+        notices.asks({"root": root, "ask": r["ask"]["id"]}, chat=chat, ask=r["ask"]["id"], paid=bool(cost))
+    raise NeedsYes(r["ask"])
+
+
+@either
+def _claim(root: str, chat: str, text: str, what: str, cost: str | None, once: bool) -> dict:
+    """-> {yes}, or the open question as {ask, new}"""
     with _lock:
         mine = [a for a in _all(root) if a["chat"] == chat and a["what"] == what]
         for a in mine:
@@ -74,16 +87,15 @@ def raise_or_use(root: str, chat: str, text: str, what: str, cost: str | None = 
                 if once:
                     a["state"] = "used"
                     _write(root, a)
-                return a
-        a = next((a for a in mine if a["state"] == "waiting"), None)
-        if not a:
-            a = {"id": secrets.token_hex(8), "chat": chat, "text": text, "cost": cost, "what": what,
-                 "made": time.time(), "state": "waiting"}
-            _write(root, a)
-            notices.asks({"root": root, "ask": a["id"]}, chat=chat, ask=a["id"], paid=bool(cost))
-        raise NeedsYes(a)
+                return {"yes": a}
+        if a := next((a for a in mine if a["state"] == "waiting"), None):
+            return {"ask": a, "new": False}
+        a = {"id": secrets.token_hex(8), "chat": chat, "text": text, "cost": cost, "what": what, "made": time.time(), "state": "waiting"}
+        _write(root, a)
+        return {"ask": a, "new": True}
 
 
+@either
 def state(root: str, aid: str) -> str:
     try:
         with open(_path(root, aid), encoding="utf-8") as f:
@@ -92,6 +104,7 @@ def state(root: str, aid: str) -> str:
         return "expired"
 
 
+@either
 def answer(root: str, aid: str, yes: bool, only_waiting: bool = True) -> dict:
     """Called only by the page's button (and to withdraw a question when a chat stops)."""
     with _lock:

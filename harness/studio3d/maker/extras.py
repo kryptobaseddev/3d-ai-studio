@@ -16,6 +16,7 @@ import threading
 import uuid
 
 from .. import helper
+from ..rust import either
 from . import keys
 
 MESHY_URL = "https://mcp.meshy.ai/mcp"
@@ -126,28 +127,54 @@ class _Link:
 _links = {"meshy": _Link("meshy"), "blender": _Link("blender")}
 
 
-def close() -> None:
+@either
+def _hang_up() -> None:
     for link in _links.values():
         if link.client:
             asyncio.run_coroutine_threadsafe(link._close(), link.loop()).result(15)
 
 
-def _run(service: str, fn, again: bool = True):
+def close() -> None:
+    _hang_up()
+
+
+@either
+def _talk(service: str, command: list[str] | None, tool: str | None, args: dict | None, again: bool, wait: bool = True) -> dict:
+    """The tools of a service, or what one of them says, as MCP has it. ``again``: calling it a second time is harmless.
+    Without ``wait``, {busy} when somebody else is talking. `command` is only for Rust, which can't ask keys for it."""
+    once = str(uuid.uuid4())
+
+    async def go(on):
+        if tool is None:
+            return {"tools": [{"name": t.name, "description": t.description, "inputSchema": t.input_schema} for t in on.tools]}
+        t = next((t for t in on.tools if t.name == tool), None)
+        more = {"request_id": once} if t and "request_id" in (t.input_schema.get("properties") or {}) else {}
+        r = await on.client.call_tool(tool, {**more, **args})        # Meshy never charges twice for the same request_id
+        return {"content": [b.model_dump(by_alias=True, mode="json") for b in r.content], "isError": r.is_error}
+    link = _links[service]
+    if not link.turn.acquire(blocking=wait):
+        return {"busy": True}
+    try:
+        return link.run(go, again)
+    except Exception as e:
+        while isinstance(e, BaseExceptionGroup):
+            e = e.exceptions[0]
+        raise RuntimeError(str(e) or type(e).__name__) from None
+    finally:
+        link.turn.release()
+
+
+def _run(service: str, tool: str | None = None, args: dict | None = None, again: bool = True) -> dict:
     if service not in FREE:
         raise ValueError("choose meshy or blender")
     s = keys.status()[service]
     if not s["connected"]:
         raise RuntimeError(f"{service.title()} isn't connected. It needs {s['needs']}. The person turns it on in settings.")
-    link = _links[service]
     try:
-        with link.turn:
-            return link.run(fn, again)
-    except Exception as e:
-        while isinstance(e, BaseExceptionGroup):
-            e = e.exceptions[0]
-        msg = str(e) or type(e).__name__
+        return _talk(service, keys.blender_command() if service == "blender" else None, tool, args, again)
+    except RuntimeError as e:
         key = keys.get("meshy")
-        raise RuntimeError(f"{service.title()} didn't answer: {msg.replace(key, '[key]') if key else msg}"[:600]) from None
+        raise RuntimeError(f"{service.title()} didn't answer: {str(e).replace(key, '[key]') if key else e}"[:600]) from None
 
 
 def blender_app() -> str | None:
@@ -208,49 +235,36 @@ def test_blender() -> dict:
             return {"ok": False, "text": "Blender isn't installed on the computer running this app"}
         return {"ok": False, "text": "Blender is closed. Open it and it connects by itself" if here else
                 f"Blender isn't answering on {host}. Open it there and press Connect to MCP server in the add-on"}
-    link = _links["blender"]
-    if not link.turn.acquire(blocking=False):
-        return {"ok": True, "text": "Connected, working now"}
     try:
-        async def go(on):
-            return await on.client.call_tool("get_addon_status", {})
-        said = "".join(b.text for b in link.run(go, limit=90).content if b.type == "text")
+        r = _talk("blender", keys.blender_command(), "get_addon_status", {}, True, False)
+        if r.get("busy"):
+            return {"ok": True, "text": "Connected, working now"}
+        said = "".join(b["text"] for b in r["content"] if b["type"] == "text")
         info = json.JSONDecoder().raw_decode(said)[0]
         v = info.get("blender_version")
         v = ".".join(map(str, v)) if isinstance(v, list) else v
         return {"ok": True, "text": f"Connected, Blender {v}" if v else "Connected"}
     except Exception:
         return {"ok": False, "text": "Something is listening, but the Blender add-on didn't answer. Restart Blender"}
-    finally:
-        link.turn.release()
 
 
 def list_tools(service: str) -> list[dict]:
-    async def go(on):
-        return on.tools
-    return [{"name": t.name, "about": (t.description or "")[:700], "inputs": t.input_schema,
-             "costs": None if t.name in FREE[service] else f"{COST[t.name]} Meshy credits"}
-            for t in _run(service, go) if allowed(service, t.name)]
+    return [{"name": t["name"], "about": (t.get("description") or "")[:700], "inputs": t["inputSchema"],
+             "costs": None if t["name"] in FREE[service] else f"{COST[t['name']]} Meshy credits"}
+            for t in _run(service)["tools"] if allowed(service, t["name"])]
 
 
 def call(service: str, tool: str, args: dict) -> list[dict]:
     """Returns Claude content blocks."""
     if service not in FREE or not allowed(service, tool):
         raise ValueError(f"{tool} isn't available here")
-
-    async def go(on):
-        t = next((t for t in on.tools if t.name == tool), None)
-        if t and "request_id" in (t.input_schema.get("properties") or {}):
-            args.setdefault("request_id", once)                      # Meshy never charges twice for the same one
-        return await on.client.call_tool(tool, args)
-    args, once = dict(args), str(uuid.uuid4())
-    r = _run(service, go, again=tool in FREE["meshy"])
+    r = _run(service, tool, args, again=tool in FREE["meshy"])
     out = []
-    for b in r.content:
-        if b.type == "text":
-            out.append({"type": "text", "text": b.text[:20_000]})
-        elif b.type == "image":
-            out.append({"type": "image", "source": {"type": "base64", "media_type": b.mime_type, "data": b.data}})
-    if r.is_error:
+    for b in r.get("content") or []:
+        if b["type"] == "text":
+            out.append({"type": "text", "text": b["text"][:20_000]})
+        elif b["type"] == "image":
+            out.append({"type": "image", "source": {"type": "base64", "media_type": b["mimeType"], "data": b["data"]}})
+    if r.get("isError"):
         raise RuntimeError(" ".join(b["text"] for b in out if b["type"] == "text")[:1500] or f"{tool} failed")
     return out or [{"type": "text", "text": "done"}]

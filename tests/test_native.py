@@ -93,6 +93,7 @@ def test_colour_file_text_is_the_same(monkeypatch, model):
 @pytest.mark.parametrize("tool", ["bolt", "tray", "space_sword", "chain"])
 def test_tool_pictures_are_the_same(monkeypatch, tmp_path, tool):
     from PIL import Image
+    monkeypatch.setenv("STUDIO3D_RUST", "0")          # only the drawing; tests/test_files_match.py compares the whole file
     folder = tmp_path
 
     def draw():

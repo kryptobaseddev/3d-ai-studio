@@ -25,7 +25,7 @@ import manifold3d as m3
 import numpy as np
 import trimesh
 
-from .. import helper
+from .. import helper, native, opened, rust
 
 
 @dataclass
@@ -85,6 +85,24 @@ def _runs(mask: np.ndarray):
 ENGINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "support-fins.mjs")
 
 
+NAMES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "fin_settings.json")
+
+
+def _rust(name: str, mesh, *more):
+    """What rust/shape/src/fins.rs says, as (answer,), or None when this file has to do it."""
+    if not (rust.on() and native.has(name)):
+        return None
+    return (getattr(native.module(), name)(native.points(mesh.vertices), native.faces(mesh.faces), *more),)
+
+
+def _mesh(made) -> trimesh.Trimesh:
+    return trimesh.Trimesh(np.array(made[0], float), np.array(made[1], np.int64), process=False)
+
+
+def _at() -> tuple:
+    return shutil.which("node"), ENGINE, NAMES
+
+
 def gap_for(layer: float, material: str) -> str:
     """The gap a fin leaves under the part: two layers for PETG, which welds to a closer support, one for the rest."""
     return f"{min(0.6, max(0.2, layer * (2 if material.upper().startswith('PETG') else 1))):g}"
@@ -139,6 +157,8 @@ def draw(part: str, lines: list, layer: float, material: str, choices: dict | No
         return []
     if not shutil.which("node"):
         raise ValueError("placing fins by hand needs Node on the computer that runs this app")
+    if rust.on() and native.has("fins_draw"):
+        return json.loads(native.module().fins_draw(os.path.abspath(part), [tuple(map(tuple, x)) for x in lines], layer, material, json.dumps(choices or {}), _at()))
     o = {"layerHeight": layer, "gap": float(c["fin_gap"]), "tines": c.get("fin_teeth") != "0", "bottomAnchors": c.get("fin_foot_lines") == "1",
          "tineDensity": float(c.get("fin_grip", "0").rstrip("%")) / 100, "plateOnly": c.get("fin_plate_only") == "1"}
     for key, name in (("fin_side_gap", "sideClearance"), ("fin_foot_gap", "bottomGap")):
@@ -156,7 +176,7 @@ def draw(part: str, lines: list, layer: float, material: str, choices: dict | No
 
 def _under(part: str, lines: list) -> np.ndarray:
     """Which lines have both ends on an underside. The engine doesn't ask, and would draw a loose wall beside the part."""
-    mesh = trimesh.load(part, force="mesh")
+    mesh = opened.read(part)
     down = np.flatnonzero((mesh.face_normals[:, 2] < -0.05) & (mesh.triangles_center[:, 2] > 0.05))
     if not len(down):
         return np.zeros(len(lines), bool)
@@ -183,6 +203,14 @@ def best_fins(mesh: trimesh.Trimesh, layer: float = 0.2, material: str = "PLA", 
         return r
     if abs(float(mesh.bounds[0][2])) > 0.01:
         raise ValueError("put the model on the bed (z = 0) before adding fins")
+    try:
+        got = _rust("fins_best", mesh, layer, material, json.dumps(choices), _at())
+    except RuntimeError:                            # the engine stopped or took too long
+        return add_fins(mesh, spec)
+    if got:
+        facts, part, walls = got[0]
+        part, walls = _mesh(part) if part else mesh, _mesh(walls) if walls else None
+        return {"mesh": part if walls is None else trimesh.util.concatenate([part, walls]), "part": part, "walls": walls, **json.loads(facts)}
     if "fin_threshold" in choices:
         spec.limit_deg = max(spec.limit_deg, 90 - float(choices["fin_threshold"]))
     best, whole = None, None
@@ -252,6 +280,8 @@ def _stepped(mesh, src: str, out: str, layer: float, material: str, mode: str, c
 
 def joined(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
     """Bodies that touch or overlap made into one, so that a letter standing on a plate isn't taken for an overhang."""
+    if got := _rust("joined", mesh):
+        return _mesh(got[0]) if got[0] else mesh
     if mesh.body_count < 2:
         return mesh
     try:
@@ -266,6 +296,8 @@ def joined(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
 
 def _lighter(mesh: trimesh.Trimesh, many: int = 100_000) -> trimesh.Trimesh:
     """A copy with fewer triangles for the engine to look at, at most a quarter of the fin gap away from the real shape."""
+    if many == 100_000 and (got := _rust("lighter", mesh)):
+        return _mesh(got[0]) if got[0] else mesh
     if len(mesh.faces) <= many:
         return mesh
     try:
@@ -292,7 +324,8 @@ def _held(mesh, s: FinSpec, fins) -> tuple[float, float]:
 
 def overhang(mesh: trimesh.Trimesh) -> float:
     """How much of the part hangs too flat over the air to print, in mm²."""
-    return _held(mesh, FinSpec(), None)[0]
+    got = _rust("overhang", mesh)
+    return got[0] if got else _held(mesh, FinSpec(), None)[0]
 
 
 def add_fins(mesh: trimesh.Trimesh, spec: FinSpec | None = None) -> dict:

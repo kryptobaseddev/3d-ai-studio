@@ -405,7 +405,7 @@ pub fn bring_in(path: &Path, inside: Option<&str>, uploads: &Path) -> Res<String
 }
 
 /// A safe file name out of whatever a site or zip called it.
-fn clean(name: &str) -> String {
+pub fn clean(name: &str) -> String {
     static ODD: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"[^\p{L}\p{N}_ .()+-]").ok());
     let (stem, ext) = split(name.rsplit(['/', '\\']).next().unwrap_or(""));
     let stem = ODD

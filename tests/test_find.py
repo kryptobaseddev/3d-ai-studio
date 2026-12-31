@@ -360,6 +360,7 @@ def internet(monkeypatch):
         asked.append(url)
         yield pages[url]
     monkeypatch.setattr(link, "_get", get)
+    monkeypatch.setenv("STUDIO3D_RUST", "0")                    # the Rust version has the same tests in rust/find/src/link.rs
     pages["asked"] = asked
     return pages
 

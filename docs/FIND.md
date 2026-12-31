@@ -33,7 +33,7 @@ Opening a result gives two steps: open the page and download, then choose the fi
 
 ## A file's own address
 
-`link.py` (Python only) fetches an STL, 3MF, OBJ, PLY, GLB or zip from any https address, up to 200 MB; GitHub's file pages work. The app
+`link.py` (Rust: `rust/find/src/link.rs`, tested by `cargo test -p studio3d-find`) fetches an STL, 3MF, OBJ, PLY, GLB or zip from any https address, up to 200 MB; GitHub's file pages work. The app
 sits in a home network, so names that lead to a private address are refused and each redirect is checked again. It connects
 directly, so a server that reaches the internet only through a proxy can't use it.
 

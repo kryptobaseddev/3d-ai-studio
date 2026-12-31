@@ -630,7 +630,8 @@ def test_a_linked_zip_asks_which_model(world, monkeypatch):
     with zipfile.ZipFile(z, "w") as f:
         for n in ("a.stl", "b.stl"):
             f.writestr(n, trimesh.creation.box((10, 10, 10)).export(file_type="stl"))
-    from studio3d.find import inbox, link
+    from studio3d.find import api, inbox, link
+    monkeypatch.setattr(api, "grab", api.grab.python)                       # Rust fetches by itself; its own tests are in rust/find/src/link.rs
     monkeypatch.setattr(link, "fetch", lambda address, folder: inbox.put("set.zip", z.getvalue(), folder))
     chat = new(world)
     said = json.loads(use(world, chat, "get_model", link="https://example.com/set.zip")[-1]["content"][0]["text"])

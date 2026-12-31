@@ -77,6 +77,19 @@ pub fn ask(
     Ok((status, got))
 }
 
+/// The whole answer, to be read as it comes in. For services whose answer is a stream.
+pub fn post(url: &str, heads: &[(&str, &str)], body: &Value, seconds: u64) -> Result<Response<Body>, Lost> {
+    let mut r = Request::builder()
+        .method("POST")
+        .uri(url)
+        .header("Content-Type", "application/json");
+    for (k, v) in heads {
+        r = r.header(*k, *v);
+    }
+    let r = r.body(body.to_string()).map_err(|_| Lost::Away("bad address".into()))?;
+    Ok(agent(seconds, 0).run(r)?)
+}
+
 pub fn json(body: &[u8]) -> Result<Value, Lost> {
     serde_json::from_slice(body).map_err(|_| Lost::Garbled)
 }

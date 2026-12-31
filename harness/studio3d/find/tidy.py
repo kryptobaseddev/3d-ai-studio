@@ -14,6 +14,7 @@ import time
 
 from ..easy.pipeline import EXTS
 from ..profiles import config_dir
+from ..rust import either
 
 DAY = 86400
 BESIDE = (".as-is", ".origin")                             # kept next to a model, under its name
@@ -42,6 +43,7 @@ def _old(e: os.DirEntry, than: float) -> bool:
         return False
 
 
+@either
 def _waiting(out: str, than: float) -> list[str]:
     here = [e for e in _files(os.path.join(out, "_find", "added"))]
     here += [e for e in _files(os.path.join(out, "_maker", "_attached")) if e.name.lower().endswith((*EXTS, ".zip"))]
@@ -49,6 +51,7 @@ def _waiting(out: str, than: float) -> list[str]:
     return [e.path for e in here if _old(e, than)]
 
 
+@either
 def _unused(out: str, than: float) -> list[str]:
     """Models no print, plate, design or chat mentions. Reads every note the app keeps, so a new kind of note counts too."""
     files = _files(os.path.join(out, "_uploads"))
@@ -65,7 +68,7 @@ def _unused(out: str, than: float) -> list[str]:
                         text = f.read()
                 except FileNotFoundError:
                     continue
-                for name in [k for k in left if k in text or json.dumps(k)[1:-1] in text]:
+                for name in [k for k in left if k in text or json.dumps(k)[1:-1] in text or json.dumps(k, ensure_ascii=False)[1:-1] in text]:
                     del left[name]
     gone = []
     for name, path in left.items():

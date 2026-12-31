@@ -266,6 +266,21 @@ impl Photo {
         }
     }
 
+    /// Without its opacity.
+    pub fn png(&self) -> Said<Vec<u8>> {
+        let rgb: Vec<u8> = self.dots.iter().flat_map(|d| [d[0], d[1], d[2]]).collect();
+        let mut out = vec![];
+        image::ImageEncoder::write_image(
+            image::codecs::png::PngEncoder::new(&mut out),
+            &rgb,
+            self.wide as u32,
+            self.high as u32,
+            image::ExtendedColorType::Rgb8,
+        )
+        .map_err(|e| format!("the picture could not be saved ({e})"))?;
+        Ok(out)
+    }
+
     pub fn jpeg(&self, quality: u8) -> Said<Vec<u8>> {
         let rgb: Vec<u8> = self.dots.iter().flat_map(|d| [d[0], d[1], d[2]]).collect();
         let mut out = vec![];

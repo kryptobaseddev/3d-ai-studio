@@ -69,7 +69,7 @@ class Param:
             if not math.isfinite(x) or isinstance(v, bool):
                 raise bad("give a number")
             if (self.min is not None and x < self.min) or (self.max is not None and x > self.max):
-                raise bad(f"must be from {self.min:g} to {self.max:g}{' ' + self.unit if self.unit else ''}")
+                raise bad(f"must be from {self.min:g} to {S.plain(self.max)}{' ' + self.unit if self.unit else ''}")
             return int(round(x)) if self.type == "integer" else x
         if self.type == "bool":
             if isinstance(v, str):
@@ -240,6 +240,14 @@ def made_with(tool_id: str, params: dict | None) -> Tool:
 
 def read_params(t: Tool, given: dict | None) -> dict:
     given = dict(given or {})
+    if rust.on() and native.has("read_params"):
+        try:
+            asked = json.dumps(given, allow_nan=False)
+        except (TypeError, ValueError):            # nothing a page or an agent can send
+            asked = None
+        got = asked and native.ask("read_params", t.name, json.dumps([p.__dict__ for p in t.params]), asked)
+        if got:
+            return json.loads(got)
     known = {p.name for p in t.params}
     extra = sorted(set(given) - known)
     if extra:
@@ -303,8 +311,12 @@ def _changes(t: Tool) -> bool:
     return t.id != "split_colors" and any(q.type == "model" and q.name == "model" for q in t.params)
 
 
-def lay_out(parts: list, gap: float = 6.0, together: bool = False) -> None:
+def lay_out(parts: list, together: bool = False, gap: float = 6.0) -> None:
     """Drop every piece onto the plate and set them side by side in rows, or move them all ``together`` to the middle."""
+    if rust.on() and native.has("lay_out") and (moves := native.ask("lay_out", [(x.piece, x.solid.bounding_box()) for x in parts], together)):
+        for x, to in zip(parts, moves):
+            x.solid, x.moved = x.solid.translate(to), tuple(to)
+        return
     groups: dict[str, list] = {}
     for x in parts:
         groups.setdefault("" if together else x.piece, []).append(x)

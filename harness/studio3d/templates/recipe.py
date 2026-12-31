@@ -15,7 +15,7 @@ import os
 import re
 import time
 
-from .. import native
+from .. import native, rust
 from ..tools import shapes as S
 from ..tools.shapes import M, ext, join
 
@@ -353,6 +353,13 @@ def _uses(x, ops: set) -> set:
 def by_triangles(recipe: dict, values: dict):
     """The older engine: everything as triangles from the start."""
     from ..tools.core import Build, Part
+    if rust.on() and native.has("recipe_older"):
+        try:
+            got = native.ask("recipe_older", json.dumps(recipe), json.dumps(values), os.path.dirname(S.font_file("bold")))
+        except ValueError as e:
+            raise RecipeError(str(e)) from None
+        if got:
+            return Build([Part(n, S.solid_from(v, f) if len(f) else M(), c, p) for n, c, p, v, f in got[0]], *got[1:])
     if not isinstance(recipe, dict) or set(recipe) - {"parts", "notes", "warnings", "checks", "sums"}:
         raise RecipeError("a recipe holds only parts, sums, checks, notes and warnings")
     names = {k: (v if v is not None else "") for k, v in values.items()}

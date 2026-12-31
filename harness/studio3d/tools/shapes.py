@@ -19,6 +19,10 @@ SEG = 96
 
 # ---------------------------------------------------------------- small utilities
 
+def plain(v: float) -> str:
+    return f"{v:g}" if abs(v) < 1e6 else f"{v:.0f}"
+
+
 def numbers(v, label="Sizes", lo=None, hi=None, most=60) -> list[float]:
     text_ = ",".join(str(x) for x in v) if isinstance(v, (list, tuple)) else str(v or "")
     raw = [x for x in re.split(r"[,;\s]+", text_) if x]
@@ -29,7 +33,7 @@ def numbers(v, label="Sizes", lo=None, hi=None, most=60) -> list[float]:
     if len(out) > most:
         raise ValueError(f"{label}: use at most {most} numbers")
     if any(not math.isfinite(x) or (lo is not None and x < lo) or (hi is not None and x > hi) for x in out):
-        raise ValueError(f"{label}: each number must be from {lo:g} to {hi:g}")
+        raise ValueError(f"{label}: each number must be from {lo:g} to {plain(hi)}")
     return out
 
 

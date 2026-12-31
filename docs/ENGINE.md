@@ -6,6 +6,7 @@ Axiom chose it on 2026-12-30, with the recipe format in `harness/studio3d/templa
 
 - **In the app.** `harness/native` holds it, so `bin/build-native` and the Docker image bring it along. `templates/recipe.py` asks it first. What it
   can't make, and everything where the Rust part is missing, goes to the older triangle engine, `recipe.by_triangles`. The log says why.
+  That one has a Rust twin, `rust/tools/src/older.rs`: change both (`tests/test_older_match.py`).
 - **STEP.** A design made here also gets `model.step`, with every part in its place on the plate. It is for other CAD programs: Bambu Studio
   02.09.02.62 refuses STEP on its command line (error -6). Slicing keeps using 3MF or STL.
 - **Kernel.** [springrep](https://crates.io/crates/springrep) 2.6.1, MIT or Apache-2.0, pinned. It is young (first release 2026-11-18), so all calls to

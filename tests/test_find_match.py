@@ -1,16 +1,20 @@
 """Finding models in Rust (rust/find) must answer exactly as the Python version does, and leave the same files."""
+import io
 import json
 import os
 import random
+import re
 import string
 import threading
+import time
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
 from studio3d import rust
-from studio3d.find import api, inbox, licences, sites, thingiverse
+from studio3d.find import api, inbox, licences, link, sites, thingiverse, tidy
+from studio3d.maker import incoming
 
 pytestmark = pytest.mark.skipif(not rust.on(), reason="the Rust part is not built")
 SEEDS = int(os.environ.get("FIND_SEEDS", "12"))
@@ -190,3 +194,109 @@ def test_thingiverse(seed, both, site):
         both(api.connect, r.choice(["", "tok 2", "tok-é", "t" + r.choice(string.ascii_letters)]))
     assert tree(place["python"].uploads) == tree(place["rust"].uploads) and tree(place["python"].notes).keys() == tree(place["rust"].notes).keys()
     assert {(t, a) for _, t, a in site.asked if t} <= {(f"Bearer {t}", "studio3d") for t in ["tok", *("t" + c for c in string.ascii_letters)]}
+
+
+# ---- addresses, chat files and clearing out
+
+@pytest.mark.parametrize("seed", range(SEEDS))
+def test_addresses(seed, both):
+    r = random.Random(seed)
+    nets = ["10.0.0.0", "100.64.0.0", "100.127.255.255", "100.128.0.0", "169.254.1.1", "172.15.255.255", "172.16.0.0", "172.32.0.0", "192.0.0.9", "192.0.0.10", "192.0.0.11", "192.0.1.0", "192.0.2.1", "192.168.0.1",
+            "198.17.255.255", "198.18.0.0", "198.20.0.0", "198.51.100.1", "203.0.113.9", "203.0.114.0", "223.255.255.255", "224.0.0.1", "239.1.1.1", "240.0.0.1", "255.255.255.255", "0.0.0.0", "1.0.0.0", "::", "::1", "::2",
+            "::ffff:8.8.8.8", "::ffff:10.0.0.1", "64:ff9b::808:808", "64:ff9b::1:0:0", "64:ff9b:1::1", "100::1", "100:0:0:1::", "2001::1", "2001:1::1", "2001:1::2", "2001:1::3", "2001:3::1", "2001:4:112::1", "2001:20::1",
+            "2001:2f::1", "2001:30::1", "2001:40::1", "2001:200::1", "2001:db8::1", "2002::1", "2003::1", "3fff::1", "3fff:1000::1", "fc00::1", "fdff::1", "fe00::1", "fe80::1", "fec0::1", "ff02::1", "2606:4700::1111"]
+    for ip in nets if seed == 0 else ():
+        both(link._public, ip)
+    for _ in range(300):
+        both(link._public, ".".join(str(r.randint(0, 255)) for _ in range(4)))
+        both(link._public, ":".join(f"{r.choice([0x2001, 0x64, 0xff9b, 0x2002, 0x100, 0xfe80, 0, r.randint(0, 65535)]) if i < 3 else r.randint(0, 65535):x}" for i in range(8)))
+    for _ in range(150):
+        url = r.choice(["https://", "https://", "https://", "HTTPS://", "http://", "ftp://", "", " https://"]) \
+            + r.choice(["x.org", "X.Org.", "github.com", "makerworld.com", "a.printables.com", "notprintables.com", "me@x.org", "x.org:443", "x.org:8443", "x.org:", "10.0.0.1", "", "makerworld.com.evil.example"]) \
+            + r.choice(["", "/", "/a b.stl", "/a/b/blob/main/x.stl", "/a/b/blob/", "/a//blob/x", "/a/b/c/blob/x", "/é%20ü.3mf", "/a%zz"]) + r.choice(["", "?", "?a=b c&d='é'", "#top", "?q#x"]) + r.choice(["", "", " ", "\n"])
+        both(link._check, url)
+        said = r.choice([None, "attachment", 'attachment; filename="a b.stl"', "attachment; filename=x.3mf; size=5", "attachment; filename*=UTF-8''h%C3%A9.stl; filename=y.stl", 'inline; FileName = " z.stl "', "filename="])
+        both(link._name, r.choice(["https://x.org/a/h%C3%A9 b.stl", "https://x.org/", "https://x.org/a/b/?x=/y.stl", "https://x.org/%ff.stl"]), said)
+
+
+def test_files_in_a_chat(both, tmp_path):
+    roots = both.each(lambda d: os.path.join(d, "out", "_maker"))
+    for x in roots.values():
+        os.makedirs(x)
+    box = b"solid x\nendsolid x\n"
+
+    def packed(n):
+        b = io.BytesIO()
+        with zipfile.ZipFile(b, "w") as z:
+            for i in range(n):
+                z.writestr(f"parts/h\u00e9 {i}.stl", box + str(i).encode())
+        return b.getvalue()
+    hide = lambda x: json.loads(re.sub(r'(?<=")[0-9a-f]{12}(?=")', "ID", json.dumps(x)))
+    ids = {}
+
+    def put(name, data):
+        def go(root):
+            which = "python" if root == roots["python"] else "rust"
+            a = incoming.take(root, name, data)
+            ids[which] = a["attachment"]
+            return hide(a)
+        return both(go, roots)
+    for name, data in (("my hook.stl", box), ("h\u00e9 \u201cq\u201d.stl", box), ("one.zip", packed(1)), ("many.zip", packed(45)), ("none.zip", packed(0)), ("x.exe", box), ("n" * 200 + ".stl", box + b" ")):
+        if not put(name, data):
+            continue
+        both(incoming.read, roots, dict(ids))
+        said = both(lambda root, i: incoming.said(root, i).replace(i, "ID"), roots, dict(ids))
+        assert said and "Attached" in said
+        for inside in (None, "parts/h\u00e9 3.stl", "../x"):
+            both(lambda root, i, inside: os.path.relpath(incoming.path(root, incoming.read(root, i), inside), root), roots, dict(ids), inside)
+    outs = {k: os.path.dirname(v) for k, v in roots.items()}
+    for which, out in outs.items():
+        for n, s in {"my hook.stl": {"creator": "\u00c5sa", "site": "thingiverse", "title": "Hook", "licence": {"plain": "Free"}}, "t.stl": {"title": "only a title"}}.items():
+            with open(os.path.join(out, "_find", "sources", n + ".json"), "w", encoding="utf-8") as f:
+                json.dump(s, f)
+    for n in ("my hook.stl", "t.stl", "none.stl"):
+        both(incoming.credit, outs, n)
+    both(lambda root: hide(incoming.have(root, "../../my hook.stl")), roots)
+    both(lambda root: hide(incoming.have(root, "gone.stl")), roots)
+    for bad in ("", "../x", "0" * 12, "Z" * 12):
+        both(incoming.read, roots, bad)
+        both(incoming.said, roots, bad)
+    left = [sorted(os.path.relpath(os.path.join(w, f), o) for w, _, fs in os.walk(o) for f in fs if "_attached" not in w) for o in outs.values()]
+    assert left[0] == left[1]
+
+
+def test_what_a_3mf_would_lose(both, tmp_path):
+    kinds = {"plain": ("<item a/>", ""), "two": ("<item a/><item b/>" + "x" * (1 << 20) + "<item c/>", ""), "painted": ('<t paint_color="8"/><item a/>', ""), "empty paint": ('<t paint_color=""/>', ""),
+             "across": ("y" * ((1 << 20) - 8) + '<item mmu_segmentation="4"/><items/>', ""), "slots": ("<item/>", '<m key="extruder" value="1"/><m key="extruder" value="2"/>'), "one slot": ("", '<m key="extruder" value="1"/>')}
+    for name, (model, config) in kinds.items():
+        p = str(tmp_path / f"{name}.3MF")
+        with zipfile.ZipFile(p, "w") as z:
+            z.writestr("3D/3dmodel.model", model)
+            if config:
+                z.writestr("Metadata/model_settings.config", config)
+        both(incoming.about_3mf, p)
+    (tmp_path / "bad.3mf").write_bytes(b"no zip")
+    both(incoming.about_3mf, str(tmp_path / "bad.3mf"))
+    both(incoming.about_3mf, str(tmp_path / "x.stl"))
+
+
+@pytest.mark.parametrize("seed", range(SEEDS))
+def test_what_may_be_cleared(seed, both, tmp_path, monkeypatch):
+    """Only looks: both must name exactly the same files."""
+    r, out = random.Random(seed), str(tmp_path / "out")
+    names = ["a.stl", "h\u00e9.stl", 'q"x.3mf', "b.stl", "c d.glb", ".part-1", ".hidden", "b.stl.origin", "b.stl.as-is", "a.stl.origin", "z.zip", "note.txt", "\U0001f600.stl"]
+    for d in ("_uploads", "_find/added", "_find/sources", "_maker/_attached", "_maker/chat", "job/deep", "_people/x/_uploads", "_people/x/job"):
+        os.makedirs(os.path.join(out, d))
+        for n in names:
+            if r.random() < .6:
+                p = os.path.join(out, d, n)
+                with open(p, "w") as f:
+                    f.write("x")
+                os.utime(p, (time.time() - r.choice([0, 2, 40]) * 86400,) * 2)
+    for d in ("job", "job/deep", "_maker/chat", "_people/x/job", "_find/sources", "_uploads", "."):
+        said = {"used": r.sample(names, r.randint(0, 2))}
+        with open(os.path.join(out, d, r.choice(["plan.json", "chat.jsonl", "x.txt"])), "w", encoding="utf-8") as f:
+            json.dump(said, f, ensure_ascii=r.random() < .5)
+    for than in (86400, 30 * 86400, 0):
+        both(lambda: sorted(tidy._waiting(out, than)))
+        both(lambda: sorted(tidy._unused(out, than)))

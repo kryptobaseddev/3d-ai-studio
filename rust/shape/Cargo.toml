@@ -10,6 +10,7 @@ description = "Shapes made of triangles: measuring, comparing, mending, joining 
 # The original library (C++) with a Rust face. The pure Rust copy, manifold-rust 0.19, is of its version 3.5, which leaves
 # paper-thin scraps where two shapes share a side; 4.0 does not. Only kernel.rs here and kit.rs in ../tools know which one it is.
 manifold3d = { version = "=0.5.1", default-features = false, features = ["parallel"] }
+parry3d-f64 = "0.31"
 rayon = "1.12"
 serde_json = { version = "1", features = ["preserve_order"] }
 studio3d-ready = { path = "../ready" }

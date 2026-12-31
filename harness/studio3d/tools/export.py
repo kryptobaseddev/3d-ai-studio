@@ -9,13 +9,25 @@ import zipfile
 import numpy as np
 import trimesh
 
-from .. import native
+from .. import native, rust
 from ..exporters import _hex_to_rgba, _xml_escape
+
+
+def _rows(meshes: list) -> list:
+    """Meshes and their parts as rust/tools takes them."""
+    word = lambda x, k: getattr(x, k, None) or ""
+    return [(native.points(m.vertices), native.faces(m.faces), word(x, "name"), word(x, "color"), word(x, "piece")) for m, x in meshes]
+
+
+def _in_rust(name: str) -> bool:
+    return rust.on() and native.has(name)
 
 
 def write(meshes: list, folder: str, slug: str, look: bool = False, show: list | None = None) -> dict:
     """``meshes`` is [(trimesh, Part)], already placed on the plate. ``look`` writes only what a screen needs, which is many
     times quicker. ``show`` is drawn instead of the plate, on the screen and in the picture."""
+    if _in_rust("design_files") and (got := native.ask("design_files", _rows(meshes), folder, slug, look, show and _rows(show))):
+        return json.loads(got)
     path = lambda n: os.path.join(folder, n)
     glb(show or meshes, path("model.glb"))
     files = {"glb": "model.glb"}
@@ -61,6 +73,8 @@ def _mesh_xml(m) -> tuple[str, str]:
 def color_3mf(meshes: list, path: str, title: str) -> None:
     """Bambu Studio / OrcaSlicer 3MF. Each piece is one object; its colors are parts inside it,
     so a raised letter stays on top of its plate instead of dropping to the bed."""
+    if _in_rust("color_3mf") and native.ask("color_3mf", _rows(meshes), path, title):
+        return
     slots: list[str] = []
     for _, x in meshes:
         if x.color not in slots:
@@ -110,6 +124,8 @@ def color_3mf(meshes: list, path: str, title: str) -> None:
 
 def picture(meshes: list, path: str, width: int = 900, view=(-62, 38)) -> None:
     """Shaded color picture with true hidden surfaces. Draws at 1.6x and shrinks, for smooth edges."""
+    if _in_rust("model_picture") and native.ask("model_picture", _rows(meshes), path, width, tuple(float(v) for v in view)):
+        return
     from PIL import Image
     a, e = np.radians(view[0]), np.radians(view[1])
     toward = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
