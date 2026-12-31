@@ -14,8 +14,9 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from ... import journal, keep, notices
+from ... import journal, keep, notices, rust
 from ...profiles import config_dir
+from ...spools.store import db_path
 from ..web import Feature, Request, Tool
 from .updates import _it as updating, _sentence, helper
 
@@ -66,6 +67,11 @@ def _databases(top: str):
                         yield p
 
 
+def _of_rust(p: str) -> bool:
+    """Does Rust write to this one in our own program? Two copies of SQLite in one program don't see each other's locks."""
+    return rust.on() and (os.path.basename(p) == "library.db" or os.path.realpath(p) == os.path.realpath(db_path()))
+
+
 def still(top: str) -> None:
     """A whole copy of every database, under its own name in STILL. Whoever writes to one meanwhile isn't kept waiting."""
     to = os.path.join(top, STILL)
@@ -74,6 +80,9 @@ def still(top: str) -> None:
     for p in _databases(top):
         new = os.path.join(to, os.path.relpath(p, top))
         os.makedirs(os.path.dirname(new), exist_ok=True)
+        if _of_rust(p):
+            rust.ask("store.copy", {"from": p, "to": new})
+            continue
         with contextlib.closing(sqlite3.connect(p, timeout=30)) as a, contextlib.closing(sqlite3.connect(new)) as b:
             a.backup(b)
             if os.path.basename(p) == journal.FILE:

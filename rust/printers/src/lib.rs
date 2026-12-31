@@ -6,7 +6,7 @@ pub mod discover;
 pub mod ftp;
 mod keep;
 pub mod link;
-mod notices;
+pub mod notices;
 pub mod report;
 pub mod saved;
 pub mod state;

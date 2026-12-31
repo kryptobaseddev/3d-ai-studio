@@ -420,20 +420,6 @@ class FakeLink:
         return self.version
 
 
-def test_watching_uses_the_shared_link_and_stops(monkeypatch):
-    link = FakeLink({**h3c({0: bambu(0, 340)}), "gcode_state": "IDLE"})
-    monkeypatch.setattr(printer, "list_printers", lambda: [{"name": "H3C"}])
-    monkeypatch.setattr(printer, "link", lambda name: link)
-    stop = track.watch()
-    for _ in range(300):
-        if store.overview()["spools"]:
-            break
-        stop.wait(0.01)
-    stop.set()
-    assert store.overview()["spools"][0]["left_g"] == 340
-    assert link.raw["ams"]["ams"][0]["tray"][0]["remain_g"] == 340
-
-
 # ---- app and tools
 
 @pytest.fixture

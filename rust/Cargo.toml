@@ -1,5 +1,5 @@
 [workspace]
-members = ["engine", "find", "job", "know", "maker", "printers", "prints", "ready", "settings", "shape", "spools", "tools", "updater"]
+members = ["engine", "find", "follow", "job", "know", "maker", "printers", "prints", "ready", "settings", "shape", "shelf", "spools", "tools", "updater"]
 resolver = "3"
 
 [workspace.package]

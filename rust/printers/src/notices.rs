@@ -4,10 +4,10 @@
 use serde_json::{Value, json};
 use studio3d_spools::py::{Obj, at, float, or_text, round, text, truthy};
 
-const BUSY: [&str; 4] = ["PREPARE", "SLICING", "RUNNING", "PAUSE"];
+pub const BUSY: [&str; 4] = ["PREPARE", "SLICING", "RUNNING", "PAUSE"];
 const STATES: [&str; 7] = ["IDLE", "PREPARE", "SLICING", "RUNNING", "PAUSE", "FINISH", "FAILED"];
 /// "Printing was cancelled": someone did that on purpose, and knows
-const CANCELED: [&str; 2] = ["0300-400C", "0500-400E"];
+pub const CANCELED: [&str; 2] = ["0300-400C", "0500-400E"];
 /// a slot that doesn't feed pauses the print, and the printer often goes on by itself within a minute
 const PAUSED: f64 = 120.0;
 /// why a print stopped can come just after the word that it did
@@ -20,6 +20,11 @@ const HUMID: [i64; 3] = [40, 50, 60];
 /// low from the first number down, fine again from the second up: percent, or grams
 const LOW: [f64; 2] = [10.0, 20.0];
 const LOW_G: [f64; 2] = [150.0, 200.0];
+
+/// Has the printer said how it is? Right after connecting it hasn't.
+pub fn has_said(s: &Value) -> bool {
+    s["state"].as_str().is_some_and(|s| STATES.contains(&s))
+}
 
 fn list(v: &Value) -> impl Iterator<Item = &Value> {
     v.as_array().into_iter().flatten()

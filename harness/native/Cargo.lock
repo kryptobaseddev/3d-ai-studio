@@ -1860,6 +1860,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio3d-follow"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "studio3d-maker",
+ "studio3d-printers",
+ "studio3d-prints",
+ "studio3d-spools",
+ "uuid",
+]
+
+[[package]]
 name = "studio3d-job"
 version = "0.1.0"
 dependencies = [
@@ -1906,6 +1918,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "studio3d-find",
+ "studio3d-follow",
  "studio3d-job",
  "studio3d-know",
  "studio3d-maker",
@@ -1914,6 +1927,7 @@ dependencies = [
  "studio3d-ready",
  "studio3d-settings",
  "studio3d-shape",
+ "studio3d-shelf",
  "studio3d-spools",
  "studio3d-tools",
 ]
@@ -1978,6 +1992,16 @@ dependencies = [
  "serde_json",
  "studio3d-ready",
  "studio3d-spools",
+]
+
+[[package]]
+name = "studio3d-shelf"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde_json",
+ "studio3d-spools",
+ "uuid",
 ]
 
 [[package]]

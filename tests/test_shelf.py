@@ -6,13 +6,22 @@ import zipfile
 import pytest
 import trimesh
 
-from studio3d import origin, shelf
+from studio3d import origin, rust, shelf
 from studio3d.app.features import shelf as api
 from studio3d.app.server import Workspace
 from studio3d.app.web import Request
 from studio3d.shelf import store
 
 ANN, BO = "AnnId1234", "BoId56789"
+
+
+@pytest.fixture(autouse=True, params=["rust", "python"])
+def language(request, monkeypatch):
+    """Who may see what must hold for both versions of the store."""
+    if request.param == "python":
+        monkeypatch.setenv("STUDIO3D_RUST", "0")
+    elif not rust.on():
+        pytest.skip("the Rust part is not built")
 
 
 @pytest.fixture
