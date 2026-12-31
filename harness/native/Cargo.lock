@@ -1929,6 +1929,7 @@ dependencies = [
 name = "studio3d-ready"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "parry3d-f64",
  "rayon",
  "regex",

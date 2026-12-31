@@ -3,6 +3,8 @@
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
 ## 2026-12-31 13:56 More of the chat runs in Rust
+- Better: **Opening big models.** STL, 3MF, OBJ, PLY and GLB files open about three to five times faster.
+- Fixed: A 3MF saved in inches or centimeters came in at the wrong size. Support blockers and other helper parts of a 3MF were printed as if they belonged to the model.
 - Better: The chat connects to your own Blender and to Meshy's tools sooner.
 - Better: Files you add to a chat, links you paste, yes or no questions, templates and the files of a new design are handled in Rust now. They work as before.
 

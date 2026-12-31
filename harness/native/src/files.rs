@@ -82,3 +82,21 @@ pub fn model_picture(
     std::fs::write(path, png)?;
     Ok(true)
 }
+
+/// The shape in a model file: its corners and its triangles.
+#[pyfunction]
+pub fn open_model<'py>(
+    py: Python<'py>,
+    path: PathBuf,
+) -> PyResult<(Bound<'py, numpy::PyArray2<f64>>, Bound<'py, numpy::PyArray2<i64>>)> {
+    let bad = |e: String| pyo3::exceptions::PyValueError::new_err(e);
+    let s = py.detach(|| studio3d_ready::open::open(&path)).map_err(bad)?;
+    let (n, m) = (s.points.len(), s.faces.len());
+    let v =
+        numpy::ndarray::Array2::from_shape_vec((n, 3), s.points.into_flattened()).map_err(|e| bad(e.to_string()))?;
+    let f = numpy::ndarray::Array2::from_shape_vec((m, 3), s.faces.into_flattened()).map_err(|e| bad(e.to_string()))?;
+    Ok((
+        numpy::IntoPyArray::into_pyarray(v, py),
+        numpy::IntoPyArray::into_pyarray(f, py),
+    ))
+}

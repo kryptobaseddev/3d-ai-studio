@@ -73,10 +73,10 @@ def _reference(call: Call, subject: str | None = None, style: str | None = None)
 
 
 def _check(call: Call, file: str, slice: bool = False, pieces: int = 1) -> dict:
-    import trimesh
+    from ... import opened
     from ...validate import validate
     path = call.file(file)
-    mesh = trimesh.load(path, force="mesh")
+    mesh = opened.read(path)
     return validate(mesh, do_slice=slice, model_path=path, expected_components=pieces).to_dict()
 
 

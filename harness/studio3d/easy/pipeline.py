@@ -14,7 +14,7 @@ from urllib.parse import quote
 import numpy as np
 import trimesh
 
-from .. import journal, keep, know, native, origin
+from .. import journal, keep, know, native, opened, origin
 from ..rust import either
 from ..spec import slugify
 from ..validate import heal, validate
@@ -22,16 +22,11 @@ from . import about, colors, settings, strength
 from . import fins as finning
 from .fins import best_fins, joined
 
-EXTS = (".stl", ".3mf", ".obj", ".ply", ".glb")
+EXTS = opened.EXTS
 
 
 def load(path: str) -> tuple[trimesh.Trimesh, list[str]]:
-    if not path.lower().endswith(EXTS):
-        raise ValueError(f"can't read {os.path.basename(path)}; use one of {', '.join(EXTS)}")
-    mesh = trimesh.load(path, force="mesh")
-    if not isinstance(mesh, trimesh.Trimesh) or not len(mesh.faces):
-        raise ValueError("no printable shape was found in that file")
-    mesh.merge_vertices()
+    mesh = opened.read(path)
     notes = []
     if not mesh.is_watertight:
         heal(mesh)

@@ -6,22 +6,16 @@ import os
 import numpy as np
 import trimesh
 
-from .. import native, rust
+from .. import native, opened, rust
 from ..validate import heal, validate
 
-EXTS = (".stl", ".3mf", ".obj", ".ply", ".glb")
+EXTS = opened.EXTS
 
 
 def load(path: str) -> trimesh.Trimesh:
-    if not path.lower().endswith(EXTS):
-        raise ValueError(f"use one of {', '.join(EXTS)}")
-    mesh = trimesh.load(path, force="mesh")
-    if not isinstance(mesh, trimesh.Trimesh) or not len(mesh.faces):
-        raise ValueError("no shape was found in that file")
-    mesh = trimesh.Trimesh(mesh.vertices, mesh.faces)      # geometry only: drop textures
+    mesh = opened.read(path)
     if path.lower().endswith(".glb"):                      # glTF is Y-up, printing is Z-up
         mesh.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0]))
-    mesh.merge_vertices()
     return mesh
 
 

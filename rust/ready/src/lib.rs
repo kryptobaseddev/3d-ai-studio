@@ -2,6 +2,7 @@
 
 pub mod colors;
 pub mod hull;
+pub mod open;
 pub mod plate;
 mod program;
 pub mod slice;

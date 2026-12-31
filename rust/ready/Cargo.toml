@@ -7,6 +7,7 @@ publish.workspace = true
 description = "Getting a model ready to print: its colors and places on the plate."
 
 [dependencies]
+base64 = "0.23"
 parry3d-f64 = "0.31"
 rayon = "1.12"
 regex = "1"
