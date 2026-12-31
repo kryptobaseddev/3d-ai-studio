@@ -306,6 +306,8 @@ journal.note("slicing.failed", seconds=12, error=e)        # pass the exception 
 
 - **To add something:** a line in `CODES`, then `journal.note(...)` beside the message for stderr. Never change what a code means, and never use an old one for something else.
   The web server uses `report(code, fields)` in `engine.server.ts`, which goes through the same table.
+- **From Rust:** `studio3d_spools::journal::note(code, printer, &error)`. It only keeps the line; `rust.either` writes it here right after the
+  call, so one program alone opens `log.db`. Only the kind of error is handed over, never its words.
 - **It never gets in the way.** `note` checks, puts the entry in a queue and returns. It never raises, waits or touches the disk. One thread writes, about once a second. When
   the queue is full or the disk can't be written, entries are counted and `log.skipped` says how many. A damaged file becomes `log.broken`, for 30 days, and a new one begins.
   Only the running app writes (`journal.begin`), not the command line or an agent's own process.

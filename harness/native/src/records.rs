@@ -6,6 +6,12 @@ use serde_json::Value;
 use studio3d_settings::call;
 use studio3d_spools::{Ctx, Fail};
 
+/// What it has to say to the activity log since the last time: (code, printer, kind of error).
+#[pyfunction]
+pub fn noted() -> Vec<studio3d_spools::journal::Line> {
+    studio3d_spools::journal::take()
+}
+
 /// Run one of its functions. `places` and `args` are JSON. Gives back ("", the answer as JSON), or what went wrong and why.
 #[pyfunction]
 pub fn run(py: Python<'_>, places: &str, name: &str, args: &str) -> PyResult<(&'static str, String)> {
