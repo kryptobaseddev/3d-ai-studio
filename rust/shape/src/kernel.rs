@@ -33,6 +33,11 @@ impl Body {
         Self(self.0.difference(&other.0))
     }
 
+    /// Fewer triangles, none of them further than this from the real shape.
+    pub fn lighter(&self, off: f64) -> Self {
+        Self(self.0.simplify(off))
+    }
+
     pub fn volume(&self) -> f64 {
         self.0.volume()
     }

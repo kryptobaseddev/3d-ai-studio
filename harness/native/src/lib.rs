@@ -183,6 +183,12 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(broken_edges, m)?)?;
     m.add_function(wrap_pyfunction!(solid::check, m)?)?;
     m.add_function(wrap_pyfunction!(files::open_model, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::fins_best, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::fins_draw, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::overhang, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::joined, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::lighter, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::heal, m)?)?;
     m.add_function(wrap_pyfunction!(strength::choose, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_xml, m)?)?;
     m.add_function(wrap_pyfunction!(recipe::recipe, m)?)?;

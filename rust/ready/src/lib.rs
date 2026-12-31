@@ -4,7 +4,7 @@ pub mod colors;
 pub mod hull;
 pub mod open;
 pub mod plate;
-mod program;
+pub mod program;
 pub mod slice;
 pub mod solid;
 mod sources;

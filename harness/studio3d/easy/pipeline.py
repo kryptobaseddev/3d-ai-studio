@@ -17,7 +17,8 @@ import trimesh
 from .. import journal, keep, know, native, opened, origin
 from ..rust import either
 from ..spec import slugify
-from ..validate import heal, validate
+from ..opened import mended
+from ..validate import validate
 from . import about, colors, settings, strength
 from . import fins as finning
 from .fins import best_fins, joined
@@ -29,7 +30,7 @@ def load(path: str) -> tuple[trimesh.Trimesh, list[str]]:
     mesh = opened.read(path)
     notes = []
     if not mesh.is_watertight:
-        heal(mesh)
+        mesh = mended(mesh)
         notes.append("The model had holes, which were repaired." if mesh.is_watertight else
                      "The model has holes that could not be repaired. It may still slice, but check the preview.")
     if max(mesh.extents) < 1.0:

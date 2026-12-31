@@ -1954,6 +1954,7 @@ name = "studio3d-shape"
 version = "0.1.0"
 dependencies = [
  "manifold3d",
+ "parry3d-f64",
  "rayon",
  "serde_json",
  "studio3d-ready",

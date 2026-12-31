@@ -36,3 +36,14 @@ def read(path: str) -> trimesh.Trimesh:
     if not len(mesh.faces):
         raise ValueError(NOTHING)
     return mesh
+
+
+def mended(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+    """One with holes, closed as well as it goes. Its shape isn't rebuilt; `maker.shape.make_solid` does that."""
+    if rust.on() and native.has("heal"):
+        v, f = native.module().heal(native.points(mesh.vertices), native.faces(mesh.faces))
+        return trimesh.Trimesh(np.array(v, float), np.array(f, np.int64), process=False)
+    from .validate import heal
+    mesh = mesh.copy()
+    heal(mesh)
+    return mesh

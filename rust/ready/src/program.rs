@@ -38,20 +38,44 @@ impl Watch {
 
 /// Runs it to its end. Gives back its exit code (-1 without one) and what it said last, which may explain a missing file.
 pub fn run(cmd: &mut Command, seconds: f64) -> (i32, String) {
-    match go(cmd, seconds) {
-        Ok(said) => said,
-        Err(e) => (-1, format!("{}: {e}", cmd.get_program().display())),
+    let r = match ask(cmd, None, seconds) {
+        Ok(Some(r)) => r,
+        Ok(None) => return (-1, format!("slicer timed out after {seconds:.0}s")),
+        Err(e) => return (-1, format!("{}: {e}", cmd.get_program().display())),
+    };
+    if r.code == -9 || r.code == 137 {
+        // the system does that when memory runs out
+        return (
+            r.code,
+            "This print is too big for the memory Bambu Studio was given. Make it smaller, or give it more: \
+                   in Docker that is BAMBULY_MEMORY, for example 8g."
+                .into(),
+        );
     }
+    // it always complains about its missing window; if it worked shows in the file it makes, not here
+    let last = if r.err.is_empty() { &r.out } else { &r.err };
+    (r.code, tail(String::from_utf8_lossy(last).trim(), 800).into())
 }
 
-fn go(cmd: &mut Command, seconds: f64) -> std::io::Result<(i32, String)> {
+pub struct Ran {
+    /// -1 without one
+    pub code: i32,
+    pub out: Vec<u8>,
+    pub err: Vec<u8>,
+}
+
+/// Runs it to its end, with this to read. None: the time was up, and it was stopped.
+pub fn ask(cmd: &mut Command, input: Option<Vec<u8>>, seconds: f64) -> std::io::Result<Option<Ran>> {
     let mut watch = Watch::new()?; // there first, so nothing is unwatched while it starts
-    cmd.stdin(Stdio::null())
+    cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
     let mut child = cmd.spawn()?;
     watch.say(&child.id().to_string());
+    if let (Some(mut to), Some(input)) = (child.stdin.take(), input) {
+        thread::spawn(move || to.write_all(&input).ok());
+    }
     let (tell, news) = channel();
     let listen = |n: usize, from: Option<Box<dyn Read + Send>>| {
         let tell = tell.clone();
@@ -73,7 +97,7 @@ fn go(cmd: &mut Command, seconds: f64) -> std::io::Result<(i32, String)> {
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
                 watch.close();
                 child.wait()?;
-                return Ok((-1, format!("slicer timed out after {seconds:.0}s")));
+                return Ok(None);
             }
         }
     }
@@ -81,18 +105,8 @@ fn go(cmd: &mut Command, seconds: f64) -> std::io::Result<(i32, String)> {
     watch.say("done");
     watch.close();
     let code = ended.code().or(ended.signal().map(|s| -s)).unwrap_or(-1);
-    if code == -9 || code == 137 {
-        // the system does that when memory runs out
-        return Ok((
-            code,
-            "This print is too big for the memory Bambu Studio was given. Make it smaller, or give it more: \
-                   in Docker that is BAMBULY_MEMORY, for example 8g."
-                .into(),
-        ));
-    }
-    // it always complains about its missing window; if it worked shows in the file it makes, not here
-    let last = if said[1].is_empty() { &said[0] } else { &said[1] };
-    Ok((code, tail(String::from_utf8_lossy(last).trim(), 800).into()))
+    let [out, err] = said;
+    Ok(Some(Ran { code, out, err }))
 }
 
 /// The last so many letters.
