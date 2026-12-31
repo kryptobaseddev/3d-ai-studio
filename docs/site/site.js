@@ -42,6 +42,7 @@ if (filter) {
     for (const [r, open] of was) {
       let any = false;
       for (const li of r.querySelectorAll("li")) any = !(li.hidden = !!kind && li.dataset.kind !== kind) || any;
+      for (const s of r.querySelectorAll("section")) s.hidden = !s.querySelector("li:not([hidden])");
       r.hidden = !any;
       r.open = kind ? true : open;
     }

@@ -28,13 +28,13 @@ def load(path: str):
     return module
 
 
-def releases() -> list[dict]:
+def releases() -> list[list[dict]]:
     try:
         notes = load("bin/version.py").versions()[2]
     except (OSError, subprocess.CalledProcessError):          # a folder without git: no numbers
         notes = {}
     log = load("harness/studio3d/app/changelog.py")
-    return log.numbered(log.releases((ROOT / "CHANGELOG.md").read_text(encoding="utf-8")), notes)
+    return log.together(log.numbered(log.releases((ROOT / "CHANGELOG.md").read_text(encoding="utf-8")), notes))
 
 
 def when(at: str) -> str:
@@ -46,10 +46,17 @@ def stamp(r: dict) -> str:
     return f'<small>{"<b>" + r["version"] + "</b> " if r["version"] else ""}{when(r["out"])}</small>'
 
 
-def one(r: dict, is_open: bool) -> str:
-    items = "".join(f'<li data-kind="{i["kind"]}"><span class="change {i["kind"]}">{WORD[i["kind"]]}</span><p>'
-                    f'{"<b>" + escape(i["name"]) + "</b> " if i["name"] else ""}{escape(i["text"])}</p></li>' for i in r["items"])
-    return f'<details class="release"{" open" if is_open else ""}><summary><span>{stamp(r)}<strong>{escape(r["title"])}</strong></span></summary><ul>{items}</ul></details>'
+def items(r: dict) -> str:
+    return "<ul>" + "".join(f'<li data-kind="{i["kind"]}"><span class="change {i["kind"]}">{WORD[i["kind"]]}</span><p>'
+                    f'{"<b>" + escape(i["name"]) + "</b> " if i["name"] else ""}{escape(i["text"])}</p></li>' for i in r["items"]) + "</ul>"
+
+
+def one(group: list[dict], is_open: bool) -> str:
+    """One version. Its entries have a heading each when there are several."""
+    r, more = group[0], len(group) - 1
+    body = "".join(f'<section><h2>{escape(x["title"])}</h2>{items(x)}</section>' for x in group) if more else items(r)
+    return (f'<details class="release"{" open" if is_open else ""}><summary><span>{stamp(r)}<strong>{escape(r["title"])}{f", and {more} more" if more else ""}</strong></span></summary>'
+            f'{body}</details>')
 
 
 def build(out: Path) -> None:
@@ -60,8 +67,8 @@ def build(out: Path) -> None:
     brand, found = json.loads((ROOT / "harness/studio3d/app/brand.json").read_text(encoding="utf-8")), releases()
     fill = {
         "NAME": escape(brand["name"]), "TAGLINE": escape(brand["tagline"]).replace(" it", "&nbsp;it"), "URL": URL,
-        "LATEST": "".join(f'<li><a href="changes.html">{escape(r["title"])}</a>{stamp(r)}</li>' for r in found[:3]),
-        "CHANGES": "".join(one(r, n == 0) for n, r in enumerate(found)),
+        "LATEST": "".join(f'<li><a href="changes.html">{escape(g[0]["title"])}{f", and {len(g) - 1} more" if len(g) > 1 else ""}</a>{stamp(g[0])}</li>' for g in found[:3]),
+        "CHANGES": "".join(one(g, n == 0) for n, g in enumerate(found)),
     }
     for page in ("index.html", "changes.html"):
         text = (HERE / page).read_text(encoding="utf-8")

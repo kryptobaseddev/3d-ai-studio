@@ -11,6 +11,9 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - Better: Switches stand in one line, with the help button beside the name.
 - Fixed: Settings no longer scrolls sideways on a small phone when a folder has a long name.
 
+## 2026-12-31 06:45 What's new, one version at a time
+- Better: **What's new.** Everything that came in one version stands together, and the newest version is always on top.
+
 ## 2026-12-31 06:40 Prints that couldn't be sent are in Activity
 - Fixed: **Activity.** It now also lists a print that couldn't be sent to the printer, and when Bambuly couldn't read the filament list or count what a print uses.
 
