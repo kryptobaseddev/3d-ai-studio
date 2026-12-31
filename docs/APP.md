@@ -374,6 +374,7 @@ GitHub's own form, in the person's account, with the boxes filled in. Screen: `w
 - **The address** stays under 3,000 characters, because GitHub's sign-in loses longer ones. Short facts come first. What doesn't fit is copied, or saved as a text file where copying
   isn't possible, to be pasted in the last box.
 - What is typed stays on the device (`lib/draft.ts`) until GitHub was opened. All drafts belong to who wrote them: when someone else signs in, `draftsOf` removes them before a page can read them.
+  The lists in `lib/kept.ts` go in the same moment (`_app.tsx`). Anything else a page keeps on the device for a person belongs in `forgetDrafts`.
 
 ## Tests
 

@@ -4,6 +4,7 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 
 ## 2026-12-31 07:30 Report a problem, share an idea
 - New: **Report a problem, share an idea.** Do it under Settings, Help, from the Activity page, or from a page that didn't work. Bambuly can add details such as its version, your printer's model and recent error codes. You see and can change every word before GitHub opens, and you can leave the details out. It also warns you when your text seems to hold something private, such as an access code.
+- Fixed: On a device that more than one person uses, the next person no longer sees the lists of the one before for a moment.
 
 ## 2026-12-31 07:20 Settings in sections
 - Better: **Settings.** No more long list. It has sections: Account, Notifications, Devices, AI and tools, Connections, People, System and Help. On a phone you see them all at once, and switch between them with tabs at the top. On a computer they stand beside what you have open.

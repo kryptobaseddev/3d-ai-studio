@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { api, ApiError, brand } from "../../lib/api";
-import { draft, saveDraft } from "../../lib/draft";
+import { draft, samePerson, saveDraft } from "../../lib/draft";
 import { look, reach, useBack } from "../../lib/reach";
 import type { Licence } from "../find/types";
 import type { Param as Setting } from "../tools/catalog";
@@ -137,6 +137,8 @@ export function useChat(id: string, again: () => void, box: string, at?: string)
   const [error, setError] = useState<string | null>(null);
   const [cut, setCut] = useState(false);
   const queries = useQueryClient();
+  const [same] = useState(samePerson);         // an answer may end after someone else signed in
+  const keep: typeof saveDraft = (key, value) => { if (same()) saveDraft(key, value); };
   const broken = useRef(false), left = useRef(false);
   // the server was away, or the line broke while it was up. A moment's rest, so a line that keeps breaking doesn't spin
   const mend = useCallback(async () => {
@@ -177,20 +179,20 @@ export function useChat(id: string, again: () => void, box: string, at?: string)
   const send = async (text: string, files: Attachment[], on = at) => {
     if (reach().away) throw new ApiError(`Can't reach ${brand.name} right now. What you wrote is kept.`, 0);
     setNote(null); setError(null); setCut(false);
-    saveDraft(sentKey(id), { text, files } satisfies Sent);
+    keep(sentKey(id), { text, files } satisfies Sent);
     const content: ContentPart[] = [...files.map((f) => ({ type: f.photo ? "image" : "document", source: { type: "url", value: link(f) } }) as ContentPart), ...(text ? [{ type: "text", content: text } as ContentPart] : [])];
     void chat.sendMessage({ content }, on ? { body: { at: on } } : undefined);
   };
 
   // did the last message arrive? Only the server's own copy of the chat can tell
   useEffect(() => {
-    if (chat.isHydrating || chat.isLoading || chat.error) return;
+    if (chat.isHydrating || chat.isLoading || chat.error || !same()) return;
     const sent = draft<Sent | null>(sentKey(id), null);
     if (!sent) return;
-    saveDraft(sentKey(id), "");
+    keep(sentKey(id), "");
     const last = chat.messages.findLast((m) => m.role === "user");
     const there = last?.parts.some((p) => p.type === "text" && p.content === sent.text) || (!sent.text && !!last);
-    if (!there && !draft(box, "")) { saveDraft(box, sent.text); saveDraft(`${box}-files`, sent.files); }
+    if (!there && !draft(box, "")) { keep(box, sent.text); keep(`${box}-files`, sent.files); }
   }, [id, box, chat.isHydrating, chat.isLoading, chat.error, chat.messages]);
 
   const opened = useRef(false);

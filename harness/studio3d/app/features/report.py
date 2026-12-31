@@ -67,12 +67,16 @@ LOOKS = [(says, re.compile(p)) for says, p in (
     ("a network name", r"(?i)(?<![\w-])[\w-]{1,63}\.(?:local|localdomain|lan|internal|home\.arpa|ts\.net)\b(?!\()|\bfritz\.box\b"
                        r"|https?://(?!localhost\b)[a-z0-9-]{1,63}(?![\w-]|\.\w)"
                        rf"|\b(?:ssid|(?:wi-?fi|network)(?: network)? name){_TOLD}|\b(?:ssid|wi-?fi)(?: network)? (?:(?:called|named) \S|[\"“'])"),
+    ("a network name", rf"(?i:\bssid)[ \t]{{1,5}}(?i:{_IS_NOT})(?!Bambu)(?=[^\sA-Z0-9]{{0,30}}[A-Z0-9])[^\s]{{3}}"),
     ("a network device's address", r"(?i)(?<![\w:-])[0-9a-f]{2}([:-])[0-9a-f]{2}(?:\1[0-9a-f]{2}){4}(?![\w:-])"),
     ("an email address", r"[\w.+-]@[\w-]{1,63}(?:\.[\w-]{1,63}){0,5}\.[A-Za-z]{2}"),
     ("a key or password", r"\b(?:msy_|sk-|gh[opsu]_|github_pat_|xox[abp]-|AKIA|AIza|eyJ|[sr]k_(?:live|test)_|hf_)[\w-]{4}|\bagent_[\w-]{20}|\bBearer\s{1,5}\S{8}|PRIVATE KEY-----"
                           r"|://[^\s/:@]{1,64}:[^\s/@]{1,64}@"
-                          rf"|(?i:\b(?:password|passcode|passwd|pwd?|secret|token|api[ _-]?key){_TOLD})"),
-    ("an access code", rf"(?i)\baccess[ _-]?code{_TOLD}"),
+                          rf"|(?i:\b(?:password|passcode|passwd|pwd?|secret|token|api[ _-]?key){_TOLD})"
+                          # said without "is": then it must look like one, with letters and digits
+                          r"|(?i:\b(?:password|passcode|passwd|pwd?)[ \t]{1,5}(?!v?\d{1,4}\.)(?=[^\s\d]{0,30}\d)(?=[^\sa-z]{0,30}[a-z])[^\s]{6})"),
+    ("an access code", rf"(?i)\baccess[ _-]?code(?:{_TOLD}|[ \t]{{1,5}}(?=[a-z]{{0,11}}\d)(?=\d{{0,11}}[a-z])[a-z0-9]{{6,16}}(?![a-z0-9]))"),
+    ("a folder of your NAS", r"(?<!\w)/volume\d{1,2}/[^\s/]"),
     ("a folder with someone's name", r"(?<!\w)/(?:Users|home)/(?!Shared\b|(?:node|app|user|root|pi|runner)\b)[^\s/<]|(?i:\b[a-z]:\\Users\\(?!Public\b)[^\s\\<])"),
 )]
 _V4, _V6 = re.compile(rf"(?<![\w.]){_BYTE}(?:\.{_BYTE}){{3}}(?!\w|\.\d)"), re.compile(r"(?<![\w:])[0-9A-Fa-f:]{6,39}(?![\w:])")

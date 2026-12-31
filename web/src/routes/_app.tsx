@@ -41,7 +41,9 @@ export const Route = createFileRoute("/_app")({
       throw e;
     }
     if (moveOn(me.build)) throw redirect({ href: location.href, reloadDocument: true });
-    if (!me.user && typeof window !== "undefined") { known = null; void kept.forget(); }
+    // the lists of the one before must be gone before the next page shows or keeps any
+    if (typeof window !== "undefined" && kept.other(me.user?.id)) { context.queryClient.clear(); kept.drop(); }
+    if (!me.user && typeof window !== "undefined") { known = null; context.queryClient.clear(); void kept.forget(); }
     if (!me.user) throw redirect({ to: "/welcome", search: location.href === "/" ? {} : { to: location.href } });
     const it = { ...me.user, session: me.session, agentsSignIn: me.agentsSignIn };
     if (typeof window !== "undefined") known = it;

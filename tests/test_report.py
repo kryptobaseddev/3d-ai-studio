@@ -121,18 +121,19 @@ IP, HOST, MAC, MAIL, KEY, SERIAL, CODE, HOME = ("an IP address", "a network name
 HITS = [("ping 192.168.47.9 fails", IP), ("at http://10.0.0.7:8765/x", IP), ("fe80::1ff:fe23:4567:890a", IP), ("Version 2.4.0.70 at 192.168.47.9", IP), ("my address is 84.22.1.3", IP),
         ("a4:cf:12:9e:07:5b", MAC), ("A4-CF-12-9E-07-5B", MAC),
         ("see workshop.local", HOST), ("http://workshop:8765/plate", HOST), ("open http://workshop.", HOST), ("I open fritz.box", HOST), ("SSID: BlueHouse", HOST), ("Wi-Fi name is BlueHouse", HOST),
-        ("the wifi called BlueHouse", HOST), ("write to someone@example.org", MAIL),
+        ("the wifi called BlueHouse", HOST), ("ssid BlueHouse", HOST), ("write to someone@example.org", MAIL),
         ("msy_Qk39vLx02", KEY), ("sk-ant-api03-Zz81", KEY), ("password: horse1", KEY), ("password is horse", KEY), ("Password is x", KEY), ("pw=x", KEY), ("ghp_abcd1234efgh", KEY),
         ("Bearer abcdefghijk", KEY), ("sk_live_abc123", KEY), ("hf_abcdEFGH", KEY), ("rtsps://someone:horse1@printer/live", KEY), ("agent_" + "aB3" * 14, KEY), ("the text aB3dE6gH9jK2mN5pQ8sT1vW4 there", KEY),
         ("it says 01P00A3B1700999 there", SERIAL), ("309123456789012", SERIAL),
-        ("the access code is 12345678", CODE), ("Code:\n1234 5678", CODE), ("12345678 is my password", CODE), ("access code 03008000", CODE),
+        ("the access code is 12345678", CODE), ("Code:\n1234 5678", CODE), ("12345678 is my password", CODE), ("access code 03008000", CODE), ("access code 9f3k2x7q", CODE), ("my password hunter22", KEY), ("Password 7Horses", KEY), ("/volume1/docker/x", "a folder of your NAS"),
         ("/Users/someone/prints", HOME), ("in /home/someone/x", HOME), ("C:\\Users\\someone\\Desktop", HOME)]
 MISSES = ["Firmware 01.04.00.00 on my A1", "Version 2026.12.82, 12:34:56 on 2026-12-30", "commit 859e52a", "a" * 40, "std::vector and a::b", "a task-force disk-image", "@media and a@b",
           "layer 212 of 1024 at 220 C, 0.4 mm", "slicing.failed, exit=-9", "Straße 😀 100%", "It took 12345 seconds",
           "Bambu Studio 2.4.0.70", "OrcaSlicer 2.3.0.0", "I use version 1.8.0.0", "firmware: 1.8.0.0", "Studio went from 2.4.0.70 to 2.5.0.1", "Cura 5.8.0.1",
           "error code 03008000", "Code 0300-8000 and HMS 0300_8000_0001_0002", "the code 0300 8000 0001 0002", "HMS code 0500800000010002", "error 07008012 on my key print",
           "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "code from 20261230", "20261230", "20261230041200", "20261230T0412Z", "the access code failed on 20261230", "at 1767153600000",
-          "The access code is wrong", "The password is not accepted", "The Wi-Fi is off", "SSID is hidden", "http://localhost:8765", "https://github.com/x", "/home/node/app", "example.com/home/x", "part.lan(3)"]
+          "The access code is wrong", "The password is not accepted", "The Wi-Fi is off", "SSID is hidden", "the ssid field is empty", "SSID Bambuly shows", "password reset doesn't work", "password for my A1", "access code dialog", "the access code of my H3C",
+          "password Version 2026.12.82", "volume1/x of the box", "http://localhost:8765", "https://github.com/x", "/home/node/app", "example.com/home/x", "part.lan(3)"]
 
 
 @pytest.mark.parametrize("admin", (True, False))
@@ -144,7 +145,7 @@ def test_what_looks_private_is_named(admin):
 
 
 @pytest.mark.parametrize("piece", ["a-", "-a", "a", "a.", ".a", "1", "1 ", "1.", "10.0.0.1 ", "Studio 1.2.3.4 ", "1234 5678 ", "12345678 ", "code ", "a1", "A1b", "aB3_", "a@", "@a.", "a@a.a", ":", "a:", "0:", "00:",
-                                   " ", "\n", "password ", "password is ", "password:", "api key ", "wifi ", "wifi network ", "://", "://a:", "http://a", "http://a-", "/Users/", "C:\\Users\\", "Bearer ", "agent_", "sk-",
+                                   " ", "\n", "password ", "password is ", "password:", "password a", "password 1", "password a1 ", "access code a", "access code 1", "ssid ", "ssid a", "/volume1", "api key ", "wifi ", "wifi network ", "://", "://a:", "http://a", "http://a-", "/Users/", "C:\\Users\\", "Bearer ", "agent_", "sk-",
                                    "0a1b2c3d-", "3f2504e0-4f89-", "20261230T", "0300 8000 ", "blue ", "blue\t", "é", "😀"])
 def test_no_text_takes_long(piece):
     """Anyone signed in may send one, and while a pattern runs nothing else in the engine does."""
@@ -217,23 +218,82 @@ def test_loaded_details_never_replace_what_was_typed():
     assert failed == d and filled["got"] and filled["v"] == {"happened": "It stops", "printer": "A1, typed by hand", "version": "1", "where": "2", "browser": "4", "details": "5"}
 
 
-@pytest.mark.skipif(not shutil.which("node") or not os.path.exists(os.path.join(ROOT, "web/node_modules/react")), reason="needs Node and web/node_modules")
-def test_a_draft_is_only_for_who_wrote_it():
-    code = """
-      const hidden = (o) => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value, enumerable: false }]));
-      globalThis.localStorage = Object.create({}, hidden({ getItem(k) { return this[k] ?? null; }, setItem(k, v) { this[k] = v; }, removeItem(k) { delete this[k]; } }));
-      globalThis.dispatchEvent = () => {};
-      const load = (tab) => import(LINK + '?' + tab);
-      const a = await load(1), out = [];
-      a.draftsOf('one'); a.saveDraft('report', 'private'); out.push(a.draft('report', ''));
-      const again = await load(2); again.draftsOf('one'); out.push(again.draft('report', ''));
-      const b = await load(3); b.draftsOf('two'); out.push(b.draft('report', ''), Object.keys(localStorage));
-      a.saveDraft('report', 'late'); b.saveDraft('other', 'mine');
-      out.push(b.draft('report', ''), a.draft('other', ''));
-      console.log(JSON.stringify(out));""".replace("LINK", json.dumps("file://" + os.path.join(ROOT, "web/src/lib/draft.ts")))
-    r = subprocess.run(["node", "--disable-warning=ExperimentalWarning", "--experimental-strip-types", "--input-type=module", "-e", code], capture_output=True, text=True)
+needs_modules = pytest.mark.skipif(not shutil.which("node") or not os.path.exists(os.path.join(ROOT, "web/node_modules/react")), reason="needs Node and web/node_modules")
+DEVICE = """
+  const hidden = (o) => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value, enumerable: false }]));
+  const store = () => Object.create({}, hidden({ getItem(k) { return this[k] ?? null; }, setItem(k, v) { if (globalThis.full) throw new Error('full'); this[k] = v; }, removeItem(k) { delete this[k]; } }));
+  globalThis.localStorage = store(); globalThis.sessionStorage = store(); globalThis.dispatchEvent = () => {};
+  const page = (file, n) => import(LIB + file + '?' + n), out = {}, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+"""
+
+
+def on_a_device(code):
+    r = subprocess.run(["node", "--disable-warning=ExperimentalWarning", "--experimental-strip-types", "--input-type=module", "-e",
+                        DEVICE.replace("LIB", json.dumps(f"file://{ROOT}/web/src/lib/")) + code + "\nconsole.log(JSON.stringify(out));"], capture_output=True, text=True, cwd=os.path.join(ROOT, "web"))
     assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout) == ["private", "private", "", ["drafts-of"], "", ""]
+    return json.loads(r.stdout)
+
+
+@needs_modules
+def test_a_draft_is_only_for_who_wrote_it():
+    r = on_a_device("""
+      const a = await page('draft.ts', 1);
+      a.draftsOf('one'); a.saveDraft('report', 'private'); out.mine = a.draft('report', '');
+      const again = await page('draft.ts', 2); again.draftsOf('one'); out.again = again.draft('report', '');
+      const same = again.samePerson(); out.same = same();
+      for (const k of ['dock-chat', 'spools-printer', 'print-choices', 'theirs']) localStorage.setItem(k, 'x');
+      sessionStorage.setItem('plate-away', 'x');
+      const b = await page('draft.ts', 3); b.draftsOf('two'); out.other = b.draft('report', ''); out.left = [Object.keys(localStorage), Object.keys(sessionStorage)];
+      out.stillSame = same(); again.draftsOf('two'); out.now = same();
+      a.saveDraft('report', 'late'); b.saveDraft('other', 'mine'); out.late = [b.draft('report', ''), a.draft('other', '')];""")
+    assert r == {"mine": "private", "again": "private", "same": True, "other": "", "left": [["theirs", "drafts-of"], []] if r["left"][0][0] == "theirs" else [["drafts-of", "theirs"], []],
+                 "stillSame": False, "now": False, "late": ["", ""]}
+
+
+@needs_modules
+@pytest.mark.parametrize("place, kept", [('{"who":"one","href":"/"}', True), ('{"who":"two","href":"/"}', False), (None, False), ("broken", False)])
+def test_drafts_from_before_the_update_need_a_name(place, kept):
+    r = on_a_device(f"""
+      localStorage.setItem('draft:new', '"typed"'); const place = {json.dumps(place)}; if (place) localStorage.setItem('draft:place', place);
+      const a = await page('draft.ts', 1); a.draftsOf('one'); out.draft = a.draft('new', ''); a.saveDraft('new', 'x'); out.works = a.draft('new', '');""")
+    assert r == {"draft": "typed" if kept else "", "works": "x"}
+
+
+@needs_modules
+def test_typed_text_stays_when_the_device_is_full():
+    r = on_a_device("""
+      const a = await page('draft.ts', 1); a.draftsOf('one'); a.saveDraft('report', 'old'); globalThis.full = true;
+      a.saveDraft('report', { a: 1 }); a.saveDraft('report', { ...a.draft('report', {}), b: 2 }); out.typed = a.draft('report', '');
+      globalThis.full = false; a.saveDraft('report', 'new'); out.saved = [a.draft('report', ''), localStorage.getItem('draft:report')];
+      globalThis.full = true; a.saveDraft('report', 'secret'); a.draftsOf('two'); out.other = a.draft('report', '');""")
+    assert r == {"typed": {"a": 1, "b": 2}, "saved": ["new", '"new"'], "other": ""}
+
+
+@needs_modules
+def test_offline_lists_never_pass_to_someone_else():
+    r = on_a_device("""
+      const { QueryClient } = await import('@tanstack/react-query');
+      globalThis.window = { setTimeout: (f) => setTimeout(f, 5) };
+      let shelf = new Map();
+      globalThis.caches = { open: async () => ({ put: async (k, v) => { shelf.set(k, await v.text()); }, match: async (k) => shelf.has(k) ? new Response(shelf.get(k)) : undefined }), delete: async () => { shelf = new Map(); } };
+      const start = async (n, who) => { const { kept } = await page('kept.ts', n), qc = new QueryClient(); kept.follow(qc, () => true); await kept.me({ id: who }); return { kept, qc }; };
+      const lists = () => ['ONE', 'PLATE', 'TWO'].filter((w) => (shelf.get('/kept/lists') ?? '').includes(w));
+      let a = await start(1, 'one'); a.qc.setQueryData(['/api/jobs', ''], 'ONE'); await wait(40); out.first = lists();
+      a = await start(2, 'one'); a.qc.setQueryData(['/api/plates', ''], 'PLATE'); await wait(40); out.reload = lists();
+      const away = new QueryClient(); await a.kept.open(away); out.away = away.getQueryData(['/api/jobs', '']);
+      // someone else opens the app after that
+      const b = await start(3, 'two'); b.qc.setQueryData(['/api/jobs', ''], 'TWO'); await wait(40); out.other = lists();
+      // and someone else again, in the same page
+      b.qc.clear(); b.kept.drop(); await b.kept.me({ id: 'one' }); b.qc.setQueryData(['/api/plates', ''], 'PLATE'); await wait(40); out.samePage = lists();
+      // signed out and in again
+      b.qc.clear(); await b.kept.forget(); out.out = lists(); await b.kept.me({ id: 'one' }); b.qc.setQueryData(['/api/jobs', ''], 'ONE'); await wait(40); out.back = lists();
+      process.exitCode = 0; for (const x of [a, b]) x.qc.clear(); away.clear();""")
+    assert r == {"first": ["ONE"], "reload": ["ONE", "PLATE"], "away": "ONE", "other": ["TWO"], "samePage": ["PLATE"], "out": [], "back": ["ONE"]}
+
+
+def test_a_chat_writes_drafts_only_for_who_opened_it():
+    code = open(os.path.join(ROOT, "web/src/features/chat/chat.ts"), encoding="utf-8").read()
+    assert re.findall(r"^.*\bsaveDraft\(.*$", code, re.M) == ["  const keep: typeof saveDraft = (key, value) => { if (same()) saveDraft(key, value); };"]
 
 
 # ---- the address
