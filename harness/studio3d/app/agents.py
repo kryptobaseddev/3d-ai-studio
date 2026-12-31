@@ -34,14 +34,15 @@ LINK_LIFE, WORK_LIFE = 3600, 3600
 DAILY = ("overview", "find_tools", "use_tool", "work_wait", "file_send", "design_tools", "design_tool_details", "design_make", "find_models",
          "find_import", "build_model", "shape_model", "modelling_guide", "set_sliders", "open_model", "sculpt", "load_skill", "print_prepare",
          "print_request", "prints_list", "print_get", "printer_status", "printer_control", "printer_camera", "printer_set_slot", "settings_list",
-         "spools_list", "spools_save")
+         "spools_list", "spools_save", "filament_advice")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 GUIDE = """{app} runs the person's Bambu Lab printers, print jobs, filament and 3D models. Start with `overview`.
 
 Making something: search `design_tools` for a common object, `find_models` for one that exists, or `build_model` to \
 model it yourself; read `load_skill` "cad-authoring" before your first script, and look at every picture you get back. \
-Then `print_prepare` with the model's `file`, check its notes, and `print_request`.
+Then `print_prepare` with the model's `file`, check its notes, and `print_request`. \
+Which filament suits, and what sticks to what: `filament_advice`.
 Files: tools take a file's name in the app. Send one in with `file_send`; results carry `links` to fetch from.
 There are more tools than the ones listed: `find_tools` finds them, for example for templates, saved settings, pictures, measuring, \
 storage places or deleting, and `use_tool` runs them.
@@ -294,18 +295,18 @@ class Agents:
                 raise Rejected(-32602, "clientCapabilities is missing from _meta")
         result = self._result(msg["method"], params, call, modern)
         if modern:
-            result = {"resultType": "complete", **result, "_meta": {META + "serverInfo": me()}}
+            result = {"resultType": "complete", **result, "_meta": {META + "serverInfo": me(call.base)}}
             if msg["method"] != "tools/call":
                 result.update(ttlMs=60_000, cacheScope="private")
         return {"jsonrpc": "2.0", "id": msg["id"], "result": result}
 
     def _result(self, method: str, params: dict, call: Call, modern: bool) -> dict:
-        about = {"capabilities": {"tools": {}, "resources": {}}, "instructions": GUIDE.format(app=me()["title"])}
+        about = {"capabilities": {"tools": {}, "resources": {}}, "instructions": GUIDE.format(app=brand())}
         if method == "server/discover":
             return {"supportedVersions": [NEW, *OLD], **about}
         if method == "initialize" and not modern:
             asked = params.get("protocolVersion")
-            return {"protocolVersion": asked if asked in OLD else OLD[0], "serverInfo": me(), **about}
+            return {"protocolVersion": asked if asked in OLD else OLD[0], "serverInfo": me(call.base), **about}
         if method == "ping" and not modern:
             return {}
         if method == "tools/list":
@@ -356,10 +357,20 @@ class Agents:
                     if want is not None and _plain(headers.get(head)) != want:
                         raise Rejected(-32020, f"the {head} header doesn't match the message")
             reply = self.answer(msg, Call(app, key["name"], key, headers.get("X-App-Url") or "", every=every))
-            auth.saw(key["id"], client_name(msg))
+            name, version = client(msg)
+            auth.saw(key["id"], name, version=version, tool=self._used(msg), ok=not (reply or {}).get("result", {}).get("isError"))
             return (202, None) if reply is None else (200, reply)
         except Rejected as e:
             return (200 if old and rid is not None else e.status), refusal(rid, e)
+
+    def _used(self, msg: dict) -> str | None:
+        """The tool this message asked for, if there is one by that name."""
+        if msg.get("method") != "tools/call":
+            return None
+        p = msg.get("params") or {}
+        inner = p.get("arguments") if isinstance(p.get("arguments"), dict) else {}
+        name = inner.get("name") if p.get("name") == "use_tool" else p.get("name")
+        return name if isinstance(name, str) and name in self.tools else None
 
     def stdio(self, lines=None, out=None, every: bool = False) -> int:
         """Messages one per line, answered as they finish. Nothing else may be written to `out`."""
@@ -396,12 +407,14 @@ class Agents:
         return 0
 
 
-def client_name(msg: dict) -> str | None:
-    """What the agent's program calls itself."""
+def client(msg: dict) -> tuple[str | None, str | None]:
+    """What the agent's program calls itself, and its version."""
     from . import auth
     p = msg.get("params") if isinstance(msg.get("params"), dict) else {}
     c = p.get("clientInfo") or (p.get("_meta") or {}).get(META + "clientInfo")
-    return auth.plain((c.get("title") or c.get("name") or "").split(" (via ")[0]) or None if isinstance(c, dict) else None
+    if not isinstance(c, dict):
+        return None, None
+    return auth.plain(str(c.get("title") or c.get("name") or "").split(" (via ")[0]) or None, auth.plain(c.get("version")) or None
 
 
 def _plain(v: str | None) -> str | None:
@@ -445,8 +458,14 @@ def check(t: Tool, inputs: dict) -> None:
         raise ValueError(f"bad input at {'/'.join(map(str, e.path)) or 'top level'}: {e.message}"[:500]) from None
 
 
-def me() -> dict:
-    from .. import __version__
+def brand() -> str:
     with open(os.path.join(HERE, "brand.json"), encoding="utf-8") as f:
-        name = json.load(f)["name"]
-    return {"name": name.lower().replace(" ", "-"), "title": name, "version": __version__}
+        return json.load(f)["name"]
+
+
+def me(base: str = "") -> dict:
+    """How the server introduces itself. The same name is in the sign-in's description (web/src/routes/[.]well-known.$.ts)."""
+    from .. import __version__
+    title = f"{brand()} MCP"
+    return {"name": title.lower().replace(" ", "-"), "title": title, "version": __version__,
+            **({"websiteUrl": base, "icons": [{"src": f"{base}/icon-192.png", "mimeType": "image/png", "sizes": ["192x192"]}]} if base else {})}

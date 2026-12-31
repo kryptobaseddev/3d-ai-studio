@@ -7,6 +7,7 @@ turned on that switch for that agent. Only a key's hash is stored.
 """
 from __future__ import annotations
 
+import atexit
 import contextlib
 import hashlib
 import json
@@ -70,11 +71,21 @@ def _home(a: dict) -> str:
     return a.get("home") or MAIN
 
 
+def _own_name(d: dict, name: str, home: str, but: str | None = None) -> str:
+    """A name none of this person's other agents has: a second "Claude Code" becomes "Claude Code 2"."""
+    name, taken = plain(name) or "Agent", {a["name"].lower() for a in _agents(d) if _home(a) == home and a["id"] != but}
+    n, free = 1, name
+    while free.lower() in taken:
+        n += 1
+        free = f"{name[:36]} {n}"
+    return free
+
+
 def new_agent(name: str = "", home: str = MAIN) -> dict:
     """The key is returned once and never stored."""
     key = "agent_" + secrets.token_urlsafe(32)
-    a = {"id": secrets.token_hex(6), "name": plain(name) or "Agent", "home": home, "hash": _hash(key), "made": time.time()}
     with _edit() as d:
+        a = {"id": secrets.token_hex(6), "name": _own_name(d, name, home), "home": home, "hash": _hash(key), "made": time.time()}
         _agents(d).append(a)
     return {"id": a["id"], "key": key}
 
@@ -85,7 +96,7 @@ def connected(client: str, name: str = "", home: str = MAIN) -> dict:
     with _edit() as d:
         a = next((a for a in _agents(d) if a.get("client") == client and _home(a) == home), None)
         if not a:
-            a = {"id": secrets.token_hex(6), "name": plain(name) or "Agent", "home": home, "client": client, "hash": "", "made": time.time()}
+            a = {"id": secrets.token_hex(6), "name": _own_name(d, name, home), "home": home, "client": client, "hash": "", "made": time.time()}
             _agents(d).append(a)
     return {"id": a["id"]}
 
@@ -94,6 +105,14 @@ def of(home: str, *, client: str = "", aid: str = "") -> dict | None:
     """This person's agent that signed in, by its web address or its id."""
     a = next((a for a in _agents(_read()) if a.get("client") and _home(a) == home and (a["client"] == client or a["id"] == aid)), None)
     return a and {**a, "home": home}
+
+
+def rename(aid: str, name: str, home: str = MAIN) -> None:
+    if not plain(name):
+        raise ValueError("give it a name")
+    with _edit() as d:
+        a = _one(d, aid, home)
+        a["name"] = _own_name(d, name, home, aid)
 
 
 def remove_agent(aid: str, home: str = MAIN) -> None:
@@ -117,8 +136,15 @@ def allow(aid: str, what: str, on: bool, home: str = MAIN) -> None:
 
 def agents(home: str = MAIN) -> list[dict]:
     """One person's agents, for their own page. Never includes a key's hash."""
-    return [{"id": a["id"], "name": a["name"], "seen": a.get("seen"), "app": a.get("app"), "did": a.get("did"), "site": urlparse(a.get("client") or "").hostname,
-             **{k: a.get(k) is True for k in MAY}} for a in _agents(_read()) if _home(a) == home]
+    out = []
+    for a in _agents(_read()):
+        if _home(a) == home:
+            a = {**a, **_with_news(a)}
+            days = a.get("days") or {}
+            out.append({"id": a["id"], "name": a["name"], "site": urlparse(a.get("client") or "").hostname, "client": a.get("client"),
+                        **{k: a.get(k) for k in ("made", "seen", "app", "version", "did", "used", "last")},
+                        "today": days.get(_day(), 0), "month": sum(days.values()), **{k: a.get(k) is True for k in MAY}})
+    return out
 
 
 def agent(header: str | None) -> dict | None:
@@ -130,13 +156,59 @@ def agent(header: str | None) -> dict | None:
     return a and {**a, "home": _home(a)}
 
 
-def saw(aid: str, app: str | None = None, did: str | None = None) -> None:
-    """When an agent last called, what it calls itself, and the last thing it did on the person's behalf."""
-    a = next((a for a in _agents(_read()) if a["id"] == aid), {})
-    if not did and time.time() - (a.get("seen") or 0) < 60 and app in (None, a.get("app")):
-        return
-    with _edit() as d, contextlib.suppress(ValueError):
-        _one(d, aid).update(seen=time.time(), **({"app": app} if app else {}), **({"did": {"what": did, "at": time.time()}} if did else {}))
+# What agents did since it was last written down. A busy agent calls many times a minute, so the file is written once a minute at most
+_news: dict[str, dict] = {}
+_wrote: dict[str, float] = {}
+WRITE, COUNTED = 60, 30                # seconds between writes; days of calls that are counted
+
+
+def _day(back: int = 0) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(time.time() - back * 86400))
+
+
+def _with_news(a: dict) -> dict:
+    """What changes in an agent's entry with what isn't written yet."""
+    n = dict(_news.get(a["id"]) or {})
+    calls = n.pop("calls", {})
+    oldest = _day(COUNTED - 1)
+    days = {k: v for k, v in (a.get("days") or {}).items() if k >= oldest}
+    for k, v in calls.items():
+        days[k] = days.get(k, 0) + v
+    return {**n, "days": days} if n else {"days": days}
+
+
+def _write(aid: str) -> None:
+    with _edit() as d:
+        with contextlib.suppress(ValueError):
+            a = _one(d, aid)
+            a.update(_with_news(a))
+        _news.pop(aid, None)
+        _wrote[aid] = time.time()
+
+
+@atexit.register
+def _write_all() -> None:
+    for aid in list(_news):
+        with contextlib.suppress(OSError):
+            _write(aid)
+
+
+def saw(aid: str, app: str | None = None, did: str | None = None, *, version: str | None = None, tool: str | None = None, ok: bool = True) -> None:
+    """An agent called. `app` and `version` are what its program calls itself, `tool` the tool it used and `ok` whether that worked,
+    `did` the last thing it did on the person's behalf. An agent's program also calls without using anything, just to see what there is."""
+    now = time.time()
+    with _lock:
+        n = _news.setdefault(aid, {})
+        n["seen"] = now
+        n.update({k: v for k, v in (("app", app), ("version", version)) if v})
+        if did:
+            n["did"] = {"what": did, "at": now}
+        if tool:
+            n["used"], n["last"] = now, {"tool": tool, "ok": ok}
+            calls = n.setdefault("calls", {})
+            calls[_day()] = calls.get(_day(), 0) + 1
+        if did or now - _wrote.get(aid, 0) >= WRITE:
+            _write(aid)
 
 
 def plain(name) -> str:

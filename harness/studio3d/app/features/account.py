@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import os
+import time
 
 from ... import journal, notices
 from ...shelf import store
 from .. import auth
+from ..agents import Call
 from ..server import in_container, lan_ip
 from ..web import Feature, Request
 
@@ -26,6 +28,24 @@ def _allow_agent(req: Request) -> dict:
     d = req.json()
     auth.allow(d["id"], d["what"], d.get("on") is True, req.app.home)
     return {"agents": auth.agents(req.app.home)}
+
+
+def _rename_agent(req: Request) -> dict:
+    d = req.json()
+    auth.rename(d["id"], d["name"], req.app.home)
+    return {"agents": auth.agents(req.app.home)}
+
+
+def _check_agent(req: Request) -> dict:
+    """What this agent would get right now, asked the way it asks."""
+    a = next((a for a in auth.agents(req.app.home) if a["id"] == req.json()["id"]), None)
+    if not a:
+        raise ValueError("that agent was already removed")
+    server, began = req.app.agents, time.perf_counter()
+    call = Call(req.app, a["name"], {"id": a["id"]})
+    server.answer({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, call)
+    tools = server.answer({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, call)["result"]["tools"]
+    return {"tools": len(tools), "all": len(server.tools), "ms": round((time.perf_counter() - began) * 1000)}
 
 
 def _remove_agent(req: Request) -> dict:
@@ -69,6 +89,8 @@ FEATURE = Feature("account", {
     "GET /api/account": _status,
     "POST /api/account/agent": _new_agent,
     "POST /api/account/agent/allow": _allow_agent,
+    "POST /api/account/agent/rename": _rename_agent,
+    "POST /api/account/agent/check": _check_agent,
     "POST /api/account/agent/remove": _remove_agent,
 }, private={
     "POST /private/agent-owner": _whose,

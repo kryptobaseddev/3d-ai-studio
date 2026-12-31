@@ -1,4 +1,4 @@
-import { grams, kindOf, nameOf, placeOf, type Data, type Finish, type Spool } from "./types";
+import { grams, kindOf, many, nameOf, placeOf, states, type Data, type Finish, type Spool, type Stock } from "./types";
 
 type Look = { color: string | null; more_colors?: string[]; finish?: Finish; line?: string | null };
 /** A wound spool seen from the front. Color that changes along the filament shows as rings; two colors side by side show as halves. */
@@ -21,9 +21,22 @@ export function SpoolRow({ s, d, onClick }: { s: Spool; d: Data; onClick: () => 
       <Reel of={s} size={68} />
       <span className="about"><b>{nameOf(s)}</b>
         <span>{kindOf(s)}</span>
-        <span className={s.low ? "low" : ""}>{grams(s.left_g)} left{s.low && ", running low"}</span>
+        <span className={s.low ? "low" : ""}>{grams(s.left_g)} left{s.low && ", running low"}{s.sealed && ", unopened"}</span>
         <span>No. {s.id}. {placeOf(s, d)}</span></span>
       <Left s={s} />
+    </button>
+  );
+}
+
+/** Several spools of the same filament. */
+export function StockRow({ g, s, d, onClick }: { g: Stock; s: Spool; d: Data; onClick: () => void }) {
+  return (
+    <button type="button" className="spool" onClick={onClick}>
+      <span className="counted"><Reel of={s} size={68} /><i aria-hidden>{g.spools.length}</i></span>
+      <span className="about"><b>{nameOf(s)}</b>
+        <span>{kindOf(s)}</span>
+        <span>{many(g.spools.length)}, {grams(g.left_g)} left</span>
+        <span>{states(g, d)}</span></span>
     </button>
   );
 }

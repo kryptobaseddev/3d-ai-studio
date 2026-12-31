@@ -70,6 +70,9 @@ def _corpus() -> tuple:
         for ch in _chunk_markdown(txt, src):
             ch["tokens"] = _tokenize(ch["title"] + " " + ch["text"])
             chunks.append(ch)
+    from . import know
+    for title, said in know.pages():
+        chunks.append({"title": title, "source": "print knowledge", "text": said, "tokens": _tokenize(f"{title} {said}")})
     # document frequencies for idf
     df: dict[str, int] = {}
     for ch in chunks:

@@ -46,3 +46,8 @@ button.slot, .spool { cursor: pointer; } .slot > *, .spool .about { overflow-wra
 .slot-picks .btn[aria-pressed=true] { border-color: var(--accent); background: var(--accent-wash); }
 .search-line { display: flex; gap: 8px; } .search-line .search-box { flex: 1; } @media (min-width: 768px) { .search-line > .btn { display: none; } }
 @media (max-width: 767px) { .filters:not(.on) { display: none; } }
+.counted { position: relative; display: grid; } .counted i { position: absolute; right: -6px; bottom: -4px; min-width: 26px; padding: 2px 6px; border-radius: 13px; background: var(--ink); color: var(--surface); font-style: normal; font-weight: 600; font-size: .875rem; text-align: center; }
+.which { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+.stepper { display: flex; align-items: center; gap: 8px; } .stepper > span:first-child { margin-right: auto; font-weight: 600; } .stepper b { min-width: 32px; text-align: center; font-size: 1.125rem; } .stepper .btn { min-width: 48px; padding: 0; justify-content: center; }
+.ask-row.two { grid-template-columns: auto minmax(0, 1fr); }
+.past { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; } .past li { display: flex; justify-content: space-between; gap: 12px; } .past span { min-width: 0; overflow-wrap: anywhere; } .past small { flex: none; }
