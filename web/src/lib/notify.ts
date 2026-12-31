@@ -1,6 +1,7 @@
+import { useEffect } from "react";
 import { api } from "./api";
 
-/** Notifications about prints on this device. The browser holds the switch, and `KEY` holds whose it is: the next person to sign in here
+/** Notifications on this device. The browser holds the switch, and `KEY` holds whose it is: the next person to sign in here
  * must not get them, and a browser that lost its subscription gets a new one when they come back. */
 const KEY = "notify";
 const mine = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
@@ -42,6 +43,21 @@ export async function turnOff() {
   if (!sub) return;
   await sub.unsubscribe();
   await api("/api/notify", { do: "off", endpoint: sub.endpoint });
+}
+
+/** This device's own address at the notification service, which is how the server knows it. */
+export const here = async () => (able() ? (await line())?.endpoint : undefined);
+
+/** They have this on screen ("chat:...", "job:..." or "ask:..."), so no device needs to say so. Told a moment after it shows, and only while they
+ * can see it. `now` changes when there is something new to see. */
+export function useSeen(what: string, now?: unknown) {
+  useEffect(() => {
+    let t = 0;
+    const say = () => { clearTimeout(t); if (!document.hidden) t = window.setTimeout(() => void api("/api/notify", { do: "seen", what }).catch(() => {}), 1000); };
+    say();
+    document.addEventListener("visibilitychange", say);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", say); };
+  }, [what, now]);
 }
 
 export async function tryOut() {

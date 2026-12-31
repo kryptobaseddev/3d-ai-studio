@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "harness"))
 from conftest import HOME
 from studio3d.app.server import App  # noqa: E402
 from studio3d.app.features import maker  # noqa: E402
+from studio3d import notices  # noqa: E402
 from studio3d.maker import asks, extras, keys, shape, shop, tools  # noqa: E402
 
 CLAUDE_KEY, MESHY_KEY = "sk-ant-test-1", "msy_test_1"
@@ -423,6 +424,8 @@ def test_asking_to_print_only_leaves_a_ticket(world, h3c, monkeypatch):
     monkeypatch.setattr(h3c, "summary", lambda: idle)
     ev = use(world, chat, "ask_to_print", job=job, printer="Big one")
     assert kinds(ev, "print")[0]["ticket"] and h3c.sent == []
+    [n] = notices._read()["waiting"]
+    assert (n["kind"], n["job"], n["chat"], n["printer"]) == ("yes", job, chat, "Big one")
     assert printer.waiting(os.path.join(world.studio.out, job))
     assert '"waiting_for_a_yes": true' in said(use(world, chat, "my_prints"))
     assert use(world, chat, "ask_to_print", job="../" + job, printer="Big one")[-1]["error"]

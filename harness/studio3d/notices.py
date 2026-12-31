@@ -1,25 +1,34 @@
-"""Notices that a print finished, stopped early, or waits for someone. The web server sends them to phones (web/src/server/notify.server.ts).
+"""What people may want to hear about: prints, the printer and its filament, their own work, and the app. The web server decides who gets what
+and sends it to phones (web/src/server/notify.server.ts).
 
-`step` decides, and is a pure function of JSON, so it can move to Rust with spools/track.py, whose `look` calls it for every report.
-What was known about each printer and what still has to be sent are in one file, so a restart neither loses a notice nor sends one twice."""
+`step` decides about the end of a print and `more` about everything else a printer says. Both are pure functions of JSON, so they can move to Rust
+with spools/track.py, which calls them for every report. What was known about each printer and what still has to be sent are in one file, so a
+restart neither loses a notice nor sends one twice."""
 from __future__ import annotations
 
 import json
 import os
 import secrets
+import sys
 import threading
 import time
 
-from . import keep
-from .bambu.state import BUSY
+from . import journal, keep
+from .bambu.state import BUSY, STATES
 from .profiles import config_dir
 
-FILE = "notices.json"            # {"printers": {name: known}, "started": {name: who}, "waiting": [notice]}
+FILE = "notices.json"            # {"printers": {name: known}, "more": {name: known}, "started": {name: who}, "app": {kind: what}, "waiting": [notice]}
 PAUSED = 120                     # a slot that doesn't feed pauses the print, and the printer often goes on by itself within a minute
 SETTLE = 8                       # why a print stopped can come just after the word that it did
 KEPT = 12 * 3600                 # an older notice is no news
 # "Printing was cancelled" in https://wiki.bambulab.com/en/hms/error-code: someone did that on purpose, and knows
 CANCELED = {"0300-400C", "0500-400E"}
+LOOKING = 25                     # someone who has the page open sees it there, and the page says so within this time
+# the limits people can choose from. The web server knows who chose which (web/src/lib/kinds.ts)
+PERCENT, MINUTES, HUMID = (25, 50, 75, 90), (60, 30, 10), (40, 50, 60)
+AWAY = 180                       # a printer that is out of reach for a moment is no news
+AGAIN = 3600                     # what was told is over when it has been over for this long, so a reading that goes up and down tells once
+LOW, LOW_G = (10, 20), (150, 200)        # filament left, percent or grams: low from the first number down, fine again from the second up
 _lock = threading.Lock()
 
 
@@ -68,7 +77,125 @@ def news(was: dict | None, known: dict | None, notice: dict | None, s: dict) -> 
 
 def _notice(kind: str, s: dict) -> dict:
     why = next(iter(s.get("problems") or []), None) if kind != "finished" else None
-    return {"kind": kind, "title": (s.get("job") or "A print")[:200], "why": why["help"][:300] if why and not why["help"].startswith("http") else None}
+    return {"kind": kind, "title": (s.get("job") or "A print")[:200], "why": _words(why) if why else None}
+
+
+def _once(marks: dict, key: str, on: bool | None, now: float, hold: float = 0) -> bool:
+    """True the one time this has been so for `hold` seconds. on: None when nobody can tell, or it is just beside the limit."""
+    m = marks.get(key)
+    if on:
+        m = m or {"since": now}
+        tell = not m.get("told") and now - m["since"] >= hold
+        marks[key] = {"told": True} if tell or m.get("told") else m
+        return tell
+    if m and on is False:
+        gone = m.get("gone", now)
+        if m.get("told") and now - gone < AGAIN:
+            marks[key] = {"told": True, "gone": gone}
+        else:
+            del marks[key]
+    return False
+
+
+def _passed(p: dict, what: str, limits: tuple, value: float | None, up: bool) -> list[int]:
+    """The limits this reading has just passed. One counts only after the print was seen on its other side: what is left of the print before, or a
+    value that never comes, tells nothing."""
+    if value is None:
+        return []
+    ahead, done = p.get(what, []), p.get(what + "_done", [])
+    over = [n for n in limits if (value >= n if up else value <= n)]
+    new = [n for n in over if n in ahead]
+    p[what] = [n for n in limits if n not in over and n not in done or n in ahead and n not in new]
+    p[what + "_done"] = done + new
+    return new
+
+
+def more(was: dict | None, s: dict | None, now: float) -> tuple[dict | None, list[dict]]:
+    """Like step, for every other kind. `s` is None while the printer can't be reached.
+
+    A value the printer doesn't give is None here, and its kinds stay silent. A print that was already going at the first look is not told as started."""
+    first = was is None
+    k = {"print": was and was["print"] and dict(was["print"]), "ended": was["ended"] if was else None, "marks": dict(was["marks"]) if was else {}, "dry": dict(was["dry"]) if was else {}}
+    marks, p, out = k["marks"], k["print"], []
+
+    def tell(kind: str, title: str | None, **also) -> None:
+        out.append({"kind": kind, "title": ("A print" if title is None else title)[:200], "why": None, **also})
+    if s is None:
+        if p and _once(marks, "lost", True, now, AWAY):
+            tell("lost", p["job"])
+        return (None if first else k), out
+    state, job = s.get("state") or "", s.get("job")
+    if state not in STATES:
+        return was, []                                        # it has not said yet
+    _once(marks, "lost", False, now)
+    if state in BUSY:
+        if not p or p["job"] != job:
+            p = k["print"] = {"job": job, "started": first}
+        if state == "RUNNING":                                # before that it still says things about the last print
+            if not p["started"]:
+                p["started"] = True
+                tell("started", job)
+            layer = s.get("layer")
+            if layer is not None and layer <= 1 and not p.get("layer"):
+                p["layer"] = "first"
+            elif layer is not None and layer > 1 and p.get("layer") == "first":
+                p["layer"] = "over"
+                tell("layer", job)
+            percent, left = s.get("progress_percent"), s.get("minutes_left")
+            if (new := _passed(p, "percent", PERCENT, percent, True)) and percent < 100:
+                tell("percent", job, passed=new, value=percent)
+            if (new := _passed(p, "minutes", MINUTES, left or None, False)):
+                tell("minutes", job, passed=new, value=left)
+    elif p:
+        k.update(print=None, ended=now)
+        marks.pop("lost", None)
+        p = None
+    here = set()
+
+    def once(key: str, on: bool | None, hold: float = 0) -> bool:
+        here.add(key)
+        return _once(marks, key, on, now, hold)
+    # one that comes with a print, or with its end, is told as that
+    with_print, bad = bool(p) or k["ended"] is not None and now - k["ended"] < 300, []
+    for x in s.get("problems") or []:
+        if x["level"] in ("fatal", "serious"):
+            key = f"problem {x['code']}"
+            here.add(key)
+            if with_print:
+                marks[key] = {"told": True}
+            elif once(key, True, 30):
+                bad.append(x)
+    if bad:
+        tell("problem", "", why=_words(bad[0]))
+    for f in s.get("filaments") or []:
+        if not f.get("loaded"):
+            continue
+        percent, grams = f.get("remaining_percent"), f.get("left_g")
+        left, limits = (percent or None, LOW) if percent is not None else (grams, LOW_G)              # a sudden 0 percent is "not measured"
+        on = None if left is None else True if left <= limits[0] else False if left >= limits[1] else None
+        if once(f"low {f['unit']}:{f['slot']} {f.get('spool') or f.get('material')} {f.get('color')}", on):
+            tell("low", f"{f['label']}, {f.get('name') or f.get('material') or 'filament'}, {f'{percent}%' if percent is not None else f'about {round(grams)} g'} left")
+    for u in s.get("filament_units") or []:
+        for n, z in enumerate(u["zones"]):
+            at, h, left = f"{u['unit']}:{n}", z.get("humidity_percent"), z.get("drying_minutes_left")
+            where = f"slots {' and '.join(map(str, z['slots']))}" if z.get("slots") else u["name"]
+            # drying drives the water out of the filament and into the air
+            new = [x for x in HUMID if once(f"damp {at} {x}", None if h is None or left else True if h >= x else False if h <= x - 5 else None, 600)]
+            if new:
+                tell("humidity", f"{h}% in {where}", passed=new)
+            if left:
+                end = now + left * 60
+                if abs(k["dry"].get(at, 0) - end) > 300:
+                    k["dry"][at] = end
+            elif left == 0 and at in k["dry"] and now >= k["dry"].pop(at) - 600:              # else someone stopped it
+                tell("dried", where)
+    for key in [x for x in marks if x != "lost" and x not in here]:
+        _once(marks, key, False, now)
+    return k, out
+
+
+def _words(problem: dict) -> str | None:
+    return None if problem["help"].startswith("http") else problem["help"][:300]
 
 
 def _path() -> str:
@@ -81,10 +208,11 @@ def _read() -> dict:
             d = json.load(f)
     except (OSError, ValueError):
         d = {}
-    return {k: d.get(k) or none for k, none in (("printers", {}), ("started", {}), ("waiting", []))}
+    return {k: d.get(k) or none for k, none in (("printers", {}), ("more", {}), ("started", {}), ("app", {}), ("waiting", []))}
 
 
 def _write(d: dict) -> None:
+    d["waiting"] = [n for n in d["waiting"] if time.time() - n["at"] < KEPT]
     keep.write_json(_path(), d, 0o600)
 
 
@@ -107,22 +235,120 @@ def look(printer: str, s: dict, now: float | None = None) -> str | None:
             return None
         d["printers"][printer] = known
         if notice:
-            who = d["started"].get(printer) or {}
-            mine = who.get("title") == notice["title"]        # else it was started elsewhere, and is anyone's
-            d["waiting"].append({"id": secrets.token_hex(8), "at": now, "printer": printer, **notice,
-                                 "home": who["home"] if mine else None, "job": who["job"] if mine else None})
+            _of_printer(d, printer, notice, now)
         _write(d)
     return news(was, known, notice, s)
 
 
+def also(printer: str, s: dict | None, now: float | None = None) -> None:
+    """Everything `look` doesn't tell. s: None while the printer can't be reached."""
+    now = now or time.time()
+    with _lock:
+        d = _read()
+        was = d["more"].get(printer)
+        known, told = more(was, s, now)
+        if known == was and not told:
+            return
+        d["more"][printer] = known
+        for n in told:
+            _of_printer(d, printer, n, now)
+        _write(d)
+
+
+OF_PRINT = ("finished", "stopped", "paused", "started", "layer", "percent", "minutes", "lost")
+
+
+def _of_printer(d: dict, printer: str, notice: dict, now: float) -> None:
+    who = d["started"].get(printer) or {}
+    mine = notice["kind"] in OF_PRINT and who.get("title") == notice["title"]        # else it was started elsewhere, and is anyone's
+    _add(d, {"at": now, "printer": printer, **notice, "home": who["home"] if mine else None, "job": who["job"] if mine else None})
+
+
+def _add(d: dict, n: dict) -> None:
+    d["waiting"].append({"id": secrets.token_hex(8), "at": time.time(), "printer": None, "title": "", "why": None, "home": None, "job": None, **n})
+
+
+# ---- what doesn't come from a printer. None of these may stop what they are about
+
+def _safely(fn) -> None:
+    try:
+        with _lock:
+            d = _read()
+            if fn(d) is not False:
+                _write(d)
+    except Exception as e:  # noqa: BLE001
+        journal.note("notifications.unnoted", error=e)
+        print(f"a notice was not written down: {type(e).__name__}: {e}", file=sys.stderr)
+
+
+def app(kind: str, what: str | None) -> None:
+    """For admins: told once until `what` is another. None: it is over."""
+    def go(d):
+        if d["app"].get(kind) == what:
+            return False
+        d["app"][kind] = what
+        if what:
+            _add(d, {"kind": kind})
+    _safely(go)
+
+
+def ready(home: str, title: str, job: str) -> None:
+    """Something this person asked for is made. Not sent when they have it on screen."""
+    _safely(lambda d: _add(d, {"kind": "ready", "title": title[:200], "home": home, "job": job, "after": time.time() + LOOKING}))
+
+
+def asks(still: dict, printer: str | None = None, job: str | None = None, chat: str | None = None, ask: str | None = None, paid: bool = False) -> None:
+    """Something waits for a person's yes. still: how to see that it still does, for _open."""
+    def go(d):
+        from .easy import about
+        title = about.read(still["folder"])["name"][:200] if job else ""
+        _add(d, {"kind": "yes", "title": title, "printer": printer, "home": journal.home.get() or "main", "job": job, "chat": chat, "ask": ask, "paid": paid,
+                 "still": still, "after": time.time() + LOOKING})
+    _safely(go)
+
+
+def _open(still: dict) -> bool:
+    if "folder" in still:
+        from .easy import printer
+        return (printer.waiting(still["folder"]) or {}).get("ticket") == still["ticket"]
+    from .maker import asks as questions
+    return questions.state(still["root"], still["ask"]) == "waiting"
+
+
+def seen(home: str, what: str) -> None:
+    """This person has it on screen: "job:...", "chat:..." or "ask:..."."""
+    key, _, it = what.partition(":")
+
+    def go(d):
+        left = [n for n in d["waiting"] if not ("after" in n and n["home"] == home and n.get(key) == it)] if key in ("job", "chat", "ask") else d["waiting"]
+        if len(left) == len(d["waiting"]):
+            return False
+        d["waiting"] = left
+    _safely(go)
+
+
+def forget(home: str) -> None:
+    """An account was removed."""
+    def go(d):
+        d["waiting"] = [n for n in d["waiting"] if n["home"] != home]
+        d["started"] = {k: v for k, v in d["started"].items() if v.get("home") != home}
+    _safely(go)
+
+
 def waiting() -> list[dict]:
     """What has not been sent yet, oldest first."""
+    now = time.time()
     with _lock:
-        return [n for n in _read()["waiting"] if time.time() - n["at"] < KEPT]
+        d = _read()
+        old = [n for n in d["waiting"] if now - n["at"] >= KEPT or n.get("still") and n["after"] <= now and not _open(n["still"])]
+        if old:
+            d["waiting"] = [n for n in d["waiting"] if n not in old]
+            _write(d)
+    return [{k: v for k, v in n.items() if k not in ("still", "after")} for n in d["waiting"] if n.get("after", 0) <= now]
 
 
 def sent(ids: list[str]) -> None:
     with _lock:
         d = _read()
-        d["waiting"] = [n for n in d["waiting"] if n["id"] not in ids and time.time() - n["at"] < KEPT]
+        d["waiting"] = [n for n in d["waiting"] if n["id"] not in ids]
         _write(d)

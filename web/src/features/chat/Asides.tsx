@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { api, load } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
+import { useSeen } from "../../lib/notify";
 import { ago } from "../../lib/text";
 import { Button, ErrorNote } from "../../ui";
 
@@ -18,6 +19,7 @@ export function Asks({ not }: { not?: string | null }) {
 
 function One({ a, done }: { a: z.infer<typeof Open>; done: () => void }) {
   const say = useAction(async (yes: boolean) => { await api("/api/maker/answer", { ask: a.id, yes }); done(); });
+  useSeen(`ask:${a.id}`);
   return (
     <section className="card ask">
       <h2>Another chat or agent asks</h2><p>{a.text}</p>{a.cost && <p className="soft">Cost: {a.cost}</p>}<ErrorNote>{say.error}</ErrorNote>

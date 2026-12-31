@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from ... import journal
+from ... import journal, notices
 from ...shelf import store
 from .. import auth
 from ..server import in_container, lan_ip
@@ -60,6 +60,7 @@ def _gone(req: Request) -> dict:
             store.leave(user, req.app.user)
     auth.forget(home)
     journal.forget(home)
+    notices.forget(home)
     return {"gone": True}
 
 

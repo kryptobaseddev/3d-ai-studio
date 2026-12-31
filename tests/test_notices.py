@@ -1,22 +1,35 @@
-"""Telling a phone that a print ended: what counts as news (the engine), who hears it, and what is really sent (the web server)."""
+"""Telling a phone what happened: what counts as news (the engine), who hears it, and what is really sent (the web server)."""
 import base64
+import contextlib
 import json
 import os
+import sqlite3
 import subprocess
 import threading
 import time
+import types
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from zoneinfo import ZoneInfo
 
 import pytest
-from test_app import ME, ROOT, cookies, pytestmark as needs_web, serving
+from test_app import ME, ROOT, _code, cookies, pytestmark as needs_web, serving
+from test_chat import app  # noqa: F401
 from test_people import add, ok
+from test_spools import h3c, tray
 
-from studio3d import notices
-from studio3d.app.features import printing
+from studio3d import journal, keep, notices
+from studio3d.app import work
+from studio3d.app.features import backups, printing, updates
+from studio3d.app.server import load_features
+from studio3d.maker import asks
+from studio3d.spools import store, track
 
 FAKES = os.path.join(ROOT, "tests", "fakes")
 with open(os.path.join(FAKES, "notices.json"), encoding="utf-8") as f:
     CASES = json.load(f)
+with open(os.path.join(FAKES, "notices-more.json"), encoding="utf-8") as f:
+    MORE = json.load(f)
 # the example in RFC 8291, appendix A
 PHONE = {"p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
          "private": "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94", "auth": "BTBZMqHH6r4Tts7J_aSIgg"}
@@ -36,6 +49,22 @@ def test_what_is_news(case):
         if n:
             told.append([at, n["kind"], n["title"]])
     assert told == case["tells"]
+
+
+@pytest.mark.parametrize("case", MORE, ids=lambda c: c["about"])
+def test_what_else_is_news(case):
+    known, told = None, []
+    for at, s in case["looks"]:
+        known, new = notices.more(json.loads(json.dumps(known)), s, at)
+        told += [[at, n["kind"], n["title"], *([n["passed"]] if "passed" in n else []), *([n["value"]] if "value" in n else [])] for n in new]
+    assert told == case["tells"]
+
+
+def test_the_limits_are_the_ones_people_can_choose():
+    with open(os.path.join(ROOT, "web/src/lib/kinds.ts"), encoding="utf-8") as f:
+        said = f.read()
+    for name, limits in (("percent", notices.PERCENT), ("minutes", notices.MINUTES), ("humidity", notices.HUMID)):
+        assert f"{name}: {list(limits)}" in said
 
 
 def test_a_restart_neither_loses_nor_repeats():
@@ -141,7 +170,7 @@ def test_a_phone_is_told_and_only_the_right_ones(tmp_path, service):
         _, ben = add(site, me)
         on = lambda who, name: site("/api/notify", {"do": "on", **device(name)}, who)  # noqa: E731
         assert site("/api/notify", {"do": "on", **device("x")})[0] == 401 and site("/api/notify", {"do": "on", **device("x")}, me, X_App="")[0] == 403
-        assert on(ben, "ben")[0] == 403                                             # no right to the printers
+        ok(on(ben, "ben"))                                                          # no right to the printers: hears nothing of them
         for bad in ("http://web.push.apple.com/x", "https://127.0.0.1/x", "https://web.push.apple.com.evil.example/x", "https://web.push.apple.com:8443/x", "https://evilpush.apple.com/x"):
             assert site("/api/notify", {"do": "on", **device("x"), "endpoint": bad}, me)[0] == 400
         assert site("/api/notify", {"do": "on", **device("x"), "p256dh": "B" + "A" * 86}, me)[0] == 400
@@ -194,3 +223,394 @@ def test_one_that_could_not_be_sent_is_tried_again(tmp_path, service):
         ends("hook")
         time.sleep(7)
         assert len(service.got) == 2 and notices.waiting() == []
+
+
+# ---- the other kinds, up to the engine's list
+
+def kinds():
+    return [n["kind"] for n in notices._read()["waiting"]]
+
+
+def test_the_starter_hears_about_the_print_and_everyone_about_the_printer():
+    now = time.time()
+    notices.started("H3C", "tag", "main", "tag-1")
+    notices.also("H3C", {"state": "IDLE", "job": None}, now)
+    notices.also("H3C", {"state": "RUNNING", "job": "tag"}, now)
+    notices.also("H3C", {"state": "RUNNING", "job": "tag", "filaments": [{"unit": 0, "slot": 0, "label": "Slot 1", "loaded": True, "material": "PLA", "remaining_percent": 4}]}, now)
+    assert [(n["kind"], n["home"], n["job"]) for n in notices.waiting()] == [("started", "main", "tag-1"), ("low", None, None)]
+
+
+def test_a_printer_that_goes_away_is_noticed_where_it_is_followed(monkeypatch):
+    def gone(name):
+        raise RuntimeError("no answer at 192.168.1.9")
+
+    class Twice(threading.Event):
+        left = 2
+
+        def wait(self, timeout=None):
+            self.left -= 1
+            if not self.left:
+                self.set()
+    monkeypatch.setattr(notices, "AWAY", 0)
+    notices.also("H3C", {"state": "RUNNING", "job": "tag"})
+    track._follow("H3C", gone, Twice())
+    [n] = notices.waiting()
+    assert (n["kind"], n["title"], n["printer"]) == ("lost", "tag", "H3C") and "192" not in json.dumps(n)
+
+
+def test_our_own_count_only_for_a_spool_we_know():
+    raw = h3c({0: tray(0, "PETG", "FFFFFFFF"), 1: tray(1, "PLA", "000000FF")})
+    store.sync("H3C", raw)
+    spool = store.add({"material": "PETG", "color": "#ffffff", "brand": "SUNLU", "left_g": 90})
+    store.place(spool["id"], "H3C", "Slot 1")
+    now = {"filaments": [{"unit": 32, "slot": i, "loaded": True} for i in (0, 1)]}
+    a, b = track._counted("H3C", raw, now)["filaments"]
+    assert a["left_g"] == 90 and "left_g" not in b
+
+
+def test_a_report_reaches_both_and_one_that_fails_stops_nothing(monkeypatch):
+    seen = []
+    monkeypatch.setattr(track, "observe", lambda *a: seen.append("counted"))
+    link = types.SimpleNamespace(raw={}, summary=lambda: {"state": "IDLE", "job": None, "filaments": [], "problems": []})
+    track.look("H3C", link)
+    assert "H3C" in notices._read()["more"] and "H3C" in notices._read()["printers"]
+    monkeypatch.setattr(notices, "more", lambda *a: 1 / 0)
+    track.look("H3C", link)
+    assert seen == ["counted", "counted"]
+
+
+def test_a_failed_backup_is_told_once_until_one_works(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_DATA", str(tmp_path))
+    b, how = backups.Backups(), iter(["no space", "no space", None, "no space", OSError("/private/path")])
+
+    def make(self):
+        r = next(how)
+        if isinstance(r, Exception):
+            raise r
+        return r
+    monkeypatch.setattr(backups.Backups, "_make", make)
+    told = []
+    for _ in range(5):
+        b.make()
+        told.append(len(kinds()))
+    assert told == [1, 1, 1, 2, 2] and set(kinds()) == {"backup"} and "path" not in json.dumps(notices.waiting())
+
+
+def test_an_update_is_told_once_for_the_version_that_runs(monkeypatch):
+    mine, new = {"revision": "a", "at": "2026-01-01T00:00:00Z"}, iter("bbcc")
+    monkeypatch.setattr(updates, "here", lambda: mine)
+    monkeypatch.setattr(updates, "newest", lambda name: {"revision": next(new), "at": "2026-02-01T00:00:00Z"})
+    for _ in range(3):
+        updates.Updates().look()                             # each as after a restart
+    assert kinds() == ["update"]
+    mine["revision"] = "b"
+    updates.Updates().look()
+    assert kinds() == ["update", "update"]
+
+
+def test_a_print_that_is_made_ready_waits_a_moment_for_the_page(tmp_path):
+    desk = types.SimpleNamespace(out=str(tmp_path), home="main", user="u", name="Ada", may={"prints"})
+    assert work.do(desk, "abcdefgh", {}, lambda a, d: {"job": "tag-1", "name": "Name tag"})["job"] == "tag-1"
+    work.do(desk, "abcdefgh", {}, None)                      # asked for again: the same work
+    with pytest.raises(ValueError):
+        work.do(desk, "bbcdefgh", {}, lambda a, d: (_ for _ in ()).throw(ValueError("too big")))
+    assert kinds() == ["ready"] and notices.waiting() == []
+    notices.seen("abcdefgh12", "job:tag-1"), notices.seen("main", "job:tag-2"), notices.seen("main", "chat:tag-1")
+    assert kinds() == ["ready"]
+    notices.seen("main", "job:tag-1")
+    assert kinds() == []
+
+
+def test_a_question_counts_only_while_it_is_open(tmp_path, monkeypatch):
+    monkeypatch.setattr(notices, "LOOKING", 0)
+    monkeypatch.setattr(journal, "home", types.SimpleNamespace(get=lambda: "abcdefgh12"))
+    root = str(tmp_path)
+    for _ in range(2):                                       # raised again: the same question
+        with pytest.raises(asks.NeedsYes) as e:
+            asks.raise_or_use(root, "chat1", "Make it from this photo of Ben?", "x", "30 credits")
+    [n] = notices.waiting()
+    assert (n["kind"], n["home"], n["chat"], n["paid"]) == ("yes", "abcdefgh12", "chat1", True) and "Ben" not in json.dumps(n) and root not in json.dumps(n)
+    asks.answer(root, e.value.ask["id"], False)
+    assert notices.waiting() == [] == kinds()
+
+
+def test_a_print_an_agent_asks_for_waits_for_a_yes(tmp_path, monkeypatch):
+    monkeypatch.setattr(notices, "LOOKING", 0)
+    (tmp_path / "tag-1").mkdir()
+    (tmp_path / "tag-1" / "plan.json").write_text('{"name": "Name tag", "source": "tag.stl"}')
+    open_ = {"ticket": "t1"}
+    monkeypatch.setattr(printing.printer, "request_start", lambda *a: {"ticket": "t1", "filament": None})
+    monkeypatch.setattr(printing.printer, "waiting", lambda d: open_)
+    call = types.SimpleNamespace(app=types.SimpleNamespace(job_dir=lambda j: str(tmp_path / j)), may=lambda r: False, page=lambda p: p)
+    printing._t_request(call, "tag-1", "H3C")
+    assert [(n["kind"], n["title"], n["printer"], n["job"]) for n in notices.waiting()] == [("yes", "Name tag", "H3C", "tag-1")]
+    open_["ticket"] = "t2"
+    assert notices.waiting() == []
+
+
+def test_no_notice_is_worth_more_than_the_work(monkeypatch):
+    monkeypatch.setattr(keep, "write_json", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    notices.app("backup", "failed"), notices.ready("main", "x", "x-1"), notices.asks({"root": "", "ask": ""}), notices.seen("main", "job:x")
+    notices.asks({"folder": "/gone", "ticket": "t"}, "H3C", "x-1")
+
+
+def test_agents_can_change_nothing():
+    names = [t.name for f in load_features() for t in f.tools]
+    assert len(names) > 20 and not [n for n in names if "noti" in n]
+    assert not [r for f in load_features() for r in f.routes if "noti" in r]
+
+
+# ---- who chose what
+
+def put(kind, **n):
+    notices._safely(lambda d: notices._add(d, {"kind": kind, **n}))
+
+
+def drained(service, n, most=20):
+    """Everything the engine had is dealt with, and exactly n went out."""
+    end = time.time() + most
+    while notices._read()["waiting"] and time.time() < end:
+        time.sleep(0.1)
+    assert notices._read()["waiting"] == []
+    return service.wait(n)
+
+
+EVERY = ["finished", "stopped", "paused", "started", "layer", "percent", "minutes", "lost", "problem", "low", "humidity", "dried", "ready", "yes", "backup", "update"]
+
+
+def all_kinds(printer="H3C", home=None):
+    for k in EVERY:
+        put(k, title="tag", printer=None if k in ("ready", "yes", "backup", "update") else printer, home=home or ("main" if k in ("ready", "yes") else None),
+            **{"percent": {"passed": [25, 50], "value": 52}, "minutes": {"passed": [30], "value": 29}, "humidity": {"passed": [40], "value": 44}}.get(k, {}))
+
+
+def to(service, since=0):
+    """Device -> titles."""
+    out = {}
+    for g, m in zip(service.got[since:], read(service.got[since:])):
+        out.setdefault(g["to"].rpartition("%2F")[2], []).append(json.loads(m["text"])["notification"]["title"])
+    return out
+
+
+def says_(site, who, **d):
+    return site("/api/notify", d, who)
+
+
+def mine(site, who, name=None):
+    return ok(says_(site, who, do="read", **({"endpoint": device(name)["endpoint"]} if name else {})))
+
+
+THREE = {"Print finished", "Print stopped early", "Print paused, needs you"}
+
+
+@needs_web
+def test_who_had_them_before_keeps_exactly_those_three(tmp_path, service):
+    """The table is the old version's, word for word."""
+    with serving(tmp_path) as site:
+        me = cookies(site("/api/auth/sign-up/email", ME)[2])
+        _, ann = add(site, me, {"name": "Ann", "email": "ann@example.com"}, prints=True)
+    with contextlib.closing(sqlite3.connect(tmp_path / "cfg" / "studio3d" / "accounts.db")) as db, db:
+        for t in ("devices", "notify_choices", "notify_own", "notify_sent"):
+            db.execute(f"drop table {t}")
+        db.execute("create table if not exists devices(endpoint text primary key, p256dh text not null, auth text not null, user text not null, session text not null, site text not null, at integer not null)")
+        user, session = db.execute('select s."userId", s.id from session s join "user" u on u.id=s."userId" where u.email=?', (ME["email"],)).fetchone()
+        d = device("old")
+        db.execute("insert into devices(endpoint, p256dh, auth, user, session, site, at) values(?,?,?,?,?,?,?)", (d["endpoint"], d["p256dh"], d["auth"], user, session, "http://127.0.0.1", 1))
+    for _ in range(2):                                       # and the second start changes nothing
+        with serving(tmp_path) as site:
+            assert mine(site, me)["choices"]["on"] == ["finished", "stopped", "paused"]
+            before = len(service.got)
+            all_kinds()
+            drained(service, before + 3)
+            assert {k: set(v) for k, v in to(service, before).items()} == {"old": THREE}
+            assert "lost" in mine(site, ann)["choices"]["on"]                      # she had none, so she starts like anyone new
+
+
+@needs_web
+def test_what_a_first_device_starts_with_and_each_kind_by_right(tmp_path, service):
+    with serving(tmp_path) as site:
+        me = cookies(site("/api/auth/sign-up/email", ME)[2])
+        _, ann = add(site, me, {"name": "Ann", "email": "ann@example.com"}, prints=True)
+        _, ben = add(site, me)
+        for who, name in ((me, "mine"), (ann, "anns"), (ben, "bens")):
+            ok(site("/api/notify", {"do": "on", **device(name)}, who))
+        all_kinds()
+        drained(service, 9)
+        assert {k: set(v) for k, v in to(service).items()} == {"mine": THREE | {"Can't reach H3C", "The backup failed"}, "anns": THREE | {"Can't reach H3C"}}
+        assert mine(site, ben)["kinds"] == ["ready", "yes", "signin"] and "backup" not in mine(site, ann)["kinds"]
+        assert says_(site, ann, do="kind", kind="backup", on=True)[0] == 403 == says_(site, ben, do="kind", kind="finished", on=True)[0]
+
+        # everything on, for everyone who may. A right is looked at when it is sent, whatever is saved
+        for who in (me, ann):
+            for k in mine(site, who)["kinds"]:
+                if k not in ("percent", "minutes", "humidity"):
+                    ok(says_(site, who, do="kind", kind=k, on=True))
+            ok(says_(site, who, do="choose", said={"percent": 50, "minutes": 30, "humidity": 40}))
+        people = {p["name"]: p["id"] for p in ok(site("/api/auth/people/list", cookie=me))["people"]}
+        all_kinds()
+        got = drained(service, 9 + 16 + 12)[9:]
+        assert {g["title"] for g in got} == THREE | {
+            "Print started", "First layer done", "Print 52% done", "About 29 minutes left", "Can't reach H3C", "H3C reports a problem", "Filament is low",
+            "Filament is getting damp", "Drying has ended", "Ready to print", "A question waits for you", "The backup failed", "An update is ready"}
+        ok(site("/api/auth/people/change", {"id": people["Ann"], "prints": False}, me))
+        all_kinds()
+        drained(service, 37 + 16)
+        assert "anns" not in to(service, 37)
+        ok(site("/api/auth/people/change", {"id": people["Ann"], "admin": True}, me))
+        ok(says_(site, ann, do="kind", kind="backup", on=True))
+        put("backup")
+        drained(service, 55)
+
+
+@needs_web
+def test_limits_printers_and_what_one_device_leaves_out(tmp_path, service):
+    with serving(tmp_path) as site:
+        me = cookies(site("/api/auth/sign-up/email", ME)[2])
+        ok(site("/api/notify", {"do": "on", **device("phone")}, me)), ok(site("/api/notify", {"do": "on", **device("desk")}, me))
+        for bad in ({"percent": 33}, {"zone": "Mars/Base"}, {"quiet": {"on": True, "from": "25:00", "to": "07:00", "urgent": True}}, {"without": "H3C"}):
+            assert says_(site, me, do="choose", said=bad)[0] == 400
+        assert says_(site, me, do="kind", kind="nonsense", on=True)[0] == 400
+        ok(says_(site, me, do="choose", said={"percent": 75, "without": ["A1"]}))
+        at = {"endpoint": device("desk")["endpoint"]}
+        assert ok(says_(site, me, do="kind", kind="finished", on=False, **at))["off"] == ["finished"]
+        assert says_(site, me, do="kind", kind="finished", on=False, endpoint=device("not-mine")["endpoint"])[0] == 400
+        put("percent", title="tag", printer="H3C", passed=[25, 50], value=60)       # not the one they chose
+        put("percent", title="tag", printer="A1", passed=[75], value=75)            # a printer they left out
+        put("finished", title="tag", printer="A1")
+        put("percent", title="tag", printer="H3C", passed=[75], value=76)
+        put("finished", title="tag", printer="H3C")
+        drained(service, 3)
+        assert {k: set(v) for k, v in to(service).items()} == {"phone": {"Print 76% done", "Print finished"}, "desk": {"Print 76% done"}}
+        # the app tells at each start that the device is still the one: that changes nothing
+        ok(site("/api/notify", {"do": "on", **device("desk")}, me))
+        assert mine(site, me, "desk")["off"] == ["finished"] and mine(site, me, "phone")["off"] == []
+
+
+@needs_web
+def test_quiet_hours(tmp_path, service):
+    zone = "Asia/Kathmandu"                                                         # 5:45 ahead, so a mix-up with any other zone shows
+    at = lambda h: (datetime.now(ZoneInfo(zone)) + timedelta(hours=h)).strftime("%H:%M")  # noqa: E731
+    with serving(tmp_path) as site:
+        me = cookies(site("/api/auth/sign-up/email", ME)[2])
+        ok(site("/api/notify", {"do": "on", **device("mine")}, me))
+
+        def hours(a, b, on=True, urgent=True):
+            ok(says_(site, me, do="choose", said={"quiet": {"on": on, "from": at(a), "to": at(b), "urgent": urgent}, "zone": zone}))
+        sent = lambda: [(n["kind"], n["how"]) for n in ok(site("/api/notify?history", cookie=me))["sent"]]  # noqa: E731
+        hours(-1, 1)
+        put("finished", title="a", printer="H3C")
+        for k in ("paused", "stopped", "lost"):
+            put(k, title="b", printer="H3C")
+        drained(service, 3)
+        assert sorted(sent()) == [("finished", "quiet"), ("lost", "sent"), ("paused", "sent"), ("stopped", "sent")]
+        hours(-1, -2, urgent=False)                                                 # 23 hours, over midnight
+        put("stopped", title="c", printer="H3C")
+        drained(service, 3)
+        hours(-1, 1, on=False)                                                      # over: nothing comes afterwards
+        time.sleep(6)
+        assert len(service.got) == 3
+        hours(1, -1)                                                                # 22 hours, but not now
+        put("finished", title="d", printer="H3C")
+        assert drained(service, 4)[3]["body"] == "d on H3C"
+        service.answer = 503                                                        # not sent before it got quiet: then not in the night either
+        put("finished", title="e", printer="H3C")
+        service.wait(5)
+        hours(-1, 1)
+        service.answer = 201
+        drained(service, 5, 40)
+        assert ("finished", "quiet") == sent()[0]
+
+
+@needs_web
+def test_what_was_sent_is_ones_own_and_goes_with_the_account(tmp_path, service):
+    with serving(tmp_path) as site:
+        me = cookies(site("/api/auth/sign-up/email", ME)[2])
+        ann_id, ann = add(site, me, {"name": "Ann", "email": "ann@example.com"}, prints=True)
+        ok(site("/api/notify", {"do": "on", **device("mine")}, me)), ok(site("/api/notify", {"do": "on", **device("anns")}, ann))
+        ok(says_(site, ann, do="choose", said={"percent": 50}))
+        put("finished", title="mine", printer="H3C", home="main", job="mine-1")
+        put("finished", title="any", printer="H3C")
+        drained(service, 3)
+        sent = lambda who: ok(site("/api/notify?history", cookie=who))["sent"]  # noqa: E731
+        assert [(n["body"], n["path"]) for n in sent(me)] == [("any on H3C", "/printing"), ("mine on H3C", "/prints/mine-1")]
+        assert [n["body"] for n in sent(ann)] == ["any on H3C"] and site("/api/notify?history")[0] == 401
+        service.answer = 400
+        put("finished", title="no", printer="H3C")
+        drained(service, 5)
+        assert sent(me)[0]["how"] == "unsent"
+        with contextlib.closing(sqlite3.connect(tmp_path / "cfg" / "studio3d" / "accounts.db", timeout=20)) as db:
+            with db:
+                old = (time.time() - 31 * 86400) * 1000
+                user = db.execute('select id from "user" where email=?', (ME["email"],)).fetchone()[0]
+                db.executemany("insert into notify_sent values(?,?,?,'finished','t','b','/','sent')", [("old", user, old), *((f"n{i}", user, time.time() * 1000 - 9e6 - i) for i in range(150))])
+            assert "old" not in [n["id"] for n in sent(me)]
+            service.answer = 201
+            put("finished", title="new", printer="H3C")
+            drained(service, 7)
+            assert len(sent(me)) == 100 and db.execute("select count(*) from notify_sent where id='old'").fetchone() == (0,)
+            put("ready", title="hers", home=db.execute('select home from "user" where id=?', (ann_id,)).fetchone()[0], job="hers-1", after=time.time() + 999)
+            ok(site("/api/auth/people/remove", {"id": ann_id}, me))
+            for t in ("devices", "notify_choices", "notify_own", "notify_sent"):
+                assert db.execute(f"select count(*) from {t} where user=?", (ann_id,)).fetchone() == (0,), t
+            assert kinds() == []
+
+
+@needs_web
+def test_how_far_it_is_is_no_news_after_half_an_hour(tmp_path, service):
+    with serving(tmp_path) as site:
+        me = cookies(site("/api/auth/sign-up/email", ME)[2])
+        ok(site("/api/notify", {"do": "on", **device("mine")}, me))
+        ok(says_(site, me, do="choose", said={"percent": 50}))
+        put("percent", title="tag", printer="H3C", passed=[50], value=50, at=time.time() - 2000)
+        put("finished", title="tag", printer="H3C", at=time.time() - 2000)
+        assert [n["title"] for n in drained(service, 1)] == ["Print finished"]
+        put("percent", title="tag", printer="H3C", passed=[50], value=50)
+        drained(service, 2)
+        assert [int(x["ttl"]) for x in service.got] == [43200, 1800]
+
+
+@needs_web
+def test_a_new_sign_in_is_told_on_the_other_devices(tmp_path, service):
+    phone = {"User_Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Safari/604.1"}
+    with serving(tmp_path) as site:
+        me = cookies(site("/api/auth/sign-up/email", ME)[2])
+        ok(site("/api/notify", {"do": "on", **device("mine")}, me))
+        ok(says_(site, me, do="kind", kind="signin", on=True))
+        assert site("/api/auth/sign-in/email", {**ME, "password": "wrong horse"})[0] == 401
+        new = cookies(site("/api/auth/sign-in/email", ME, **phone)[2])
+        ok(site("/api/notify", {"do": "on", **device("phone")}, new))
+        [n] = service.wait(1)
+        assert n["title"] == "New sign-in to your account" and n["body"].startswith("iPhone, Safari.") and "127" not in n["body"]
+        assert list(to(service)) == ["mine"]
+
+        # turning two-step on gives this device a fresh login, and the password alone opens nothing: neither is a sign-in
+        setup = json.loads(site("/api/auth/two-factor/enable", {"password": ME["password"]}, me)[1])
+        h = site("/api/auth/two-factor/verify-totp", {"code": _code(setup["totpURI"])}, me)[2]
+        me = cookies(h) or me
+        ok(site("/api/notify", {"do": "on", **device("mine")}, me))
+        half = "; ".join(c for c in cookies(site("/api/auth/sign-in/email", ME)[2]).split("; ") if not c.endswith("="))
+        time.sleep(7)
+        assert len(service.got) == 1
+        assert site("/api/auth/two-factor/verify-backup-code", {"code": setup["backupCodes"][0]}, half)[0] == 200
+        service.wait(3)
+        assert set(to(service, 1)) == {"mine", "phone"}
+
+
+@needs_web
+def test_a_chat_answer_is_told_unless_it_is_on_screen(app, tmp_path):  # noqa: F811
+    from fakes.claude import text
+    me, d = app.me, device("mine")
+    assert me.ask("/api/notify", {"do": "on", **d})[0] == 200
+
+    def waiting():
+        time.sleep(0.5)
+        with contextlib.closing(sqlite3.connect(tmp_path / "cfg" / "accounts.db", timeout=20)) as db:
+            return [(json.loads(s), after - at) for s, at, after in db.execute("select said, at, after from notify_own order by at")]
+    app.fake.script = [[text("My secret answer.")]] * 2
+    chat = me.new()
+    me.say(chat, "my secret question")
+    assert waiting() == [({"kind": "ready", "chat": chat, "failed": False}, 25_000)]            # and nothing of what was said
+    other = me.new()
+    me.say(other, "another", run="r2")
+    assert me.ask("/api/notify", {"do": "seen", "what": f"chat:{chat}"})[0] == 200
+    assert [s["chat"] for s, _ in waiting()] == [other]

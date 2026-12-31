@@ -3,8 +3,9 @@ import {
   toServerSentEventsResponse, type ChatMiddleware, type ContentPart, type ModelMessage, type StreamChunk,
 } from "@tanstack/ai";
 import { createAnthropicChat } from "@tanstack/ai-anthropic";
-import { whoIs } from "../auth.server";
+import { accounts, whoIs } from "../auth.server";
 import { engine, EngineAway, engineBack, engineRaw, report } from "../engine.server";
+import { answered } from "../notices.server";
 import { refusal, type Person } from "../rights";
 import { addCost, doing, listChats, loadChat, saveChat, setDoing, startChat } from "./store.server";
 import { forget, forgetAll, memories, memoryTools, recall } from "./memory.server";
@@ -138,14 +139,14 @@ function plain(message: string, code?: string | number): [why: string, sentence:
 
 const note = (text: string) => ({ type: "CUSTOM", name: "note", value: { text }, timestamp: Date.now() }) as StreamChunk;
 
-async function* told(who: Person, stream: AsyncIterable<StreamChunk>, ended: () => boolean, done: () => void): AsyncGenerator<StreamChunk> {
-  let why: string | undefined;                         // each call to Claude ends with its own RUN_FINISHED
+async function* told(who: Person, stream: AsyncIterable<StreamChunk>, ended: () => boolean, done: (failed: boolean) => void): AsyncGenerator<StreamChunk> {
+  let why: string | undefined, failed = false;         // each call to Claude ends with its own RUN_FINISHED
   try {
     for await (const c of stream) {
       if (c.type === "RUN_ERROR") {
         why = undefined;
         const [word, message] = plain(c.message, c.code);
-        if (!ended()) report("chat.failed", { why: word }, who);
+        if (!ended()) { failed = true; report("chat.failed", { why: word }, who); }
         yield { ...c, message, error: undefined, rawEvent: undefined } as StreamChunk;
         continue;
       }
@@ -156,7 +157,7 @@ async function* told(who: Person, stream: AsyncIterable<StreamChunk>, ended: () 
       yield c;
     }
     if (why === "tool_calls" && !ended()) yield note("That took too many tries, so I stopped. Tell me what to change and I'll carry on.");
-  } finally { done(); }
+  } finally { done(failed); }
 }
 
 type Settings = { key: string; model: Use | null };
@@ -178,7 +179,10 @@ async function reply(id: string, who: Person, runId: string, abort: AbortControl
     agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, use, told_)],
   });
   setDoing(id, { at: Date.now(), tries });
-  return toServerSentEventsResponse(told(who, stream as AsyncIterable<StreamChunk>, () => abort.signal.aborted || shown, () => { setDoing(id, null); done(); }),
+  return toServerSentEventsResponse(told(who, stream as AsyncIterable<StreamChunk>, () => abort.signal.aborted || shown, (failed) => {
+    setDoing(id, null); done();
+    if (!abort.signal.aborted) void accounts().then((db) => answered(db, who.id, id, failed)).catch((e) => console.error(`an answer was not noted: ${(e as Error).name}`));
+  }),
     { abortController: abort, durability: { adapter: memoryStream({ runId }) } });
 }
 

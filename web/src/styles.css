@@ -230,7 +230,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .job-view { height: 38dvh; } @container page (min-width: 780px) { .job-view { position: sticky; top: calc(var(--top) + 20px); height: clamp(260px, 66dvh, 680px); } .split.job { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
 .qr { width: min(240px, 100%); border-radius: var(--r); }
 .code-text { font-size: 1.25rem; letter-spacing: .08em; white-space: nowrap; }
-.plain { list-style: none; } .plain li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; } .plain li span { display: grid; min-width: 0; } .plain b { font-weight: 500; } .plain small { color: var(--soft); font-size: .9375rem; }
+.plain { list-style: none; } .plain li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; } .plain li span { display: grid; min-width: 0; overflow-wrap: anywhere; } .plain li .health { flex: none; display: flex; } .plain b { font-weight: 500; } .plain small { color: var(--soft); font-size: .9375rem; }
 .prepare { gap: 24px; }
 .plain-details { padding: 4px 20px; } .plain-details[open] { padding-bottom: 20px; }
 progress { appearance: none; width: 100%; height: 10px; border: 0; border-radius: 5px; overflow: hidden; background: var(--sunk); }

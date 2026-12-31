@@ -333,6 +333,7 @@ def _t_request(call: Call, job: str, printer: str, unit: int | None = None, slot
         done = _printer.start(d)
         call.did(f"Started {job} on {printer}")
         return {**done, "filament": r.get("filaments") or r["filament"], "next": "Watch the first layers with printer_status and printer_camera; pause if it goes wrong."}
+    notices.asks({"folder": d, "ticket": r["ticket"]}, printer, job)
     return {"filament": r.get("filaments") or r["filament"], **({"warning": r["warning"]} if r.get("warning") else {}), "status": "Waiting. The person presses Print in the app; nothing starts until they do.",
             "press_at": call.page(f"/prints/{job}")}
 
