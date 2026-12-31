@@ -7,6 +7,12 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - Better: **Notifications.** Everything about them is in one place: what you want to hear about, your quiet hours, and what was sent in the last 30 days.
 - Better: Updates, backups and storage are under System. Agents are under Connections. Activity and What's new are under Help.
 
+## 2026-12-31 07:30 Models get ready in Rust
+- Better: **Getting ready to print.** Colors, print direction, slicing and the model check now run in Rust, and most of it is faster.
+- Fixed: Long parts lie flat on the plate. Some were tilted by a fraction of a degree.
+- Fixed: The A1 shows how many color changes a print has. It always said 0.
+- Fixed: The model check repairs a few more broken files.
+
 ## 2026-12-31 07:00 More notifications, and you choose which
 - New: **Choose your notifications.** Hear when a print starts, finishes its first layer, is part of the way or almost done, when a printer can't be reached, when filament is low or damp, when an answer is ready or something waits for your yes, and about new sign-ins to your account. Admins can hear about failed backups and updates. Open Settings, Notifications, Choose which.
 - New: **For each device.** Any device can leave out some of what you hear about. You can also leave out a printer.

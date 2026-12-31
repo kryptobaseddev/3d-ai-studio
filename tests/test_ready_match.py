@@ -347,7 +347,7 @@ def test_a_slicer_that_hangs_is_stopped(both, bambu, tmp_path):
         open(os.path.join(job, "print.stl"), "w").close()
         return pipeline.slice_job(job, "h3c", preset, timeout=2)
     made, _ = bambu(both, {"runs": ["hang"]}, go)
-    assert made == {"sliced": False, "reason": "slicer timed out after 2s"}
+    assert made == {"sliced": False, "reason": "slicer timed out after 2s", "exit": -1}
     pid = int((tmp_path / "log1.pid").read_text())
     for _ in range(50):
         try:

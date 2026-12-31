@@ -36,15 +36,15 @@ impl Watch {
     }
 }
 
-/// Runs it to its end. Gives back what it said last when that may explain a missing file.
-pub fn run(cmd: &mut Command, seconds: f64) -> String {
+/// Runs it to its end. Gives back its exit code (-1 without one) and what it said last, which may explain a missing file.
+pub fn run(cmd: &mut Command, seconds: f64) -> (i32, String) {
     match go(cmd, seconds) {
         Ok(said) => said,
-        Err(e) => format!("{}: {e}", cmd.get_program().display()),
+        Err(e) => (-1, format!("{}: {e}", cmd.get_program().display())),
     }
 }
 
-fn go(cmd: &mut Command, seconds: f64) -> std::io::Result<String> {
+fn go(cmd: &mut Command, seconds: f64) -> std::io::Result<(i32, String)> {
     let mut watch = Watch::new()?; // there first, so nothing is unwatched while it starts
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -73,24 +73,26 @@ fn go(cmd: &mut Command, seconds: f64) -> std::io::Result<String> {
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
                 watch.close();
                 child.wait()?;
-                return Ok(format!("slicer timed out after {seconds:.0}s"));
+                return Ok((-1, format!("slicer timed out after {seconds:.0}s")));
             }
         }
     }
     let ended = child.wait()?;
     watch.say("done");
     watch.close();
-    if ended.signal() == Some(9) || ended.code() == Some(137) {
+    let code = ended.code().or(ended.signal().map(|s| -s)).unwrap_or(-1);
+    if code == -9 || code == 137 {
         // the system does that when memory runs out
-        return Ok(
+        return Ok((
+            code,
             "This print is too big for the memory Bambu Studio was given. Make it smaller, or give it more: \
                    in Docker that is BAMBULY_MEMORY, for example 8g."
                 .into(),
-        );
+        ));
     }
     // it always complains about its missing window; if it worked shows in the file it makes, not here
     let last = if said[1].is_empty() { &said[0] } else { &said[1] };
-    Ok(tail(String::from_utf8_lossy(last).trim(), 800).into())
+    Ok((code, tail(String::from_utf8_lossy(last).trim(), 800).into()))
 }
 
 /// The last so many letters.

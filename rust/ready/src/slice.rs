@@ -8,6 +8,7 @@ use crate::{
 use regex::Regex;
 use serde_json::{Value, json};
 use std::{
+    cell::Cell,
     env,
     f64::consts::PI,
     fs::{self, File},
@@ -54,16 +55,13 @@ fn studio(ctx: &Ctx) -> Option<PathBuf> {
     (ctx.bambu.is_some() && exe.exists()).then_some(exe)
 }
 
-fn not_sliced(why: &str) -> Value {
-    json!({"sliced": false, "reason": why})
-}
-
 fn no_slicer() -> Value {
-    not_sliced(if Path::new("/.dockerenv").exists() {
+    let why = if Path::new("/.dockerenv").exists() {
         "This machine can't make the final print file, because Bambu Lab has no Bambu Studio for its processor."
     } else {
         "Bambu Studio was not found on this computer."
-    })
+    };
+    json!({"sliced": false, "reason": why})
 }
 
 /// The printer's instructions in a sliced file; nothing when there are none.
@@ -212,9 +210,15 @@ struct Slicer {
     dir: PathBuf,
     machine: String,
     process: String,
+    /// How its last run ended, for the activity log.
+    exit: Cell<i32>,
 }
 
 impl Slicer {
+    fn failed(&self, why: &str) -> Value {
+        json!({"sliced": false, "reason": why, "exit": self.exit.get()})
+    }
+
     /// Gives back the instructions it made. Our own way up is kept.
     fn go(&self, model: &Path, filaments: &[String], to: &Path, arrange: &str, seconds: f64) -> Result<String, String> {
         fs::remove_file(to).ok(); // never take an old one for the new one
@@ -225,7 +229,8 @@ impl Slicer {
             .arg(to)
             .arg(model);
         cmd.current_dir(&self.dir); // it drops a result.json where it runs
-        let last = run(&mut cmd, seconds);
+        let (exit, last) = run(&mut cmd, seconds);
+        self.exit.set(exit);
         let text = gcode(to);
         if text.is_empty() {
             fs::remove_file(to).ok();
@@ -267,6 +272,7 @@ fn ready(job: &Job, preset: &Value) -> Res<Option<(Slicer, String)>> {
         dir,
         machine: text(&at["machine"]),
         process: text(&at["process"]),
+        exit: Cell::new(0),
     };
     Ok(Some((slicer, text(&at["filament"]))))
 }
@@ -285,7 +291,7 @@ pub fn one(job: &Job, preset: &Value) -> Res {
     let out = slicer.dir.join("print.gcode.3mf");
     let text = match slicer.go(&slicer.dir.join("print.stl"), &[filament], &out, "1", job.seconds) {
         Ok(text) => text,
-        Err(why) => return Ok(not_sliced(&why)),
+        Err(why) => return Ok(slicer.failed(&why)),
     };
     name(job, &out)?;
     let mut made = Obj::new();
@@ -348,7 +354,7 @@ pub fn colored(job: &Job, c: &Colored) -> Res {
         Ok(done) => done,
         Err(why) => {
             fs::remove_file(&out).ok();
-            return Ok(not_sliced(&why));
+            return Ok(slicer.failed(&why));
         }
     };
     name(job, &out)?;
