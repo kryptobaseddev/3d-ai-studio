@@ -8,6 +8,7 @@ import { APIError, createAuthEndpoint, createAuthMiddleware, sessionMiddleware }
 import { setSessionCookie } from "better-auth/cookies";
 import { z } from "zod";
 import { forgetPerson } from "./ai/store.server";
+import { forgetKnowledge } from "./knowledge/store.server";
 import { engine } from "./engine.server";
 import { configDir } from "./env.server";
 import { forgetNotices } from "./notices.server";
@@ -158,6 +159,7 @@ export const people = (db: DatabaseSync) => {
         await c.context.internalAdapter.deleteUserSessions(was.id);
         await engine("/private/person-gone", { for: me, body: { home: was.home || was.id, user: was.id } });
         forgetPerson(was.id);
+        await forgetKnowledge(was.id, was.home || was.id);
         await c.context.internalAdapter.deleteVerificationByIdentifier(`join:${was.id}`);
         forgetNotices(db, was.id);
         await c.context.internalAdapter.deleteUser(was.id);

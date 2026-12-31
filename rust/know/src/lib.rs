@@ -1,4 +1,4 @@
-//! What the app knows about printing. The knowledge is plain JSON in harness/studio3d/data/know, so it can be read, corrected and
+//! What the app knows about printing. The knowledge is plain JSON in docs/knowledge, so it can be read, corrected and
 //! extended without touching code. This is only the reasoning: measure a model, find the rules that fit, rank the filament.
 //!
 //! There is no Python version. Without Rust, prints get the settings of their goal, as before.
@@ -9,9 +9,9 @@ mod facts;
 mod guide;
 
 use serde_json::Value;
-use std::fs;
 use studio3d_spools::{
-    Ctx, Fail, Res,
+    Ctx, Res,
+    known::known,
     py::{Obj, at},
 };
 
@@ -30,9 +30,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
 
 /// One file of the knowledge.
 fn read(ctx: &Ctx, name: &str) -> Res {
-    let path = ctx.data.join("data").join("know").join(name);
-    let said = fs::read(&path).map_err(|e| Fail::NoFile(format!("{}: {e}", path.display())))?;
-    serde_json::from_slice(&said).map_err(|e| Fail::Broken(format!("{name}: {e}")))
+    known(ctx, name)
 }
 
 fn list(v: &Value) -> impl Iterator<Item = &Value> {

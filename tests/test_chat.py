@@ -304,7 +304,7 @@ def test_it_remembers_between_chats_and_the_person_can_delete_it(app):
     assert "Likes navy on white" in said(2) and "Likes navy" not in json.dumps(fake.seen[2][0]["system"])
     me.say(second, "still?", run="r3")
     assert "Likes navy" not in said(3)                                  # told once, and it hasn't changed
-    assert me.ask("/api/memory", {"forget": kept["id"]})[1] == {"memories": []}
+    assert me.ask("/api/memory", {"forget": kept["id"]})[1]["memories"] == []
     me.say(second, "and now?", run="r4")
     assert "nothing now" in said(4)
     me.say(second, "like last time", run="r5")

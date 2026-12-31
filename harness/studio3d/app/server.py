@@ -364,7 +364,7 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
     """Run the engine here and the web server beside it, until either stops."""
     node = shutil.which("node")
     if not node:
-        raise RuntimeError("Node.js 22.13 or newer is needed. Get it from https://nodejs.org")
+        raise RuntimeError("Node.js 22.18 or newer is needed. Get it from https://nodejs.org")
     if not os.path.exists(os.path.join(ROOT, "web", "dist", "server", "server.js")):
         raise RuntimeError("the screens are not built yet. Run: cd web && npm ci && npm run build")
     app = App(0, out)

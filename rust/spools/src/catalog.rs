@@ -2,7 +2,7 @@
 //! printing advice. The data files are the ones in harness/studio3d, read again when they change.
 
 use crate::{
-    Ctx, Fail, Res,
+    Ctx, Fail, Res, known,
     py::{Obj, at, blank, or_text, text, truthy},
 };
 use serde_json::{Value, json};
@@ -125,7 +125,9 @@ static LAST: Mutex<Option<(Stamps, Arc<Catalog>)>> = Mutex::new(None);
 pub fn open(ctx: &Ctx) -> Res<Arc<Catalog>> {
     let mut files: Vec<PathBuf> = FILES.iter().map(|f| ctx.data.join("spools/catalog").join(f)).collect();
     files.push(ctx.config.join("filament-catalog.json"));
-    files.push(ctx.data.join("data/filament_lines.json"));
+    // the makers' temperatures, from one of these two
+    files.push(known::kept(ctx));
+    files.push(known::shipped(ctx, "lines"));
     let stamps: Stamps = files
         .into_iter()
         .map(|p| {
@@ -139,7 +141,7 @@ pub fn open(ctx: &Ctx) -> Res<Arc<Catalog>> {
     {
         return Ok(c.clone());
     }
-    let c = Arc::new(Catalog::load(&stamps)?);
+    let c = Arc::new(Catalog::load(ctx, &stamps)?);
     *last = Some((stamps, c.clone()));
     Ok(c)
 }
@@ -157,9 +159,9 @@ fn read(p: &PathBuf) -> Res<Value> {
 }
 
 impl Catalog {
-    fn load(files: &Stamps) -> Res<Self> {
+    fn load(ctx: &Ctx, files: &Stamps) -> Res<Self> {
         let mut brands: Listed<Brand> = Listed::default();
-        let (advice, makers) = files.split_last().expect("the list above is never empty");
+        let makers = &files[..files.len() - 2];
         for (path, _) in makers.iter().filter(|f| f.1.is_some()) {
             let d = read(path)?;
             for b in d
@@ -179,16 +181,14 @@ impl Catalog {
             }
         }
         let mut advice_rows = vec![];
-        if advice.1.is_some() {
-            for row in read(&advice.0)?.as_array().into_iter().flatten() {
-                let Some(o) = row.as_object() else { continue };
-                advice_rows.push(Advice {
-                    brand: words(&or_text(at(o, "brand"))),
-                    material: or_text(at(o, "material")),
-                    line: words(&or_text(at(o, "line"))),
-                    row: row.clone(),
-                });
-            }
+        for row in known::known(ctx, "lines")?.as_array().into_iter().flatten() {
+            let Some(o) = row.as_object() else { continue };
+            advice_rows.push(Advice {
+                brand: words(&or_text(at(o, "brand"))),
+                material: or_text(at(o, "material")),
+                line: words(&or_text(at(o, "line"))),
+                row: row.clone(),
+            });
         }
         let mut c = Self {
             brands,

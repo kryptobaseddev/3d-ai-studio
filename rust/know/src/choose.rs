@@ -10,7 +10,7 @@ const HERE: [&str; 6] = ["PLA", "PLA-CF", "PETG", "PETG-CF", "ABS", "ASA"];
 /// `material` is what they have in mind now, `need_g` how much the print takes. `model` is the kind of printer: the A1 is open, and
 /// some filaments need a closed one.
 pub fn choose(ctx: &Ctx, want: &Value, printer: &Value, need_g: &Value, material: &Value, model: &Value) -> Res {
-    let know = read(ctx, "materials.json")?;
+    let know = read(ctx, "materials")?;
     let Some(purpose) = list(&know["uses"]).find(|u| u["id"] == *want) else {
         let all: Vec<&str> = list(&know["uses"]).filter_map(|u| u["id"].as_str()).collect();
         return no(format!("choose one of {}", all.join(", ")));

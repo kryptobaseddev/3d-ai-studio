@@ -2,14 +2,7 @@
 
 use crate::{advise::named, list, read};
 use serde_json::{Value, json};
-use std::fs;
 use studio3d_spools::{Ctx, Res, no, py::or_text};
-
-/// The makers' numbers. They live in one place, where the settings also read them.
-fn lines(ctx: &Ctx) -> Value {
-    let said = fs::read(ctx.data.join("data").join("filament_lines.json")).unwrap_or_default();
-    serde_json::from_slice(&said).unwrap_or_default()
-}
 
 /// The coolest and hottest any speed asks for.
 fn span(line: &Value) -> Value {
@@ -18,7 +11,7 @@ fn span(line: &Value) -> Value {
 }
 
 pub fn guide(ctx: &Ctx) -> Res {
-    let (mut materials, sources, all) = (read(ctx, "materials.json")?, read(ctx, "sources.json")?, lines(ctx));
+    let (mut materials, sources, all) = (read(ctx, "materials")?, read(ctx, "sources")?, read(ctx, "lines")?);
     let sourced = |x: &mut Value| x["sources"] = list(&x["sources"]).map(|s| named(&sources, s)).collect();
     for m in materials["materials"].as_array_mut().into_iter().flatten() {
         sourced(m);
@@ -32,8 +25,8 @@ pub fn guide(ctx: &Ctx) -> Res {
         v.as_array_mut().into_iter().flatten().for_each(sourced);
         Ok(v)
     };
-    materials["pairs"] = every("pairs.json")?;
-    materials["settings"] = every("guide.json")?;
+    materials["pairs"] = every("pairs")?;
+    materials["settings"] = every("guide")?;
     Ok(materials)
 }
 
@@ -53,7 +46,7 @@ pub fn pair(ctx: &Ctx, a: &Value, b: &Value) -> Res {
             json!({"a": a, "b": b, "stick": "well", "say": "The same plastic, so they stick as one part.", "support": false, "sources": []}),
         );
     }
-    let (all, sources) = (read(ctx, "pairs.json")?, read(ctx, "sources.json")?);
+    let (all, sources) = (read(ctx, "pairs")?, read(ctx, "sources")?);
     let hit = list(&all).find(|p| (p["a"] == a && p["b"] == b) || (p["a"] == b && p["b"] == a));
     Ok(hit.cloned().map_or_else(
         || json!({"a": a, "b": b, "stick": null, "say": "We have no tests of these two together. Print them apart.", "support": false, "sources": []}),
