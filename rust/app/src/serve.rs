@@ -79,8 +79,8 @@ pub fn is_up(port: u16) -> bool {
     said.is_ok_and(|r| r.status().is_success())
 }
 
-/// Asks the web server something in our own name. An error: it can't be reached.
-pub fn ask_web(app: &App, path: &str, d: &Value) -> Result<(u16, Value), ()> {
+/// Asks the web server something in our own name. Nothing: it can't be reached.
+pub fn ask_web(app: &App, path: &str, d: &Value) -> Option<(u16, Value)> {
     let tls = WEB.get().map_or_else(|| set("APP_TLS_CERT").is_some(), |w| w.tls);
     let host = set("APP_HOST").unwrap_or("127.0.0.1".into());
     let host = match host.as_str() {
@@ -95,10 +95,10 @@ pub fn ask_web(app: &App, path: &str, d: &Value) -> Result<(u16, Value), ()> {
         .header("Content-Type", "application/json")
         .header("X-Engine-Secret", &app.secret)
         .send(d.to_string())
-        .map_err(drop)?;
+        .ok()?;
     let status = r.status().as_u16();
-    let said = r.body_mut().read_to_vec().map_err(drop)?;
-    Ok((status, serde_json::from_slice(&said).unwrap_or_default()))
+    let said = r.body_mut().read_to_vec().ok()?;
+    Some((status, serde_json::from_slice(&said).unwrap_or_default()))
 }
 
 /// For our own server on this computer, whose certificate names another address.
@@ -257,7 +257,7 @@ async fn any(State(app): State<Arc<App>>, asked: Asked<Body>) -> Response {
     if raw("x-person").is_empty() && !private {
         return match desk_of(&app, &heads) {
             Ok(_) => wrong(401, "sign in first"),
-            Err(e) => wrong(403, &e.words()),
+            Err(e) => wrong(403, e.words()),
         };
     }
     let sent = if reads {

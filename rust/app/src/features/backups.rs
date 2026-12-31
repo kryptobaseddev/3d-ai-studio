@@ -59,7 +59,7 @@ fn wanted(ctx: &Ctx) -> Value {
 }
 
 /// Has the hour passed since the last one? A night when the app was off is made up for.
-fn due(at: NaiveDateTime, w: &Value, last: f64) -> bool {
+pub fn due(at: NaiveDateTime, w: &Value, last: f64) -> bool {
     let hour = w["hour"].as_u64().unwrap_or(3) as u32;
     let Some(mut then) = at.date().and_hms_opt(hour, 0, 0) else {
         return false;
@@ -101,7 +101,7 @@ fn databases(top: &Path) -> Vec<PathBuf> {
 }
 
 /// A whole copy of every database, under its own name in STILL. Whoever writes to one meanwhile isn't kept waiting.
-fn still(top: &Path) -> Res<()> {
+pub fn still(top: &Path) -> Res<()> {
     use std::os::unix::fs::DirBuilderExt;
     let to = top.join(STILL);
     fs::remove_dir_all(&to).ok();

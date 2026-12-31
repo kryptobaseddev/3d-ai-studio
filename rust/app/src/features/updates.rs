@@ -113,7 +113,7 @@ fn as_json(a: Asked) -> Result<Value, String> {
 }
 
 /// The commit, time and source of what a tag points at now. Nothing is downloaded but its description.
-fn newest(name: &str) -> Result<Value, String> {
+pub fn newest(name: &str) -> Result<Value, String> {
     let (host, rest) = name.split_once('/').ok_or("no such image")?;
     let rest = rest.split('@').next().unwrap_or(rest);
     let (repo, tag) = rest.rsplit_once(':').ok_or("the image has no tag")?;
@@ -187,7 +187,7 @@ fn brief(v: &Value) -> Value {
     }
 }
 
-fn is_newer(new: &Value, old: &Value) -> bool {
+pub fn is_newer(new: &Value, old: &Value) -> bool {
     let (Some(a), Some(b)) = (some(new, "revision"), some(old, "revision")) else {
         return false;
     };
@@ -197,13 +197,13 @@ fn is_newer(new: &Value, old: &Value) -> bool {
 
 // ---- what changed
 
-fn ours(ctx: &Ctx) -> Vec<Value> {
+pub fn ours(ctx: &Ctx) -> Vec<Value> {
     let text = fs::read_to_string(root(ctx).join("CHANGELOG.md")).unwrap_or_default();
     numbered(releases(&text), &here(ctx)["notes"])
 }
 
 /// The list as it is in exactly the version that is on offer.
-fn theirs(new: &Value) -> Result<Vec<Value>, String> {
+pub fn theirs(new: &Value) -> Result<Vec<Value>, String> {
     let name = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b));
     let (source, commit) = (or_text(&new["source"]), or_text(&new["revision"]));
     let repo = source

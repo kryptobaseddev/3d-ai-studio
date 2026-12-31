@@ -9,6 +9,8 @@ mod changelog;
 mod features;
 pub mod log;
 mod prepared;
+#[doc(hidden)]
+pub mod probe;
 pub mod serve;
 mod work;
 

@@ -39,7 +39,7 @@ const MOST_CODES: usize = 10;
 
 /// The boxes of the form that the app can fill in, as far as this person may see. The names are the ids in
 /// .github/ISSUE_TEMPLATE/problem.yml.
-fn details(desk: &Desk) -> Value {
+pub fn details(desk: &Desk) -> Value {
     let ctx = desk.ctx();
     let (number, commit) = log::here(ctx);
     let cpu = match env::consts::ARCH {
@@ -154,7 +154,10 @@ const NO_CODE: &str = r"(?!(?:sha-?\d{1,3}|md5|aes-?\d{1,3}|base64|utf-?8)(?![\w
 const VERSION: &str = r"(?:version|firmware|studio|slicer|release)";
 
 fn pattern(p: &str) -> Option<Regex> {
-    let made = RegexBuilder::new(p).backtrack_limit(200_000_000).build();
+    let made = RegexBuilder::new(p)
+        .backtrack_limit(200_000_000)
+        .delegate_size_limit(100 << 20)
+        .build();
     made.inspect_err(|e| eprintln!("a pattern for reports: {e}")).ok()
 }
 
@@ -254,7 +257,7 @@ fn around(text: &str, from: usize, to: usize, n: usize) -> (&str, &str) {
 }
 
 /// What this seems to hold that shouldn't be public, in words. Never the thing itself.
-fn look(desk: &Desk, text: &str, admin: bool) -> Vec<&'static str> {
+pub fn look(desk: &Desk, text: &str, admin: bool) -> Vec<&'static str> {
     let l = &*LOOKS;
     let text = &*l
         .uuid

@@ -10,6 +10,8 @@ if os.environ.get("TEST_APP") == "rust":                 # the same tests of the
     import rust_app
     from studio3d.app import server
     server.App = rust_app.App
+    if os.environ.get("TEST_ASK"):
+        rust_app.answer_for_python()
 
 
 @pytest.fixture(autouse=True)

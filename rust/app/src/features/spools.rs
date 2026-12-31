@@ -100,7 +100,7 @@ pub fn use_file(ctx: &Ctx, d: &Obj) -> Res {
 pub fn run(ctx: &Ctx, action: &str, d: &Obj) -> Res {
     let printer = at(d, "printer");
     let done = match action {
-        "sync" => sync(ctx, Some(text(printer)).filter(|_| truthy(printer)).as_deref()),
+        "sync" => sync(ctx, truthy(printer).then(|| text(printer)).as_deref()),
         "use-file" => use_file(ctx, d),
         _ => web(ctx, action, d).unwrap_or_else(|| gone("not found")),
     };
@@ -113,7 +113,7 @@ pub fn run(ctx: &Ctx, action: &str, d: &Obj) -> Res {
 // ---- a photo of a box
 
 /// Every barcode or QR code in a photo, shop barcodes first.
-fn read_photo(data: &[u8]) -> Res<Vec<String>> {
+pub fn read_photo(data: &[u8]) -> Res<Vec<String>> {
     if data.len() > 25_000_000 {
         return no("that photo is too big");
     }
@@ -156,7 +156,10 @@ fn read_photo(data: &[u8]) -> Res<Vec<String>> {
     };
     let mut all: Vec<(bool, String)> = vec![];
     for b in &found {
-        let said = b.getText().trim().to_string();
+        let mut said = b.getText().trim().to_string();
+        if *b.getBarcodeFormat() == BarcodeFormat::UPC_A && said.len() == 12 {
+            said.insert(0, '0'); // the same code as in the rest of the world, and as it is kept
+        }
         if !said.is_empty() && !all.iter().any(|(_, t)| *t == said) {
             all.push((!shop(b.getBarcodeFormat()), said));
         }

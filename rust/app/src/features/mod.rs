@@ -16,7 +16,7 @@ mod notices;
 mod plates;
 mod printers;
 pub mod printing;
-mod report;
+pub mod report;
 mod settings;
 mod shelf;
 pub mod spools;

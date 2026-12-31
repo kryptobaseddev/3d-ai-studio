@@ -68,7 +68,7 @@ fn shapeless(c: char) -> bool {
 }
 
 /// Only what a person sees when they read it, both here and on GitHub. The text may come from anywhere, whatever the agent was told.
-fn clean(text: &str) -> String {
+pub fn clean(text: &str) -> String {
     static RULES: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         let one = |(p, r): &(&str, &'static str)| Some((Regex::new(p).ok()?, *r));
         // the piled up accents go first, before anything looks at what is around them
@@ -150,10 +150,11 @@ fn read(path: &Path) -> Res<(Vec<u8>, Value)> {
     };
     let d: Value = serde_json::from_slice(&was).unwrap_or_default();
     let fine = d["waiting"].as_array().is_some_and(|w| w.iter().all(is_entry));
-    let Some(made) = d["made"]
-        .as_object()
-        .filter(|m| fine && m.values().all(Value::is_array))
-    else {
+    let Some(made) = d["made"].as_object().filter(|m| {
+        fine && m
+            .values()
+            .all(|v| v.as_array().is_some_and(|a| a.iter().all(Value::is_number)))
+    }) else {
         fs::rename(path, &broken).ok();
         if let Ok(f) = fs::File::options().append(true).open(&broken) {
             f.set_modified(SystemTime::now()).ok();
@@ -236,7 +237,11 @@ pub fn add(out: &Path, by: &By, kind: &str, given: &Value, details: bool) -> Res
             n if n == must[1] => FIRST,
             _ => LONG,
         };
-        let mut text = or_text(&given[*name]);
+        let text = &given[*name];
+        if studio3d_spools::py::truthy(text) && !text.is_string() {
+            return no(format!("{name} must be text"));
+        }
+        let mut text = or_text(text);
         if text.chars().count() <= most {
             text = clean(&text); // or cleaning could take long
         }

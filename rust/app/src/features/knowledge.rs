@@ -343,7 +343,7 @@ fn own(c: &Call, what: &str, a: &Obj) -> Res {
         ask[k] = v.clone();
     }
     let (status, said) = serve::ask_web(&c.desk.app, "/api/knowledge/agent", &ask)
-        .map_err(|()| Fail::Runtime("what is kept about this person can't be reached right now".into()))?;
+        .ok_or_else(|| Fail::Runtime("what is kept about this person can't be reached right now".into()))?;
     if status < 300 {
         return Ok(said);
     }
