@@ -10,6 +10,9 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - New: The chat and other agents know all of this too, and tell you when a spool in storage suits better than the one that is loaded.
 - Better: **Strong** prints use 6 walls with a lighter inside. By the slicer's estimate that is quicker and uses less filament.
 
+## 2026-12-31 07:36 A second lock on what is yours
+- Better: **Your things stay yours.** The databases with chats, what Claude remembers, notifications and the Library now check for themselves whose they are, on top of the checks the app already made.
+
 ## 2026-12-31 07:32 Filament keeps track of itself
 - New: **Edit any spool.** Every spool has an Edit button, in a printer or in storage. Adding details to an unnamed spool in a printer puts it on your list.
 - New: **Stock.** Identical spools stand together with a count: in a printer, opened and unopened. Plus and minus change how many unopened ones you have.

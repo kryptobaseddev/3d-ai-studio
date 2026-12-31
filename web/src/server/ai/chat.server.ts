@@ -22,7 +22,7 @@ const ROUNDS = 40;
 
 const running = new Map<string, { runId: string; abort: AbortController }>();
 /** Answers begun since this server started, so a page whose connection dropped can pick one up. */
-const begun = new Set<string>();
+const begun = new Map<string, string>();
 const no = (error: string, status: number) => Response.json({ error }, { status });
 
 async function person(request: Request) {
@@ -101,26 +101,26 @@ function claude(key: string, use: Use, who: Person) {
   return adapter;
 }
 
-function keep(id: string, use: Use, told: () => void): ChatMiddleware {
+function keep(id: string, person: string, use: Use, told: () => void): ChatMiddleware {
   let whole: readonly ModelMessage[] | undefined;
-  const back = () => { if (whole) saveChat(id, whole); };
+  const back = () => { if (whole) saveChat(id, person, whole); };
   return {
     name: "keep",
-    onConfig(ctx, c) { if (ctx.phase === "beforeModel") saveChat(id, whole = [...c.messages]); },
+    onConfig(ctx, c) { if (ctx.phase === "beforeModel") saveChat(id, person, whole = [...c.messages]); },
     // what it asked for is written down before it happens, so after a restart nothing is done twice
-    onBeforeToolCall(ctx) { if (unanswered(ctx.messages).length) saveChat(id, ctx.messages); },
+    onBeforeToolCall(ctx) { if (unanswered(ctx.messages).length) saveChat(id, person, ctx.messages); },
     onAbort: back, onError: back,
     onUsage(ctx, u) {
       const price = PRICE[use.id];
       if (!price) return;                                // newer than the prices known here
       const d = u.promptTokensDetails, cached = d?.cachedTokens ?? 0, write = d?.cacheWriteTokens ?? 0;
       const usd = ((u.promptTokens - cached - write) * price.input + write * price.write + cached * price.cached + u.completionTokens * price.output) / 1e6;
-      addCost(id, usd);
+      addCost(id, person, usd);
       ctx.emitCustomEvent("cost", { usd });
     },
     onFinish(ctx, f) {
       if (f.finishReason === "content_filter") return;
-      saveChat(id, ctx.messages);
+      saveChat(id, person, ctx.messages);
       told();
     },
   };
@@ -176,11 +176,11 @@ async function reply(id: string, who: Person, runId: string, abort: AbortControl
     systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who.id, id), siteSearchTool()], reasoning: { level: EFFORT, summary: false },
     // the adapter sends `fallbacks` for this model but its types do not list it yet
     modelOptions: { max_tokens: 64_000, ...({ fallbacks: "default" } as object) }, promptCache: "short",
-    agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, use, told_)],
+    agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, who.id, use, told_)],
   });
-  setDoing(id, { at: Date.now(), tries });
+  setDoing(id, who.id, { at: Date.now(), tries });
   return toServerSentEventsResponse(told(who, stream as AsyncIterable<StreamChunk>, () => abort.signal.aborted || shown, (failed) => {
-    setDoing(id, null); done();
+    setDoing(id, who.id, null); done();
     if (!abort.signal.aborted) void engine<{ asking: boolean }>("/private/notices/asking", { for: who, body: { chat: id }, signal: AbortSignal.timeout(5000) }).then((r) => r.asking, () => false)
       .then(async (asking) => answered(await accounts(), who.id, id, failed, asking)).catch((e) => console.error(`an answer was not noted: ${(e as Error).name}`));
   }),
@@ -188,11 +188,11 @@ async function reply(id: string, who: Person, runId: string, abort: AbortControl
 }
 
 /** One answer at a time in each chat. */
-function begin(id: string, runId: string) {
+function begin(id: string, person: string, runId: string) {
   const abort = new AbortController();
   running.set(id, { runId, abort });
-  begun.add(runId);
-  if (begun.size > 300) begun.delete(begun.values().next().value!);
+  begun.set(runId, person);
+  if (begun.size > 300) begun.delete(begun.keys().next().value!);
   return { abort, done: () => { if (running.get(id)?.abort === abort) running.delete(id); } };
 }
 
@@ -202,14 +202,14 @@ export const send = answer(async (request, who) => {
   // After a dropped connection the page sends the same message again, with the last thing it heard. That is never a new message.
   if (request.headers.has("last-event-id")) {
     const run = request.headers.get("x-run-id") ?? "";
-    return begun.has(run) ? resumeServerSentEventsResponse({ adapter: memoryStream(request) }) : no("that answer was cut off", 410);
+    return begun.get(run) === who.id ? resumeServerSentEventsResponse({ adapter: memoryStream(request) }) : no("that answer was cut off", 410);
   }
   const p = await chatParamsFromRequest(request);
   const id = p.threadId;
   if (!CHAT.test(id)) throw new Error("unknown chat");
   const { text, files } = newest(p.messages);
   if (running.has(id)) return no("still working on the last message; wait or press stop", 409);
-  const { abort, done } = begin(id, p.runId);
+  const { abort, done } = begin(id, who.id, p.runId);
   try {
     const old = await settled(loadChat(id, who.id).messages, id, who, abort.signal);       // the last answer may have been cut off by a restart
     const [s, box, facts] = await Promise.all([settings(), toolbox(id, who),
@@ -226,8 +226,8 @@ export const send = answer(async (request, who) => {
 
 const SOON = 60 * 60_000, MOST = 2;
 /** Was an answer cut off by a restart? `again` means it may carry on without asking: not long ago, and not over and over. */
-function cutOff(id: string) {
-  const d = running.has(id) ? null : doing(id);
+function cutOff(id: string, person: string) {
+  const d = running.has(id) ? null : doing(id, person);
   return d && { again: d.tries < MOST && Date.now() - d.at < SOON };
 }
 
@@ -235,15 +235,15 @@ function cutOff(id: string) {
 export const carryOn = answer(async (request, who) => {
   if (!who.may.includes("chat")) return refusal("chat");
   const { chat: id } = (await request.json()) as { chat: string };
-  const { messages } = loadChat(id, who.id), now = running.get(id), was = doing(id);
+  const { messages } = loadChat(id, who.id), now = running.get(id), was = doing(id, who.id);
   if (now) return Response.json({ runId: now.runId });
   if (!was) return Response.json({ runId: null });
-  const runId = `again-${crypto.randomUUID()}`, { abort, done } = begin(id, runId);
+  const runId = `again-${crypto.randomUUID()}`, { abort, done } = begin(id, who.id, runId);
   try {
     // counted before it starts, so one that stops the app each time is not tried forever
-    setDoing(id, { at: was.at, tries: was.tries + 1 });
+    setDoing(id, who.id, { at: was.at, tries: was.tries + 1 });
     const old = await settled(messages, id, who, abort.signal);
-    if (old.at(-1)?.role === "assistant" || endedWithShow(old)) { setDoing(id, null); done(); return Response.json({ runId: null }); }      // it had just finished
+    if (old.at(-1)?.role === "assistant" || endedWithShow(old)) { setDoing(id, who.id, null); done(); return Response.json({ runId: null }); }      // it had just finished
     const [s, box] = await Promise.all([settings(), toolbox(id, who)]);
     const r = await reply(id, who, runId, abort, done, old, s, box, was.tries + 1, () => {});
     void (async () => { for await (const _ of r.body as unknown as AsyncIterable<Uint8Array>); })().catch(() => {});         // the page joins it by its id
@@ -258,19 +258,20 @@ export const open = answer(async (request, who) => {
     const run = q.get("runId") ?? request.headers.get("x-run-id");
     const id = [...running].find(([, r]) => r.runId === run)?.[0];
     if (id) loadChat(id, who.id);
+    if ((begun.get(run ?? "") ?? who.id) !== who.id) throw new Error("unknown chat");          // it has ended, and was somebody else's
     return resumeServerSentEventsResponse({ adapter: memoryStream(request) });
   }
   const id = q.get("threadId") ?? "";
   const { messages, known, usd } = loadChat(id, who.id);
   const run = running.get(id);
-  return Response.json({ messages: modelMessagesToUIMessages(messages), activeRun: run ? { runId: run.runId } : null, interrupts: null, known, usd, cutOff: cutOff(id) });
+  return Response.json({ messages: modelMessagesToUIMessages(messages), activeRun: run ? { runId: run.runId } : null, interrupts: null, known, usd, cutOff: cutOff(id, who.id) });
 });
 
 export const stop = answer(async (request, who) => {
   const { chat: id } = (await request.json()) as { chat: string };
   loadChat(id, who.id);
   const run = running.get(id);
-  if (run) run.abort.abort(RUN_CANCEL_REASON); else setDoing(id, null);
+  if (run) run.abort.abort(RUN_CANCEL_REASON); else setDoing(id, who.id, null);
   await engine("/api/maker/stop", { for: who, body: { chat: id } });
   return Response.json({ stopped: true });
 });
