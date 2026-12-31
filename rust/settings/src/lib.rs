@@ -89,6 +89,11 @@ pub fn bed(ctx: &Ctx, printer: &Value) -> Res<Vec<f64>> {
     Ok(bed.as_array().into_iter().flatten().filter_map(Value::as_f64).collect())
 }
 
+/// What it is called for short: H3C, A1.
+pub fn tag(ctx: &Ctx, printer: &Value) -> Res<String> {
+    Ok(or_text(&tables(ctx)?.printer(printer)?.1["tag"]))
+}
+
 fn given_text(v: &Value) -> Option<String> {
     (!v.is_null()).then(|| studio3d_spools::py::text(v))
 }

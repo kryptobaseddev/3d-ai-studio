@@ -43,8 +43,31 @@ pub fn plain(file: &str) -> String {
     }
 }
 
+/// The name to start with. A file called model.stl is named after its folder, if that says more.
+pub fn first_name(path: &Path, name: Option<&str>) -> String {
+    const NO_NAME: [&str; 5] = ["downloads", "desktop", "documents", "easy", "tmp"];
+    if let Some(name) = name.filter(|n| !n.is_empty()) {
+        return plain(name).replace('-', " ");
+    }
+    let said = plain(&path.to_string_lossy());
+    let folder = path
+        .parent()
+        .and_then(Path::file_name)
+        .unwrap_or_default()
+        .to_string_lossy();
+    let word = folder
+        .as_bytes()
+        .windows(3)
+        .any(|w| w.iter().all(u8::is_ascii_alphabetic));
+    let named = folder.chars().next().is_some_and(char::is_alphanumeric);
+    if dull(&said) && word && named && !dull(&folder) && !NO_NAME.contains(&folder.to_lowercase().as_str()) {
+        return plain(&folder).replace('-', " ");
+    }
+    said
+}
+
 /// The name a print had. One called only 'model' takes its folder's name, if that says more.
-fn kept_name(folder: &str, plan: &Obj) -> String {
+pub fn kept_name(folder: &str, plan: &Obj) -> String {
     let name = at(plan, "name");
     let source = at(plan, "source");
     let said = if truthy(name) {

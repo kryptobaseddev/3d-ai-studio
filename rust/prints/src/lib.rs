@@ -4,9 +4,9 @@
 //! in app/features/printing.py, app/features/designs.py and easy/about.py is the reference the tests compare against.
 //! Getting a model ready, deleting (it waits for that) and printing are still Python.
 
-mod about;
+pub mod about;
 mod designs;
-mod origin;
+pub mod origin;
 
 use regex::Regex;
 use serde_json::{Map, Value, json};
@@ -23,7 +23,7 @@ use studio3d_spools::{
 };
 
 /// The endings of the models this app prints.
-const EXTS: [&str; 5] = [".stl", ".3mf", ".obj", ".ply", ".glb"];
+pub const EXTS: [&str; 5] = [".stl", ".3mf", ".obj", ".ply", ".glb"];
 /// How long a person has to answer a request to print, in seconds.
 const TICKET_TTL: f64 = 30.0 * 60.0;
 /// What a print's folder may hand out.
@@ -66,7 +66,7 @@ fn gone<T>(why: &str) -> Res<T> {
     Err(Fail::NoFile(why.into()))
 }
 
-fn json_file(path: &Path) -> Option<Obj> {
+pub fn json_file(path: &Path) -> Option<Obj> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 

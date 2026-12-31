@@ -21,7 +21,7 @@ fn beside(path: &Path) -> PathBuf {
     p.into()
 }
 
-fn digest(path: &Path) -> io::Result<String> {
+pub fn digest(path: &Path) -> io::Result<String> {
     let (mut file, mut sum, mut chunk) = (fs::File::open(path)?, Sha256::new(), vec![0; 1 << 16]);
     loop {
         match file.read(&mut chunk)? {
@@ -33,7 +33,7 @@ fn digest(path: &Path) -> io::Result<String> {
 }
 
 /// How a model file was made, unless there is a new file under the old name.
-fn of(path: &Path) -> Option<Obj> {
+pub fn of(path: &Path) -> Option<Obj> {
     let mut d = json_file(&beside(path))?;
     let sum = d.shift_remove("of")?;
     (sum.as_str()? == digest(path).ok()?).then_some(d)

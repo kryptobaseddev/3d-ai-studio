@@ -47,7 +47,7 @@ fn broken(e: impl std::fmt::Display) -> Fail {
 }
 
 /// Bambu Studio on this computer, or the copy inside the container.
-fn studio(ctx: &Ctx) -> Option<PathBuf> {
+pub fn studio(ctx: &Ctx) -> Option<PathBuf> {
     let exe = env::var_os("STUDIO3D_BAMBU").filter(|v| !v.is_empty()).map_or_else(
         || PathBuf::from("/Applications/BambuStudio.app/Contents/MacOS/BambuStudio"),
         PathBuf::from,
