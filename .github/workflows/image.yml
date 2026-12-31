@@ -20,16 +20,25 @@ jobs:
       IMAGE: ghcr.io/${{ github.repository_owner }}/bambuly
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the version number is counted from the history
+      - id: version
+        run: |
+          python3 bin/version.py > version.json
+          { echo "labels<<END"; python3 bin/version.py --labels; echo END; } >> "$GITHUB_OUTPUT"
+          echo "number=$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
-          # latest: main. sha-…: this exact version, to go back to
+          # latest: main. The number and sha-…: this exact version, to go back to
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
+            type=raw,value=${{ steps.version.outputs.number }},enable={{is_default_branch}}
             type=sha
+          labels: ${{ steps.version.outputs.labels }}
       - uses: docker/build-push-action@v6
         with:
           context: .

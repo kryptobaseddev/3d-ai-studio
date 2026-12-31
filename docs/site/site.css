@@ -74,7 +74,7 @@ table { border-collapse: collapse; width: 100%; margin-top: 8px; text-align: lef
 
 .latest { display: grid; gap: 24px; }
 .latest ul { list-style: none; display: grid; gap: 20px; } .latest li { display: grid; gap: 2px; } .latest li a { justify-self: start; font-size: 1.375rem; font-weight: 600; line-height: 1.3; color: var(--ink); }
-small { font-size: 1rem; color: var(--soft); }
+small { font-size: 1rem; color: var(--soft); } small b { margin-right: 8px; color: var(--accent-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .changes { gap: 16px; max-width: 928px; } .changes h1 { font-size: clamp(2.25rem, 1.6rem + 2.4vw, 3.25rem); margin-bottom: 8px; }
 .filter { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin-bottom: 16px; min-width: 0; } .filter legend { margin-bottom: 8px; }
@@ -83,7 +83,7 @@ small { font-size: 1rem; color: var(--soft); }
 .filter input:checked + span { background: var(--accent-wash); border-color: var(--accent); } .filter input:focus-visible + span { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
 .release { padding: 20px 24px; border-radius: var(--R); background: var(--surface); }
 .release summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; cursor: pointer; } .release summary::-webkit-details-marker { display: none; }
-.release summary > span { display: grid; gap: 2px; } .release summary b { font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
+.release summary > span { display: grid; gap: 2px; } .release summary strong { font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
 .release summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 4px 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); } .release[open] summary::after { transform: translateY(4px) rotate(225deg); }
 .release ul { list-style: none; display: grid; gap: 14px; padding-top: 20px; } .release li { display: grid; grid-template-columns: 76px 1fr; gap: 12px; align-items: start; }
 .change { justify-self: start; padding: 2px 10px; border-radius: 999px; background: var(--sunk); color: var(--soft); font-size: .9375rem; font-weight: 500; } .change.new { background: var(--accent-wash); color: var(--accent-ink); }

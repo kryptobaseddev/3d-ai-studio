@@ -16,6 +16,11 @@ def releases(text: str) -> list[dict]:
     return [r for r in found if r["items"] and _real(r["at"])]
 
 
+def numbered(found: list[dict], notes: dict) -> list[dict]:
+    """Each with the version that brought it and when that came out, as far as known. The time in the file only tells the entries apart."""
+    return [{**r, "version": (n := notes.get(r["at"]) or {}).get("version"), "out": n.get("at") or r["at"]} for r in found]
+
+
 def _real(at: str) -> bool:
     try:
         return bool(datetime.fromisoformat(at))

@@ -2,6 +2,10 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 03:10 Version numbers
+- New: **Version numbers.** Every version has a number, such as 2026.12.79. Settings shows the one you have and the one that is ready to install, with what it brings.
+- Better: **What's new.** Each entry says which version it came in, and when.
+
 ## 2026-12-31 00:10 A website
 - New: **A website.** It shows what Bambuly can do, how to install it, and what is new: https://kryptobaseddev.github.io/bambuly/
 
