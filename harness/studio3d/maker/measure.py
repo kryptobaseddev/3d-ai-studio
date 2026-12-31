@@ -1,12 +1,17 @@
 """Reading sizes off a finished shape, so a plain 3D file can be built again as one with settings."""
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import trimesh
 from shapely.geometry import LineString
 
+from .. import native, rust
+
 MOST = 400_000
 BEND = np.radians(31)                # sharper than this between two faces is an edge, not a curve
+OFF = 0.137                          # moves the borders between groups off the round numbers people use, so noise can't tear a face in two
 AXES = {"x": np.array([1.0, 0, 0]), "y": np.array([0, 1.0, 0]), "z": np.array([0, 0, 1.0])}
 
 
@@ -23,7 +28,9 @@ def _way(n) -> str | list:
 
 
 def sizes(mesh: trimesh.Trimesh, at: float | None = None) -> dict:
-    """What a person with calipers would write down. Heights are above the bed."""
+    """What a person with calipers would write down. Heights are above the bed. (Rust twin: rust/shape, as for all of this file.)"""
+    if rust.on() and native.has("measure") and (r := native.ask("measure", native.points(mesh.vertices), native.faces(mesh.faces), at)):
+        return json.loads(r)
     if len(mesh.faces) > MOST:
         raise ValueError("that model has too much detail to measure this way")
     lo, hi = mesh.bounds
@@ -50,7 +57,7 @@ def _flats(mesh) -> tuple[list[dict], np.ndarray]:
     """Faces in one plane, joined up, biggest first."""
     n = mesh.face_normals
     d = np.einsum("ij,ij->i", mesh.triangles_center, n)
-    key = np.round(np.column_stack([n * 500, d * 50])).astype(np.int64)
+    key = np.round(np.column_stack([n * 500, d * 50]) + OFF).astype(np.int64)
     _, group = np.unique(key, axis=0, return_inverse=True)
     group = group.ravel()
     area = np.bincount(group, mesh.area_faces)
@@ -62,7 +69,7 @@ def _flats(mesh) -> tuple[list[dict], np.ndarray]:
     np.maximum.at(beside, pair[:, 1], area[pair[:, 0]])
     good = (area >= max(1.0, 0.002 * float(mesh.area))) & (area > 3 * beside)
     rows = []
-    for g in np.argsort(-area):
+    for g in np.argsort(-np.round(area, 4), kind="stable"):
         if not good[g] or len(rows) == 24:
             continue
         f = np.flatnonzero(group == g)
@@ -82,13 +89,13 @@ def _rounds(mesh, flat_faces) -> list[dict]:
     if not len(nodes) or not keep.any():
         return []
     out = []
-    for f in trimesh.graph.connected_components(adj[keep], nodes=nodes, min_len=4):
+    for f in sorted((np.sort(f) for f in trimesh.graph.connected_components(adj[keep], nodes=nodes, min_len=4)), key=lambda f: f[0]):
         n, w = mesh.face_normals[f], mesh.area_faces[f]
         val, vec = np.linalg.eigh((n * w[:, None]).T @ n / w.sum())
         axis = vec[:, 0]
         if val[0] > 1e-3 or val[1] < 1e-3:                    # not one round wall
             continue
-        axis = axis * np.sign(axis[np.argmax(abs(axis))])
+        axis = axis * np.sign(axis[np.argmax(np.round(abs(axis), 6))])
         e1 = np.cross(axis, AXES["x"] if abs(axis[0]) < 0.9 else AXES["y"])
         e1 /= np.linalg.norm(e1)
         e2 = np.cross(axis, e1)
@@ -131,6 +138,8 @@ def _outline(mesh, z: float) -> list[dict]:
 
 def compare(was: trimesh.Trimesh, now: trimesh.Trimesh) -> dict:
     """Both stand on the bed, centered, as every version does."""
+    if rust.on() and native.has("compare") and (r := native.ask("compare", *(f(x) for m in (was, now) for f, x in ((native.points, m.vertices), (native.faces, m.faces))))):
+        return json.loads(r)
     from ..tools import shapes as S
     a, b = S.solid_from(was.vertices, was.faces), S.solid_from(now.vertices, now.faces)
     both = (a ^ b).volume()
@@ -138,7 +147,7 @@ def compare(was: trimesh.Trimesh, now: trimesh.Trimesh) -> dict:
     share = both / max(a.volume() + b.volume() - both, 1e-9)
     out = {"match_percent": round(100 * share, 1), "size_before_mm": _r(was.extents), "size_now_mm": _r(now.extents)}
     for word, s in (("missing", missing), ("extra", extra)):
-        spots = sorted((p for p in s.decompose()), key=lambda p: -p.volume())
+        spots = sorted((p for p in s.decompose()), key=lambda p: (-round(p.volume(), 1), _r(p.bounding_box()[:2])))
         out[word] = [{"volume_mm3": round(p.volume(), 1), "from": _r(p.bounding_box()[:3]), "to": _r(p.bounding_box()[3:])}
                      for p in spots[:5] if p.volume() > 0.0005 * a.volume()]
     return out

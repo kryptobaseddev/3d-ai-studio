@@ -2,6 +2,10 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 10:03 Shapes are measured and mended in Rust
+- Better: **Working with a model in the chat.** Checking, mending and drawing a model runs in Rust now, and most of it is faster.
+- Fixed: A model with gaps too big to close now says so. Sometimes only crumbs of it came back.
+
 ## 2026-12-31 08:50 Agents can prepare a report
 - New: **Your agent can prepare a report.** Let it write up a problem or an idea for you. It waits under Report a problem or idea, where you read it, change it and decide. Only you can open it on GitHub. This is off for every agent until you turn on "Prepare reports for me" under Settings, Connections.
 

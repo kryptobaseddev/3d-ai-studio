@@ -23,6 +23,7 @@ studio3d-printers = { path = "../../rust/printers" }
 studio3d-prints = { path = "../../rust/prints" }
 studio3d-ready = { path = "../../rust/ready" }
 studio3d-settings = { path = "../../rust/settings" }
+studio3d-shape = { path = "../../rust/shape" }
 studio3d-spools = { path = "../../rust/spools" }
 
 # No whole-program optimizing: with the shape engine in, it takes minutes and gains nothing.

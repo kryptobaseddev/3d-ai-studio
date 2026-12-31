@@ -6,6 +6,7 @@ import os
 import numpy as np
 import trimesh
 
+from .. import native, rust
 from ..validate import heal, validate
 
 EXTS = (".stl", ".3mf", ".obj", ".ply", ".glb")
@@ -24,6 +25,21 @@ def load(path: str) -> trimesh.Trimesh:
     return mesh
 
 
+def _rust(name: str, *meshes, more=()):
+    """What rust/shape makes of it, or None when this file has to do it."""
+    if not (rust.on() and native.has(name)):
+        return None
+    return native.ask(name, *(x for m in meshes for x in _arrays(m)), *more)
+
+
+def _arrays(mesh) -> tuple:
+    return native.points(mesh.vertices), native.faces(mesh.faces)
+
+
+def _mesh(made) -> trimesh.Trimesh:
+    return trimesh.Trimesh(np.array(made[0], float), np.array(made[1], np.int64), process=False)
+
+
 def on_bed(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
     lo, hi = mesh.bounds
     mesh.apply_translation([-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]])
@@ -39,9 +55,13 @@ def resize(mesh: trimesh.Trimesh, longest_mm: float) -> trimesh.Trimesh:
 
 def rebuild(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
     """Finest grid that keeps the whole shape: a gap wider than a few cells lets the inside leak out."""
+    if made := _rust("rebuild", mesh):
+        return _mesh(made)
     for cells in (160, 96, 56, 32):
         out = _rebuild(mesh, cells)
-        if out is not None and np.allclose(out.extents, mesh.extents, rtol=0.08, atol=3 * max(mesh.extents) / cells):
+        cell = max(mesh.extents) / cells
+        # with less in it than a wall a quarter of a cell thick, the inside did leak out and only crumbs of the skin are left
+        if out is not None and np.allclose(out.extents, mesh.extents, rtol=0.08, atol=3 * cell) and out.volume > 0.25 * mesh.area * cell:
             return out
     raise ValueError("that shape has gaps too big to close; it can't be made solid")
 
@@ -125,6 +145,8 @@ def _cap_holes(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
 
 def make_solid(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, str | None]:
     """Repair gently first; rebuild only when that isn't enough."""
+    if made := _rust("make_solid", mesh):
+        return (_mesh(made[0]) if made[0] else mesh), made[1]
     if _sound(mesh):
         return mesh, None
     fixed = _cap_holes(mesh)
@@ -142,6 +164,8 @@ def make_solid(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, str | None]:
 
 def one_piece(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, str | None]:
     """AI-made models come as overlapping shells: fuse them, and drop loose crumbs."""
+    if made := _rust("one_piece", mesh):
+        return (_mesh(made[0]) if made[0] else mesh), made[1]
     parts = mesh.split(only_watertight=False)
     if len(parts) <= 1:
         return mesh, None
@@ -161,6 +185,8 @@ def one_piece(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, str | None]:
 
 def join(parts: list, pieces: int = 1) -> tuple[trimesh.Trimesh, str | None]:
     """What a modeling program left on its table, as one solid, or as separate ones when that is wanted."""
+    if made := _rust("join_up", more=([_arrays(p) for p in parts],)):
+        return _mesh(made[0]), made[1]
     solid = [make_solid(p) for p in parts]
     note = next((n for _, n in solid if n), None)
     parts = []
@@ -203,6 +229,8 @@ def _first_faces(mesh, toward, right, up, mid, k, px):
 def draw(mesh: trimesh.Trimesh, view: str = "corner", px: int = 720):
     """Shaded picture with true hidden surfaces and no graphics card. Returns a PIL image."""
     from PIL import Image, ImageFilter
+    if (rgb := _rust("picture", mesh, more=(*VIEWS[view], px))) is not None:
+        return Image.fromarray(rgb.reshape(px, px, 3))
     a, e = np.radians(VIEWS[view])
     toward = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
     right = np.array([-np.sin(a), np.cos(a), 0.0])
