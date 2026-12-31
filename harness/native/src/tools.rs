@@ -3,7 +3,7 @@
 use crate::{in_range, rows};
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyBytes};
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 use studio3d_tools as tools;
 
 /// name, color, piece, corners, faces
@@ -13,7 +13,7 @@ type Made = (Vec<Part>, Vec<String>, Vec<String>, bool, Vec<Part>);
 
 /// A person's own model, opened once for the tools that change it.
 #[pyclass(frozen)]
-pub struct Model(pub tools::Model);
+pub struct Model(Arc<tools::Model>);
 
 #[pymethods]
 impl Model {
@@ -21,8 +21,17 @@ impl Model {
     fn new(points: PyReadonlyArray2<'_, f64>, faces: PyReadonlyArray2<'_, i64>, notes: Vec<String>) -> PyResult<Self> {
         let (v, f) = (rows(&points, "corners")?, rows(&faces, "faces")?);
         in_range(f, v.len())?;
-        tools::Model::new(v, f, notes).map(Self).map_err(PyValueError::new_err)
+        tools::Model::new(v, f, notes)
+            .map(|m| Self(m.into()))
+            .map_err(PyValueError::new_err)
     }
+}
+
+/// The same from its file, mended where that is needed. The last few are kept.
+#[pyfunction]
+pub fn open_for_tools(py: Python<'_>, path: PathBuf) -> PyResult<Model> {
+    let m = py.detach(|| studio3d_designs::open(&path));
+    m.map(Model).map_err(|e| PyValueError::new_err(e.words().to_string()))
 }
 
 /// The tools that are here.
@@ -81,7 +90,7 @@ pub fn tool(py: Python<'_>, id: &str, given: &str, data: PathBuf, model: Option<
         let one = |p: tools::Part| (p.name, p.color, p.piece, p.solid.mesh());
         parts.into_iter().map(one).collect()
     };
-    let model = model.map(|m| &m.get().0);
+    let model = model.map(|m| m.get().0.as_ref());
     let made = py.detach(|| {
         let p = tools::P {
             given: &given,

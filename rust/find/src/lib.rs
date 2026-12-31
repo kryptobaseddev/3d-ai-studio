@@ -3,11 +3,11 @@
 //! The web server's calls reach this through the Rust engine (`web`, `add`), the rest of the app through Python (`call`).
 //! The Python version in harness/studio3d/find is the reference the tests compare against.
 
-mod attach;
+pub mod attach;
 mod inbox;
 mod licenses;
 mod link;
-mod sites;
+pub mod sites;
 mod thingiverse;
 mod tidy;
 
@@ -23,7 +23,8 @@ use studio3d_spools::{
     py::{Obj, at, or_text, text},
 };
 
-pub use inbox::{MAX_BODY, Part};
+pub use inbox::{MAX_BODY, MAX_INSIDE, Part, clean, copy, describe, picture as picture_in};
+pub use licenses::explain;
 
 const STEPS: &str = "https://www.thingiverse.com/apps/create";
 /// What the files this app can print end with.
@@ -213,6 +214,68 @@ fn grab(place: &Place, address: &str) -> Res {
     source["page"] = address.trim().into();
     let source = place.remember(&upload, &source)?;
     Ok(json!({"upload": upload, "source": source}))
+}
+
+/// The same for any address an agent was given: a model's page on a site that allows it, or a file.
+fn bring(ctx: &Ctx, place: &Place, address: &str) -> Res {
+    let Ok(there) = sites::read_link(address) else {
+        return grab(place, address);
+    };
+    let (true, Some(id)) = (there["site"] == "thingiverse", there["id"].as_str()) else {
+        let word = |k: &str| text(&there[k]);
+        return no(format!(
+            "{} only lets people download, not apps. Give the person {} to open. {} Then they add the file here.",
+            word("name"),
+            word("page"),
+            word("tip")
+        ));
+    };
+    let mut model = thingiverse::model_with(keys::get(ctx, "thingiverse")?, id)?;
+    match model["files"].as_array().map(Vec::as_slice) {
+        None | Some([]) => no("That model has no file this app can print."),
+        Some([one]) => fetch(ctx, place, &id.into(), &one["id"]),
+        _ => Ok(json!({"choose": {"model": id, "files": model["files"].take()}})),
+    }
+}
+
+/// For agents: `search`, `show` and `import`, as `run` in find/api.py. It has no way to save a token.
+pub fn run(ctx: &Ctx, place: &Place, action: &str, d: &Value) -> Res {
+    let word = |k: &str| or_text(&d[k]);
+    match action {
+        "search" if sites::looks_like_link(&word("query")) => run(ctx, place, "show", &json!({"link": d["query"]})),
+        "search" => {
+            let sort = Some(word("sort"))
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "relevant".into());
+            let mut r = search(ctx, &word("query"), d["page"].as_i64().unwrap_or(1).max(1), &sort)?;
+            let ids: Vec<String> = r["results"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|x| text(&x["id"]))
+                .collect();
+            if !ids.is_empty() {
+                let known = thingiverse::licenses_for(keys::get(ctx, "thingiverse")?.as_deref(), &ids)?;
+                for x in r["results"].as_array_mut().into_iter().flatten() {
+                    x["licence"] = known[text(&x["id"])].clone();
+                }
+            }
+            Ok(r)
+        }
+        "show" => match show(ctx, &word("link")) {
+            Err(Fail::Value(_)) => Ok(
+                json!({"site": null, "page": d["link"], "model": null, "can_import": true,
+                "next": "import it as a link; it must be the address of a file"}),
+            ),
+            r => r.map(|mut r| {
+                r["can_import"] = (!r["model"].is_null()).into();
+                r
+            }),
+        },
+        "import" if !word("link").is_empty() => bring(ctx, place, &word("link")),
+        "import" => fetch(ctx, place, &d["model"], &d["file"]),
+        _ => no("choose search, show or import"),
+    }
 }
 
 /// What the Find screen asks, apart from `add`. None: not one of ours.

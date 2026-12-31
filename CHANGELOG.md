@@ -2,6 +2,12 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 19:17 The build plate and designs run in Rust
+- Better: **The build plate answers faster.** When the chat or an agent works on a plate, painting, arranging and its picture take a third of the time or less.
+- Better: Making designs, saving and sharing templates and adding models to the Library run in Rust now. They work the same as before.
+- Better: What Claude does in the chat, like building, measuring and getting a print ready, runs in Rust too. It works the same as before.
+- Better: When a model can't be cut because it isn't a closed shape, Bambuly says so and what to do.
+
 ## 2026-12-31 17:09 Following printers and the Library run in Rust
 - Fixed: A backup could fail, or a filament update get lost, when both happened at the same moment.
 - Better: Following your printers, keeping notices and the Library's records run in Rust now. They work the same as before.

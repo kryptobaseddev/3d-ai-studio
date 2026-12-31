@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 
-from .. import journal, keep
+from .. import journal, keep, rust
 from ..app.people import RIGHTS
 from . import asks
 from .tools import Work, seen
@@ -34,7 +34,7 @@ def _said(text: str) -> dict:
 class Chat:
     def __init__(self, room: "Room", cid: str):
         self.id = cid
-        self.turn = threading.Lock()                # one thing at a time changes the model
+        self.turn = rust.Turn(f"turn:{os.path.join(room.root, cid)}")                # one thing at a time changes the model
         self._going: set[str] = set()               # calls at work, or waiting for their turn
         self._stops = self._mine = 0                # stops so far, and how many there were when this run was asked for
         self._call: str | None = None
@@ -98,6 +98,9 @@ class Chat:
     def again(self, call: str):
         """Like run, for a call that was already made: its result, once it has one."""
         self._kept(call)
+        if rust.on():
+            yield from self._in_rust(call=call, again=True)
+            return
         while call in self._going:                             # the web server lost the line, but the tool is at work or waits its turn
             time.sleep(0.2)
             yield {"type": "waiting"}
@@ -109,9 +112,36 @@ class Chat:
             self.turn.release()
         yield {"type": "result", **r}
 
+    def _in_rust(self, **what):
+        """Follows it from a thread of its own, so it hears what its person may do until the end, also when nobody listens anymore."""
+        out: queue.SimpleQueue = queue.SimpleQueue()
+        work = Work(self.work.root, self.id, self.work.out, lambda **e: out.put(e), may=self.work.may)
+
+        def go():
+            try:
+                out.put(work.go(**what))
+            except Exception as e:
+                out.put({"type": "result", **_said(str(e) or type(e).__name__)})
+        threading.Thread(target=contextvars.copy_context().run, args=(go,), daemon=True).start()
+        yield from self._until_done(out)
+
+    @staticmethod
+    def _until_done(out: queue.SimpleQueue):
+        while True:
+            try:
+                e = out.get(timeout=QUIET)
+            except queue.Empty:
+                e = {"type": "waiting"}
+            yield e
+            if e["type"] == "result":
+                return
+
     def run(self, call: str, tool: str, inputs: dict):
         """Yields events, then one {"type": "result", content, error}. The tool finishes even if nobody is listening."""
         self._kept(call)
+        if rust.on():
+            yield from self._in_rust(call=call, tool=tool, inputs=inputs)
+            return
         out: queue.SimpleQueue = queue.SimpleQueue()
         stops = self._stops
 
@@ -144,14 +174,7 @@ class Chat:
             out.put({"type": "result", **r})
         self._going.add(call)
         threading.Thread(target=contextvars.copy_context().run, args=(go,), daemon=True).start()
-        while True:
-            try:
-                e = out.get(timeout=QUIET)
-            except queue.Empty:
-                e = {"type": "waiting"}
-            yield e
-            if e["type"] == "result":
-                return
+        yield from self._until_done(out)
 
     def _light(self, b: dict) -> dict:
         """Pictures are kept as files and passed on as links, so a long chat stays small."""
@@ -164,6 +187,8 @@ class Chat:
         return {"type": "image", "url": seen(self.work, data, ext)}
 
     def adjust(self, values: dict) -> dict:
+        if rust.on():
+            return rust.ask("chat.adjust", {"desk": self.work.desk(), "values": values})
         if not self.turn.acquire(blocking=False):
             raise ValueError("still working on the last message; wait or press stop")
         try:
@@ -173,6 +198,8 @@ class Chat:
 
     def open(self, source: str, params: dict | None = None) -> dict:
         """Bring in a model the person already has, for a page that is about to talk about it."""
+        if rust.on():
+            return rust.ask("chat.open", {"desk": self.work.desk(), "source": source, "params": params or {}})
         if not self.turn.acquire(blocking=False):
             raise ValueError("still working on the last message; wait or press stop")
         try:
@@ -182,6 +209,8 @@ class Chat:
 
     def stop(self) -> None:
         """Stops what is running or queued, and withdraws its question."""
+        if rust.on():
+            return rust.ask("chat.stop", {"desk": self.work.desk()})
         self._stops += 1
         for a in asks.pending(self.work.root):
             if a["chat"] == self.id:

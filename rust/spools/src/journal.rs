@@ -2,20 +2,31 @@
 //! are fetched, right after each call.
 
 use crate::Fail;
+use serde_json::Value;
 use std::sync::{Mutex, PoisonError};
 
 /// More than this at once is a flood; the log would drop them too.
 const MOST: usize = 200;
 
-/// A line: its code, the printer it is about, and the kind of error. Never the error's own words, which could name someone.
-pub type Line = (&'static str, String, &'static str);
+/// A line: its code, the printer it is about, the kind of error, and more facts as JSON. Never the error's own words, which could
+/// name someone.
+pub type Line = (String, String, &'static str, String);
 
 static LINES: Mutex<Vec<Line>> = Mutex::new(vec![]);
 
-pub fn note(code: &'static str, printer: &str, why: &Fail) {
+pub fn note(code: &str, printer: &str, why: &Fail) {
+    put((code.into(), printer.into(), kind(why), "{}".into()));
+}
+
+/// One with facts, such as how long it took. `error` in them is the name of its kind.
+pub fn line(code: &str, facts: &Value) {
+    put((code.into(), String::new(), "", facts.to_string()));
+}
+
+fn put(line: Line) {
     let mut lines = LINES.lock().unwrap_or_else(PoisonError::into_inner);
     if lines.len() < MOST {
-        lines.push((code, printer.into(), kind(why)));
+        lines.push(line);
     }
 }
 

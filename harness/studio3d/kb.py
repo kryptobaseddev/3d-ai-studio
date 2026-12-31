@@ -8,7 +8,8 @@ most relevant heading-chunks for a query, so the cad-author can author grounded 
 documented rules instead of guessing.
 
 No embeddings, no network: a small BM25-style keyword ranker over markdown chunks,
-so it runs offline inside the sandboxed/local pipeline.
+so it runs offline inside the sandboxed/local pipeline. The search has a Rust twin, which is
+what runs (rust/know/src/find.rs): change both.
 """
 from __future__ import annotations
 
@@ -16,6 +17,8 @@ import math
 import os
 import re
 from functools import lru_cache
+
+from . import rust
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _KB_DIR = os.path.join(_HERE, "data", "kb")
@@ -86,6 +89,7 @@ def _made(stamp: int) -> tuple:
     return chunks, df, max(1, len(chunks))
 
 
+@rust.either
 def search(query: str, k: int = 4) -> list[dict]:
     """Return the top-k knowledge chunks for ``query`` (BM25-ish ranking)."""
     chunks, df, n = _corpus()

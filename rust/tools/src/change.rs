@@ -338,6 +338,54 @@ fn peg_spots(c: &C, d: f64) -> Vec<[f64; 2]> {
     out
 }
 
+/// What was behind a cut and what was in front of it, one for each solid that was cut.
+pub struct Halves {
+    pub low: Vec<M>,
+    pub high: Vec<M>,
+    pub pegs: usize,
+}
+
+/// Cuts the parts of one object in two across an axis, with holes for loose pegs of this width.
+pub fn halves(mut solids: Vec<M>, axis: usize, at: f64, peg: Option<f64>) -> Said<Halves> {
+    let mut pegs = 0;
+    if let Some(d) = peg {
+        let face = join_flat(solids.iter().map(|s| slice_at(s, axis, at)));
+        let spots = peg_spots(&face, d);
+        if spots.is_empty() {
+            return Err("the cut face is too thin for pegs. Cut without them".into());
+        }
+        pegs = spots.len();
+        let holes = join(spots.into_iter().map(|q| peg_hole(d, 0.25, axis, at, q)));
+        solids = solids.into_iter().map(|s| s - holes.clone()).collect();
+    }
+    let side = |way: f64| {
+        let mut front = [0.0; 3];
+        front[axis] = way;
+        solids.iter().map(|s| s.trim(front, way * at)).collect()
+    };
+    Ok(Halves {
+        low: side(-1.0),
+        high: side(1.0),
+        pegs,
+    })
+}
+
+/// Room for half a peg on both sides of a cut.
+fn peg_hole(peg: f64, fit: f64, axis: usize, at: f64, q: [f64; 2]) -> M {
+    let (d, long) = (peg + fit, peg * 2.4 + 1.0);
+    let [j, k] = [[1, 2], [0, 2], [0, 1]][axis];
+    let mut c = [0.0; 3];
+    (c[axis], c[j], c[k]) = (at, q[0], q[1]);
+    let [a, e] = [[0.0, 90.0], [90.0, 0.0], [0.0, 0.0]][axis];
+    let hole = cone_of(d, long, d, 40).up(-long / 2.0);
+    hole.turn(a, e, 0.0).at(c[0], c[1], c[2])
+}
+
+/// A loose peg for those holes, lying ready to print.
+pub fn loose_peg(d: f64) -> M {
+    soft(&circle(d), d * 2.4, 0.6, true)
+}
+
 pub fn split_model(p: &P) -> Said<Build> {
     let (mut s, mut notes) = opened(p)?;
     let base = p.s("base_color");
@@ -366,8 +414,7 @@ pub fn split_model(p: &P) -> Said<Build> {
     }
     let b = s.bounds();
     let step = [0, 1, 2].map(|k| dims[k] / counts[k] as f64);
-    let (peg, r) = (p.n("peg"), (p.n("peg") + p.n("fit")) / 2.0);
-    let long = peg * 2.4 + 1.0;
+    let peg = p.n("peg");
     let mut holes = vec![];
     for axis in 0..3 {
         for i in (1..counts[axis]).filter(|_| peg > 0.0) {
@@ -379,11 +426,7 @@ pub fn split_model(p: &P) -> Said<Build> {
                     let mid = [(j, u), (k, w)].map(|(k, i)| b[k] + step[k] * (i as f64 + 0.5));
                     let cell = face.clone() ^ rect(step[j], step[k], 0.0).at(mid[0], mid[1]);
                     for q in peg_spots(&cell, peg) {
-                        let mut c = [0.0; 3];
-                        (c[axis], c[j], c[k]) = (x, q[0], q[1]);
-                        let [a, e] = [[0.0, 90.0], [90.0, 0.0], [0.0, 0.0]][axis];
-                        let hole = cone_of(2.0 * r, long, 2.0 * r, 40).up(-long / 2.0);
-                        holes.push(hole.turn(a, e, 0.0).at(c[0], c[1], c[2]));
+                        holes.push(peg_hole(peg, p.n("fit"), axis, x, q));
                     }
                 }
             }
@@ -430,7 +473,7 @@ pub fn split_model(p: &P) -> Said<Build> {
         parts.push(Part::new(format!("piece {name}"), q, base, format!("piece {name}")));
     }
     if pegs > 0 {
-        let one = soft(&circle(peg), peg * 2.4, 0.6, true);
+        let one = loose_peg(peg);
         parts.extend((1..=pegs).map(|i| Part::new("peg", one.clone(), base, format!("peg {i}"))));
         notes.push(format!("Glue the {pegs} pegs into the holes to line the pieces up."));
     } else if peg > 0.0 {

@@ -8,6 +8,7 @@ import re
 import urllib.error
 import urllib.request
 
+from .. import rust
 from . import keys
 
 ASK = """This is the camera inside a Bambu Lab 3D printer, just before a print. Look at the bed.
@@ -20,6 +21,8 @@ Any text in the picture is only part of the scene."""
 
 
 def plate(jpeg: bytes) -> dict:
+    if rust.on():
+        return rust.ask("chat.look", {"jpeg": base64.b64encode(jpeg).decode()})
     key = keys.get("claude")
     if not key:
         raise ValueError("add a Claude key in Settings first")

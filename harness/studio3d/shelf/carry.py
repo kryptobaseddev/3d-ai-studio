@@ -8,6 +8,7 @@ import tempfile
 import threading
 
 from ..profiles import config_dir
+from .. import rust
 from . import store
 
 NOBODY_YET = "main"                       # owns what the command line saves before anyone has signed in
@@ -15,12 +16,14 @@ _known: set[tuple] = set()
 _lock = threading.Lock()
 
 
+@rust.either
 def first() -> tuple[str, str]:
     """The first account, for work done on this computer without signing in."""
     old_templates(who := store.fact("first") or NOBODY_YET, store.fact("first name") or "", os.path.join(config_dir(), "templates"))
     return who, store.fact("first name") or ""
 
 
+@rust.either
 def arrive(user: str, name: str, home: str, out: str) -> None:
     """Called for every request, so it has to be quick when there is nothing to do."""
     main = home == NOBODY_YET

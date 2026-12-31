@@ -497,6 +497,8 @@ def _for_rust(path: str, stamp: float):
 
 def for_rust(path: str):
     """A model opened for the tools in rust/tools that change one. Kept a while, because the editors ask again and again."""
+    if native.has("open_for_tools"):
+        return native.module().open_for_tools(path)
     return _for_rust(path, os.stat(path).st_mtime)
 
 

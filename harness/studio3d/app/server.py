@@ -22,7 +22,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlparse
 
-from .. import journal
+from .. import journal, rust
 from ..easy import printer
 from ..profiles import config_dir
 from . import agents, auth, front, people
@@ -102,7 +102,7 @@ class Workspace(Desk):
 
     def __init__(self, out: str = "output/easy", downloads: str | None = None):
         self.downloads = downloads
-        self.lock = threading.Lock()     # one job at a time: slicing is heavy
+        self.lock = rust.Turn(rust.WORK)     # one job at a time: slicing is heavy
         self._open(os.path.abspath(out), people.MAIN, frozenset(people.RIGHTS))
         self.features = load_features()
         self.agents = agents.Agents(self)

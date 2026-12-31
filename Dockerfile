@@ -28,6 +28,7 @@ WORKDIR /src
 COPY rust/ rust/
 COPY harness/engine/ harness/engine/
 COPY harness/native/ harness/native/
+COPY harness/plate-core/ harness/plate-core/
 RUN maturin build --release --locked --manifest-path harness/native/Cargo.toml --out /wheels
 RUN cargo build --release --locked --manifest-path rust/Cargo.toml
 

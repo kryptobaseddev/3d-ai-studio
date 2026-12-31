@@ -236,23 +236,22 @@ def test_the_printers_own_switch_still_counts(engine, fake, tmp_path):
 
 
 def test_an_agent_spends_credits_only_while_a_person_allows_it(engine, monkeypatch):
-    from studio3d.maker import keys, meshy
-    started = []
-    monkeypatch.setattr(meshy, "balance", lambda: 100)
-    monkeypatch.setattr(meshy, "start", lambda photo, words: started.append(words) or "task1")
-
-    def wait(task, path, *a):
-        import trimesh
-        trimesh.creation.icosphere(radius=0.5).export(path)
-    monkeypatch.setattr(meshy, "wait", wait)
-    keys.save("meshy", "msy_test")
+    from http.server import ThreadingHTTPServer
+    from studio3d.maker import keys
+    from test_maker import MESHY_KEY, Fake, broken_figure
+    meshy = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+    meshy.meshy, meshy.polls, meshy.glb = [], 1, broken_figure()
+    threading.Thread(target=meshy.serve_forever, daemon=True).start()
+    monkeypatch.setenv("STUDIO3D_MESHY_URL", f"http://127.0.0.1:{meshy.server_address[1]}")
+    keys.save("meshy", MESHY_KEY)
     cat = lambda c: c.call_tool("sculpt", {"project": "cat", "words": "a cat", "longest_mm": 40})
     auth.allow(engine.id, "prints", True)
-    assert "say yes" in data(engine(cat), error=True) and not started
+    assert "say yes" in data(engine(cat), error=True) and not meshy.meshy
     auth.allow(engine.id, "credits", True)
     r = data(engine(cat))
-    assert started == ["a cat"] and "credits" in r["spent"][0]
+    assert [body["prompt"] for _, body in meshy.meshy] == ["a cat"] and "credits" in r["spent"][0]
     assert auth.agents()[0]["did"]["what"].startswith("Spent")
+    meshy.shutdown()
 
 
 def test_the_one_old_key_still_works_and_gains_nothing(tmp_path):

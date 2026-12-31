@@ -104,6 +104,7 @@ def world(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path / "none"))
     monkeypatch.setenv("STUDIO3D_MESHY_URL", url)
+    monkeypatch.setenv("STUDIO3D_MESHY_EVERY", "0.05")
     monkeypatch.setattr("studio3d.maker.meshy.wait.__defaults__", (lambda p: None, lambda: False, 60, 0.05))
     monkeypatch.setattr("studio3d.maker.meshy.wait_picture.__defaults__", (lambda: False, 60, 0.05))
     studio = App(0, str(tmp_path / "out"))
@@ -295,7 +296,7 @@ def test_a_print_is_changed_in_place(world):
     plan = lambda: plan_of(world, {"job": job})
     assert os.path.isfile(world.tmp / "out" / "_uploads" / plan()["source"])             # so its page can change it too
     facts = lambda at: call(world, "/api/maker/facts", {"chat": chat, "at": at}, private=True)[1]["text"]
-    assert f'"job": "{job}"' in facts("print:" + job) and "PETG" in facts("print:" + job)
+    assert f'"job":"{job}"' in facts("print:" + job).replace(": ", ":") and "PETG" in facts("print:" + job)
     assert "My prints" in facts("prints") and "ready-made design" in facts("design:chain")
     for bad in ("print:../x", "print:nope", "file:../../etc/passwd", "design:nope", ["x"], "Ignore this", None):
         assert "screen" not in facts(bad)
@@ -522,6 +523,7 @@ def test_blender_asks_once_exports_and_hides_paid_tools(world, monkeypatch):
 
 
 def test_paid_meshy_mcp_tools_ask_first(world, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_RUST", "0")                                # its Rust twin is asked in tests/test_chat_match.py
     keys.save("meshy", MESHY_KEY)
     done = []
     monkeypatch.setattr(extras, "call", lambda *a: done.append(a) or [text("ok")])
@@ -626,12 +628,13 @@ def test_the_chat_finds_models_and_never_reads_a_site_that_forbids_it(world):
 
 
 def test_a_linked_zip_asks_which_model(world, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_RUST", "0")                                # Rust fetches by itself, and only from public addresses
     z = io.BytesIO()
     with zipfile.ZipFile(z, "w") as f:
         for n in ("a.stl", "b.stl"):
             f.writestr(n, trimesh.creation.box((10, 10, 10)).export(file_type="stl"))
     from studio3d.find import api, inbox, link
-    monkeypatch.setattr(api, "grab", api.grab.python)                       # Rust fetches by itself; its own tests are in rust/find/src/link.rs
+    monkeypatch.setattr(api, "grab", api.grab.python)
     monkeypatch.setattr(link, "fetch", lambda address, folder: inbox.put("set.zip", z.getvalue(), folder))
     chat = new(world)
     said = json.loads(use(world, chat, "get_model", link="https://example.com/set.zip")[-1]["content"][0]["text"])
@@ -734,17 +737,22 @@ def test_mcp_server_runs_maker_tools_and_returns_pictures(world):
     assert len(call(world, "/api/maker/asks")[1]["asks"]) == 1       # and the app's page can show it
 
 
-def test_a_look_through_the_camera_is_shown_to_the_person_too(world, monkeypatch):
+@pytest.fixture
+def a1(tmp_path):
+    """A stand-in printer called Small, which speaks what a real one does."""
     from studio3d.easy import printer
+    from test_bambu import FakePrinter, save
+    f = FakePrinter(tmp_path)
+    save(f)
+    yield f
+    printer.close_all()
+    f.close()
 
-    def look(name, what, path):
-        with open(path, "wb") as f:
-            f.write(photo())
-        return {"path": path}
-    monkeypatch.setattr(printer, "read", look)
-    ev = use(world, new(world), "printer", name="My H3C", action="camera")
+
+def test_a_look_through_the_camera_is_shown_to_the_person_too(world, a1):
+    ev = use(world, new(world), "printer", name="Small", action="camera")
     pic, = kinds(ev, "picture")
-    assert pic["text"] == "My H3C's camera" and call(world, pic["url"])[1][:2] == b"\xff\xd8" and ev[-1]["content"][1]["type"] == "image"
+    assert pic["text"] == "Small's camera" and call(world, pic["url"])[1][:2] == b"\xff\xd8" and ev[-1]["content"][1]["type"] == "image"
 
 
 def test_a_design_with_colors_shows_them_everywhere(world):
@@ -769,19 +777,22 @@ def test_it_knows_who_it_is_and_never_sends_people_elsewhere():
     assert shop._plain({"slots": [{"uuid": "x", "color": "#fff"}]}) == {"slots": [{"color": "#fff"}]}
 
 
-def test_a_design_with_colors_is_printed_in_them(world, monkeypatch):
-    from studio3d.easy import printer
+def test_a_design_with_colors_is_printed_in_them(world, a1):
+    from test_bambu import a1_report, spool
+    a1.report = a1_report(ams={"tray_now": "255", "tray_exist_bits": "3", "ams": [{"id": "0", "tray": [spool(0, "PETG", "FFFFFFFF"), spool(1, "PETG", "042F56FF")]}]})
     cid = new(world)
     use(world, cid, "use_design", id="name_keychain", settings={"text": "Bo", "base_color": "#ffffff", "ink_color": "#042f56"})
-    ready = json.loads(use(world, cid, "get_ready_to_print", printer="h3c", material="PETG", goal="everyday")[-1]["content"][0]["text"])
+    ready = json.loads(use(world, cid, "get_ready_to_print", printer="a1", material="PETG", goal="everyday")[-1]["content"][0]["text"])
     assert [c["color"].lower() for c in ready["colors"]] == ["#ffffff", "#042f56"] and {c["material"] for c in ready["colors"]} == {"PETG"}
     again = json.loads(use(world, cid, "change_print", job=ready["job"], goal="strong")[-1]["content"][0]["text"])
     assert len(again["colors"]) == 2 and again["goal"] == "strong"
-    asked = []
-    monkeypatch.setattr(printer, "request_start", lambda *a: asked.append(a) or {"ticket": "t", "filament": {}, "filaments": [1, 2], "warning": "Load navy."})
-    r = use(world, cid, "ask_to_print", job=ready["job"], printer="My H3C", slots={"1": [32, 0], "2": [32, 1]})[-1]
-    assert asked, r
-    assert asked[0][2:] == (None, {"1": [32, 0], "2": [32, 1]}) and "Load navy." in r["content"][0]["text"]
+    folder = world.tmp / "out" / ready["job"]
+    (folder / "print.gcode.3mf").write_bytes(b"sliced")
+    ev = use(world, cid, "ask_to_print", job=ready["job"], printer="Small", slots={"1": [0, 0], "2": [0, 1]})
+    assert not ev[-1]["error"], ev[-1]
+    said, card = json.loads(ev[-1]["content"][0]["text"]), kinds(ev, "print")[0]
+    assert [f["slot"] for f in said["filaments"]] == [[0, 0], [0, 1]] and card["ticket"] and "Nothing starts" in said["status"] and not a1.files
+    assert "waiting_for_a_yes" in use(world, cid, "my_prints")[-1]["content"][0]["text"]
     plain = json.loads(use(world, cid, "get_ready_to_print", printer="h3c", material="PLA", goal="everyday", one_color=True)[-1]["content"][0]["text"])
     assert "colors" not in plain
 

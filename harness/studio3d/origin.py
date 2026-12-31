@@ -12,7 +12,7 @@ import hashlib
 import json
 import os
 
-from . import keep as whole
+from . import keep as whole, rust
 
 END = ".origin"
 PLAIN = ("This is a plain 3D file: only the finished shape, with no sizes to change. You can resize, cut or add to it, "
@@ -28,6 +28,7 @@ def digest(path: str) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+@rust.either
 def note(path: str, made: dict | None) -> None:
     """Keep `made` beside a model file, or forget what was there."""
     if made:
@@ -36,6 +37,7 @@ def note(path: str, made: dict | None) -> None:
         os.remove(path + END)
 
 
+@rust.either
 def of(path: str) -> dict | None:
     try:
         with open(path + END, encoding="utf-8") as f:
@@ -54,6 +56,7 @@ def keep(job: str, made: dict | None) -> None:
         os.remove(p)
 
 
+@rust.either
 def of_folder(d: str) -> dict | None:
     """For the folder of a finished design (design.json) or a chat's version (info.json)."""
     try:
@@ -78,6 +81,7 @@ def of_folder(d: str) -> dict | None:
         return None
 
 
+@rust.mine
 def why_not(made: dict | None, how: str = "file") -> str | None:
     """None if the model has settings to change, or a sentence for the person saying why it has none."""
     if made and made.get("design"):
@@ -98,6 +102,7 @@ def base(made: dict | None) -> dict | None:
     return made
 
 
+@rust.mine
 def adjustable(made: dict | None) -> bool:
     """The mark on a model. A finished shape kept as a template can only be resized, so it still counts as fixed,
     and so does one that only had words added to it."""
@@ -114,6 +119,7 @@ def of_print(d: str) -> dict | None:
         return None
 
 
+@rust.either
 def locate(out: str, ref: str) -> tuple[dict | None, str, str]:
     """(how it was made, the model file, its name) for print:JOB, design:NAME or file:UPLOAD."""
     kind, _, name = str(ref).partition(":")

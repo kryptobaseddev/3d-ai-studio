@@ -1,0 +1,28 @@
+[package]
+name = "studio3d-plate"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The build plate: what stands on it, where, how big and in which colors."
+
+[dependencies]
+plate-core = { path = "../../harness/plate-core" }
+regex = "1"
+roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+studio3d-designs = { path = "../designs" }
+studio3d-job = { path = "../job" }
+studio3d-printers = { path = "../printers" }
+studio3d-prints = { path = "../prints" }
+studio3d-ready = { path = "../ready" }
+studio3d-settings = { path = "../settings" }
+studio3d-spools = { path = "../spools" }
+studio3d-tools = { path = "../tools" }
+uuid = { version = "1.18", features = ["v4"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true
