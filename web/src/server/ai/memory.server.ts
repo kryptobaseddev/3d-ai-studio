@@ -1,6 +1,6 @@
 import { toolDefinition, type AnyTool } from "@tanstack/ai";
 import { z } from "zod";
-import { chatsDb } from "./store.server";
+import { own } from "./store.server";
 
 /**
  * What the agent remembers about a person between chats. The person can read and delete all of it in Settings.
@@ -12,31 +12,30 @@ export interface Memory { id: number; text: string; at: number }
 const MOST = 60;
 const SECRET = /sk-ant-|\bmsy_|\bbearer\s|password|access code/i;
 
-const db = () => chatsDb();
-export const memories = (person: string) => db().prepare("select id, text, at from memories where person=? order by id").all(person) as unknown as Memory[];
-export const forget = (person: string, id: number) => db().prepare("delete from memories where person=? and id=?").run(person, id).changes > 0;
-export const forgetAll = (person: string) => void db().prepare("delete from memories where person=?").run(person);
+export const memories = (person: string) => own(person, (db) => db.prepare("select id, text, at from memories order by id").all() as unknown as Memory[]);
+export const forget = (person: string, id: number) => own(person, (db) => db.prepare("delete from main.memories where person=? and id=?").run(person, id).changes > 0);
+export const forgetAll = (person: string) => own(person, (db) => void db.prepare("delete from main.memories where person=?").run(person));
 
 function remember(person: string, text: string, instead?: number) {
   if (SECRET.test(text)) throw new Error("Keys, passwords and access codes are never remembered.");
   if (instead !== undefined) {
-    if (!db().prepare("update memories set text=?, at=? where person=? and id=?").run(text, Date.now(), person, instead).changes) throw new Error(`There is no memory ${instead}.`);
+    if (!own(person, (db) => db.prepare("update main.memories set text=?, at=? where person=? and id=?").run(text, Date.now(), person, instead).changes)) throw new Error(`There is no memory ${instead}.`);
     return instead;
   }
   const all = memories(person), same = all.find((m) => m.text.toLowerCase() === text.toLowerCase());
   if (same) return same.id;
   if (all.length >= MOST) throw new Error("Memory is full. Replace or forget something older first.");
-  return Number(db().prepare("insert into memories(person, text, at) values(?,?,?)").run(person, text, Date.now()).lastInsertRowid);
+  return own(person, (db) => Number(db.prepare("insert into main.memories(person, text, at) values(?,?,?)").run(person, text, Date.now()).lastInsertRowid));
 }
 
 /** What to tell the agent with this message: all of it at the start of a chat, and again only after it changed. */
 export function recall(person: string, chat: string): { text: string; told: () => void } {
   const now = JSON.stringify(memories(person).map((m) => `${m.id}. ${m.text}`));
-  const row = db().prepare("select told from chats where id=?").get(chat) as { told: string | null } | undefined;
+  const row = own(person, (db) => db.prepare("select told from chats where id=?").get(chat)) as { told: string | null } | undefined;
   const was = row?.told ?? "[]";
   return {
     text: now === was ? "" : ` What you remember about this person, by number: ${now === "[]" ? "nothing now" : now}.`,
-    told: () => void db().prepare("update chats set told=? where id=?").run(now, chat),
+    told: () => own(person, (db) => void db.prepare("update main.chats set told=? where id=?").run(now, chat)),
   };
 }
 
@@ -44,7 +43,7 @@ export function recall(person: string, chat: string): { text: string; told: () =
 function search(person: string, chat: string, words: string) {
   const want = words.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
   if (!want.length) throw new Error("Give one or two longer words.");
-  const rows = db().prepare("select title, at, messages from chats where person=? and id<>? order by at desc limit 200").all(person, chat) as unknown as { title: string; at: number; messages: string }[];
+  const rows = own(person, (db) => db.prepare("select title, at, messages from chats where id<>? order by at desc limit 200").all(chat)) as unknown as { title: string; at: number; messages: string }[];
   const hits = rows.flatMap((r) => {
     const lines = (JSON.parse(r.messages) as { role: string; content: unknown }[]).flatMap((m) => {
       if (m.role !== "user" && m.role !== "assistant") return [];

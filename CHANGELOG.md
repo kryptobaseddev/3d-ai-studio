@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 07:40 A second lock on what is yours
+- Better: **Your things stay yours.** The databases with chats, what Claude remembers, notifications and the Library now check for themselves whose they are, on top of the checks the app already made.
+
 ## 2026-12-31 07:20 Settings in sections
 - Better: **Settings.** No more long list. It has sections: Account, Notifications, Devices, AI and tools, Connections, People, System and Help. On a phone you see them all at once, and switch between them with tabs at the top. On a computer they stand beside what you have open.
 - Better: **Notifications.** Everything about them is in one place: what you want to hear about, your quiet hours, and what was sent in the last 30 days.

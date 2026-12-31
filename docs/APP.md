@@ -74,6 +74,20 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - Requests must name an IP address, a plain machine name, a `.local` name, the one in `STUDIO3D_URL` or one in `STUDIO3D_HOSTS`.
 - Accounts are in `accounts.db`, chats in `chats.db`, keys in `maker.json`, all in the config folder and readable only by its owner.
 
+### Whose rows
+
+SQLite has no row level security. The same protection is built on each connection (`web/src/server/rows.server.ts` for `chats.db` and the notifications in
+`accounts.db`, `_db(who)` in `shelf/store.py` for `library.db`), so a query that forgets to ask whose rows it reads still can't show or change someone else's:
+
+- A temporary view with the table's own name stands in front of it and holds only that person's rows. In the Library it also holds what others share.
+- Triggers on the table stop a change to someone else's row, or one that would give a row away. The whole statement fails.
+- Read with `mine(db, person, () => ...)` from `chats`; change with the table's full name, `main.chats`. A query outside `mine` is refused. `everyones` (in Python
+  `_db(EVERYONE)`) is for the app's own work, such as sending what is due or an admin's delete, and stands only where the rule is checked beside it.
+- **A new table with a `person`, `user` or `owner` column** goes in `guard(...)`; `tests/test_rows.py` fails without it.
+- Nothing of it is in the files, so an older version opens them. It guards against mistakes in our code, not against someone who can read the disk.
+- Better Auth's own tables (accounts, passwords, sign-ins) are only touched by Better Auth and `people.server.ts`. Filament and saved print settings are shared
+  by everyone, so rights guard those. `log.db` has its own rule in `journal.read`.
+
 ## The Library
 
 Models and templates, in one page (`web/src/features/library`). Templates are designs with settings (docs/TOOLS.md); everything with a

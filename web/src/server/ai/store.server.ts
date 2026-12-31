@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { ModelMessage } from "@tanstack/ai";
 import { configDir } from "../env.server";
+import { everyones, guard, mine } from "../rows.server";
 
 /**
  * What was said in each chat. Only whole rounds are saved (Claude's turn with every tool answer), and nothing already
@@ -20,30 +21,35 @@ function open() {
     create table if not exists memories(id integer primary key autoincrement, person text not null, text text not null, at integer not null)`);
   if (!(db.prepare("select 1 from pragma_table_info('chats') where name='told'").get())) db.exec("alter table chats add column told text");      // what it was last told it remembers
   if (!(db.prepare("select 1 from pragma_table_info('chats') where name='doing'").get())) db.exec("alter table chats add column doing text");      // the answer being written
+  guard(db, { chats: "person", memories: "person" });
   return db;
 }
-export const chatsDb = open;
+/** Everything here is one person's. Nothing reads or changes chats and memories without saying whose. */
+export const own = <T,>(person: string, work: (db: DatabaseSync) => T): T => mine(open(), person, () => work(open()));
 
 export interface ChatRow { chat: string; title: string; at: number; usd: number }
 
-export const loadChat = (id: string, person: string) => {
-  const r = open().prepare("select messages, person, usd from chats where id=?").get(id) as { messages: string; person: string; usd: number } | undefined;
-  if (r && r.person !== person) throw new Error("unknown chat");
+export const loadChat = (id: string, person: string) => own(person, (db) => {
+  const r = db.prepare("select messages, usd from chats where id=?").get(id) as { messages: string; usd: number } | undefined;
+  if (!r && everyones(db, () => db.prepare("select 1 from chats where id=?").get(id))) throw new Error("unknown chat");      // somebody else's
   return { known: !!r, usd: r?.usd ?? 0, messages: r ? (JSON.parse(r.messages) as ModelMessage[]) : [] };
-};
-export const startChat = (id: string, person: string, title: string) =>
-  void open().prepare("insert into chats(id, person, title, at) values(?,?,?,?) on conflict(id) do nothing").run(id, person, title.slice(0, 60) || "New design", Date.now());
-export const saveChat = (id: string, messages: readonly ModelMessage[]) =>
-  void open().prepare("update chats set messages=?, at=? where id=?").run(JSON.stringify(messages), Date.now(), id);
+});
+/** Makes it when it is new. Somebody else's stays theirs, and counts as unknown. */
+export const startChat = (id: string, person: string, title: string) => own(person, (db) => {
+  db.prepare("insert into main.chats(id, person, title, at) values(?,?,?,?) on conflict(id) do nothing").run(id, person, title.slice(0, 60) || "New design", Date.now());
+  if (!db.prepare("select 1 from chats where id=?").get(id)) throw new Error("unknown chat");
+});
+export const saveChat = (id: string, person: string, messages: readonly ModelMessage[]) =>
+  own(person, (db) => void db.prepare("update main.chats set messages=?, at=? where id=?").run(JSON.stringify(messages), Date.now(), id));
 /** An answer that is being written. It is only still there after the app stopped in the middle of one. */
 export interface Doing { at: number; tries: number }
-export const setDoing = (id: string, d: Doing | null) => void open().prepare("update chats set doing=? where id=?").run(d && JSON.stringify(d), id);
-export const doing = (id: string): Doing | null => {
-  const r = open().prepare("select doing from chats where id=?").get(id) as { doing: string | null } | undefined;
+export const setDoing = (id: string, person: string, d: Doing | null) => own(person, (db) => void db.prepare("update main.chats set doing=? where id=?").run(d && JSON.stringify(d), id));
+export const doing = (id: string, person: string): Doing | null => own(person, (db) => {
+  const r = db.prepare("select doing from chats where id=?").get(id) as { doing: string | null } | undefined;
   return r?.doing ? (JSON.parse(r.doing) as Doing) : null;
-};
-export const addCost = (id: string, usd: number) => void open().prepare("update chats set usd=usd+? where id=?").run(usd, id);
+});
+export const addCost = (id: string, person: string, usd: number) => own(person, (db) => void db.prepare("update main.chats set usd=usd+? where id=?").run(usd, id));
 /** Everything a removed person said, and what was remembered about them. */
-export const forgetPerson = (person: string) => { for (const t of ["chats", "memories"]) open().prepare(`delete from ${t} where person=?`).run(person); };
+export const forgetPerson = (person: string) => own(person, (db) => { for (const t of ["chats", "memories"]) db.prepare(`delete from main.${t} where person=?`).run(person); });
 export const listChats = (person: string) =>
-  open().prepare("select id as chat, title, at, usd from chats where person=? order by at desc limit 60").all(person) as unknown as ChatRow[];
+  own(person, (db) => db.prepare("select id as chat, title, at, usd from chats order by at desc limit 60").all() as unknown as ChatRow[]);
