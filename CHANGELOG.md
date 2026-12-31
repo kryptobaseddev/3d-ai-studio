@@ -5,6 +5,7 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 ## 2026-12-31 19:17 The build plate and designs run in Rust
 - Better: **The build plate answers faster.** When the chat or an agent works on a plate, painting, arranging and its picture take a third of the time or less.
 - Better: Making designs, saving and sharing templates and adding models to the Library run in Rust now. They work the same as before.
+- Better: What Claude does in the chat, like building, measuring and getting a print ready, runs in Rust too. It works the same as before.
 - Better: When a model can't be cut because it isn't a closed shape, Bambuly says so and what to do.
 
 ## 2026-12-31 17:09 Following printers and the Library run in Rust
