@@ -1,0 +1,28 @@
+# Puts the website (docs/site) on GitHub Pages. It has no part in the app or its image.
+name: Website
+on:
+  push:
+    branches: [main]
+    paths: ["docs/site/**", "docs/pictures/**", "brand/**", "CHANGELOG.md", "harness/studio3d/app/changelog.py", "harness/studio3d/app/brand.json", ".github/workflows/site.yml"]
+  workflow_dispatch:
+concurrency:
+  group: website
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.put.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 docs/site/build.py _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: put
+        uses: actions/deploy-pages@v5

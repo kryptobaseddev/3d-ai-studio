@@ -28,6 +28,9 @@ It is read when someone opens the page, and shown as plain text. When it can't b
 
 The time is UTC and tells the versions apart, so never change it after the merge.
 
+The website shows the same list. It is made by `docs/site/build.py` and put on GitHub Pages by `.github/workflows/site.yml` when something it shows changes in `main`.
+To look at it first: `python3 docs/site/build.py /tmp/site`, then `python3 -m http.server -d /tmp/site`. Tests: `tests/test_site.py`.
+
 ## The Update button
 
 A running container can't replace itself, so `compose.yaml` starts two from the same image: Bambuly, and a tiny one beside it, `bambuly-updater`, that only

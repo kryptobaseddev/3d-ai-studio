@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 00:10 A website
+- New: **A website.** It shows what Bambuly can do, how to install it, and what is new: https://kryptobaseddev.github.io/bambuly/
+
 ## 2026-12-30 23:58 Printer controls rebuilt
 - Better: **Printer controls.** Saved printers, the controls and starting a print now run in the same Rust engine as the connection. They look and work as before.
 
