@@ -2,6 +2,14 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 09:00 Filament keeps track of itself
+- New: **Edit any spool.** Every spool has an Edit button, in a printer or in storage. Adding details to an unnamed spool in a printer puts it on your list.
+- New: **Stock.** Identical spools stand together with a count: in a printer, opened and unopened. Plus and minus change how many unopened ones you have.
+- New: **Swaps are followed.** When a spool comes out, Bambuly keeps how much is left and asks where it went. When one goes in, it works out which it is if only one fits, and you can correct it.
+- New: **No print is forgotten.** Filament used from a slot without a named spool comes off as soon as you name it. This includes the last week's prints.
+- New: **Common storage places** to pick with one tap, and an exact spot if you want one.
+- New: Each spool shows its history. A spool added by mistake can be deleted.
+
 ## 2026-12-31 07:00 More notifications, and you choose which
 - New: **Choose your notifications.** Hear when a print starts, finishes its first layer, is part of the way or almost done, when a printer can't be reached, when filament is low or damp, when an answer is ready or something waits for your yes, and about new sign-ins to your account. Admins can hear about failed backups and updates. Open Settings, Notifications, Choose which.
 - New: **For each device.** Any device can leave out some of what you hear about. You can also leave out a printer.
