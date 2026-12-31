@@ -6,7 +6,7 @@
 - **On the command line:** put the file in a folder and run `docker compose up -d` there.
 
 Open `http://<the NAS's address>:8765` at home and make your account: the first one becomes the admin, and can't be made from the internet. Add others under
-Settings, People. From then on, updates are a button under Settings.
+Settings, People. From then on, updates are a button under Settings, System.
 
 The Update button is on by default. It comes from a second, tiny container that **holds the Docker socket, which is full control of this machine**. It has no network, and
 Bambuly can only tell it to install the newest Bambuly. To leave it out, set `UPDATER=0`. [UPDATES.md](UPDATES.md) has the details.
@@ -73,7 +73,7 @@ If Bambuly asks you to make a first account, it is looking at an empty volume. Y
 
 ## Your own folders on the NAS
 
-Settings, Storage shows which are connected and how much space is left.
+Settings, System, Storage shows which are connected and how much space is left.
 
 - **Models** (`MODELS_DIR`): put STL, 3MF, OBJ, PLY or GLB files in, folders too. They show up when you choose a file to print. Bambuly
   can only read this folder. Using a model makes a copy, so a print still works after you move the file.

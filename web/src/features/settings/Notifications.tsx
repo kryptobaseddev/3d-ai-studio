@@ -1,4 +1,4 @@
-import { ArrowLeft, Bell, BellSlash, CheckCircle, SlidersHorizontal } from "@phosphor-icons/react";
+import { Bell, BellSlash, CheckCircle } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -11,7 +11,8 @@ import { installed } from "../../lib/place";
 import { queue } from "../../lib/queue";
 import { useReach } from "../../lib/reach";
 import { printers } from "../../lib/schemas";
-import { Button, Choices, Empty, ErrorNote, Field, Page, Skeleton, Switch } from "../../ui";
+import { Button, Choices, Empty, ErrorNote, Field, Skeleton, Switch } from "../../ui";
+import { Pane } from "./Frame";
 import "./notifications.css";
 
 const KEY = ["notify-here"];
@@ -25,26 +26,24 @@ function useNotify() {
 
 const apple = () => /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
-/** On or off for this device, and a test. The card in Settings, with a way to the rest, and the top of the page itself. */
-export function Notifications({ title = "Notifications", more = true }: { title?: string; more?: boolean }) {
+/** On or off for this device, and a test. */
+function ThisDevice() {
   const { how, set } = useNotify();
   const test = useAction(tryOut);
   const [tried, setTried] = useState(false);
   useEffect(() => { if (how !== "on") setTried(false); }, [how]);
   if (!how) return null;
-  const link = more && <Link to="/notifications" className="btn"><SlidersHorizontal size={20} aria-hidden /><span>Choose which</span></Link>;
   return (
     <section className="card">
-      <h2>{title}</h2>
       {how === "unable" ? <p>{!isSecureContext ? "These need an https address." : apple() && !installed() ? `Add ${brand.name} to the Home Screen first, then open it from there.` : "This browser can't show them."}</p>
         : how === "blocked" ? <p>{apple() ? `Turned off on this device. Open its Settings, then Notifications, then ${brand.name}.` : "Blocked in this browser. Allow them for this address in its settings."}</p>
         : <>
-          <Switch label={more ? "On this device" : "Notifications"} checked={how === "on"} onChange={(on) => void set.run(on)} />
+          <Switch label="On this device" checked={how === "on"} onChange={(on) => void set.run(on)} />
           <ErrorNote>{set.error ?? test.error}</ErrorNote>
         </>}
-      {(link || how === "on") && <div className="row">{link}
-        {how === "on" && <Button busy={test.busy} onClick={() => { setTried(false); void test.run().then(() => setTried(true)); }}>Send a test</Button>}
-        {how === "on" && tried && !test.busy && !test.error && <span className="health good" role="status"><CheckCircle size={18} weight="fill" aria-hidden />Sent</span>}</div>}
+      {how === "on" && <div className="row">
+        <Button busy={test.busy} onClick={() => { setTried(false); void test.run().then(() => setTried(true)); }}>Send a test</Button>
+        {tried && !test.busy && !test.error && <span className="health good" role="status"><CheckCircle size={18} weight="fill" aria-hidden />Sent</span>}</div>}
     </section>
   );
 }
@@ -109,24 +108,25 @@ function useChoices() {
 }
 type Use = ReturnType<typeof useChoices>;
 
-export function NotificationsPage() {
+export const NotificationsSearch = z.object({ show: z.enum(["quiet", "sent"]).optional() }).catch({});
+const VIEWS = [[undefined, "Choose"], ["quiet", "Quiet hours"], ["sent", "History"]] as const;
+
+export function NotificationsPage({ search: { show } }: { search: z.infer<typeof NotificationsSearch> }) {
   const { how } = useNotify();
   const it = useChoices(), { mine } = it;
   return (
-    <Page title="Notifications" action={<Link to="/settings" className="btn quiet"><ArrowLeft size={20} aria-hidden /><span>Settings</span></Link>}>
-      <div className="split">
-        <div className="stack notify">
-          <Notifications title="This device" more={false} />
-          <ErrorNote>{it.error ?? it.failed}</ErrorNote>
-          {!mine ? it.failed ? <div><Button busy={it.busy} onClick={() => void it.again()}>Try again</Button></div> : <Skeleton /> : <>
+    <Pane title="Notifications">
+      <ThisDevice />
+      <nav className="segments" aria-label="Notifications">{VIEWS.map(([v, name]) => <Link key={name} to="/settings/notifications" search={{ show: v }} replace resetScroll={false} activeOptions={{ exact: true, includeSearch: true }}>{name}</Link>)}</nav>
+      {show === "sent" ? <Sent /> : <div className="stack notify">
+        <ErrorNote>{it.error ?? it.failed}</ErrorNote>
+        {!mine ? it.failed ? <div><Button busy={it.busy} onClick={() => void it.again()}>Try again</Button></div> : <Skeleton />
+          : show === "quiet" ? <Quiet it={it} c={mine.choices} /> : <>
             <Kinds it={it} mine={mine} here={how === "on"} />
-            <Quiet it={it} c={mine.choices} />
             {mine.kinds.includes("finished") && <Which it={it} c={mine.choices} />}
           </>}
-        </div>
-        <Sent />
-      </div>
-    </Page>
+      </div>}
+    </Pane>
   );
 }
 
@@ -162,7 +162,7 @@ function Quiet({ it, c }: { it: Use; c: Chosen }) {
   const box = (k: "from" | "to", label: string) => <Field label={label}>{(id) => <input id={id} type="time" required value={q[k]} onChange={(e) => e.target.value && set({ [k]: e.target.value })} />}</Field>;
   return (
     <section className="card">
-      <Switch label="Quiet hours" help="What happens then is not sent, also not later. You find it under Last 30 days." checked={q.on} onChange={(on) => set({ on }, on ? zoneHere() : c.zone)} />
+      <Switch label="Quiet hours" help="What happens then is not sent, also not later. You find it under History, for 30 days." checked={q.on} onChange={(on) => set({ on }, on ? zoneHere() : c.zone)} />
       {q.on && <>
         <div className="pair">{box("from", "From")}{box("to", "To")}</div>
         {c.zone !== zoneHere() && <div className="stack"><p className="soft">These are times in {city(c.zone)}.</p><div><Button onClick={() => set({}, zoneHere())}>Use {city(zoneHere())}</Button></div></div>}
@@ -194,8 +194,7 @@ function Sent() {
   const [all, setAll] = useState(false);
   const list = data?.sent ?? [];
   return (
-    <section className="stack">
-      <h2>Last 30 days</h2>
+    <section className="stack" aria-label="The last 30 days">
       {!away && <ErrorNote>{error?.message}</ErrorNote>}
       {!data ? !error && <Skeleton rows={2} /> : !list.length ? <Empty icon={<BellSlash aria-hidden />} title="Nothing yet" /> : <>
         <ul className="card sent">{(all ? list : list.slice(0, FIRST)).map((n) => (

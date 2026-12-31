@@ -50,7 +50,7 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - The first person to open the app makes the first account, which is an admin and can't be blocked, demoted or removed. After that,
   sign-up is closed until an admin turns it on (Settings, People). An admin can also add people: they get a link to choose a password,
   once, within a week. With `STUDIO3D_ADMIN` set to an email address, only that address can make the first account, it is always an
-  admin, and nobody can sign up with it later. A phone can join by scanning a QR code from Settings, once, within ten minutes.
+  admin, and nobody can sign up with it later. A phone can join by scanning a QR code from Settings, Devices, once, within ten minutes.
 - A person can always design, and use templates and search. An admin turns the rest on for each of them: `prints` (printers, camera,
   filament, saved settings), `chat` (Claude, on the app's key) and `credits` (Meshy). Admins have it all, and only they can change
   printers, keys, storage and people.
@@ -274,9 +274,16 @@ app is opened by its icon within three days, it goes back there, with Home behin
 - All of it is a `draft:` in localStorage, and goes when they sign out. The installed app asks the browser to keep its storage. Settings shows how
   much is used, under "On this device".
 
+## Settings
+
+Settings is split into sections, each at `/settings/<id>`. `web/src/features/settings/sections.ts` lists them in order; `index.tsx` says which cards
+each one holds; `Frame.tsx` draws the list, the tabs and `Pane`, the frame of one section. A new setting goes into the section it belongs to, as a card
+of its own. A page below a section, such as `/settings/activity`, is a route of its own, named in `UNDER` in `sections.ts`. `/notifications`, `/log` and
+`/whats-new` lead to where those pages are now, because notifications that were sent earlier still point there.
+
 ## Notifications
 
-A device is turned on in Settings, Notifications. What people hear about is chosen on `/notifications`. Tests: `tests/test_notices.py`.
+A device is turned on in Settings, Notifications. What people hear about is chosen there too (`/settings/notifications`). Tests: `tests/test_notices.py`.
 
 | Group | Kinds |
 |---|---|
@@ -318,7 +325,7 @@ The list is `web/src/lib/kinds.ts`. A new kind needs a line there, its words in 
 
 ## The activity log
 
-`/log` (from Settings) and the agents' `activity_log` show what went wrong and what happened: errors, alerts and news of the last 30 days, at most about 20 MB
+`/settings/activity` (from Settings, Help) and the agents' `activity_log` show what went wrong and what happened: errors, alerts and news of the last 30 days, at most about 20 MB
 (a little more while it is written, in `log.db-wal`).
 It is `log.db` in the settings folder, so the nightly backups have it. `studio3d/journal.py` does all of it. Tests: `tests/test_log.py`.
 
@@ -349,7 +356,7 @@ journal.note("slicing.failed", seconds=12, error=e)        # pass the exception 
 
 ## Reports and ideas
 
-`/report` (from Activity and the page for an unexpected error; `features/settings/Report.tsx` is the card for Settings, Help) helps someone report a problem or share an idea on GitHub. The app sends nothing: the button opens
+`/report` (from Settings, Help, from Activity and from the page for an unexpected error) helps someone report a problem or share an idea on GitHub. The app sends nothing: the button opens
 GitHub's own form, in the person's account, with the boxes filled in. Screen: `web/src/features/report`. Server: `app/features/report.py`. Tests: `tests/test_report.py`.
 
 - **The boxes** are those of `.github/ISSUE_TEMPLATE/{problem,idea}.yml`, named by their ids in `link.ts`. Change them together. No labels in the address: the forms set them.

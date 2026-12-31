@@ -1,9 +1,14 @@
 # What's new
 
-Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
+Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
-## 2026-12-31 07:10 Report a problem, share an idea
-- New: **Report a problem, share an idea.** Do it from the Activity page, or from a page that didn't work. Bambuly can add details such as its version, your printer's model and recent error codes. You see and can change every word before GitHub opens, and you can leave the details out. It also warns you when your text seems to hold something private, such as an access code.
+## 2026-12-31 07:30 Report a problem, share an idea
+- New: **Report a problem, share an idea.** Do it under Settings, Help, from the Activity page, or from a page that didn't work. Bambuly can add details such as its version, your printer's model and recent error codes. You see and can change every word before GitHub opens, and you can leave the details out. It also warns you when your text seems to hold something private, such as an access code.
+
+## 2026-12-31 07:20 Settings in sections
+- Better: **Settings.** No more long list. It has sections: Account, Notifications, Devices, AI and tools, Connections, People, System and Help. On a phone you see them all at once, and switch between them with tabs at the top. On a computer they stand beside what you have open.
+- Better: **Notifications.** Everything about them is in one place: what you want to hear about, your quiet hours, and what was sent in the last 30 days.
+- Better: Updates, backups and storage are under System. Agents are under Connections. Activity and What's new are under Help.
 
 ## 2026-12-31 07:00 More notifications, and you choose which
 - New: **Choose your notifications.** Hear when a print starts, finishes its first layer, is part of the way or almost done, when a printer can't be reached, when filament is low or damp, when an answer is ready or something waits for your yes, and about new sign-ins to your account. Admins can hear about failed backups and updates. Open Settings, Notifications, Choose which.

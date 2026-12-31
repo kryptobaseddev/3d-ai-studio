@@ -57,7 +57,7 @@ export function Updates() {
           {fresh && (data.button || !data.changes ? <Button kind="main" icon={<DownloadSimple size={20} />} busy={install.busy} onClick={() => void install.run()}>{failed ? "Try again" : "Update"}</Button>
             : <Button kind="main" onClick={() => setHow(true)}>How to update</Button>)}
           {!fresh && <Button icon={<ArrowClockwise size={20} />} busy={check.busy} onClick={() => void check.run()}>Check now</Button>}
-          <Link to="/whats-new" className="btn plain"><span>What's new</span></Link>
+          <Link to="/settings/whats-new" className="btn plain"><span>What's new</span></Link>
         </div>
       </>}
       {how && data.changes && <How repo={data.changes.split("/compare/")[0]!} onClose={() => setHow(false)} />}
