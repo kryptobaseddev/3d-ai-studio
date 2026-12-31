@@ -4,6 +4,8 @@ import os
 import re
 import shutil
 import subprocess
+import time
+import types
 import urllib.parse
 
 import pytest
@@ -34,12 +36,9 @@ def link(kind, values):
 
 
 class Connected:
+    """What a printer has said by itself. There is nothing here to ask it with."""
     def __init__(self, version):
-        self.version = version
-
-    def command(self, kind, command, timeout):
-        assert (kind, command) == ("info", "get_version")
-        return {"sn": SECRETS["serial"], "module": [{"name": "esp32", "sw_ver": "09.09.09.09", "sn": SECRETS["serial"]}, {"name": "ota", "sw_ver": self.version, "sn": SECRETS["serial"]}]}
+        self.raw = {"upgrade_state": {"sn": SECRETS["serial"], "new_ver_list": [{"name": "ahb", "cur_ver": "09.09.09.09"}, {"name": "ota", "cur_ver": version, "sn": SECRETS["serial"]}]}}
 
 
 @pytest.fixture
@@ -110,22 +109,30 @@ def test_each_person_adds_only_what_they_may_see(shop):
 
 def test_a_broken_log_or_printer_leaves_the_rest(shop, monkeypatch):
     monkeypatch.setattr(journal, "read", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("damaged")))
-    monkeypatch.setattr(Connected, "command", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(printer, "link", lambda n: 1 / 0)
     d = report.details("main", EVERY)
     assert d["details"] == "The activity log could not be read." and d["printer"].startswith("H3C, Printing; ")
 
 
 # ---- the last look
 
-HITS = [("ping 192.168.47.9 fails", "an IP address"), ("at http://10.0.0.7:8765/x", "an IP address"), ("fe80::1ff:fe23:4567:890a", "an IP address"),
-        ("a4:cf:12:9e:07:5b", "a network device's address"), ("A4-CF-12-9E-07-5B", "a network device's address"), ("see workshop.local", "a network name"),
-        ("write to someone@example.org", "an email address"), ("msy_Qk39vLx02", "a key or password"), ("sk-ant-api03-Zz81", "a key or password"),
-        ("password: horse1", "a key or password"), ("ghp_abcd1234efgh", "a key or password"), ("Bearer abcdefghijk", "a key or password"),
-        ("agent_" + "aB3" * 14, "a key or password"), ("x" + "aB3_" * 9, "a key or password"),
-        ("it says 01P00A3B1700999 there", "a serial number"), ("309123456789012", "a serial number"),
-        ("the access code is 12345678", "an access code"), ("Code:\n1234 5678", "an access code"), ("12345678 is my password", "an access code")]
-MISSES = ["Firmware 01.04.00.00 on my A1", "Version 2026.12.82, 12:34:56 on 2026-12-30", "Code 0300-8000 and HMS 0300_8000_0001_0002", "The access code is wrong", "It took 12345 seconds",
-          "commit 859e52a", "a" * 40, "std::vector and a::b", "a task-force disk-image", "layer 212 of 1024 at 220 C, 0.4 mm", "slicing.failed, exit=-9", "@media and a@b", "Straße 😀 100%"]
+IP, HOST, MAC, MAIL, KEY, SERIAL, CODE, HOME = ("an IP address", "a network name", "a network device's address", "an email address", "a key or password", "a serial number",
+                                                "an access code", "a folder with someone's name")
+HITS = [("ping 192.168.47.9 fails", IP), ("at http://10.0.0.7:8765/x", IP), ("fe80::1ff:fe23:4567:890a", IP), ("Version 2.4.0.70 at 192.168.47.9", IP), ("my address is 84.22.1.3", IP),
+        ("a4:cf:12:9e:07:5b", MAC), ("A4-CF-12-9E-07-5B", MAC),
+        ("see workshop.local", HOST), ("http://workshop:8765/plate", HOST), ("open http://workshop.", HOST), ("I open fritz.box", HOST), ("SSID: BlueHouse", HOST), ("Wi-Fi name is BlueHouse", HOST),
+        ("the wifi called BlueHouse", HOST), ("write to someone@example.org", MAIL),
+        ("msy_Qk39vLx02", KEY), ("sk-ant-api03-Zz81", KEY), ("password: horse1", KEY), ("password is horse", KEY), ("Password is x", KEY), ("pw=x", KEY), ("ghp_abcd1234efgh", KEY),
+        ("Bearer abcdefghijk", KEY), ("sk_live_abc123", KEY), ("hf_abcdEFGH", KEY), ("rtsps://someone:horse1@printer/live", KEY), ("agent_" + "aB3" * 14, KEY), ("the text aB3dE6gH9jK2mN5pQ8sT1vW4 there", KEY),
+        ("it says 01P00A3B1700999 there", SERIAL), ("309123456789012", SERIAL),
+        ("the access code is 12345678", CODE), ("Code:\n1234 5678", CODE), ("12345678 is my password", CODE), ("access code 03008000", CODE),
+        ("/Users/someone/prints", HOME), ("in /home/someone/x", HOME), ("C:\\Users\\someone\\Desktop", HOME)]
+MISSES = ["Firmware 01.04.00.00 on my A1", "Version 2026.12.82, 12:34:56 on 2026-12-30", "commit 859e52a", "a" * 40, "std::vector and a::b", "a task-force disk-image", "@media and a@b",
+          "layer 212 of 1024 at 220 C, 0.4 mm", "slicing.failed, exit=-9", "Straße 😀 100%", "It took 12345 seconds",
+          "Bambu Studio 2.4.0.70", "OrcaSlicer 2.3.0.0", "I use version 1.8.0.0", "firmware: 1.8.0.0", "Studio went from 2.4.0.70 to 2.5.0.1", "Cura 5.8.0.1",
+          "error code 03008000", "Code 0300-8000 and HMS 0300_8000_0001_0002", "the code 0300 8000 0001 0002", "HMS code 0500800000010002", "error 07008012 on my key print",
+          "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "code from 20261230", "20261230", "20261230041200", "20261230T0412Z", "the access code failed on 20261230", "at 1767153600000",
+          "The access code is wrong", "The password is not accepted", "The Wi-Fi is off", "SSID is hidden", "http://localhost:8765", "https://github.com/x", "/home/node/app", "example.com/home/x", "part.lan(3)"]
 
 
 @pytest.mark.parametrize("admin", (True, False))
@@ -136,17 +143,97 @@ def test_what_looks_private_is_named(admin):
         assert report.look(text, admin) == [], text
 
 
-def test_this_apps_own_values():
+@pytest.mark.parametrize("piece", ["a-", "-a", "a", "a.", ".a", "1", "1 ", "1.", "10.0.0.1 ", "Studio 1.2.3.4 ", "1234 5678 ", "12345678 ", "code ", "a1", "A1b", "aB3_", "a@", "@a.", "a@a.a", ":", "a:", "0:", "00:",
+                                   " ", "\n", "password ", "password is ", "password:", "api key ", "wifi ", "wifi network ", "://", "://a:", "http://a", "http://a-", "/Users/", "C:\\Users\\", "Bearer ", "agent_", "sk-",
+                                   "0a1b2c3d-", "3f2504e0-4f89-", "20261230T", "0300 8000 ", "blue ", "blue\t", "é", "😀"])
+def test_no_text_takes_long(piece):
+    """Anyone signed in may send one, and while a pattern runs nothing else in the engine does."""
+    printer.save_printer("Blue Heron Blue Heron", "a1", "a-a-a", "01-P0-0A3", "48213377")
+    text = (piece * report.MOST_TEXT)[:report.MOST_TEXT]
+    began = time.process_time()
+    for end in ("", "!"):
+        report.look(text[:-1] + end, True)
+    assert time.process_time() - began < 1
+
+
+def test_this_apps_own_values_only_for_an_admin():
     printer.save_printer("Blue Heron", "a1", "attic-printer", "AB-77", "9f3k2x7q")
     printer.save_printer("A1", "a1", "192.168.47.4", "01P00A3B1700999", "48213377")
-    for text, says in (("my  blue heron stops", "a printer's name"), ("open attic-printer now", "a printer's address"), ("it is ab77.", "a serial number"), ("try 9F3K2X7Q", "an access code"),
-                       ("try 4821 3377", "an access code"), ("48-21-33-77", "an access code")):
+    for text, says in (("my  blue heron stops", "a printer's name"), ("open attic-printer now", "a printer's address"), ("it is ab77.", SERIAL), ("try 9F3K2X7Q", CODE),
+                       ("try 4821 3377", CODE), ("48213377", CODE)):
         assert report.look(text, True) == [says], text
+        assert report.look(text, False) == [], text            # or anyone could find out by asking
     for text in ("My A1 stops", "Blue Herons", "attic-printers", "12345678"):
         assert report.look(text, True) == [], text
-    # nobody but an admin can find out a code by asking: right or wrong, the answer is the same
-    assert report.look("48213377", False) == report.look("48213378", False) == ["an access code"]
-    assert report.look("9f3k2x7q", False) == report.look("ab77", False) == []
+    # nor can an admin's page search for a code: with many numbers the answer is the same, right or wrong
+    many = " ".join(str(x) for x in range(48213300, 48213320))
+    assert report.look(many, True) == report.look(many + " 48213377", True) == [CODE]
+
+
+@pytest.fixture
+def asked():
+    report._looks.clear()
+    yield lambda who, boxes={}: report._look(types.SimpleNamespace(json=lambda: {"boxes": boxes}, body=b"", app=types.SimpleNamespace(home=who, may=("admin",))))
+    report._looks.clear()
+
+
+def test_a_person_can_only_ask_so_often(asked, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(report.time, "monotonic", lambda: now[0])
+    for _ in range(30):
+        asked("one")
+    with pytest.raises(ValueError, match="Wait a minute"):
+        asked("one")
+    asked("two")
+    now[0] += 61
+    asked("one")
+    assert set(report._looks) == {"one"}
+    with pytest.raises(ValueError, match="too much"):
+        asked("one", {"steps": "x" * 20_001})
+
+
+# ---- what is shown is what is sent
+
+@needs_node
+def test_details_that_were_turned_off_are_in_nothing():
+    facts = {"version": "FACT", "where": "FACT", "printer": "FACT", "browser": "FACT", "details": "FACT"}
+    d = {"kind": "problem", "look": False, "add": False, "got": True, "v": {"happened": "It stops", "expected": "It goes on", **facts}}
+    off, filled, on = node("[m.boxes(given.d), m.fill(given.d, given.facts), m.boxes({...given.d, add: true})]", {"d": d, "facts": facts})
+    assert {n for n, v in off.items() if v} == {"title", "happened", "expected"} and filled == d
+    assert on["printer"] == "FACT"
+    # loaded after they were turned off
+    late = {**d, "got": False, "v": {"happened": "It stops", "expected": "It goes on"}}
+    assert "FACT" not in json.dumps(node("m.fill(given.d, given.facts)", {"d": late, "facts": facts}))
+    # the page has one way to these texts
+    page = open(os.path.join(ROOT, "web/src/features/report/index.tsx"), encoding="utf-8").read()
+    assert re.findall(r"d\.v\b[^\n]*", page.split("function Look(")[1].split("function CopyAll(")[0]) == [] and "boxes(d)" in page
+
+
+@needs_node
+def test_loaded_details_never_replace_what_was_typed():
+    d = {"kind": "problem", "look": False, "add": True, "got": False, "v": {"happened": "It stops", "printer": "A1, typed by hand", "version": " "}}
+    facts = {"version": "1", "where": "2", "printer": "3", "browser": "4", "details": "5"}
+    failed, filled = node("[m.fill(given.d, null), m.fill(given.d, given.facts)]", {"d": d, "facts": facts})
+    assert failed == d and filled["got"] and filled["v"] == {"happened": "It stops", "printer": "A1, typed by hand", "version": "1", "where": "2", "browser": "4", "details": "5"}
+
+
+@pytest.mark.skipif(not shutil.which("node") or not os.path.exists(os.path.join(ROOT, "web/node_modules/react")), reason="needs Node and web/node_modules")
+def test_a_draft_is_only_for_who_wrote_it():
+    code = """
+      const hidden = (o) => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value, enumerable: false }]));
+      globalThis.localStorage = Object.create({}, hidden({ getItem(k) { return this[k] ?? null; }, setItem(k, v) { this[k] = v; }, removeItem(k) { delete this[k]; } }));
+      globalThis.dispatchEvent = () => {};
+      const load = (tab) => import(LINK + '?' + tab);
+      const a = await load(1), out = [];
+      a.draftsOf('one'); a.saveDraft('report', 'private'); out.push(a.draft('report', ''));
+      const again = await load(2); again.draftsOf('one'); out.push(again.draft('report', ''));
+      const b = await load(3); b.draftsOf('two'); out.push(b.draft('report', ''), Object.keys(localStorage));
+      a.saveDraft('report', 'late'); b.saveDraft('other', 'mine');
+      out.push(b.draft('report', ''), a.draft('other', ''));
+      console.log(JSON.stringify(out));""".replace("LINK", json.dumps("file://" + os.path.join(ROOT, "web/src/lib/draft.ts")))
+    r = subprocess.run(["node", "--disable-warning=ExperimentalWarning", "--experimental-strip-types", "--input-type=module", "-e", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == ["private", "private", "", ["drafts-of"], "", ""]
 
 
 # ---- the address

@@ -325,16 +325,19 @@ GitHub's own form, in the person's account, with the boxes filled in. Screen: `w
 
 - **The boxes** are those of `.github/ISSUE_TEMPLATE/{problem,idea}.yml`, named by their ids in `link.ts`. Change them together. No labels in the address: the forms set them.
   The repository's address is `repo` in `brand.json`.
-- **Details come from an allow-list**, never from raw text with things cut out. `details()` gives the version, Docker or not and the kind of processor, each printer's model, firmware
-  and state, and the 20 newest errors and alerts of the activity log as code, count, time in UTC and typed fields. The browser adds itself in fixed words. Never add a name, number,
-  address, file name or message. A printer is asked for its firmware only when it is connected already.
+- **Details come from an allow-list**, never from raw text with things cut out. `details()` gives the version, Docker or not and the kind of processor, each printer's model
+  and state (and firmware, when its own reports name it), and the 20 newest errors and alerts of the activity log as code, count, time in UTC and typed fields. The browser adds itself in fixed words. Never add a name, number,
+  address, file name or message. Nothing is asked of a printer for a report.
 - **Who gets what:** printers need the `prints` right, and `journal.read` decides about the log. Everyone else gets the version, where the app runs, and their own errors.
-- **Everything is shown first.** Each box can be changed, and the details can be removed. Nothing goes to GitHub before the button.
+- **Everything is shown first.** Each box can be changed, and the details can be removed. The page, the last look, the address, the copy and the file all come from
+  `boxes()` in `link.ts`, which leaves the details empty when they are off. So what isn't shown can't be sent. Nothing goes to GitHub before the button.
 - **A last look:** `look()` answers which box seems to hold an address, a key, a serial number, an access code or a printer's name, and never repeats, logs or keeps it. The person
-  may go on anyway. Only an admin's text is compared with the saved codes and serial numbers. For anyone else every 8-digit number counts, or the answer would let them guess a code.
+  may go on anyway. Only an admin's text is compared with the saved printers, or anyone could find out a name, an address or a code by asking. A text with more than 10 numbers that could be a
+  code always gets a warning, and each person can ask 30 times a minute. Anyone signed in may send text here, so every pattern is bounded; a new one goes in `LOOKS`
+  with a line in `test_no_text_takes_long`. A false alarm teaches people to press on, so add those to `MISSES`.
 - **The address** stays under 3,000 characters, because GitHub's sign-in loses longer ones. Short facts come first. What doesn't fit is copied, or saved as a text file where copying
   isn't possible, to be pasted in the last box.
-- What is typed stays on the device (`lib/draft.ts`) until GitHub was opened.
+- What is typed stays on the device (`lib/draft.ts`) until GitHub was opened. All drafts belong to who wrote them: when someone else signs in, `draftsOf` removes them before a page can read them.
 
 ## Tests
 

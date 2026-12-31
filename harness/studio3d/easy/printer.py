@@ -15,7 +15,6 @@ import secrets
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError, RustLink, connect, said
 from ..bambu.state import SPEEDS, STATES, describe_filaments, print_slot
@@ -153,19 +152,16 @@ def now() -> list[dict]:
 
 def facts() -> list[dict]:
     """Model, state and firmware of each saved printer, for a problem report: fixed words and one strict pattern, never a name.
-    Only a printer that is connected already is asked, and only for its version."""
-    saved = load_config()["printers"]
-
-    def one(p: dict) -> dict:
+    Nothing is asked of a printer: the firmware is there only when its own reports name it, as they do while a newer one is waiting."""
+    saved, out = load_config()["printers"], []
+    for p in now():
         firmware = None
         if p["online"]:
             with contextlib.suppress(Exception):          # a printer that says something odd is no reason to have no report
-                modules = link(p["name"]).command("info", "get_version", timeout=3)["module"]
-                firmware = next(m["sw_ver"] for m in modules if m["name"] == "ota")
-        return {"model": saved.get(p["name"], {}).get("model"), "state": STATES.get(p["state"], "connected") if p["online"] else "not connected",
-                "firmware": firmware if re.fullmatch(r"\d{2}(\.\d{2}){3}", str(firmware), re.A) else None}
-    with ThreadPoolExecutor(8) as pool:
-        return list(pool.map(one, now()))
+                firmware = next(v["cur_ver"] for v in link(p["name"]).raw["upgrade_state"]["new_ver_list"] if v["name"] == "ota")
+        out.append({"model": saved.get(p["name"], {}).get("model"), "state": STATES.get(p["state"], "connected") if p["online"] else "not connected",
+                    "firmware": firmware if re.fullmatch(r"\d{2}(\.\d{2}){3}", str(firmware), re.A) else None})
+    return out
 
 
 def _try_link(name: str) -> None:

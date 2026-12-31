@@ -14,6 +14,19 @@ export const LABEL: Values = {
   want: "What do you want to do?", why: "Why, and what gets in the way now?", how: "How could it work?",
 };
 
+/** What is typed so far. `got`: the details were loaded once, so a box that is empty now was emptied. `v.title` is only there once someone changed it. */
+export interface Draft { kind: Kind; look: boolean; add: boolean; got: boolean; v: Values }
+export const FACTS = [...FORMS.problem.short, "details"];
+
+/** The boxes as they are now. The page, the last look, the address, the copy and the file all use this, so what isn't shown can't be sent. */
+export const boxes = ({ kind, add, v }: Pick<Draft, "kind" | "add" | "v">): Values =>
+  Object.fromEntries(["title", ...FORMS[kind].long, ...FORMS[kind].short].map((n) => [n,
+    n === "title" ? v.title ?? titled(v[FORMS[kind].long[0]!] ?? "") : FACTS.includes(n) && !add ? "" : v[n] ?? ""]));
+
+/** Loaded details go only into empty boxes, and nowhere when they were turned off in the meantime. Null: they could not be loaded. */
+export const fill = (d: Draft, facts: Values | null): Draft =>
+  !d.add || !facts ? d : { ...d, got: true, v: { ...d.v, ...Object.fromEntries(Object.entries(facts).filter(([n]) => !d.v[n]?.trim())) } };
+
 export const MOST = 3000;            // longer addresses get lost when GitHub asks someone to sign in first
 export const MORE = " (continued in the last box)";
 const LEAST = 300;                   // what each box may count on, so one long box can't push the others out

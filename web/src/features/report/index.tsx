@@ -5,19 +5,16 @@ import { brand, call } from "../../lib/api";
 import { saveDraft, useDraft } from "../../lib/draft";
 import { browser } from "../../lib/text";
 import { Button, Choices, ErrorNote, Field, Page, Switch } from "../../ui";
-import { asText, FORMS, LABEL, link, titled, type Kind, type Values } from "./link";
+import { asText, boxes, FACTS, fill, FORMS, LABEL, link, type Draft, type Kind, type Values } from "./link";
 import "./report.css";
 
 const Details = z.object({ version: z.string(), where: z.string(), printer: z.string(), details: z.string() });
 const Found = z.object({ found: z.array(z.object({ box: z.string(), looks: z.string() })) });
 type Found = z.infer<typeof Found>["found"];
 
-/** What is typed so far. It stays on this device until GitHub was opened. `v.title` is only there once someone changed it. */
-interface Draft { kind: Kind; look: boolean; add: boolean; v: Values }
-const NEW: Draft = { kind: "problem", look: false, add: true, v: {} };
+const NEW: Draft = { kind: "problem", look: false, add: true, got: false, v: {} };
 const KEY = "report";
-const FACTS = [...FORMS.problem.short, "details"];
-const NO_FACTS: Values = Object.fromEntries(FACTS.map((n) => [n, ""]));
+const MOST_LONG = 4500;               // four of these and the short ones are what the server looks at in one go
 const SHORT = new Set(["title", ...FORMS.problem.short]);
 
 /** Copies without waiting, so it also works on a plain http address, and just before another tab opens. */
@@ -48,39 +45,33 @@ const take = (text: string): Took => (copy(text) ? "copied" : (save(text), "save
 export function Report() {
   const [d, set] = useDraft<Draft>(KEY, NEW);
   const [sent, setSent] = useState<Sent | null>(null);
-  const [failed, setFailed] = useState(false);
   const [getting, setGetting] = useState(false);
   const checked = useRef<{ text: string; found: Found | null } | null>(null);
   const head = useRef<HTMLHeadingElement>(null);
   const toHead = () => setTimeout(() => head.current?.focus());
   const put = (n: string, text: string) => set((o) => ({ ...o, v: { ...o.v, [n]: text } }));
 
-  const getFacts = async () => {
-    try {
-      const facts = await call(Details, "/api/report", undefined, { signal: AbortSignal.timeout(20_000) });
-      setFailed(false);
-      return { ...facts, browser: browser(navigator.userAgent) };
-    } catch { setFailed(true); return { ...NO_FACTS, browser: browser(navigator.userAgent) }; }
-  };
+  const getFacts = () => call(Details, "/api/report", undefined, { signal: AbortSignal.timeout(20_000) })
+    .then((facts): Values => ({ ...facts, browser: browser(navigator.userAgent) }), () => null);
   const next = async () => {
     setGetting(true);
-    const facts = d.kind === "idea" ? {} : !d.add ? NO_FACTS : failed || !FACTS.some((n) => d.v[n]) ? await getFacts() : {};
-    checked.current = await check(d.kind, { ...d.v, ...facts });
-    set((o) => ({ ...o, look: true, v: { ...o.v, ...facts } }));
+    const facts = d.kind === "problem" && d.add && !d.got ? await getFacts() : null;
+    checked.current = await check(boxes(fill(d, facts)));
+    set((o) => ({ ...fill(o, facts), look: true }));
     setGetting(false);
   };
-  const again = async () => { setGetting(true); const facts = await getFacts(); set((o) => ({ ...o, v: { ...o.v, ...facts } })); setGetting(false); };
+  const again = async () => { setGetting(true); const facts = await getFacts(); set((o) => fill(o, facts)); setGetting(false); };
 
   if (sent) return <Done sent={sent} again={() => { checked.current = null; setSent(null); toHead(); }} />;
-  if (d.look) return <Look d={d} put={put} checked={checked} failed={failed && d.add} retry={again} getting={getting} back={() => { set((o) => ({ ...o, look: false })); toHead(); }}
-    drop={() => { setFailed(false); set((o) => ({ ...o, add: false, v: { ...o.v, ...NO_FACTS } })); }} done={(s) => { setSent(s); if (!s.blocked) saveDraft(KEY, ""); }} />;
+  if (d.look) return <Look d={d} put={put} checked={checked} retry={again} getting={getting} back={() => { set((o) => ({ ...o, look: false })); toHead(); }}
+    drop={() => set((o) => ({ ...o, add: false, got: false, v: Object.fromEntries(Object.entries(o.v).filter(([n]) => !FACTS.includes(n))) }))} done={(s) => { setSent(s); if (!s.blocked) saveDraft(KEY, ""); }} />;
   return (
     <Page title={d.kind === "problem" ? "Report a problem" : "Share an idea"} headRef={head}>
       <form className="card report" onSubmit={(e) => { e.preventDefault(); void next(); }}>
         <Choices label="What is it?" value={d.kind} options={[{ value: "problem", label: "Problem" }, { value: "idea", label: "Idea" }]}
           onChange={(kind) => set((o) => { const { title: _, ...v } = o.v; return { ...o, kind, v }; })} />
         {FORMS[d.kind].long.filter((n) => n !== "details").map((n) => <Box key={n} name={n} kind={d.kind} value={d.v[n] ?? ""} put={put} />)}
-        {d.kind === "problem" && <Switch label={`Add details from ${brand.name}`} checked={d.add} onChange={(add) => set((o) => ({ ...o, add }))} />}
+        {d.kind === "problem" && <fieldset className="bare" disabled={getting}><Switch label={`Add details from ${brand.name}`} checked={d.add} onChange={(add) => set((o) => ({ ...o, add }))} /></fieldset>}
         <div><Button kind="main" type="submit" disabled={getting}>{getting ? "Getting it ready" : "See what will be public"}</Button></div>
       </form>
     </Page>
@@ -91,19 +82,14 @@ function Box({ name, kind, value, put }: { name: string; kind: Kind; value: stri
   const must = name === "title" || FORMS[kind].must.includes(name);
   // spaces alone are no answer: they go when the box is left, and then the browser asks for one
   const p = { value, required: must, placeholder: must || FACTS.includes(name) ? undefined : "Optional", onBlur: () => value !== value.trim() && put(name, value.trim()) };
-  return <Field label={LABEL[name]!}>{(id) => SHORT.has(name)
+  return <div className="stack"><Field label={LABEL[name]!}>{(id) => SHORT.has(name)
     // one line on GitHub, but here it must all be in sight, so it wraps
     ? <textarea id={id} rows={2} maxLength={200} {...p} onChange={(e) => put(name, e.target.value.replace(/\s*\n\s*/g, " "))} />
-    : <textarea id={id} rows={name === "details" ? 6 : 3} maxLength={30_000} {...p} onChange={(e) => put(name, e.target.value)} />}</Field>;
+    : <textarea id={id} rows={name === "details" ? 6 : 3} maxLength={MOST_LONG} {...p} onChange={(e) => put(name, e.target.value)} />}</Field>{value.length >= MOST_LONG && <p role="status">This box is full.</p>}</div>;
 }
 
-/** The boxes of the form, as they will be sent. */
-const boxes = (kind: Kind, v: Values): Values =>
-  Object.fromEntries(["title", ...FORMS[kind].long, ...FORMS[kind].short].map((n) => [n, n === "title" ? v.title ?? titled(v[FORMS[kind].long[0]!] ?? "") : v[n] ?? ""]));
-
 /** Asks our own server if this seems to hold something private. It keeps nothing. No answer (null) is a reason to warn too. */
-async function check(kind: Kind, v: Values) {
-  const b = boxes(kind, v);
+async function check(b: Values) {
   return { text: JSON.stringify(b), found: await call(Found, "/api/report/look", { boxes: b }, { signal: AbortSignal.timeout(10_000) }).then((r) => r.found, () => null) };
 }
 
@@ -115,14 +101,15 @@ function useHeading() {
 
 interface LookProps {
   d: Draft; put: (n: string, v: string) => void; checked: { current: { text: string; found: Found | null } | null };
-  failed: boolean; getting: boolean; retry: () => void; back: () => void; drop: () => void; done: (s: Sent) => void;
+  getting: boolean; retry: () => void; back: () => void; drop: () => void; done: (s: Sent) => void;
 }
-function Look({ d, put, checked, failed, getting, retry, back, drop, done }: LookProps) {
+function Look({ d, put, checked, getting, retry, back, drop, done }: LookProps) {
   const head = useHeading();
-  const v = boxes(d.kind, d.v), text = JSON.stringify(v), { url, rest } = link(brand.repo, d.kind, v);
+  const v = boxes(d), text = JSON.stringify(v), { url, rest } = link(brand.repo, d.kind, v);
   const [warned, setWarned] = useState(() => (checked.current?.text === text && !clean(checked.current.found) ? checked.current : null));
   const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
+  const status = useRef<HTMLParagraphElement>(null);
   const now = useRef(text);
   now.current = text;
   const warning = warned?.text === text ? warned : null;
@@ -131,7 +118,7 @@ function Look({ d, put, checked, failed, getting, retry, back, drop, done }: Loo
     e.preventDefault();
     if (checked.current?.text !== text) {
       setChecking(true);
-      const c = await check(d.kind, v);
+      const c = await check(v);
       setChecking(false);
       if (now.current !== text) return;                   // changed in the meantime: they press again
       checked.current = c;
@@ -148,8 +135,8 @@ function Look({ d, put, checked, failed, getting, retry, back, drop, done }: Loo
         <Box name="title" kind={d.kind} value={v.title!} put={put} />
         {FORMS[d.kind].long.filter((n) => n !== "details").map((n) => <Box key={n} name={n} kind={d.kind} value={v[n]!} put={put} />)}
         {d.kind === "problem" && d.add && <>
-          <div className="report-facts"><h2>Details from {brand.name}</h2><Button onClick={drop}>Remove details</Button></div>
-          {failed && <><ErrorNote>The details could not be loaded. You can send the report without them.</ErrorNote><div><Button disabled={getting} onClick={retry}>Try again</Button></div></>}
+          <div className="report-facts"><h2>Details from {brand.name}</h2><Button disabled={getting} onClick={() => { drop(); setSaid("The details are removed."); status.current?.focus(); }}>Remove details</Button></div>
+          {!d.got && <><ErrorNote>The details could not be loaded. You can send the report without them.</ErrorNote><div><Button disabled={getting} onClick={retry}>Try again</Button></div></>}
           {FACTS.map((n) => <Box key={n} name={n} kind={d.kind} value={v[n]!} put={put} />)}
         </>}
         {rest && <div className="stack"><p>This is too long for one link. The end is copied when you press the button. On GitHub, paste it at the end of "{LABEL[FORMS[d.kind].last]}".</p>
@@ -158,10 +145,10 @@ function Look({ d, put, checked, failed, getting, retry, back, drop, done }: Loo
           {warning.found ? <ul>{warning.found.map((f) => <li key={f.box + f.looks}>{LABEL[f.box]!.replace("?", "")}: {f.looks}</li>)}</ul> : <p>Read it through once more before you go on.</p>}</div>}
         <div className="report-go">
           <Button kind="main" type="submit" disabled={checking || getting} icon={<ArrowSquareOut size={20} aria-hidden />}>{checking ? "Checking" : warning ? "Open on GitHub anyway" : "Open on GitHub"}</Button>
-          <p><b>Everyone can read it.</b> You need a GitHub account.</p>
+          <p><b>Everyone can read it, under your GitHub name.</b></p>
         </div>
         <CopyAll kind={d.kind} v={v} say={setSaid} />
-        <p role="status" className="soft">{said}</p>
+        <p ref={status} tabIndex={-1} role="status" className="soft">{said}</p>
       </form>
     </Page>
   );

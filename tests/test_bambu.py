@@ -470,14 +470,16 @@ def test_every_printer_at_a_glance_without_waiting(fake):
     assert not off["online"] and not off["busy"]
 
 
-def test_a_report_gets_model_state_and_version_and_never_a_name(fake, monkeypatch):
-    assert printer.facts() == [{"model": "a1", "state": "not connected", "firmware": None}]
+def test_a_report_asks_the_printer_nothing(fake):
     printer.read("Small", "status")
-    push = fake.push
+    assert printer.facts() == [{"model": "a1", "state": "Ready", "firmware": None}]
+    l = printer.link("Small")
     for version, kept in (("01.04.00.00", "01.04.00.00"), (SERIAL, None)):
-        monkeypatch.setattr(fake, "push", lambda body, kind="print", v=version: push({**body, "module": [{"name": "ota", "sw_ver": v, "sn": SERIAL}]}, kind))
-        assert printer.facts()[0] == {"model": "a1", "state": "Ready", "firmware": kept}
-    assert [b["command"] for b in fake.got] == ["get_version"] * 2
+        v = l.version
+        fake.push({"command": "push_status", "upgrade_state": {"new_ver_list": [{"name": "ota", "cur_ver": version, "new_ver": "01.05.00.00"}]}})
+        assert l.wait_change(v, 5) != v
+        assert printer.facts() == [{"model": "a1", "state": "Ready", "firmware": kept}]
+    assert fake.got == []
 
 
 def test_a_silent_printer_does_not_hold_up_another(fake):
