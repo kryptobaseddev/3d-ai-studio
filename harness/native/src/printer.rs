@@ -1,16 +1,26 @@
 //! The live connection to a printer (rust/printers) for the parts of the app that are still Python.
 
-use pyo3::{exceptions::PyRuntimeError, prelude::*};
+use pyo3::{
+    exceptions::{PyRuntimeError, PyValueError},
+    prelude::*,
+};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, sync::Mutex, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use studio3d_printers::{
     camera::{self, Pictures},
     ftp,
     link::{Link, Printer},
     report,
+    saved::Printers,
     storage::Store,
     tls::{Identity, Save},
 };
+
+use studio3d_spools::{Ctx, Fail};
 
 fn why(e: impl ToString) -> PyErr {
     PyRuntimeError::new_err(e.to_string())
@@ -22,7 +32,20 @@ fn secs(s: f64) -> Duration {
 
 /// One printer. Everything that goes in or comes out as a dictionary is JSON.
 #[pyclass(frozen, module = "studio3d_native")]
-pub struct Connection(Link);
+pub struct Connection(Arc<Link>);
+
+/// The app's one connection to a saved printer, opened when it isn't yet.
+#[pyfunction]
+pub fn link(py: Python<'_>, places: &str, name: &str) -> PyResult<Connection> {
+    let ctx = serde_json::from_str(places).ok().and_then(|v| Ctx::from_json(&v));
+    let ctx = ctx.ok_or_else(|| why("bad request"))?;
+    match py.detach(|| Printers::of(&ctx).link(name)) {
+        Ok(l) => Ok(Connection(l)),
+        Err(Fail::Value(e)) => Err(PyValueError::new_err(e)),
+        Err(Fail::Printer(e)) => Err(why(e)),
+        Err(e) => Err(why(format!("{e:?}"))),
+    }
+}
 
 #[pymethods]
 impl Connection {
@@ -56,7 +79,15 @@ impl Connection {
             ident,
             ports: ports.into_iter().collect(),
         };
-        py.detach(|| Link::open(printer, secs(timeout))).map(Self).map_err(why)
+        py.detach(|| Link::open(printer, secs(timeout)))
+            .map(|l| Self(Arc::new(l)))
+            .map_err(why)
+    }
+
+    /// The same for every handle on one connection.
+    #[getter]
+    fn id(&self) -> usize {
+        Arc::as_ptr(&self.0) as usize
     }
 
     fn close(&self, py: Python<'_>) {

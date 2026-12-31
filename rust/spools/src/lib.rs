@@ -5,6 +5,7 @@
 
 pub mod ams;
 pub mod catalog;
+pub mod keep;
 pub mod py;
 pub mod store;
 mod tags;
@@ -48,6 +49,10 @@ pub enum Fail {
     /// a file that isn't there
     NoFile(String),
     Runtime(String),
+    /// the printer, or what we know of it, says no
+    Printer(String),
+    /// not allowed
+    Denied(String),
     Broken(String),
 }
 

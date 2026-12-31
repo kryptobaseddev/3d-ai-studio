@@ -1,12 +1,16 @@
 //! The connection to a printer. How it all fits: docs/APP.md.
 
 pub mod camera;
+mod controls;
 pub mod discover;
 pub mod ftp;
+mod keep;
 pub mod link;
 pub mod report;
+pub mod saved;
 pub mod state;
 pub mod storage;
+mod tickets;
 pub mod tls;
 pub mod video;
 mod words;
@@ -14,12 +18,15 @@ mod words;
 use serde_json::json;
 use std::time::Duration;
 use studio3d_spools::{
-    Fail, Res,
+    Ctx, Fail, Res,
     py::{self, Obj},
 };
 
 /// Runs one function by its Python name (`harness/studio3d/bambu`). None when it is not one of these.
-pub fn call(name: &str, a: &Obj) -> Option<Res> {
+pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
+    if let Some(name) = name.strip_prefix("printer.") {
+        return saved::Printers::of(ctx).call(name, a);
+    }
     let get = |k| py::at(a, k);
     let secs = |k| Duration::from_secs_f64(py::float(get(k)).unwrap_or(0.0).clamp(0.0, 60.0));
     Some(Ok(match name {

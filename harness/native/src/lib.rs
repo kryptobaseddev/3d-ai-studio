@@ -169,6 +169,7 @@ fn lay_on<'py>(
 fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<printer::Connection>()?;
     m.add_class::<printer::Camera>()?;
+    m.add_function(wrap_pyfunction!(printer::link, m)?)?;
     m.add("VERSION", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(draw, m)?)?;
     m.add_function(wrap_pyfunction!(score_turns, m)?)?;

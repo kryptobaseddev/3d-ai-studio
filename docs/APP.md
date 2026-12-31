@@ -153,18 +153,19 @@ through `harness/native`: `@either` in `rust.py` marks each function that has a 
 - After adding a built-in design tool, run `scripts/print_tables.py` too: My Prints reads the list to mark a model Fixed or Custom.
 - The list goes to Python when a print was made with a template from the library, until the library moves.
 - A person's own folder comes from `X-Home`, checked in `moved.rs` as `app/people.py` does. Rights are the web server's job (`rights.ts`).
-- Still Python: getting a model ready, deleting (it waits for that), printing, saved printers and their controls, reading a photo of a barcode, reading the grams out of a sliced file, and a zip an agent sends.
+- Still Python: getting a model ready, deleting (it waits for that), printing, the printer screens' own routes, reading a photo of a barcode, reading the grams out of a sliced file, and a zip an agent sends.
 - `STUDIO3D_RUST=0` goes back to Python for all of it. Both use the same files.
 
 **The connection to a printer** (`rust/printers`): finding printers, live reports, commands, sending files and the camera. `connect` in
-`bambu/link.py` gives a `RustLink`, or the Python `Link` when Rust is off. Saved printers, controls and print tickets are still in
-`easy/printer.py`.
+`bambu/link.py` gives a `RustLink`, or the Python `Link` when Rust is off. Saved printers (`saved.rs`), controls (`controls.rs`) and print
+tickets with their approval (`tickets.rs`) are there too; `easy/printer.py` calls them, and is still the only way in for the rest of the app.
 
 - Every connection goes through `Door` in `tls.rs`, which checks the printer's certificate before anything is sent.
 - It uses OpenSSL, built in, because that is what was proven on a real H3C and A1. Building it needs Perl and a C compiler.
 - A command is sent once. If the printer doesn't answer, the person is told to look; it is never sent again by itself.
 - `tests/test_bambu.py` and `test_video.py` run a simulated printer against both versions; `test_printers_match.py` compares how both read
-  random reports (`PRINTER_SEEDS` for more).
+  random reports, and what a simulated printer gets when both are asked for the same random controls and prints (`PRINTER_SEEDS` and
+  `DEED_SEEDS` for more).
 - "Save a report" on the Printers screen gives a real report with everything personal left out (`report.rs`). Text from a field we don't know
   is left out too, so add a new field's name there only when it can't tell who or where someone is.
 
@@ -212,7 +213,7 @@ joined until Done, which makes the file again and remakes the print with its own
 
 The app may stop at any moment: an update, a crash, a power cut. The rule: **what can be finished is finished, and what may already have
 happened is never done again by itself.** Files are written with `keep.write` / `keep.write_json` (a new file, flushed, then put in place), so
-none is ever half written. An update waits for the few things that would be lost (`waiting_for` in `app/features/updates.py`). Tests: `tests/test_restart.py` kills the real app; `tests/test_bambu.py` for printers.
+none is ever half written. In Rust that is `studio3d_spools::keep::write`. An update waits for the few things that would be lost (`waiting_for` in `app/features/updates.py`). Tests: `tests/test_restart.py` kills the real app; `tests/test_bambu.py` for printers.
 
 | What was going on | After a restart |
 |---|---|
