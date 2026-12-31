@@ -3,8 +3,12 @@
 The tests that run the real programs need them on disk: STUDIO3D_ENGINES=/some/folder, filled by the app's own set-up."""
 import json
 import os
+import socket
 import subprocess
 import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 import trimesh
@@ -109,45 +113,121 @@ def test_a_running_script_still_cannot_touch_files(tmp_path, monkeypatch):
         engines.run("blender", "while True: pass", timeout=4)
 
 
+@pytest.fixture(params=["0", "1"], ids=["python", "rust"])
+def version(request, monkeypatch):
+    """The connection has a Python and a Rust version."""
+    monkeypatch.setenv("STUDIO3D_RUST", request.param)
+    yield
+    extras.close()
+
+
 @pytest.fixture
-def own_blender(monkeypatch):
+def own_blender(version, monkeypatch):
     monkeypatch.setenv("STUDIO3D_BLENDER_MCP", json.dumps([sys.executable, os.path.join(HERE, "fakes", "blender_mcp.py")]))
     keys.set_blender(True)
-    yield extras._links["blender"]
-    extras.close()
+    return lambda: int(extras.call("blender", "get_addon_status", {})[0]["text"].split()[-1])
 
 
 def test_the_connection_stays_open_and_comes_back_after_it_broke(own_blender):
-    assert [t["name"] for t in extras.list_tools("blender")] == ["execute_blender_code", "get_addon_status"]
-    first = own_blender.client
-    extras.call("blender", "get_addon_status", {})
-    assert first and own_blender.client is first
+    tools = extras.list_tools("blender")
+    assert [t["name"] for t in tools] == ["execute_blender_code", "get_addon_status"] and "code" in tools[0]["inputs"]["properties"]
+    first = own_blender()
+    assert own_blender() == first
+    os.kill(first, 9)
+    with pytest.raises(RuntimeError, match="(?i)closed"):                 # a script may have run already, so it is not sent again by itself
+        own_blender()
+    second = own_blender()
+    assert second != first
     extras.close()
-    assert own_blender.client is None
-    extras.call("blender", "get_addon_status", {})
-    assert own_blender.client and own_blender.client is not first
+    with pytest.raises(OSError):
+        os.kill(second, 0)
+    assert own_blender() != second
 
 
-def test_paid_meshy_calls_carry_an_id_so_a_repeat_is_never_charged(monkeypatch):
+def test_a_program_that_is_no_server(version, monkeypatch):
+    for command in (["/no/such/program"], [sys.executable, "-c", "print('hello')"]):
+        monkeypatch.setenv("STUDIO3D_BLENDER_MCP", json.dumps(command))
+        keys.set_blender(True)
+        with pytest.raises(RuntimeError, match="Blender didn't answer: ."):
+            extras.list_tools("blender")
+
+
+@pytest.fixture(params=["", "json"], ids=["stream", "json"])
+def own_meshy(request, version, monkeypatch):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    p = subprocess.Popen([sys.executable, os.path.join(HERE, "fakes", "meshy_mcp.py"), str(port), request.param])
+    for _ in range(100):
+        try:
+            socket.create_connection(("127.0.0.1", port), 1).close()
+            break
+        except OSError:
+            time.sleep(.1)
+    monkeypatch.setenv("STUDIO3D_MESHY_MCP_URL", f"http://127.0.0.1:{port}/mcp")
+    monkeypatch.setenv("MESHY_API_KEY", "msy_right")
+    yield
+    extras.close()
+    p.kill()
+    p.wait()
+
+
+def test_meshys_own_tools(own_meshy, monkeypatch):
+    assert [(t["name"], t["costs"]) for t in extras.list_tools("meshy")] == [("get_balance", None), ("remesh_model", "5 Meshy credits")]
+    assert extras.call("meshy", "remesh_model", {"id": "héart 7"}) == [{"type": "text", "text": "remeshed héart 7"}]
+    with pytest.raises(RuntimeError, match="remesh_model"):
+        extras.call("meshy", "remesh_model", {"id": "bad"})
+    with pytest.raises(ValueError):
+        extras.call("meshy", "brand_new_paid_tool", {})
+    ids = extras.call("meshy", "get_balance", {})[0]["text"].split(": ")[1].split(",")
+    assert len(ids) == 2 and all(len(i) == 36 for i in ids) and ids[0] != ids[1], "each paid call has its own number, so a repeat is never charged"
+    monkeypatch.setenv("MESHY_API_KEY", "msy_wrong")                      # a changed key needs a new connection
+    with pytest.raises(RuntimeError, match="Meshy didn't answer") as e:
+        extras.call("meshy", "get_balance", {})
+    assert "msy_wrong" not in str(e.value)
+
+
+@pytest.mark.parametrize("tool, times", [("get_balance", 2), ("remesh_model", 1)])
+def test_a_paid_call_that_got_no_answer_is_not_sent_again(version, monkeypatch, tool, times):
+    """A server that only knows the newest way of talking, and hangs up on the first call after the first one went well."""
     seen = []
 
-    class On:
-        tools = [type("T", (), {"name": "text_to_3d_preview", "input_schema": {"properties": {"prompt": {}, "request_id": {}}}})]
+    class Server(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
 
-        class client:
-            @staticmethod
-            async def call_tool(name, args):
-                seen.append(args)
-                return type("R", (), {"content": [], "is_error": False})
-
-    def run(service, fn, again):
-        import asyncio
-        assert again is False
-        asyncio.run(fn(On))
-        return asyncio.run(fn(On))
-    monkeypatch.setattr(extras, "_run", run)
-    extras.call("meshy", "text_to_3d_preview", {"prompt": "cat"})
-    assert seen[0]["request_id"] == seen[1]["request_id"] and len(seen[0]["request_id"]) == 36
+        def do_POST(self):
+            m = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            said = {"server/discover": {"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}, "serverInfo": {"name": "x", "version": "1"}},
+                    "tools/list": {"tools": [{"name": n, "inputSchema": {"type": "object"}} for n in ("get_balance", "remesh_model")]},
+                    "tools/call": {"content": [{"type": "text", "text": "fine"}]}}.get(m["method"])
+            if m["method"] == "tools/call":
+                seen.append(m["params"]["name"])
+                assert self.headers["Mcp-Name"] == seen[-1] and m["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"] == "2026-07-28"
+                if len(seen) == 2:
+                    self.close_connection = True
+                    return self.connection.shutdown(socket.SHUT_RDWR)
+            more = {"resultType": "complete", "ttlMs": 0, "cacheScope": "private"}
+            body = {"result": {**said, **more}} if said else {"error": {"code": -32022, "message": "too old", "data": {"supported": ["2026-07-28"], "requested": "x"}}}
+            body = json.dumps({"jsonrpc": "2.0", "id": m.get("id"), **body}).encode()
+            self.send_response(200 if said else 400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+    s = ThreadingHTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    monkeypatch.setenv("STUDIO3D_MESHY_MCP_URL", f"http://127.0.0.1:{s.server_address[1]}/mcp")
+    monkeypatch.setenv("MESHY_API_KEY", "msy_right")
+    assert extras.call("meshy", "get_balance", {})[0]["text"] == "fine"
+    if times == 1:
+        with pytest.raises(RuntimeError, match="didn't answer"):
+            extras.call("meshy", tool, {})
+    else:
+        assert extras.call("meshy", tool, {})[0]["text"] == "fine"
+    assert len(seen) == 1 + times
+    extras.close()
+    s.shutdown()
 
 
 def test_switching_on_the_persons_blender_puts_the_add_on_in(monkeypatch):

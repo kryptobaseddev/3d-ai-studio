@@ -21,7 +21,8 @@ same on every computer. To add one, put `<id>.ttf` there with its license and ad
 
 **In Rust:** every tool is built by `rust/tools`. `core.build` asks it
 first and uses the Python function only when the Rust part is off (`STUDIO3D_RUST=0`) or doesn't have the tool; `studio3d_native.tool_ids()` lists
-what it has. The form, the checks on what people type, the layout on the plate and the files are still Python. A changed tool must be changed in both:
+what it has. Reading what people fill in (`forms.rs`), the layout on the plate (`rows.rs`) and writing the files (`files.rs`) are there too,
+compared by `tests/test_forms_match.py` and `tests/test_files_match.py`. The lists of tools and settings the form is drawn from are still Python. A changed tool must be changed in both:
 `tests/test_tools_match.py` builds each one with random settings on both sides and compares names, notes, errors, sizes and where every part lies
 (`TOOL_SEEDS=60` tries more). In `rust/tools`, `kit.rs` is the twin of `shapes.py`, `text.rs` draws the lettering exactly as FreeType and matplotlib do,
 and `sums.rs` rolls numpy's dice, so a snowflake or maze keeps its number.

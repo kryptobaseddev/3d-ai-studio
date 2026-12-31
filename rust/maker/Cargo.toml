@@ -11,6 +11,7 @@ base64 = "0.23"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 studio3d-spools = { path = "../spools" }
 ureq = { version = "3.6.1", default-features = false, features = ["rustls", "platform-verifier"] }
+uuid = { version = "1.18", features = ["v4"] }
 
 [lints]
 workspace = true

@@ -3,8 +3,9 @@
 use crate::{in_range, rows};
 use numpy::{IntoPyArray, PyArray1, PyReadonlyArray2};
 use pyo3::{exceptions::PyValueError, prelude::*};
+use std::path::{Path, PathBuf};
 use studio3d_ready::solid::Solid;
-use studio3d_shape as shape;
+use studio3d_shape::{self as shape, fins};
 
 type Corners<'py> = PyReadonlyArray2<'py, f64>;
 type Faces<'py> = PyReadonlyArray2<'py, i64>;
@@ -89,4 +90,95 @@ pub fn picture<'py>(
     }
     let s = solid(&vertices, &faces)?;
     Ok(py.detach(|| shape::picture(&s, turn, lift, px)).into_pyarray(py))
+}
+
+fn engine_with<T>(
+    choices: &str,
+    at: &(PathBuf, PathBuf, PathBuf),
+    layer: f64,
+    material: &str,
+    go: impl FnOnce(&fins::Engine) -> T,
+) -> PyResult<T> {
+    let choices = serde_json::from_str(choices).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let (node, script, names) = at;
+    Ok(go(&fins::Engine {
+        node,
+        script,
+        names,
+        layer,
+        material,
+        choices: &choices,
+    }))
+}
+
+/// Snap-off fins: (the numbers as JSON, the part if it was changed, the fins). `at`: Node, the engine, our names for its settings.
+#[pyfunction]
+pub fn fins_best(
+    py: Python<'_>,
+    vertices: Corners,
+    faces: Faces,
+    layer: f64,
+    material: &str,
+    choices: &str,
+    at: (PathBuf, PathBuf, PathBuf),
+) -> PyResult<(String, Option<Shape>, Option<Shape>)> {
+    let s = solid(&vertices, &faces)?;
+    let made = py.detach(|| engine_with(choices, &at, layer, material, |e| fins::best(&s, e)))?;
+    let made = made.map_err(|e| match e {
+        fins::Fail::No(why) => PyValueError::new_err(why),
+        fins::Fail::Engine(why) => pyo3::exceptions::PyRuntimeError::new_err(why),
+    })?;
+    Ok((
+        made.facts.to_string(),
+        made.part.map(shape_of),
+        made.walls.map(shape_of),
+    ))
+}
+
+/// One fin under each line, as JSON.
+#[pyfunction]
+pub fn fins_draw(
+    py: Python<'_>,
+    part: &str,
+    lines: Vec<[[f64; 3]; 2]>,
+    layer: f64,
+    material: &str,
+    choices: &str,
+    at: (PathBuf, PathBuf, PathBuf),
+) -> PyResult<String> {
+    let made = py.detach(|| {
+        engine_with(choices, &at, layer, material, |e| {
+            fins::draw(Path::new(part), &lines, e)
+        })
+    })?;
+    Ok(serde_json::Value::from(made.map_err(PyValueError::new_err)?).to_string())
+}
+
+/// How much hangs over the air, in mm².
+#[pyfunction]
+pub fn overhang(py: Python<'_>, vertices: Corners, faces: Faces) -> PyResult<f64> {
+    let s = solid(&vertices, &faces)?;
+    Ok(py.detach(|| fins::overhang(&s)))
+}
+
+/// Bodies that touch made into one. None: it stays as it is.
+#[pyfunction]
+pub fn joined(py: Python<'_>, vertices: Corners, faces: Faces) -> PyResult<Option<Shape>> {
+    let s = solid(&vertices, &faces)?;
+    Ok(py.detach(|| fins::joined(&s)).map(shape_of))
+}
+
+/// A lighter copy for the fin engine. None: it is light enough.
+#[pyfunction]
+pub fn lighter(py: Python<'_>, vertices: Corners, faces: Faces) -> PyResult<Option<Shape>> {
+    let s = solid(&vertices, &faces)?;
+    Ok(py.detach(|| fins::lighter(&s)).map(shape_of))
+}
+
+/// An opened model with holes, mended as well as it goes.
+#[pyfunction]
+pub fn heal(py: Python<'_>, vertices: Corners, faces: Faces) -> PyResult<Shape> {
+    let mut s = solid(&vertices, &faces)?;
+    py.detach(|| fins::heal(&mut s));
+    Ok(shape_of(s))
 }

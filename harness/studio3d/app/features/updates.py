@@ -27,6 +27,7 @@ from ..web import Feature, Request, Tool
 
 EVERY = 6 * 3600
 MOST_WAIT = 24 * 3600                       # for what must not be cut off, before giving up on an update
+SILENT = 90                                 # seconds without an answer before the helper counts as gone
 KINDS = ", ".join(("application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json",
                    "application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"))
 LABEL = "org.opencontainers.image."
@@ -140,6 +141,16 @@ def helper(word: str = "status") -> dict | None:
         return None
 
 
+def _ask(word: str = "status") -> dict | None:
+    """The same, for as long as it takes to get an answer. Writing a new version to the disk can keep the whole computer busy, and the helper still
+    does what it was told, so after silence it is only asked how it is doing. None when it stays silent."""
+    end, said = time.monotonic() + SILENT, helper(word)
+    while not said and time.monotonic() < end:
+        time.sleep(0.5)
+        said = helper()
+    return said
+
+
 def _hold(on: bool) -> None:
     printer.hold(on)
     meshy.hold(on)
@@ -213,7 +224,7 @@ class Updates:
         src = (new or {}).get("source") or ""
         return {"here": _brief(mine) if mine.get("revision") else None, "new": _brief(new) if new else None,
                 "changes": f"{src}/compare/{mine['revision'][:12]}...{new['revision'][:12]}" if new and src.startswith("https://github.com/") else None,
-                "checked": self.checked, "problem": self.problem, "button": h is not None, "state": "idle" if self.back else self.state, "percent": (h or {}).get("percent") or 0,
+                "checked": self.checked, "problem": self.problem, "button": h is not None or self.state != "idle", "state": "idle" if self.back else self.state, "percent": (h or {}).get("percent") or 0,
                 "why": None if self.back else self.why, "failed": last["to"] if last else None}
 
     def begin(self, main, back: str | None = None) -> None:
@@ -234,9 +245,10 @@ class Updates:
         try:
             self.why = self._run(main)
             if self.why:
-                journal.note("updates.failed")
+                journal.note("updates.failed", step=self.state)
+                print(f"the update stopped while {self.state}: {self.why}", file=sys.stderr)
         except Exception as e:  # noqa: BLE001  (whatever happens, prints must be possible again)
-            journal.note("updates.failed", error=e)
+            journal.note("updates.failed", step=self.state, error=e)
             print(f"the update stopped: {type(e).__name__}: {e}", file=sys.stderr)
             self.why = "Something went wrong. Nothing was changed."
         finally:
@@ -247,11 +259,11 @@ class Updates:
         """Returns why it didn't happen. When it does happen, this program is gone before the end."""
         if self.back and self.stop.wait(2):              # the page gets its answer before we are stopped
             return None
-        s = helper("status" if self.back else "fetch")
+        s = _ask("status" if self.back else "fetch")
         while s and s["state"] in ("fetching", "copying"):               # a backup being made comes first
             if self.stop.wait(1):
                 return None
-            s = helper("fetch" if s["state"] == "copying" and not self.back else "status")
+            s = _ask("fetch" if s["state"] == "copying" and not self.back else "status")
         if not s or not self.back and s["state"] != "ready":
             return _sentence((s or {}).get("why") or "the update helper stopped")
         self.state, end = "waiting", time.monotonic() + MOST_WAIT
@@ -278,11 +290,11 @@ class Updates:
             if self.stop.is_set():
                 return None
             self.state, self.why = "installing", None
-        s = helper(f"restore {self.back}" if self.back else "install")
-        end = time.monotonic() + (1800 if self.back else 120)                    # it reads the whole backup before it stops us
+        end = time.monotonic() + (1800 if self.back else 600)                    # it reads the whole backup before it stops us
+        s = _ask(f"restore {self.back}" if self.back else "install")
         while s and s["state"] in ("installing", "restoring") and time.monotonic() < end:       # it stops us long before
             time.sleep(0.5)
-            s = helper()
+            s = _ask()
         return _sentence((s or {}).get("why") or "the update helper did not finish")
 
 

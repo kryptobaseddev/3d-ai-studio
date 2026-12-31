@@ -1,5 +1,6 @@
 //! Python bindings. Every input is checked here, so the code behind it can index freely.
 
+mod files;
 mod mesh;
 mod plate;
 mod printer;
@@ -181,10 +182,18 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(score_turns, m)?)?;
     m.add_function(wrap_pyfunction!(broken_edges, m)?)?;
     m.add_function(wrap_pyfunction!(solid::check, m)?)?;
+    m.add_function(wrap_pyfunction!(files::open_model, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::fins_best, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::fins_draw, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::overhang, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::joined, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::lighter, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::heal, m)?)?;
     m.add_function(wrap_pyfunction!(strength::choose, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_xml, m)?)?;
     m.add_function(wrap_pyfunction!(recipe::recipe, m)?)?;
     m.add_function(wrap_pyfunction!(recipe::recipe_step, m)?)?;
+    m.add_function(wrap_pyfunction!(recipe::recipe_older, m)?)?;
     m.add_function(wrap_pyfunction!(lay_on, m)?)?;
     m.add_function(wrap_pyfunction!(shape::measure, m)?)?;
     m.add_function(wrap_pyfunction!(shape::compare, m)?)?;
@@ -197,7 +206,13 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tools::answer_ids, m)?)?;
     m.add_function(wrap_pyfunction!(tools::answer, m)?)?;
     m.add_function(wrap_pyfunction!(tools::tool, m)?)?;
+    m.add_function(wrap_pyfunction!(tools::read_params, m)?)?;
+    m.add_function(wrap_pyfunction!(tools::read_item, m)?)?;
     m.add_function(wrap_pyfunction!(tools::look_onto, m)?)?;
+    m.add_function(wrap_pyfunction!(files::lay_out, m)?)?;
+    m.add_function(wrap_pyfunction!(files::design_files, m)?)?;
+    m.add_function(wrap_pyfunction!(files::color_3mf, m)?)?;
+    m.add_function(wrap_pyfunction!(files::model_picture, m)?)?;
     m.add_function(wrap_pyfunction!(records::noted, m)?)?;
     m.add_function(wrap_pyfunction!(records::run, m)?)?;
     Ok(())

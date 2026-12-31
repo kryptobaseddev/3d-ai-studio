@@ -179,6 +179,10 @@ impl M {
         Self(Manifold::from_sdf(f, space, fine, level, -1.0))
     }
 
+    pub fn triangles(&self) -> usize {
+        self.0.num_tri()
+    }
+
     /// Standing on the plate, in the middle.
     pub fn center(&self) -> Self {
         let b = self.bounds();
@@ -585,6 +589,36 @@ fn drawn(kind: &str) -> Said<C> {
         _ => return Err(format!("there is no shape called '{kind}'")),
     })
 }
+
+/// Every named outline.
+pub const KINDS: [&str; 26] = [
+    "circle",
+    "square",
+    "rounded",
+    "heart",
+    "star",
+    "hexagon",
+    "octagon",
+    "flower",
+    "scallop",
+    "shield",
+    "cloud",
+    "tree",
+    "stocking",
+    "sweater",
+    "mitten",
+    "gingerbread",
+    "bone",
+    "paw",
+    "cat",
+    "bear",
+    "drop",
+    "leaf",
+    "fish",
+    "house",
+    "wine_glass",
+    "martini_glass",
+];
 
 /// A named outline, `w` wide and `h` high. It keeps its proportions, unless `stretch` says so or it is a plain one with a height.
 pub fn shape(kind: &str, w: f64, h: Option<f64>, stretch: Option<bool>) -> Said<C> {

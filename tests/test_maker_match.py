@@ -169,3 +169,61 @@ def test_downloads(both, service, tmp_path):
     for url in (None, "", "http://elsewhere.example/x", "file:///etc/passwd"):
         assert both(get, url, 10)[1] == []
     assert os.listdir(tmp_path / "") and not [f for f in os.listdir(tmp_path) if f.endswith((".part", ".new"))]
+
+
+def test_questions(tmp_path, monkeypatch):
+    """A long random walk: each version sees what the other one wrote, and both say the same about it."""
+    from studio3d.maker import asks
+    told, pick = [], random.Random(5)
+    monkeypatch.setattr(asks.notices, "asks", lambda *a, **k: told.append(k))
+    root, ids, model, keys_of = str(tmp_path), [], {}, {}
+
+    def ask(on, fn, *a):
+        monkeypatch.setenv("STUDIO3D_RUST", on)
+        try:
+            return fn(*a)
+        except asks.NeedsYes as e:
+            return ("needs a yes", e.ask)
+        except ValueError as e:
+            return str(e)
+    for _ in range(400):
+        what, chat, once, on = pick.choice("abc"), pick.choice(["c1", "c2"]), pick.random() < .7, pick.choice("01")
+        open_ = [i for i in ids if model[i] == "waiting"]
+        if pick.random() < .5 or not ids:
+            mine = [i for i in ids if keys_of[i] == (chat, what)]
+            before = len(told)
+            r = ask(on, asks.raise_or_use, root, chat, "Spend “5”?", what, pick.choice([None, "5 credits"]), once)
+            if yes := next((i for i in mine if model[i] == "yes"), None):
+                assert model[r["id"]] == "yes" and r["id"] in mine and len(told) == before, yes
+                if once:
+                    model[r["id"]] = "used"
+            else:
+                a = r[1]
+                if waits := [i for i in mine if model[i] == "waiting"]:
+                    assert a["id"] == waits[0] and len(told) == before
+                else:
+                    assert len(told) == before + 1 and told[-1] == {"chat": chat, "ask": a["id"], "paid": bool(a["cost"])}
+                    ids.append(a["id"])
+                    model[a["id"]], keys_of[a["id"]] = "waiting", (chat, what)
+        else:
+            i, yes, only = pick.choice(ids), pick.random() < .5, pick.random() < .8
+            r = ask(on, asks.answer, root, i, yes, only)
+            if only and i not in open_:
+                assert r == "that question is no longer open"
+            else:
+                model[i] = r["state"]
+                assert r["state"] == ("yes" if yes else "no")
+        assert ask("0", asks.pending, root) == ask("1", asks.pending, root)
+        assert [a["id"] for a in asks.pending(root)] == [i for i in ids if model[i] == "waiting"]
+        i = pick.choice(ids)
+        assert ask("0", asks.state, root, i) == ask("1", asks.state, root, i) == model[i]
+    for bad in ("", "../../x", "0" * 15, "G" * 16):
+        assert ask("0", asks.state, root, bad) == ask("1", asks.state, root, bad) == "unknown question"
+    assert ask("0", asks.state, root, "0" * 16) == ask("1", asks.state, root, "0" * 16) == "expired"
+    old = os.path.join(root, "_asks", ids[0] + ".json")
+    with open(old, encoding="utf-8") as f:
+        a = json.load(f)
+    for on in "01":
+        with open(old, "w", encoding="utf-8") as f:
+            json.dump({**a, "made": 5}, f)
+        assert ids[0] not in str(ask(on, asks.pending, root)) and not os.path.exists(old)

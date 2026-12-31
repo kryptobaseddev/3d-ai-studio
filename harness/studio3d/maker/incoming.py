@@ -14,6 +14,7 @@ import zipfile
 from .. import keep
 from ..find import api as find
 from ..find import sites
+from ..rust import either
 
 ID = re.compile(r"[0-9a-f]{12}")
 GONE = "that file was cleared away; ask the person to add it again"
@@ -24,6 +25,7 @@ def _out(root: str) -> str:
     return os.path.dirname(os.path.abspath(root))
 
 
+@either
 def _point(root: str, d: dict) -> dict:
     folder, aid = os.path.join(root, "_attached"), secrets.token_hex(6)
     os.makedirs(folder, exist_ok=True)
@@ -33,8 +35,22 @@ def _point(root: str, d: dict) -> dict:
 
 def take(root: str, name: str, data: bytes) -> dict:
     """A model or a zip of them, from the person's device."""
+    folder = find.Place(_out(root)).added
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f".part-{secrets.token_hex(8)}")
+    try:
+        with open(path, "xb") as f:
+            f.write(data)
+        return _take(root, name, path)
+    finally:
+        os.remove(path)
+
+
+@either
+def _take(root: str, name: str, path: str) -> dict:
     place = find.Place(_out(root))
-    card = find.add(place, name, data)
+    with open(path, "rb") as f:
+        card = find.add(place, name, f.read())
     if len(card["inside"]) > 1:
         return _point(root, {"name": name[:120], "zip": card["file"], "inside": card["inside"]})
     upload = find.use(place, "added", card["file"])["upload"]
@@ -42,6 +58,7 @@ def take(root: str, name: str, data: bytes) -> dict:
     return _point(root, {"name": name[:120], "upload": upload})
 
 
+@either
 def have(root: str, upload: str) -> dict:
     """A model the app already keeps, such as one from the Library."""
     path = _upload(root, upload)
@@ -55,6 +72,7 @@ def _upload(root: str, name: str) -> str:
     return path
 
 
+@either
 def read(root: str, aid: str) -> dict | None:
     """What an attached model is, or None for a photo."""
     if not ID.fullmatch(aid or ""):
@@ -66,6 +84,7 @@ def read(root: str, aid: str) -> dict | None:
         return None
 
 
+@either
 def path(root: str, d: dict, inside: str | None = None) -> str:
     if "zip" not in d:
         return _upload(root, d["upload"])
@@ -77,6 +96,7 @@ def path(root: str, d: dict, inside: str | None = None) -> str:
         raise ValueError(GONE) from None
 
 
+@either
 def said(root: str, aid: str) -> str:
     """One line for Claude. Names come from strangers, so they are quoted and short."""
     d = read(root, aid)
@@ -84,15 +104,16 @@ def said(root: str, aid: str) -> str:
         return f"Attached {'photo' if os.path.isfile(os.path.join(root, '_attached', aid + '.jpg')) else '3D file'}, id {aid}."
     if d.get("inside"):
         more = len(d["inside"]) - 40
-        return f"Attached zip {json.dumps(d['name'])}, id {aid}, with {len(d['inside'])} models: {json.dumps(d['inside'][:40])}{f' and {more} more' if more > 0 else ''}."
+        return f"Attached zip {json.dumps(d['name'])}, id {aid}, with {len(d['inside'])} models: {json.dumps(d['inside'][:40], separators=(',', ':'))}{f' and {more} more' if more > 0 else ''}."
     return f"Attached 3D file {json.dumps(d['name'])}, id {aid}, source {json.dumps('file:' + d['upload'])}.{_credit(_out(root), d['upload'])}"
 
 
 def _credit(out: str, upload: str) -> str:
     c = credit(out, upload)
-    return f" Its credit: {json.dumps(c)}." if c else ""
+    return f" Its credit: {json.dumps(c, separators=(',', ':'))}." if c else ""
 
 
+@either
 def credit(out: str, upload: str) -> dict:
     """Whose model it is, when that is known. A title alone is no credit."""
     s = find.Place(out).source(upload)
@@ -100,6 +121,7 @@ def credit(out: str, upload: str) -> dict:
     return {k: v for k, v in {"title": s.get("title"), **got}.items() if v} if any(got.values()) else {}
 
 
+@either
 def about_3mf(path: str) -> str | None:
     """What is lost when a 3MF becomes one plain shape. Only looks; it doesn't build anything."""
     if not path.lower().endswith(".3mf"):

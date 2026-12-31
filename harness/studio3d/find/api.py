@@ -109,6 +109,7 @@ def add(place: Place, name: str, body: bytes) -> dict:
     return card
 
 
+@either
 def grab(place: Place, address: str) -> dict:
     """Fetch the file at a web address. -> {upload, source}, or {choose: card} when a zip holds several models."""
     name = link.fetch(address, place.added)

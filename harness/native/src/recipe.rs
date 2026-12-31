@@ -78,6 +78,25 @@ pub fn recipe<'py>(
     }
 }
 
+/// The recipe as triangles from the start, for what the exact engine can't build: (parts, notes, warnings).
+#[pyfunction]
+pub fn recipe_older<'py>(py: Python<'py>, recipe: &str, values: &str, fonts: PathBuf) -> PyResult<Answer<'py>> {
+    let bad = pyo3::exceptions::PyValueError::new_err::<String>;
+    let done = py.detach(|| -> Result<_, String> {
+        let r: Value = serde_json::from_str(recipe).map_err(|e| e.to_string())?;
+        let b = studio3d_tools::older::build(&r, names(values)?, &fonts)?;
+        let one = |p: studio3d_tools::Part| (p.name, p.color, p.piece, p.solid.mesh());
+        Ok((b.parts.into_iter().map(one).collect::<Vec<_>>(), b.notes, b.warnings))
+    });
+    let (parts, notes, warnings) = done.map_err(bad)?;
+    let one = |(name, color, piece, (v, f)): (String, String, String, (Vec<[f64; 3]>, Vec<[i64; 3]>))| {
+        let v = Array2::from_shape_vec((v.len(), 3), v.into_flattened()).map_err(|e| bad(e.to_string()))?;
+        let f = Array2::from_shape_vec((f.len(), 3), f.into_flattened()).map_err(|e| bad(e.to_string()))?;
+        Ok((name, color, piece, v.into_pyarray(py), f.into_pyarray(py)))
+    };
+    Ok((parts.into_iter().map(one).collect::<PyResult<_>>()?, notes, warnings))
+}
+
 /// The same recipe as a STEP file, each part moved to its place on the plate. (problem or None, text)
 #[pyfunction]
 pub fn recipe_step(
