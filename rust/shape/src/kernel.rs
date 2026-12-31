@@ -15,6 +15,14 @@ impl Body {
         (!m.is_empty()).then_some(Self(m))
     }
 
+    /// The same with the numbers of an STL file, half as exact, and with edges left out that are too short for those.
+    pub fn coarse(s: &Solid) -> Option<Self> {
+        let points: Vec<f32> = s.points.iter().flatten().map(|x| *x as f32).collect();
+        let faces: Vec<u32> = s.faces.iter().flatten().map(|i| *i as u32).collect();
+        let m = Manifold::from_mesh_f32(&points, 3, &faces).ok()?;
+        (!m.is_empty()).then_some(Self(m))
+    }
+
     /// The skin where `inside` goes through zero, in a box from the origin to `to`.
     pub fn skin(inside: impl Fn(f64, f64, f64) -> f64, to: [f64; 3], edge: f64) -> Self {
         Self(Manifold::from_sdf_seq(inside, ([0.0; 3], to), edge, 0.0, -1.0))

@@ -185,7 +185,8 @@ pub fn joined(s: &Solid) -> Option<Solid> {
     if shells(s).len() < 2 || s.volume() < 0.0 {
         return None;
     }
-    let parts = Body::of(s)?.lumps();
+    // Counted as exactly as an STL file is. With finer numbers, edges come out that are holes once the part is saved.
+    let parts = Body::coarse(s)?.lumps();
     if parts.iter().any(|p| p.volume() <= 0.0) {
         return None; // a hollow inside, not a part of its own
     }
@@ -200,7 +201,7 @@ pub fn lighter(s: &Solid) -> Option<Solid> {
     if s.faces.len() <= MANY || s.volume() < 0.0 {
         return None;
     }
-    let small = Body::of(s)?
+    let small = Body::coarse(s)?
         .lighter(if s.faces.len() < 6 * MANY { 0.02 } else { 0.05 })
         .solid();
     (!small.faces.is_empty()).then_some(small)

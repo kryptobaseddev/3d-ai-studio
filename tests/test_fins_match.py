@@ -80,7 +80,7 @@ def test_the_same_fins(both, name):
         assert (b["part"] is m) == (a["part"] is m)
 
 
-def test_overhangs_and_joining(both):
+def test_overhangs_and_joining(both, tmp_path):
     for name, make in SHAPES.items():
         a, b = both(fins.overhang, make())
         assert b == pytest.approx(a, rel=1e-6), name
@@ -93,6 +93,13 @@ def test_overhangs_and_joining(both):
         a, b = both(fins.joined, m)
         assert (a is m) == (b is m) and a.body_count == b.body_count and b.volume == pytest.approx(a.volume, rel=1e-6), name
     assert both(fins.joined, trimesh.util.concatenate(pairs["touching"]))[1].body_count == 1
+    # what is made into one has no holes after it was saved, where numbers are half as exact
+    for i in range(1, 6):
+        ball = at(trimesh.creation.icosphere(4, 9), 20, i * .7, i / 3)
+        ball.apply_transform(trimesh.transformations.rotation_matrix(i, (1, i, 2)))
+        for one in both(fins.joined, trimesh.util.concatenate([trimesh.creation.cylinder(20, 30, sections=300), ball])):
+            one.export(p := str(tmp_path / "one.stl"))
+            assert one.body_count == 1 and opened.read(p).is_watertight
 
 
 def test_drawn_by_hand(both, tmp_path):
