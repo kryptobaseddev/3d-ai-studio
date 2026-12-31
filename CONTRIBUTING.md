@@ -17,7 +17,7 @@ private models.
 
 ## With code
 
-You need Git, Python 3.12 or newer, and Node 22.13 or newer. For slicing you also need Bambu Studio.
+You need Git, Python 3.12 or newer, and Node 22.18 or newer. For slicing you also need Bambu Studio.
 
 ```bash
 git clone https://github.com/kryptobaseddev/bambuly.git && cd bambuly

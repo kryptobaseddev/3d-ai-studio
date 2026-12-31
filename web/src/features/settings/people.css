@@ -1,0 +1,9 @@
+.people-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 10rem); gap: 8px; }
+.people-find { position: relative; display: grid; } .people-find svg { position: absolute; left: 14px; top: 50%; translate: 0 -50%; color: var(--soft); pointer-events: none; } .people-find input { padding-left: 42px; }
+.people-list { list-style: none; margin: 0; padding: 0; } .people-list li + li { border-top: 1px solid var(--line); }
+.people-list a, .people-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.people-list span:first-child { display: grid; margin-right: auto; min-width: 0; } .people-list b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.people-list small { font-size: .9375rem; line-height: 1.35; color: var(--soft); } .people-list svg { flex: none; color: var(--soft); }
+.people-list a:hover b, .people-list button:hover b { text-decoration: underline; text-underline-offset: .2em; }
+.people-role { flex: none; color: var(--soft); font-size: .9375rem; white-space: nowrap; }
+.people-may { border: 0; margin: 0; padding: 0; min-width: 0; } .people-may legend { padding: 0; color: var(--soft); font-size: .9375rem; }

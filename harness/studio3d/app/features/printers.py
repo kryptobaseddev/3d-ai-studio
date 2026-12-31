@@ -215,7 +215,7 @@ FEATURE = Feature("printers", {
     Tool("printer_set_slot", "Tell a printer which generic filament and color is in a slot. Only when the person said what is in it.",
          _t_slot, {"printer": text(), "unit": whole("from printer_status filaments"), "slot": whole(),
                    "material": one_of(sorted(printer.FILAMENT_IDS)), "color": text("#rrggbb")},
-         ("printer", "unit", "slot", "material", "color"), needs="prints"),
+         ("printer", "unit", "slot", "material", "color"), needs="filament"),
     Tool("printers_find", "Look for Bambu printers on the network, or at one address. Takes several seconds. The person adds one on the app's Printers page.",
          _t_find, {"address": text("IP address, if it is known")}, kind="read", needs="admin"),
 ])

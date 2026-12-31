@@ -1,5 +1,8 @@
-/** What an admin can let a person do. An admin may do all of it. The Python side is harness/studio3d/app/people.py. */
-export const RIGHTS = ["prints", "chat", "credits"] as const;
+/**
+ * What a role can let a person do. An admin may do all of it. The Python side is harness/studio3d/app/people.py.
+ * Which roles there are, and who has which, is in roles.server.ts. A new right goes here, there, and in ABOUT in features/settings/People.tsx.
+ */
+export const RIGHTS = ["prints", "filament", "settings", "share", "agents", "chat", "credits"] as const;
 export type Right = (typeof RIGHTS)[number] | "admin";
 
 /** Who is asking, as the rest of the server sees them. */
@@ -7,7 +10,8 @@ export interface Person { id: string; name: string; email: string; admin: boolea
 
 const NO: Record<Right, string> = {
   admin: "Only an admin can do that.", prints: "An admin hasn't given you the printers yet.",
-  chat: "An admin hasn't given you the chat yet.", credits: "An admin hasn't let you spend Meshy credits yet.",
+  filament: "An admin hasn't let you change filament yet.", settings: "An admin hasn't let you change saved print settings yet.",
+  share: "An admin hasn't let you share with others yet.", agents: "An admin hasn't let you connect agents yet.", chat: "An admin hasn't given you the chat yet.", credits: "An admin hasn't let you spend Meshy credits yet.",
 };
 export const refusal = (r: Right) => Response.json({ error: NO[r] }, { status: 403 });
 
@@ -18,12 +22,13 @@ export const refusal = (r: Right) => Response.json({ error: NO[r] }, { status: 4
  */
 const RULES: [method: "GET" | "POST" | "*", path: string, right: Right | null][] = [
   ["POST", "/api/printer/save", "admin"], ["POST", "/api/printer/remove", "admin"], ["POST", "/api/printer/allow", "admin"], ["POST", "/api/printer/discover", "admin"],
-  ["POST", "/api/printer/*", "prints"], ["GET", "/api/printer/camera.mjpg", "prints"], ["GET", "/api/printer/report", "admin"],
+  ["POST", "/api/printer/filament", "filament"], ["POST", "/api/printer/*", "prints"], ["GET", "/api/printer/camera.mjpg", "prints"], ["GET", "/api/printer/report", "admin"],
   ["POST", "/api/print/refuse", null], ["POST", "/api/print/*", "prints"],
-  ["POST", "/api/spools/list", null], ["POST", "/api/spools/get", null], ["POST", "/api/spools/find", null], ["POST", "/api/spools/address", null], ["POST", "/api/spools*", "prints"],
-  ["POST", "/api/print-settings/save", "prints"], ["POST", "/api/print-settings/undo", "prints"], ["POST", "/api/print-settings/delete", "prints"],
+  ["POST", "/api/spools/list", null], ["POST", "/api/spools/get", null], ["POST", "/api/spools/find", null], ["POST", "/api/spools/address", null], ["POST", "/api/spools*", "filament"],
+  ["POST", "/api/print-settings/save", "settings"], ["POST", "/api/print-settings/undo", "settings"], ["POST", "/api/print-settings/delete", "settings"],
   ["POST", "/api/maker/keys", "admin"], ["POST", "/api/maker/test", "admin"], ["POST", "/api/maker/blender", "admin"], ["POST", "/api/maker/engine", "admin"],
   ["POST", "/api/find/connect", "admin"],
+  ["POST", "/api/account/agent", "agents"],
   // these open a window on the computer running the app
   ["POST", "/api/open", "admin"], ["POST", "/api/open-connect", "admin"],
   ["*", "/api/updates*", "admin"], ["*", "/api/backups*", "admin"], ["*", "/api/storage*", "admin"], ["*", "/api/shelf/folder", "admin"],

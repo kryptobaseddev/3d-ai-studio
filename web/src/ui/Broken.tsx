@@ -23,6 +23,7 @@ export function Broken({ error }: { error: unknown }) {
     <Page title="That didn't work">
       <ErrorNote>{error instanceof ApiError ? error.message : stale ? "Part of the app didn't load." : "Something went wrong on this page."}</ErrorNote>
       <div><Button kind="main" icon={<ArrowClockwise size={20} />} onClick={() => location.reload()}>Try again</Button></div>
+      <p><a href="/report">Report this problem</a></p>
     </Page>
   );
 }

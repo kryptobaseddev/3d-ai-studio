@@ -92,6 +92,11 @@ number, makes one now, and restores one. A night when the machine was off is mad
 A database can't be copied as a file while it is written to. So the app first puts a whole copy of each `.db` in `/data/.copy`, and the updater takes
 those. A new database needs that ending, and nothing else.
 
+## Knowledge comes by itself
+
+What Bambuly knows about printing (temperatures, settings that suit a model, which filament for what) is renewed apart from the app, with no restart. Settings, System shows which version is in use and
+has the switch to stop it. How it is checked and how to send out a new one: [KNOW.md](KNOW.md).
+
 ## Going back by hand
 
 The version before stays on the machine as `ghcr.io/kryptobaseddev/bambuly:previous`. Newer versions may have changed the data, so go back with the copy from before:

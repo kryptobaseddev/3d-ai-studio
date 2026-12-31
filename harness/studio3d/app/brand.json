@@ -1,1 +1,1 @@
-{ "name": "Bambuly", "image": "ghcr.io/kryptobaseddev/bambuly", "tagline": "Say it, see it, print it" }
+{ "name": "Bambuly", "image": "ghcr.io/kryptobaseddev/bambuly", "repo": "https://github.com/kryptobaseddev/bambuly", "knowledge": "https://raw.githubusercontent.com/kryptobaseddev/bambuly/main/docs/knowledge/pack.json", "tagline": "Say it, see it, print it" }

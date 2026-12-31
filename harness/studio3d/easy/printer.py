@@ -17,7 +17,7 @@ import threading
 import time
 
 from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError, RustLink, connect, said
-from ..bambu.state import SPEEDS, describe_filaments, print_slot
+from ..bambu.state import SPEEDS, STATES, describe_filaments, print_slot
 from . import brands, colors
 from .. import journal, keep, native, rust
 from ..profiles import config_dir
@@ -147,6 +147,20 @@ def now() -> list[dict]:
         out.append({"name": name, "online": up, "busy": bool(s.get("busy")), "state": s.get("state", ""), "state_text": s.get("state_text", ""),
                     "job": s.get("job"), "progress_percent": s.get("progress_percent"), "minutes_left": s.get("minutes_left"),
                     "problems": len(s.get("problems", ()))})
+    return out
+
+
+def facts() -> list[dict]:
+    """Model, state and firmware of each saved printer, for a problem report: fixed words and one strict pattern, never a name.
+    Nothing is asked of a printer: the firmware is there only when its own reports name it, as they do while a newer one is waiting."""
+    saved, out = load_config()["printers"], []
+    for p in now():
+        firmware = None
+        if p["online"]:
+            with contextlib.suppress(Exception):          # a printer that says something odd is no reason to have no report
+                firmware = next(v["cur_ver"] for v in link(p["name"]).raw["upgrade_state"]["new_ver_list"] if v["name"] == "ota")
+        out.append({"model": saved.get(p["name"], {}).get("model"), "state": STATES.get(p["state"], "connected") if p["online"] else "not connected",
+                    "firmware": firmware if re.fullmatch(r"\d{2}(\.\d{2}){3}", str(firmware), re.A) else None})
     return out
 
 

@@ -1,4 +1,5 @@
 import { dehydrate, hydrate, type DehydratedState, type QueryClient } from "@tanstack/react-query";
+import { forgetDrafts } from "./draft.ts";
 
 /** What this device keeps to show when the server can't be reached: who is signed in, and the lists they saw last. Nothing secret, nothing
  * from Settings, and it all goes when they sign out. It sits in the browser's own store, which only works over HTTPS or on this computer.
@@ -15,7 +16,8 @@ async function get<T>(name: string): Promise<T | null> {
   return (await (await caches.open(STORE)).match(`/kept/${name}`))?.json().catch(() => null) ?? null;
 }
 
-let last = "";
+let last = "", round = 0;
+const all = new Map<string, DehydratedState["queries"][number]>();        // also the lists of pages not opened this time
 export const kept = {
   /** The signed-in person, so the app can open without the server. Someone else's lists go first. */
   async me<T extends { id: string }>(me: T) {
@@ -23,15 +25,16 @@ export const kept = {
     if (now === last) return;
     last = now;
     const old = await get<T>("me");
-    if (old && old.id !== me.id) await kept.forget();
+    if (old && old.id !== me.id) { await kept.clear(); last = now; }          // their drafts went already (draftsOf)
     await put("me", me);
   },
   who: <T>() => get<T>("me"),
-  async forget() {
-    last = "";
-    try { for (const k of Object.keys(localStorage)) if (k.startsWith("draft:")) localStorage.removeItem(k); } catch { /* private window */ }
-    if (here()) await caches.delete(STORE);
-  },
+  /** Is what this page holds someone else's? */
+  other: (id?: string) => !!last && (JSON.parse(last) as { id: string }).id !== id,
+  /** Nothing of the person before goes along in this page. */
+  drop() { last = ""; round++; all.clear(); },
+  async clear() { kept.drop(); if (here()) await caches.delete(STORE); },
+  async forget() { forgetDrafts(); await kept.clear(); },
   /** Puts the lists back. Returns when they were loaded. */
   async open(qc: QueryClient): Promise<number> {
     const d = await get<{ at: number; lists: DehydratedState }>("lists");
@@ -41,8 +44,8 @@ export const kept = {
   /** Saves the lists a moment after they change. */
   follow(qc: QueryClient, ok: () => boolean) {
     let timer = 0;
-    const all = new Map<string, DehydratedState["queries"][number]>();        // also the lists of pages not opened this time
-    void get<{ lists: DehydratedState }>("lists").then((d) => { for (const q of d?.lists.queries ?? []) if (!all.has(q.queryHash)) all.set(q.queryHash, q); });
+    const now = round;
+    void get<{ lists: DehydratedState }>("lists").then((d) => { if (now === round) for (const q of d?.lists.queries ?? []) if (!all.has(q.queryHash)) all.set(q.queryHash, q); });
     const save = () => {
       timer = 0;
       if (!last || !ok()) return;

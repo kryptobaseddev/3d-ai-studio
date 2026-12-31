@@ -2,7 +2,7 @@
 
 Two programs, started together by `studio3d app serve`:
 
-- **The web server** (`web/`, TanStack Start on Node 22.13+) is the only door. It has the screens, sign-in (Better Auth), the
+- **The web server** (`web/`, TanStack Start on Node 22.18+) is the only door. It has the screens, sign-in (Better Auth), the
   Claude chat (TanStack AI, see [MAKER.md](MAKER.md)), and passes `/api`, `/files` and `/mcp` on.
 - **The engine** (`harness/studio3d/app`, Python) does the work: models, slicing, printers, spools. It listens on this computer
   only, on a random port, and answers only calls that carry a secret made at each start.
@@ -51,9 +51,14 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
   sign-up is closed until an admin turns it on (Settings, People). An admin can also add people: they get a link to choose a password,
   once, within a week. With `STUDIO3D_ADMIN` set to an email address, only that address can make the first account, it is always an
   admin, and nobody can sign up with it later. A phone can join by scanning a QR code from Settings, Devices, once, within ten minutes.
-- A person can always design, and use templates and search. An admin turns the rest on for each of them: `prints` (printers, camera,
-  filament, saved settings), `chat` (Claude, on the app's key) and `credits` (Meshy). Admins have it all, and only they can change
-  printers, keys, storage and people.
+- A person can always design, and use templates and search. The rest are rights: `prints` (printers, camera), `filament`, `settings` (saved print settings),
+  `share` (in the Library), `agents` (connect outside agents), `chat` (Claude, on the app's key) and `credits` (Meshy). An admin gives someone a role, and rights
+  on top of it. Roles are made and changed in Settings, People; Maker, Designer and Guest are there to begin with. Admins have every right, and only they can
+  change printers, keys, storage and people.
+- Roles are Better Auth's (`web/src/server/roles.server.ts`): its access control decides what a role allows, and its `role` field on an account names them,
+  such as `admin`, `ROLE_ID` or `ROLE_ID,can:credits`. The roles themselves are in `app_roles`. The columns `prints`, `chat` and `credits` are kept the same for
+  an older version of the app, and what an admin changed there holds after the next update. **A new right** goes in `RIGHTS` and `NO` in `rights.ts` and
+  `app/people.py`, and in `ABOUT` in `features/settings/access.ts`.
 - **Private to each person:** chats, what Bambuly remembers, prints, uploads, designs, plates and their agents, and their models and templates until they share
   them ("The Library"). **Shared:** printers, filament and saved print settings.
 - The first account's folder is the app's own `out`. Everyone else has the same layout in `out/_people/<home>`. `req.app` and
@@ -62,7 +67,7 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - Removing a person deletes all of theirs. A feature that keeps something elsewhere clears it in `_gone` in `features/account.py`.
 - **A new route that changes something** goes in `RULES` in `web/src/server/rights.ts` when it needs a right, or in `OPEN` in
   `tests/test_people.py` when anyone signed in may use it. That list is in the web server because parts of the engine are Rust. Give the
-  same feature's tools `needs="prints"` or `needs="admin"`, and the chat's tools an entry in `NEEDS` in `maker/shop.py`.
+  same feature's tools `needs="prints"` or another right, and the chat's tools an entry in `NEEDS` in `maker/shop.py`.
 - A route in `routes` needs a signed-in person. The web server tells the engine who with `X-User`, `X-Name`, `X-Home` and `X-May`, and
   the engine refuses a call without a home. The same headers sent by a browser are thrown away.
 - Whatever a model steers uses private routes only. So anything a person must decide (approve a print, spend money, save an
@@ -183,6 +188,17 @@ tickets with their approval (`tickets.rs`) are there too; `easy/printer.py` call
 - "Save a report" on the Printers screen gives a real report with everything personal left out (`report.rs`). Text from a field we don't know
   is left out too, so add a new field's name there only when it can't tell who or where someone is.
 
+**Getting a model ready to print** (`rust/ready`) moves over one part at a time. There now: reading, moving and writing a 3MF in several colors
+(`plate.rs`, for `easy/colors.py`), colors and the tower's free spot (`colors.rs`), recent downloads (`sources.rs`), the print direction (`strength.rs`, with the
+smallest box in `hull.rs` and the tight skin in `wrap.rs`, which is our own because others need memory for the square of a round edge), and running Bambu Studio and reading what it made (`slice.rs`; `program.rs` stops it when the app is gone), and
+the model check (`solid.rs`, for `validate.validate`; `heal` is still Python). `colors.Plate` is the Rust one
+when it is built. A file is written by changing only the places and paint in its text, so everything else stays as it came.
+The direction uses each flat's exact angle, so a long part lies flat on the plate. A round shape has many equal sides, and the two versions may
+pick another one of them.
+Bambu Studio's own print time differs by a few seconds from one run to the next, so compare settings, places and grams.
+The check mends better than Python: it closes a hole with four corners the way that doesn't fold, and one wrong face doesn't turn its whole piece.
+`tests/test_ready_match.py` compares both versions on random files (`READY_SEEDS` for more).
+
 ### Filament follows itself
 
 `spools/store.py` and its twin `rust/spools/src/store.rs`. A person should only have to say what the printer can't.
@@ -217,7 +233,7 @@ and anything that waits for a printer or a web service. To add one: measure firs
 break the Rust on purpose once and check that the test fails.
 
 `brand` in all of these is the filament in words, brand first: `SUNLU PETG`, `ELEGOO PLA PRO`, `Bambu PLA Palette`. `easy/brands.py` turns it
-into settings: Bambu's own profile for its filaments, the maker's temperatures (`data/filament_lines.json`) at the speed the print really reaches
+into settings: Bambu's own profile for its filaments, the maker's temperatures (`docs/knowledge/lines.json`) at the speed the print really reaches
 for SUNLU and ELEGOO, and what a person typed off the box over both. Each slot in the live report carries it as `filament` when known.
 `POST /api/printer/plate` sends one camera picture to Claude, only when a person presses the button; it can warn, never approve.
 
@@ -380,6 +396,28 @@ journal.note("slicing.failed", seconds=12, error=e)        # pass the exception 
 - How the app ended the last time is in the table `mark`, not worked out from times, because a clock can be wrong. A backup's copy says there that it is one.
 - What each printer said last is in `log-seen.json`, so a restart neither repeats a pause or a problem nor misses that one is over.
 - `prints.report` says at the start and the end of each print which facts the printer has given: layer, time left, humidity, drying.
+
+## Reports and ideas
+
+`/report` (from Settings, Help, from Activity and from the page for an unexpected error) helps someone report a problem or share an idea on GitHub. The app sends nothing: the button opens
+GitHub's own form, in the person's account, with the boxes filled in. Screen: `web/src/features/report`. Server: `app/features/report.py`. Tests: `tests/test_report.py`.
+
+- **The boxes** are those of `.github/ISSUE_TEMPLATE/{problem,idea}.yml`, named by their ids in `link.ts`. Change them together. No labels in the address: the forms set them.
+  The repository's address is `repo` in `brand.json`.
+- **Details come from an allow-list**, never from raw text with things cut out. `details()` gives the version, Docker or not and the kind of processor, each printer's model
+  and state (and firmware, when its own reports name it), and the 20 newest errors and alerts of the activity log as code, count, time in UTC and typed fields. The browser adds itself in fixed words. Never add a name, number,
+  address, file name or message. Nothing is asked of a printer for a report.
+- **Who gets what:** printers need the `prints` right, and `journal.read` decides about the log. Everyone else gets the version, where the app runs, and their own errors.
+- **Everything is shown first.** Each box can be changed, and the details can be removed. The page, the last look, the address, the copy and the file all come from
+  `boxes()` in `link.ts`, which leaves the details empty when they are off. So what isn't shown can't be sent. Nothing goes to GitHub before the button.
+- **A last look:** `look()` answers which box seems to hold an address, a key, a serial number, an access code or a printer's name, and never repeats, logs or keeps it. The person
+  may go on anyway. Only an admin's text is compared with the saved printers, or anyone could find out a name, an address or a code by asking. A text with more than 10 numbers that could be a
+  code always gets a warning, and each person can ask 30 times a minute. Anyone signed in may send text here, so every pattern is bounded; a new one goes in `LOOKS`
+  with a line in `test_no_text_takes_long`. A false alarm teaches people to press on, so add those to `MISSES`.
+- **The address** stays under 3,000 characters, because GitHub's sign-in loses longer ones. Short facts come first. What doesn't fit is copied, or saved as a text file where copying
+  isn't possible, to be pasted in the last box.
+- What is typed stays on the device (`lib/draft.ts`) until GitHub was opened. All drafts belong to who wrote them: when someone else signs in, `draftsOf` removes them before a page can read them.
+  The lists in `lib/kept.ts` go in the same moment (`_app.tsx`). Anything else a page keeps on the device for a person belongs in `forgetDrafts`.
 
 ## Tests
 

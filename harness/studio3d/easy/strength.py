@@ -10,22 +10,26 @@ import math
 import numpy as np
 import trimesh
 
-from .. import native
+from .. import native, rust
 from ..validate import _overhang_analysis
 
 
-def _candidates(mesh: trimesh.Trimesh, limit: int = 18) -> list[np.ndarray]:
+def _candidates(mesh: trimesh.Trimesh, limit: int = 18, most: int = 60) -> list[np.ndarray]:
     """'Down' directions worth trying: the six axes plus the largest hull flats."""
     dirs = [np.array(v, float) for v in
             ((0, 0, -1), (0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))]
     hull = mesh.convex_hull
-    groups: dict[tuple, float] = {}
+    groups: dict[tuple, np.ndarray] = {}
     for n, a in zip(hull.face_normals, hull.area_faces):
         key = tuple(np.round(n, 2))
-        groups[key] = groups.get(key, 0.0) + float(a)
-    for key, _ in sorted(groups.items(), key=lambda kv: -kv[1])[:limit]:
-        v = np.array(key, float)
-        v /= np.linalg.norm(v)
+        groups[key] = groups.get(key, 0.0) + np.array([*(n * a), a])
+    flats = sorted(groups.values(), key=lambda g: -g[3])
+    # those as large as the last one get their turn too, or chance would decide
+    least = flats[limit - 1][3] * (1 - 1e-6) if len(flats) >= limit else 0.0
+    for *v, _ in [g for g in flats if g[3] >= least][:most]:
+        # the flat's own direction: a rounded one would leave a long part a hair off the plate
+        v = np.array(v)
+        v /= np.linalg.norm(v) or 1.0
         if all(float(v @ d) < 0.995 for d in dirs):
             dirs.append(v)
     return dirs
@@ -64,6 +68,16 @@ def _measure(mesh: trimesh.Trimesh, turns: list[np.ndarray], limit_deg: float):
 def choose(mesh: trimesh.Trimesh, bed=(256, 256, 256), pull=None, goal: str = "everyday",
            limit_deg: float = 50.0) -> dict:
     """Return {transform, pull, pull_source, score terms, candidates}. Never mutates the mesh."""
+    if rust.on() and native.has("choose"):
+        if pull is not None and np.shape(pull) != (3,):
+            raise ValueError("pull must be a non-zero [x, y, z] direction")
+        got = native.ask("choose", native.points(mesh.vertices), native.faces(mesh.faces), [float(x) for x in bed],
+                         None if pull is None else [float(x) for x in pull], goal, float(limit_deg))
+        if got:
+            best, before, tried, way, source = got
+            for r in (best, before):
+                r["transform"] = np.array(r["transform"])
+            return {**best, "pull": None if way is None else [round(x, 3) for x in way], "pull_source": source, "before": before, "tried": tried}
     source = "you said" if pull is not None else "guessed from the shape"
     if pull is None:
         pull = guess_pull(mesh)

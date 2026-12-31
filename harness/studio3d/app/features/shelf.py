@@ -69,6 +69,8 @@ def _file(req: Request) -> Response:
 
 def bring(app, path: str, name: str, folder: str = "", shared: bool = False, who: tuple[str, str] | None = None) -> dict:
     """One file into the library: a model, a template file, or a zip of any of them. A bad one never stops the rest."""
+    if shared:
+        app.need("share")
     whom, creator = who or me(app)
     out: dict = {"added": [], "failed": []}
 
@@ -162,6 +164,8 @@ def _edit(req: Request) -> dict:
 def _share(req: Request) -> dict:
     """Pressed by a person only: showing something to others is theirs to decide."""
     d, who, out = req.json(), me(req.app)[0], {"done": 0, "failed": []}
+    if d.get("on") is True:               # stopping is always theirs
+        req.app.need("share")
     for i in _ids(d):
         try:
             store.share(who, i, d.get("on") is True, is_admin(req.app))
