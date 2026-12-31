@@ -47,7 +47,7 @@ What this person likes and learned before: `memory_read`. When they tell you som
 `memory_keep` or `memory_keep_setting`; prints made after that use the setting by themselves.
 Files: tools take a file's name in the app. Send one in with `file_send`; results carry `links` to fetch from.
 There are more tools than the ones listed: `find_tools` finds them, for example for templates, saved settings, pictures, measuring, \
-storage places or deleting, and `use_tool` runs them.
+storage places, deleting or preparing a report about a problem with this app, and `use_tool` runs them.
 Long work returns `working`: call `work_wait` with it.
 Starting a print or spending Meshy credits needs the person's yes on the app's own page, unless they switched that on \
 for you in Settings. When a tool says it waits for them, tell them what to press, then carry on. Only they can type \
@@ -78,8 +78,8 @@ class Call:
 
     def may(self, what: str) -> bool:
         """Has a person let this agent do this without asking each time? Looked up afresh, so switching it off works at once."""
-        from . import auth
-        return what in self.app.may and any(a["id"] == self.key["id"] and a[what] for a in auth.agents(self.app.home)) if self.key else False
+        from . import auth, people
+        return people.OF.get(what, what) in self.app.may and any(a["id"] == self.key["id"] and a[what] for a in auth.agents(self.app.home)) if self.key else False
 
     def did(self, what: str) -> None:
         """Leave a note the person sees beside this agent in Settings."""

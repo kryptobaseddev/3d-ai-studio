@@ -73,8 +73,8 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - Whatever a model steers uses private routes only. So anything a person must decide (approve a print, spend money, save an
   access code or a key) belongs in `routes`, and must never become a private route.
 - An agent outside the app uses its own key, made in Settings, or signs in and is allowed by the person (docs/MCP.md). Either opens `/mcp` only, as the person who made it: it can never do
-  more than they can, and stops when they are blocked or removed. Two switches on each key, off at first,
-  let that agent start prints or spend Meshy credits without asking. Only a signed-in person can flip them.
+  more than they can, and stops when they are blocked or removed. Three switches on each key, off at first,
+  let that agent start prints or spend Meshy credits without asking, or prepare reports. Only a signed-in person can flip them.
 - Changes need the `X-App: 1` header, which another website can't send. `web/src/lib/api.ts` adds it.
 - Requests must name an IP address, a plain machine name, a `.local` name, the one in `STUDIO3D_URL` or one in `STUDIO3D_HOSTS`.
 - Accounts are in `accounts.db`, chats in `chats.db`, keys in `maker.json`, all in the config folder and readable only by its owner.
@@ -198,6 +198,10 @@ pick another one of them.
 Bambu Studio's own print time differs by a few seconds from one run to the next, so compare settings, places and grams.
 The check mends better than Python: it closes a hole with four corners the way that doesn't fold, and one wrong face doesn't turn its whole piece.
 `tests/test_ready_match.py` compares both versions on random files (`READY_SEEDS` for more).
+
+**The chat's side** (`rust/maker`) has the person's keys, the look at which Claude is newest, and Meshy (`keys.rs`, `meshy.rs`). What counts as paying,
+and waiting for a task, is still in `maker/meshy.py`: `start` and `start_picture` may only be called inside `meshy.paying()`. Nothing is sent twice by itself,
+and a key never follows a redirect. `tests/test_maker_match.py` compares both versions against a stand-in.
 
 ### Filament follows itself
 
@@ -418,6 +422,25 @@ GitHub's own form, in the person's account, with the boxes filled in. Screen: `w
   isn't possible, to be pasted in the last box.
 - What is typed stays on the device (`lib/draft.ts`) until GitHub was opened. All drafts belong to who wrote them: when someone else signs in, `draftsOf` removes them before a page can read them.
   The lists in `lib/kept.ts` go in the same moment (`_app.tsx`). Anything else a page keeps on the device for a person belongs in `forgetDrafts`.
+
+**An agent prepares, a person sends.** With "Prepare reports for me" on for that agent, `report_prepare` leaves a report on its person's `/report`. Without it the tool
+refuses and says who can allow it, because a report is a step towards something public. Whoever has the right `agents` may turn it on (`OF` in `people.py`); without that right the agent
+itself gets no answer any more, and nobody can turn it on. What waits already stays the person's. Server: `app/prepared.py`. Tests: `tests/test_prepared.py`.
+
+- There is no tool to list, change, delete or send one, and never a GitHub token. `/report?prepared=ID` opens the same page with the same preview, last look and button.
+  It has a draft of its own, so it can't touch what the person was writing.
+- **The text is untrusted.** `begin()` in `link.ts` takes only the form's own boxes from it, never an address, a label or a detail. `clean()` in `prepared.py` takes out characters nobody can see and those that turn text
+  around, and puts a space into what GitHub would hide, load, link under other words, or tell someone about (`_MARKUP`): tags, comments, character codes, links and pictures, footnotes, `@names`, `#12`,
+  addresses of issues, formulas. Code blocks lose their fence and tables their head line, as both can hide words. Three or more lines without a letter or number become one empty line.
+  A plain web address stays, and GitHub links it as it stands. What the person types is never changed.
+- **Everything public is in sight.** On the last page of every report, and on both pages of a prepared one, each box is as high as its text (`.tall`), so nothing waits further down inside one.
+  A prepared text of over 1,500 characters or 40 lines says so above the button.
+- The page says which agent prepared it. The public text says only "An agent helped to write this.", which the person may take out.
+- The app's details are loaded when the person goes on, with the person's rights. The agent only says whether they are wanted.
+- The agent hears which box looks private, but not from a comparison with the saved printers, also when its person is an admin: it could find out a code by asking.
+- Five wait for each person at most, and an agent can prepare ten in 24 hours. The same text twice is one. They are in `_reports.json` in the person's own folder, so they go with the account.
+  A damaged file becomes `_reports.broken.json` for 30 days and a new one begins.
+  One leaves when it is opened on GitHub or deleted. After 30 days it is no longer shown, and is taken out of the file the next time that is read.
 
 ## Tests
 

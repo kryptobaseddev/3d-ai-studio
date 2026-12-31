@@ -160,13 +160,12 @@ def test_waits_until_a_paid_order_is_written_down(quiet, tmp_path, monkeypatch):
     from studio3d.maker import extras, keys, meshy, tools
     main, seen, sent = Workspace(str(tmp_path / "out")), [], []
 
-    def http(method, path, payload=None):
-        if method == "POST":
-            sent.append(path)
-            seen.append(updates.waiting_for(main))
-            return {"id": "task-1"}
-        if path.endswith("balance"):
-            return {"balance": 100}
+    def start(*a):
+        sent.append(a)
+        seen.append(updates.waiting_for(main))
+        return "task-1"
+
+    def look(task):
         assert kept[-1]["task"] == "task-1" and len(kept) == len(sent)     # written down before anything else is asked
         raise RuntimeError("enough")
     kept = []
@@ -175,7 +174,8 @@ def test_waits_until_a_paid_order_is_written_down(quiet, tmp_path, monkeypatch):
         if e["type"] == "task":
             seen.append(updates.waiting_for(main))
             kept.append(e)
-    monkeypatch.setattr(meshy, "_http", http)
+    for name, fn in {"start": start, "start_picture": start, "_look": look, "balance": lambda: 100}.items():
+        monkeypatch.setattr(meshy, name, fn)
     monkeypatch.setattr(extras, "call", lambda *a: seen.append(updates.waiting_for(main)) or [])
     keys.save("meshy", "msy_test_1")
     w = tools.Work(str(tmp_path / "chats"), "c", main.out, emit, wait_for_yes=False, may_spend=lambda: True)

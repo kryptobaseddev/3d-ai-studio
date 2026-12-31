@@ -20,6 +20,7 @@ MAIN = "main"
 NOBODY = "nobody"                    # a private call that touches nobody's things. It gets a desk with no folder at all
 RIGHTS = ("admin", "prints", "filament", "settings", "share", "agents", "chat", "credits")
 _HOME = re.compile(r"[A-Za-z0-9]{8,64}")
+OF = {"reports": "agents"}           # a switch of an agent that goes with a right by another name: whoever may have agents may let them prepare a report
 NO = {"admin": "only an admin can do that", "prints": "an admin hasn't given you the printers yet",
       "filament": "an admin hasn't let you change filament yet", "settings": "an admin hasn't let you change saved print settings yet",
       "share": "an admin hasn't let you share with others yet", "agents": "an admin hasn't let you connect agents yet",

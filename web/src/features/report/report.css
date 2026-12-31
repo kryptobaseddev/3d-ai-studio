@@ -1,5 +1,9 @@
 .report textarea { max-height: 50dvh; field-sizing: content; }
+.report.tall textarea { max-height: none; resize: none; }        /* everything that becomes public is in sight */
 .report-facts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .report-warn { display: grid; gap: 8px; padding: 12px 14px; border: 2px solid var(--accent); border-radius: var(--r); background: var(--accent-wash); }
 .report-warn ul { padding-left: 20px; }
 .report-go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.report-list { display: grid; gap: 12px; list-style: none; }
+.report-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.report-list li > div:first-child { display: grid; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }

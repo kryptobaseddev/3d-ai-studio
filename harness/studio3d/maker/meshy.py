@@ -9,11 +9,14 @@ import base64
 import contextlib
 import json
 import os
+import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
 
+from .. import keep
+from ..rust import either
 from . import keys
 
 BASE = "https://api.meshy.ai"
@@ -33,7 +36,7 @@ def _http(method: str, path: str, payload: dict | None = None) -> dict:
                                  data=json.dumps(payload).encode() if payload is not None else None,
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with keys.ask(req, timeout=60) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         plain = {401: "Meshy didn't accept the key.", 402: "Meshy says there aren't enough credits, or the plan has no API access.",
@@ -43,6 +46,7 @@ def _http(method: str, path: str, payload: dict | None = None) -> dict:
         raise RuntimeError(plain.get(e.code) or f"Meshy refused the request ({e.code}): {detail}") from None
 
 
+@either
 def balance() -> int | None:
     try:
         b = _http("GET", "/openapi/v2/balance")
@@ -83,6 +87,7 @@ def paying():
             _paying, _paid = _paying - 1, time.monotonic()
 
 
+@either
 def start(photo: str | None, words: str | None) -> str:
     """Spends credits: call it inside `paying`. Never retried here: a lost reply may still have been charged."""
     body: dict = {"ai_model": "latest", "should_texture": False, "target_formats": ["glb"],
@@ -97,6 +102,7 @@ def start(photo: str | None, words: str | None) -> str:
     return _start(path, body)
 
 
+@either
 def start_picture(words: str, photo: str | None = None) -> str:
     """Spends credits, inside `paying`: a new picture, or a changed one."""
     body: dict = {"ai_model": PICTURE_MODEL, "prompt": words[:2000], "aspect_ratio": "1:1", "background": "opaque"}
@@ -113,7 +119,7 @@ def _start(path: str, body: dict) -> str:
         raise RuntimeError("The connection to Meshy dropped while starting. It may have been charged: check "
                            f"meshy.ai before trying again ({type(e).__name__}).") from None
     task = r.get("id") or r.get("result")
-    if not isinstance(task, str):
+    if not task or not isinstance(task, str):
         raise RuntimeError("Meshy started something but gave no task number; check meshy.ai.")
     return task
 
@@ -122,17 +128,20 @@ def wait(task: str, save_to: str, progress=lambda pct: None, stopped=lambda: Fal
          timeout: float = 900, every: float = 5) -> str:
     """Wait for a task and download its GLB. Free, and safe to call again."""
     url = ((_finished(task, progress, stopped, timeout, every).get("output") or {}).get("model_urls") or {}).get("glb")
-    with open(save_to, "wb") as f:
-        f.write(_fetch(url, "model file"))
+    _download(url, "model file", save_to)
     return save_to
 
 
 def wait_picture(task: str, stopped=lambda: False, timeout: float = 300, every: float = 3) -> bytes:
     urls = (_finished(task, lambda p: None, stopped, timeout, every).get("output") or {}).get("image_urls") or [None]
-    return _fetch(urls[0], "picture", 30 << 20)
+    with tempfile.TemporaryDirectory() as d:
+        _download(urls[0], "picture", os.path.join(d, "picture"), 30 << 20)
+        with open(os.path.join(d, "picture"), "rb") as f:
+            return f.read()
 
 
-def _fetch(url, what: str, most: int = 400 << 20) -> bytes:
+@either
+def _download(url: str | None, what: str, to: str, most: int = 400 << 20) -> None:
     if not isinstance(url, str) or not url.startswith(("https://", _base() + "/")):
         raise RuntimeError(f"Meshy finished but gave no {what}.")
     try:
@@ -142,22 +151,28 @@ def _fetch(url, what: str, most: int = 400 << 20) -> bytes:
         raise RuntimeError(f"The {what} is made, but downloading it failed. Continue the same task to try again for free.") from None
     if len(data) > most:
         raise RuntimeError(f"Meshy's {what} is too big.")
-    return data
+    keep.write(to, data)
+
+
+@either
+def _look(task: str) -> dict | None:
+    """How a task is doing. None when Meshy couldn't be reached this time."""
+    if not (task.isascii() and task.replace("-", "").isalnum()):
+        raise ValueError("that isn't a Meshy task number")
+    try:
+        return _http("GET", f"/openapi/v2/tasks/{task}")
+    except (OSError, ValueError):
+        return None
 
 
 def _finished(task: str, progress, stopped, timeout: float, every: float) -> dict:
-    if not task.replace("-", "").isalnum():
-        raise ValueError("that isn't a Meshy task number")
     end, misses = time.monotonic() + timeout, 0
     while True:
-        try:
-            t = _http("GET", f"/openapi/v2/tasks/{task}")
-            misses = 0
-        except (OSError, ValueError):
-            misses += 1
-            if misses > 5:
-                raise RuntimeError("Meshy stopped answering. Nothing is lost: continue the same task later.") from None
-            t = {}
+        t = _look(task)
+        misses = 0 if t else misses + 1
+        if misses > 5:
+            raise RuntimeError("Meshy stopped answering. Nothing is lost: continue the same task later.")
+        t = t or {}
         st = t.get("status")
         if st == "SUCCEEDED":
             return t

@@ -3,7 +3,7 @@
 People sign in at the web server (web/src/server/auth.ts, Better Auth). It passes their id on to this
 engine over a private link. Agents outside the app each have a key that opens /mcp only. None can read a saved
 access code or API key. Starting prints and spending Meshy credits need the person's yes each time, unless they
-turned on that switch for that agent. Only a key's hash is stored.
+turned on that switch for that agent. Preparing a report has such a switch too. Only a key's hash is stored.
 """
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def _edit():
 
 
 MAIN = "main"                          # the first account, which every key made before there were others belongs to
-MAY = ("prints", "credits")            # start prints, spend Meshy credits: off until a person turns them on
+MAY = ("prints", "credits", "reports")  # start prints, spend Meshy credits, prepare reports: off until a person turns them on
 
 
 def _agents(d: dict) -> list[dict]:
