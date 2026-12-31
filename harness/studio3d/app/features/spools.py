@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 
+from ... import know
 from ...spools import api, catalog, store, track
 from ..agents import Call
 from ..web import Feature, Request, Tool, number, one_of, text, whole, yes
@@ -72,6 +73,9 @@ FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spool
          "named; ask which one it is (`maybe` lists likely ones), never guess. `questions` are finished prints whose use nobody has "
          "counted: ask the person, then spools_answer.", _t_list,
          {"material": text(), "need_g": number(), "refresh": yes(), "archived": yes("the finished ones instead")}, kind="read"),
+    Tool("filament_advice", know.ADVICE, lambda call, **d: know.filament_advice(**d),
+         {"use": one_of(know.USES), "mix": know.MIX, "printer": text("a saved printer's name, to know what is loaded in it"),
+          "need_g": number("grams the print takes"), "material": text("what they have in mind now")}, kind="read"),
     Tool("filament_catalog", "What SUNLU, ELEGOO and Bambu Lab sell: types with their usual temperatures, and named colors with hex values. "
          "Give a line or a color to see the colors themselves.", _t_catalog, {"brand": text(), "line": text(), "material": text(), "color": text("part of a color name")}, kind="read"),
     Tool("filament_find_code", "Which filament a barcode or product number on a box stands for. `sure` false: only the product part of the number matched, so ask before using it. Empty `found`: ask what it is, then pass the code "

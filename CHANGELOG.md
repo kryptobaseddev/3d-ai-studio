@@ -2,6 +2,14 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 07:40 Settings that suit your model
+- New: **Picked for this model.** Bambuly looks at the shape and sets what suits it, such as finer walls for small letters, slim supports under a flat part, or more walls when you choose Strong. Each has a switch and says why. What you set yourself always stays.
+- New: **Ideas.** Some prints come with a tip you can take up with one press, such as a hollow inside when nobody leans on it.
+- New: **Help me choose.** Say what a thing is for and Bambuly names the filament that suits it, first from the spools you have and where they are.
+- New: **Print guide.** What each filament is good at, which ones stick together, and which settings and tricks are worth it, with where that comes from. Open Filament, then Guide.
+- New: The chat and other agents know all of this too, and tell you when a spool in storage suits better than the one that is loaded.
+- Better: **Strong** prints use 6 walls with a lighter inside. By the slicer's estimate that is quicker and uses less filament.
+
 ## 2026-12-31 07:00 More notifications, and you choose which
 - New: **Choose your notifications.** Hear when a print starts, finishes its first layer, is part of the way or almost done, when a printer can't be reached, when filament is low or damp, when an answer is ready or something waits for your yes, and about new sign-ins to your account. Admins can hear about failed backups and updates. Open Settings, Notifications, Choose which.
 - New: **For each device.** Any device can leave out some of what you hear about. You can also leave out a printer.

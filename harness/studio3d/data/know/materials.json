@@ -1,0 +1,30 @@
+{
+"traits": {"easy": "easy printing", "looks": "looks", "stiff": "stiffness", "hit": "knocks", "bend": "bending", "heat": "heat", "sun": "sun", "water": "water"},
+"materials": [
+{"id": "PLA", "good_for": "Models, toys, signs, organizers and anything that stays indoors.", "watch_out": "Goes soft in a hot car, and slowly sags under a constant weight.", "softens_c": 57, "traits": {"easy": 3, "looks": 3, "stiff": 3, "hit": 1, "bend": 0, "heat": 0, "sun": 0, "water": 1}, "ams": true, "hard_nozzle": false, "door": "Open the door or lid in a warm room.", "sources": ["bambu-table", "bambu-dry", "v-types"]},
+{"id": "PLA-CF", "good_for": "Stiff parts with a matte look that hides the layer lines.", "watch_out": "Snaps rather than bends, and is as sensitive to heat as PLA.", "softens_c": 57, "traits": {"easy": 2, "looks": 3, "stiff": 3, "hit": 0, "bend": 0, "heat": 0, "sun": 0, "water": 1}, "ams": true, "hard_nozzle": true, "door": "Open the door or lid in a warm room.", "sources": ["bambu-table"]},
+{"id": "PETG", "good_for": "Brackets, clips, outdoor and wet things, and parts that get knocked.", "watch_out": "Strings when it is damp, and sticks too well to smooth plates. Use the textured one.", "softens_c": 72, "traits": {"easy": 2, "looks": 2, "stiff": 2, "hit": 2, "bend": 1, "heat": 1, "sun": 2, "water": 3}, "ams": true, "hard_nozzle": false, "door": "Open the door or lid in a warm room.", "sources": ["bambu-table", "bambu-dry", "v-types"]},
+{"id": "PETG-CF", "good_for": "Stiff brackets and frames that also face water.", "watch_out": "Needs a hardened nozzle. Dry it first.", "softens_c": 72, "traits": {"easy": 1, "looks": 2, "stiff": 3, "hit": 1, "bend": 0, "heat": 1, "sun": 2, "water": 3}, "ams": true, "hard_nozzle": true, "door": null, "sources": ["bambu-table"]},
+{"id": "ABS", "closed": true, "good_for": "Parts near heat, and tough cases.", "watch_out": "Smells and warps. Needs a closed, warm printer and fresh air in the room.", "softens_c": 95, "traits": {"easy": 0, "looks": 2, "stiff": 2, "hit": 3, "bend": 1, "heat": 3, "sun": 0, "water": 2}, "ams": true, "hard_nozzle": false, "door": "Keep the door shut.", "sources": ["bambu-a1", "bambu-table", "v-types"]},
+{"id": "ASA", "closed": true, "good_for": "Anything that lives outside in the sun, or in a car.", "watch_out": "Smells and warps like ABS. Needs a closed, warm printer and fresh air in the room.", "softens_c": 95, "traits": {"easy": 0, "looks": 2, "stiff": 2, "hit": 2, "bend": 1, "heat": 3, "sun": 3, "water": 3}, "ams": true, "hard_nozzle": false, "door": "Keep the door shut.", "sources": ["bambu-a1", "bambu-table", "v-types"]},
+{"id": "TPU", "good_for": "Phone cases, feet, seals and grips. It bends like rubber.", "watch_out": "Must be dry. Most kinds jam in an AMS, so they feed from the outside spool holder.", "softens_c": 60, "traits": {"easy": 1, "looks": 1, "stiff": 0, "hit": 3, "bend": 3, "heat": 1, "sun": 1, "water": 2}, "ams": false, "hard_nozzle": false, "door": "Open the door or lid.", "sources": ["bambu-table", "bambu-dry", "h3c-limits", "v-types"]},
+{"id": "PA", "closed": true, "good_for": "Gears, hinges and parts that rub.", "watch_out": "Soaks up water within hours, so it must be dried and kept dry. Warps.", "softens_c": 100, "traits": {"easy": 0, "looks": 1, "stiff": 2, "hit": 3, "bend": 2, "heat": 3, "sun": 1, "water": 1}, "ams": false, "hard_nozzle": false, "door": "Keep the door shut.", "sources": ["bambu-a1", "bambu-table", "bambu-dry", "v-types"]},
+{"id": "PC", "closed": true, "good_for": "The toughest parts, and parts that get very hot.", "watch_out": "Warps strongly. Needs a very hot nozzle and a closed, warm printer.", "softens_c": 110, "traits": {"easy": 0, "looks": 1, "stiff": 3, "hit": 3, "bend": 1, "heat": 3, "sun": 1, "water": 2}, "ams": true, "hard_nozzle": false, "door": "Keep the door shut.", "sources": ["bambu-a1", "bambu-table", "bambu-dry"]}
+],
+"kinds": [
+{"match": "silk", "say": "Silk is for looks. It is weaker than plain filament, so don't use it for parts that carry weight. It shines best when the outside prints slowly."},
+{"match": "matte", "say": "Matte hides layer lines well and is a little more brittle than plain filament."},
+{"match": "wood", "say": "Wood filament has particles in it. Use a nozzle of 0.4 mm or wider."},
+{"match": "glow", "say": "Glow filament wears out a plain steel nozzle. Use a hardened one."}
+],
+"uses": [
+{"id": "inside", "label": "Stays indoors", "needs": {}, "likes": {"easy": 3, "looks": 1}},
+{"id": "looks", "label": "Looks good", "needs": {"looks": 3}, "likes": {"looks": 3, "easy": 2}},
+{"id": "load", "label": "Carries weight", "needs": {"stiff": 2, "hit": 1}, "likes": {"hit": 2, "stiff": 2, "easy": 1}, "goal": "strong"},
+{"id": "knocks", "label": "Takes knocks", "needs": {"hit": 2}, "likes": {"hit": 2, "easy": 1}, "goal": "strong"},
+{"id": "outside", "label": "Lives outdoors", "needs": {"sun": 2, "water": 2}, "likes": {"sun": 2, "water": 1, "easy": 2}},
+{"id": "wet", "label": "Gets wet", "needs": {"water": 2}, "likes": {"water": 2, "easy": 1}},
+{"id": "hot", "label": "Gets hot, like in a car", "needs": {"heat": 3}, "likes": {"heat": 1, "sun": 2, "easy": 1}},
+{"id": "bends", "label": "Bends and squeezes", "needs": {"bend": 3}, "likes": {"bend": 3, "easy": 1}}
+]
+}
