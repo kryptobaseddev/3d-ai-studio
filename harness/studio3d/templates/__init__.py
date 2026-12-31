@@ -359,7 +359,7 @@ def picture(tid: str) -> str | None:
     return p if os.path.isfile(p) else None
 
 
-@functools.partial(rust.mine, python_too=True)           # a chat's script
+@rust.mine
 def save(name: str, base: str | None = None, values: dict | None = None, ask: list | None = None, recipe: dict | None = None,
          params: list | None = None, group: str | None = None, blurb: str = "", keywords: str = "", change: str | None = None,
          source: str | None = None, script: str | None = None) -> dict:

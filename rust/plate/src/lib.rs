@@ -77,8 +77,5 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         }),
         _ => return None,
     };
-    Some(match done {
-        Err(e) if studio3d_designs::is_script(&e) => Ok(Value::Null),
-        done => done,
-    })
+    Some(done)
 }

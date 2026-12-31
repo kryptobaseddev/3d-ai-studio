@@ -373,3 +373,47 @@ def test_a_broken_model_is_rebuilt_alike(sides, tmp_path):
         r = T.make("any_model", {"model": str(tmp_path / "torn.stl")}, out=str(tmp_path / f"o{on}"))
         return r["size_mm"], r["notes"], round(trimesh.load(os.path.join(r["dir"], "model.stl")).volume)
     near(*(json.loads(s) for s in sides.each(do)), "torn")
+
+
+def test_a_template_with_a_script_from_the_chat(sides):
+    """The script itself is Python in a program of its own, whoever starts it."""
+    w = {"name": "w", "type": "number", "default": 20, "min": 5, "max": 90}
+    two = "def build():\n    return cube(P['w']).translate(-60, 0, 0) + cube(9).translate(60, 0, 0)"
+    kept = [None, None]
+
+    def keep(on):
+        kept[on] = X.save("Hook", script="def build():\n    return box(P['w'], 9, 3)", params=[w], group="home")
+        return kept[on]
+    sides.same(keep)
+    sides.same(lambda on: X.save("Two", script=two, params=[w]))
+    for script in ("def build():\n    return nope", "import os", "x = 1", "def build(:\n", "def build():\n    return P['gone']"):
+        sides.same(lambda on, script=script: X.save("Bad", script=script, params=[w]), script)
+    sides.same(lambda on: X.save("Wide", base=kept[on]["id"], values={"w": 44}, ask=[]))
+    for t in ("Hook", "Two", "Wide"):
+        for given in ({}, {"w": 33}, {"w": 700}):
+            def make(on, t=t, given=given):
+                tid = next(x["id"] for x in core.catalog()["tools"] if x["name"] == t)
+                r = core.make(tid, given, out=str(sides.tmp / f"side{on}" / "out"))
+                return {k: r[k] for k in ("tool", "params", "notes", "warnings", "parts", "size_mm") if k in r}
+            sides.same(make, (t, given))
+
+
+def test_scripts_are_run_alike(tmp_path, monkeypatch):
+    from studio3d import rust as R
+    from studio3d.sandbox import run_script_text
+    color = "def build():\n    return multicolor_union(paint(box(20, 20, 2), '#112233'), paint(cylinder(d=5, h=6), '#fff'))"
+    for code, given in (("def build():\n    return sphere(9)", {}), (color, {}), ("def build():\n    return cube(P['é'])", {"é": 4})):
+        try:
+            m = run_script_text(code, params=given)
+            want = [len(m.faces), round(m.volume, 1), [(c, n) for _, c, n in m.metadata.get("studio3d_parts", [])]]
+        except RuntimeError as e:
+            want = str(e)
+        try:
+            r = R.ask("script.run", {"script": code, "params": given})
+            got = [r["faces"], round(r["volume"], 1), [tuple(x) for x in r["parts"]]]
+        except RuntimeError as e:
+            got = str(e)
+        assert got == want
+    monkeypatch.setenv("MY_API_KEY", "secret")
+    with pytest.raises(RuntimeError, match="1s wall-clock"):
+        R.ask("script.run", {"script": "def build():\n    while True: pass", "params": {}, "seconds": 1})

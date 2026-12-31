@@ -69,7 +69,6 @@ pub fn of_design(ctx: &Ctx, me: &Me, made: &Value) -> Res<Option<Vec<Thing>>> {
     };
     let b = match studio3d_designs::build(ctx, me, tool, params) {
         Ok((_, _, studio3d_designs::Made::Model(b))) => b,
-        Err(e) if studio3d_designs::is_script(&e) => return Err(e),
         _ => return Ok(None),
     };
     let mut out: Vec<(String, Thing)> = vec![];

@@ -54,9 +54,6 @@ pub enum Said {
 /// A tool, its settings and what it makes, laid out on the plate.
 pub fn build(ctx: &Ctx, me: &Me, id: &str, given: &Obj) -> Res<(Arc<Tool>, Obj, Said)> {
     let t = list::made_with(ctx, me, id, given)?;
-    if matches!(t.kind, Kind::Script) {
-        return Err(script());
-    }
     let p = list::values(&t, given)?;
     let mut said = run(ctx, &t, &p)?;
     if let Said::Model(b) = &mut said {
@@ -84,7 +81,7 @@ impl Built {
 /// What a tool makes of settings that were read already.
 pub fn run(ctx: &Ctx, t: &Tool, p: &Obj) -> Res<Said> {
     match &t.kind {
-        Kind::Script => Err(script()),
+        Kind::Script(text) => scripted(ctx, text, p).map(Said::Model),
         Kind::Recipe(r) => recipe(ctx, r, p).map(Said::Model),
         Kind::Saved(base, files) => {
             let mut p = p.clone();
@@ -117,6 +114,37 @@ pub fn run(ctx: &Ctx, t: &Tool, p: &Obj) -> Res<Said> {
             Ok(Said::Model(plain(b)))
         }
     }
+}
+
+fn scripted(ctx: &Ctx, text: &str, p: &Obj) -> Res<Built> {
+    let shape = script::run(ctx, text, &Value::Object(p.clone()), 90.0, 80).map_err(|e| {
+        let last: String = e
+            .words()
+            .trim()
+            .lines()
+            .last()
+            .unwrap_or_default()
+            .chars()
+            .take(200)
+            .collect();
+        Fail::Value(format!("those settings don't work together: {last}"))
+    })?;
+    let shape = shape.shape;
+    let faces = shape.faces.iter().map(|f| f.map(|i| i as u64)).collect();
+    let solid = M::from_mesh(&shape.points, faces).map_err(Fail::Value)?;
+    let mut b = tools::Build::default();
+    let n = shape.pieces();
+    if n > 1 {
+        b.notes
+            .push(format!("Has {n} separate pieces, laid out as they were designed."));
+    }
+    b.parts.push(Part {
+        name: "model".into(),
+        solid,
+        color: "#3a86ff".into(),
+        piece: "main".into(),
+    });
+    Ok(plain(b))
 }
 
 fn plain(b: tools::Build) -> Built {

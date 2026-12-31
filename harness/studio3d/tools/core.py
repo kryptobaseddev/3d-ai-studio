@@ -5,7 +5,6 @@ the app's form, the command line and the MCP server, so a tool is written once.
 """
 from __future__ import annotations
 
-import functools
 import json
 import math
 import os
@@ -358,7 +357,7 @@ def _rows(boxes: dict, row_w: float, gap: float) -> tuple[dict, tuple]:
     return {k: (m[0] - span[0] / 2, m[1] - span[1] / 2, m[2]) for k, m in move.items()}, span
 
 
-@functools.partial(rust.mine, python_too=True)              # a chat's script
+@rust.mine
 def make(tool_id: str, params: dict | None = None, out: str = "output/tools", name: str | None = None,
          change: str | None = None, look: bool = False) -> dict:
     """Build a design and write its files. ``change`` names an earlier design in ``out`` to adjust. ``look`` is for a screen

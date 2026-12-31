@@ -1,8 +1,8 @@
 //! Designs: the list of what can be made, making one, and the templates and models people keep. Twin of
 //! harness/studio3d/tools/core.py, templates/__init__.py, shelf/__init__.py, shelf/carry.py and origin.py.
 //!
-//! Nothing in a template or a model file is ever run as code. A template with a script, which only the app itself can
-//! make, is left to Python: every function here says null to that.
+//! Nothing in a template or a model file from outside is ever run as code. A template with a script can only be made here, from
+//! a model in the chat, and runs shut away in a program of its own (script.rs).
 
 mod again;
 mod build;
@@ -11,6 +11,7 @@ mod list;
 mod make;
 mod origin;
 mod picture;
+pub mod script;
 mod share;
 mod taken;
 mod templates;
@@ -36,18 +37,6 @@ pub struct Me {
 
 fn broken(e: impl std::fmt::Display) -> Fail {
     Fail::Broken(format!("the files of a design: {e}"))
-}
-
-const SCRIPT: &str = "a script from the chat";
-
-/// Whether something failed only because Python has to do it.
-pub fn is_script(e: &Fail) -> bool {
-    *e == script()
-}
-
-/// Only Python can run this one.
-fn script() -> Fail {
-    Fail::Broken(SCRIPT.into())
 }
 
 /// A folder for work in progress. It is gone afterwards, whatever happens.
@@ -88,7 +77,7 @@ fn json_of(path: &Path) -> Res<Obj> {
 
 /// Runs one function by its Python name. None when it is not one of these.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
-    if !["core.", "templates.", "shelf.", "carry.", "origin."]
+    if !["core.", "templates.", "shelf.", "carry.", "origin.", "script."]
         .iter()
         .any(|p| name.starts_with(p))
     {
@@ -164,6 +153,13 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
             &word("home"),
             &file("out"),
         )),
+        "script.run" => {
+            let seconds = v("seconds").as_f64().unwrap_or(90.0);
+            script::run(ctx, &word("script"), v("params"), seconds, 80).map(|m| {
+                let parts: Vec<_> = m.parts.iter().map(|(_, color, name)| [color, name]).collect();
+                json!({"faces": m.shape.faces.len(), "volume": m.shape.volume(), "parts": parts})
+            })
+        }
         "origin.of" => Ok(studio3d_prints::origin::of(&file("path")).map_or(Value::Null, Value::from)),
         "origin.note" => done(origin::note(&file("path"), v("made").as_object())),
         "origin.of_folder" => Ok(origin::of_folder(&file("d")).map_or(Value::Null, Value::from)),
@@ -176,8 +172,5 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         "origin.locate" => origin::locate(&file("out"), &text(v("ref"))),
         _ => return None,
     };
-    Some(match said {
-        Err(e) if is_script(&e) => Ok(Value::Null),
-        said => said,
-    })
+    Some(said)
 }

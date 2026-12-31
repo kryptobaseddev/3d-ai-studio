@@ -1057,7 +1057,6 @@ def delete(out: str, id: str) -> None:
         shutil.rmtree(os.path.dirname(_at(out, id)))
 
 
-# Rust does all of this when it is there (rust/plate). null means a template with a script, which only Python can run.
-start, change = (rust.either(f, also=rust.me, python_too=True) for f in (start, change))
-every, read, shown, put, as_upload, picture, _sliced, delete = (rust.either(f) for f in (every, read, shown, put, as_upload, picture, _sliced, delete))
-_to_slice = rust.either(_to_slice, python_too=True)
+# Rust does all of this when it is there (rust/plate).
+start, change = (rust.mine(f) for f in (start, change))
+every, read, shown, put, as_upload, picture, _to_slice, _sliced, delete = (rust.either(f) for f in (every, read, shown, put, as_upload, picture, _to_slice, _sliced, delete))

@@ -15,7 +15,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     extrude/revolve/**twist_extrude**/**loft**/text/hull + booleans + transforms +
     **load_mesh** (import existing STL/3MF/GLB to modify). twist_extrude/loft cap with
     a centroid fan (`_centroid_cap`) so lobed profiles stay watertight.
-  - `sandbox.py` — runs authored scripts in an isolated subprocess (restricted
+  - `sandbox.py` — runs authored scripts in an isolated subprocess, which Rust starts (`rust/designs/src/script.rs`) (restricted
     builtins, rlimits, timeout). Mesh handed back as **PLY** (preserves topology).
   - `validate.py` — D1–D4 validator. Wall thickness uses `proximity.thickness(method="ray")` (NOT max_sphere — that's edge-polluted). Overhang excludes bed-contact faces.
   - `render.py` + `_blender_render.py` — multi-view renders for the **visual-critique

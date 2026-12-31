@@ -9,6 +9,7 @@ import functools
 import inspect
 import json
 import os
+import sys
 
 from . import journal, native
 
@@ -25,7 +26,7 @@ def places() -> dict:
     from .easy.settings import profiles_dir
     from .profiles import config_dir
     from .spools.store import db_path
-    return {"db": db_path(), "config": config_dir(), "data": HERE, "bambu": profiles_dir()}
+    return {"db": db_path(), "config": config_dir(), "data": HERE, "bambu": profiles_dir(), "python": sys.executable}
 
 
 def error(kind: str, *said) -> Exception:
@@ -46,9 +47,9 @@ def ask(name: str, given: dict):
     return json.loads(answer)
 
 
-def either(fn, area: str | None = None, also=None, python_too: bool = False):
+def either(fn, area: str | None = None, also=None):
     """The Rust function of the same name when it is there, else this one. area: what comes before its name, when that isn't the module.
-    also: gives more to send along. python_too: null from Rust means that only Python can do this one, and ``fn`` runs after all."""
+    also: gives more to send along."""
     name, takes = f"{area or fn.__module__.rpartition('.')[2]}.{fn.__name__}", inspect.signature(fn)
     in_tuple = str(takes.return_annotation).startswith("tuple")           # JSON has only lists
 
@@ -59,8 +60,6 @@ def either(fn, area: str | None = None, also=None, python_too: bool = False):
         given = takes.bind(*a, **k)
         given.apply_defaults()
         said = ask(name, {**given.arguments, **(also() if also else {})})
-        if said is None and python_too:
-            return fn(*a, **k)
         return tuple(said) if in_tuple and said is not None else said
     run.python = fn
     return run

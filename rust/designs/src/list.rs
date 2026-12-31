@@ -32,8 +32,8 @@ pub enum Kind {
     /// a tool in rust/tools
     Built,
     Recipe(Value),
-    /// a script from the chat, which only Python can run
-    Script,
+    /// a script from the chat
+    Script(String),
     /// a built-in tool with choices already made, and the files kept for it
     Saved(Arc<Tool>, Vec<(String, PathBuf)>),
 }
@@ -393,7 +393,7 @@ pub fn of(ctx: &Ctx, d: &Obj, folder: &std::path::Path) -> Res<Tool> {
         free: false,
         params: vec![],
         print_with: Obj::new(),
-        kind: Kind::Script,
+        kind: Kind::Script(or_text(at(d, "script"))),
     };
     if d.contains_key("recipe") || d.contains_key("script") {
         let all = at(d, "params").as_array().into_iter().flatten();

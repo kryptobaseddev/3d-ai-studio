@@ -6,7 +6,7 @@ use crate::{
     build::{Built, Said, run},
     json_of,
     list::{self, Kind, Tool, files_of, kind_of, name_of},
-    picture, script, spaced,
+    picture, spaced,
 };
 use serde_json::{Value, json};
 use std::{
@@ -228,10 +228,7 @@ pub fn check(ctx: &Ctx, d: &Value, at_: &Path, own: bool) -> Res<(Obj, Option<Bu
     {
         return no("a template needs either a recipe or a base");
     }
-    if d.contains_key("script") {
-        return Err(script());
-    }
-    if let Some(recipe) = d.get("recipe") {
+    if let Some((key, made)) = ["recipe", "script"].iter().find_map(|k| Some((*k, d.get(*k)?))) {
         let none = json!([]);
         let all = d.get("params").unwrap_or(&none);
         let Some(list) = all.as_array().filter(|a| a.len() <= 40) else {
@@ -242,7 +239,7 @@ pub fn check(ctx: &Ctx, d: &Value, at_: &Path, own: bool) -> Res<(Obj, Option<Bu
             return no("two settings have the same name");
         }
         c.insert("params".into(), all.clone());
-        c.insert("recipe".into(), recipe.clone());
+        c.insert(key.into(), made.clone());
     } else {
         based(ctx, d, at_, &mut c)?;
     }
@@ -418,9 +415,6 @@ pub fn save(ctx: &Ctx, me: &Me, a: &Obj) -> Res {
         }
         change = item(ctx, me, &id)?.map(|d| text(&d["id"]));
     }
-    if !v("script").is_null() && v("recipe").is_null() {
-        return Err(script());
-    }
     let mut d = Obj::new();
     d.insert("format".into(), FORMAT.into());
     for k in ["name", "blurb", "keywords", "source"] {
@@ -431,13 +425,14 @@ pub fn save(ctx: &Ctx, me: &Me, a: &Obj) -> Res {
         .or_else(|| v("base").as_str().filter(|b| !b.is_empty()).map(String::from));
     d.extend(credit(ctx, me, from.as_deref())?);
     let draft = Draft::new()?;
-    if v("recipe").is_null() {
-        based_on(ctx, me, a, &draft, &mut d)?;
-    } else {
+    let made = ["recipe", "script"].into_iter().find(|k| !v(k).is_null());
+    if let Some(key) = made {
         let params = Some(v("params")).filter(|p| truthy(p)).cloned();
         d.insert("params".into(), params.unwrap_or_else(|| json!([])));
-        d.insert("recipe".into(), v("recipe").clone());
+        d.insert(key.into(), v(key).clone());
         d.insert("group".into(), v("group").clone());
+    } else {
+        based_on(ctx, me, a, &draft, &mut d)?;
     }
     let (d, made) = check(ctx, &d.into(), &draft.0, true)?;
     let id = settle(ctx, me, &draft.0, d, made.as_ref(), change.as_deref(), false)?;
@@ -458,8 +453,7 @@ fn based_on(ctx: &Ctx, me: &Me, a: &Obj, draft: &Draft, d: &mut Obj) -> Res<()> 
     let ask = v("ask").as_array();
     match &t.clone().kind {
         Kind::Built => {}
-        Kind::Script => return Err(script()),
-        Kind::Recipe(recipe) => {
+        Kind::Recipe(_) | Kind::Script(_) => {
             let (at_, _) = folder(ctx, me, &t.id)?.ok_or_else(|| broken("that template is gone"))?;
             let first = json_of(&at_.join("template.json"))?;
             let mut params = at(&first, "params").clone();
@@ -477,7 +471,11 @@ fn based_on(ctx: &Ctx, me: &Me, a: &Obj, draft: &Draft, d: &mut Obj) -> Res<()> 
                     p.insert("advanced".into(), (!ask.iter().any(|x| *x == k)).into());
                 }
             }
-            d.insert("recipe".into(), recipe.clone());
+            for k in ["recipe", "script"] {
+                if let Some(made) = first.get(k) {
+                    d.insert(k.into(), made.clone());
+                }
+            }
             d.insert("params".into(), params);
             return Ok(());
         }

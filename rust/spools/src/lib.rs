@@ -28,6 +28,8 @@ pub struct Ctx {
     pub data: PathBuf,
     /// Bambu Studio's own profiles, where it is installed
     pub bambu: Option<PathBuf>,
+    /// what runs a script from the chat
+    pub python: Option<PathBuf>,
 }
 
 impl Ctx {
@@ -39,6 +41,7 @@ impl Ctx {
             config: path("config")?,
             data: path("data")?,
             bambu: path("bambu"),
+            python: path("python"),
         })
     }
 }

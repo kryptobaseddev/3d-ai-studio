@@ -338,7 +338,6 @@ pub fn to_slice(desk: &Desk, id: &str, changes: &Value) -> Res {
     {
         changes = match designed_for(desk, from, &changes) {
             Ok(c) => c,
-            Err(e) if studio3d_designs::is_script(&e) => return Err(e),
             Err(_) => changes, // what it was started from is gone
         };
     }

@@ -567,6 +567,7 @@ mod tests {
             config: config.clone(),
             data: config.clone(),
             bambu: None,
+            python: None,
         };
         let put = "insert into main.items (id, kind, owner, maker, name, made, changed, visibility) values (?, 'model', ?, ?, 'x', 1, 1, ?)";
         for (id, who, seen) in [("a", "ann", "private"), ("b", "ben", "private"), ("c", "ben", "shared")] {
