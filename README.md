@@ -6,7 +6,7 @@
 </h1>
 
 Say it, see it, print it. Bambuly runs your Bambu Lab printers, print jobs, filament and 3D models from one app, on your own computer or NAS,
-and on your phone.
+and on your phone. [Website](https://kryptobaseddev.github.io/bambuly/), [what's new](https://kryptobaseddev.github.io/bambuly/changes.html)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/chat.webp">

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>What's new in [[NAME]]</title>
+<meta name="description" content="Every version of [[NAME]] and what it brought, newest first.">
+<meta property="og:title" content="What's new in [[NAME]]">
+<meta property="og:description" content="Every version and what it brought, newest first.">
+<meta property="og:url" content="[[URL]]changes.html">
+[[head]]
+</head>
+<body>
+[[top]]
+<main id="main" class="changes">
+  <h1>What's new</h1>
+  <fieldset class="filter" hidden><legend>Show</legend>
+    <label><input type="radio" name="kind" value="" checked><span>All</span></label>
+    <label><input type="radio" name="kind" value="new"><span>New</span></label>
+    <label><input type="radio" name="kind" value="better"><span>Better</span></label>
+    <label><input type="radio" name="kind" value="fixed"><span>Fixed</span></label>
+  </fieldset>
+  [[CHANGES]]
+</main>
+[[foot]]
+</body>
+</html>

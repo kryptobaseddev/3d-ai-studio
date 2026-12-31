@@ -20,6 +20,7 @@ from datetime import datetime
 from ...easy import printer
 from ...maker import engines, meshy
 from .. import work
+from ..changelog import releases
 from ..server import ROOT
 from ..web import Feature, Request, Tool
 
@@ -94,17 +95,6 @@ def is_newer(new: dict, old: dict) -> bool:
 
 RAW = "https://raw.githubusercontent.com"
 MOST_NOTES = 256 << 10
-
-
-def releases(text: str) -> list[dict]:
-    """CHANGELOG.md as data. Lines written any other way are left out: a newer version's file comes from the internet."""
-    found: list[dict] = []
-    for line in text.splitlines():
-        if m := re.fullmatch(r"## (\d{4}-\d\d-\d\d) (\d\d:\d\d) (.+)", line):
-            found.append({"at": f"{m[1]}T{m[2]}:00Z", "title": m[3].strip(), "items": []})
-        elif found and (m := re.fullmatch(r"- (New|Better|Fixed): (?:\*\*(.+?)\*\* ?)?(.*)", line)):
-            found[-1]["items"].append({"kind": m[1].lower(), "name": m[2], "text": m[3].strip()})
-    return [r for r in found if _time(r["at"]) and r["items"]]
 
 
 def _ours() -> list[dict]:

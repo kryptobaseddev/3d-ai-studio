@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 00:10 A website
+- New: **A website.** kryptobaseddev.github.io/bambuly shows what Bambuly can do, how to install it, and what is new.
+
 ## 2026-12-30 23:40 See what changed, in plain words
 - New: **What's new.** Every version of Bambuly and what it brought, newest first. When an update is waiting, you can read what it brings before you install it.
 
