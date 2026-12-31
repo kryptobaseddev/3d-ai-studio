@@ -121,7 +121,7 @@ IP, HOST, MAC, MAIL, KEY, SERIAL, CODE, HOME = ("an IP address", "a network name
 HITS = [("ping 192.168.47.9 fails", IP), ("at http://10.0.0.7:8765/x", IP), ("fe80::1ff:fe23:4567:890a", IP), ("Version 2.4.0.70 at 192.168.47.9", IP), ("my address is 84.22.1.3", IP),
         ("a4:cf:12:9e:07:5b", MAC), ("A4-CF-12-9E-07-5B", MAC),
         ("see workshop.local", HOST), ("http://workshop:8765/plate", HOST), ("open http://workshop.", HOST), ("I open fritz.box", HOST), ("SSID: BlueHouse", HOST), ("Wi-Fi name is BlueHouse", HOST),
-        ("the wifi called BlueHouse", HOST), ("ssid BlueHouse", HOST), ("write to someone@example.org", MAIL),
+        ("the wifi called BlueHouse", HOST), ("ssid BlueHouse", HOST), ("SSID List7", HOST), ("SSID Box-Nine", HOST), ("password sha256x9", KEY), ("write to someone@example.org", MAIL),
         ("msy_Qk39vLx02", KEY), ("sk-ant-api03-Zz81", KEY), ("password: horse1", KEY), ("password is horse", KEY), ("Password is x", KEY), ("pw=x", KEY), ("ghp_abcd1234efgh", KEY),
         ("Bearer abcdefghijk", KEY), ("sk_live_abc123", KEY), ("hf_abcdEFGH", KEY), ("rtsps://someone:horse1@printer/live", KEY), ("agent_" + "aB3" * 14, KEY), ("the text aB3dE6gH9jK2mN5pQ8sT1vW4 there", KEY),
         ("it says 01P00A3B1700999 there", SERIAL), ("309123456789012", SERIAL),
@@ -133,7 +133,7 @@ MISSES = ["Firmware 01.04.00.00 on my A1", "Version 2026.12.82, 12:34:56 on 2026
           "error code 03008000", "Code 0300-8000 and HMS 0300_8000_0001_0002", "the code 0300 8000 0001 0002", "HMS code 0500800000010002", "error 07008012 on my key print",
           "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "code from 20261230", "20261230", "20261230041200", "20261230T0412Z", "the access code failed on 20261230", "at 1767153600000",
           "The access code is wrong", "The password is not accepted", "The Wi-Fi is off", "SSID is hidden", "the ssid field is empty", "SSID Bambuly shows", "password reset doesn't work", "password for my A1", "access code dialog", "the access code of my H3C",
-          "password Version 2026.12.82", "volume1/x of the box", "http://localhost:8765", "https://github.com/x", "/home/node/app", "example.com/home/x", "part.lan(3)"]
+          "SSID List is empty", "SSID WPA2 network", "ssid 2.4GHz only", "password sha256 hash", "access code error0300", "password Version 2026.12.82", "volume1/x of the box", "http://localhost:8765", "https://github.com/x", "/home/node/app", "example.com/home/x", "part.lan(3)"]
 
 
 @pytest.mark.parametrize("admin", (True, False))

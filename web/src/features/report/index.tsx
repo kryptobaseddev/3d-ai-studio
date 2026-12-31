@@ -1,14 +1,14 @@
 import { ArrowLeft, ArrowSquareOut, Copy, DownloadSimple, Trash } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { api, brand, call, load } from "../../lib/api";
 import { saveDraft, useDraft } from "../../lib/draft";
 import { useAction } from "../../lib/hooks";
 import { ago, browser } from "../../lib/text";
 import { Button, Choices, ErrorNote, Field, Page, Skeleton, Switch } from "../../ui";
-import { asText, begin, boxes, FACTS, fill, FORMS, LABEL, link, type Draft, type Kind, type Values } from "./link";
+import { asText, begin, boxes, FACTS, fill, FORMS, LABEL, link, long, type Draft, type Kind, type Values } from "./link";
 import "./report.css";
 
 const Details = z.object({ version: z.string(), where: z.string(), printer: z.string(), details: z.string() });
@@ -59,16 +59,16 @@ function FromAgent({ id }: { id: string }) {
     <div><Link to="/report" className="btn">Write one yourself</Link></div></>}</Page>;
 }
 
-function Waiting() {
+function Waiting({ gone }: { gone: () => void }) {
   const { data } = useQuery(prepared);
-  return data?.waiting.length ? <section className="card report"><h2>Prepared by your agents</h2><ul className="report-list">{data.waiting.map((r) => <Line key={r.id} r={r} />)}</ul></section> : null;
+  return data?.waiting.length ? <section className="card report"><h2>Prepared by your agents</h2><ul className="report-list">{data.waiting.map((r) => <Line key={r.id} r={r} gone={gone} />)}</ul></section> : null;
 }
-function Line({ r }: { r: Row }) {
+function Line({ r, gone }: { r: Row; gone: () => void }) {
   const qc = useQueryClient();
   const [sure, setSure] = useState(false);
-  const drop = useAction(async () => { await api("/api/report/delete", { id: r.id }); saveDraft(`report-${r.id}`, ""); await qc.invalidateQueries(prepared); });
+  const drop = useAction(async () => { await api("/api/report/delete", { id: r.id }); saveDraft(`report-${r.id}`, ""); await qc.invalidateQueries(prepared); gone(); });
   return <li>
-    <div><b>{r.v.title}</b><small className="soft">{r.kind === "idea" ? "Idea" : "Problem"}, {r.agent}, {ago(r.at)}</small></div>
+    <div><b>{r.v.title}</b><small className="soft">{r.kind === "idea" ? "Idea" : "Problem"}, "{r.agent}", {ago(r.at)}</small></div>
     <div className="row">{sure ? <><Button kind="danger" busy={drop.busy} onClick={() => void drop.run()}>Delete it</Button><Button kind="quiet" onClick={() => setSure(false)}>Keep it</Button></>
       : <><Link to="/report" search={{ prepared: r.id }} className="btn" aria-label={`Open ${r.v.title}`}>Open</Link><Button kind="quiet" icon={<Trash size={20} aria-hidden />} aria-label={`Delete ${r.v.title}`} onClick={() => setSure(true)} /></>}</div>
     <ErrorNote>{drop.error}</ErrorNote>
@@ -77,7 +77,7 @@ function Line({ r }: { r: Row }) {
 
 /** Nothing here reaches GitHub, or anyone, before the button on the last step is pressed. */
 function Write({ from }: { from?: Row }) {
-  const key = from ? `report-${from.id}` : "report", by = from && `Prepared by ${from.agent}`;
+  const key = from ? `report-${from.id}` : "report", by = from && `Prepared by your agent "${from.agent}"`;
   const qc = useQueryClient(), go = useNavigate();
   const [d, set] = useDraft<Draft>(key, from ? begin(from) : NEW);
   // GitHub was opened, so it need not wait any longer. If this fails it stays in the list, where they can delete it
@@ -105,26 +105,46 @@ function Write({ from }: { from?: Row }) {
     drop={() => set((o) => ({ ...o, add: false, got: false, v: Object.fromEntries(Object.entries(o.v).filter(([n]) => !FACTS.includes(n))) }))} done={(s) => { setSent(s); if (!s.blocked) clear(); }} />;
   return (
     <Page title={d.kind === "problem" ? "Report a problem" : "Share an idea"} headRef={head} intro={by} action={from && <Link to="/report" className="btn quiet"><ArrowLeft size={20} aria-hidden /><span>Back</span></Link>}>
-      {!from && <Waiting />}
-      <form className="card report" onSubmit={(e) => { e.preventDefault(); void next(); }}>
+      {!from && <Waiting gone={toHead} />}
+      <form className={from ? "card report tall" : "card report"} onSubmit={(e) => { e.preventDefault(); void next(); }}>
         <Choices label="What is it?" value={d.kind} options={[{ value: "problem", label: "Problem" }, { value: "idea", label: "Idea" }]}
           onChange={(kind) => set((o) => { const { title: _, ...v } = o.v; return { ...o, kind, v }; })} />
-        {FORMS[d.kind].long.filter((n) => n !== "details").map((n) => <Box key={n} name={n} kind={d.kind} value={d.v[n] ?? ""} put={put} />)}
+        {FORMS[d.kind].long.filter((n) => n !== "details").map((n) => <Box key={n} name={n} kind={d.kind} value={d.v[n] ?? ""} put={put} tall={!!from} />)}
         {d.kind === "problem" && <fieldset className="bare" disabled={getting}><Switch label={`Add details from ${brand.name}`} checked={d.add} onChange={(add) => set((o) => ({ ...o, add }))} /></fieldset>}
+        {from && long(d.kind, d.v) && <Long />}
         <div><Button kind="main" type="submit" disabled={getting}>{getting ? "Getting it ready" : "See what will be public"}</Button></div>
       </form>
     </Page>
   );
 }
 
-function Box({ name, kind, value, put }: { name: string; kind: Kind; value: string; put: (n: string, v: string) => void }) {
+const Long = () => <p><b>This is a long text. Read it to the end.</b></p>;
+
+/** tall: as high as its text, so nothing can be out of sight further down in it. The style does that, and this where a browser doesn't know field-sizing. */
+function useTall(tall: boolean | undefined, value: string) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fit = () => { const e = ref.current; if (!e || !tall) return; e.style.height = "auto"; if (e.scrollHeight > e.clientHeight) e.style.height = `${e.scrollHeight + e.offsetHeight - e.clientHeight}px`; };
+  useLayoutEffect(fit, [tall, value]);
+  useEffect(() => {
+    if (!tall) return;
+    let was = 0;
+    const o = new ResizeObserver(([e]) => { const w = e!.contentRect.width; if (w !== was) { was = w; fit(); } });
+    o.observe(ref.current!);
+    void document.fonts.ready.then(fit);
+    return () => o.disconnect();
+  }, [tall]);
+  return ref;
+}
+
+function Box({ name, kind, value, put, tall }: { name: string; kind: Kind; value: string; put: (n: string, v: string) => void; tall?: boolean }) {
+  const ref = useTall(tall, value);
   const must = name === "title" || FORMS[kind].must.includes(name);
   // spaces alone are no answer: they go when the box is left, and then the browser asks for one
   const p = { value, required: must, placeholder: must || FACTS.includes(name) ? undefined : "Optional", onBlur: () => value !== value.trim() && put(name, value.trim()) };
   return <div className="stack"><Field label={LABEL[name]!}>{(id) => SHORT.has(name)
     // one line on GitHub, but here it must all be in sight, so it wraps
-    ? <textarea id={id} rows={2} maxLength={200} {...p} onChange={(e) => put(name, e.target.value.replace(/\s*\n\s*/g, " "))} />
-    : <textarea id={id} rows={name === "details" ? 6 : 3} maxLength={MOST_LONG} {...p} onChange={(e) => put(name, e.target.value)} />}</Field>{value.length >= MOST_LONG && <p role="status">This box is full.</p>}</div>;
+    ? <textarea ref={ref} id={id} rows={2} maxLength={200} {...p} onChange={(e) => put(name, e.target.value.replace(/\s*\n\s*/g, " "))} />
+    : <textarea ref={ref} id={id} rows={name === "details" ? 6 : 3} maxLength={MOST_LONG} {...p} onChange={(e) => put(name, e.target.value)} />}</Field>{value.length >= MOST_LONG && <p role="status">This box is full.</p>}</div>;
 }
 
 /** Asks our own server if this seems to hold something private. It keeps nothing. No answer (null) is a reason to warn too. */
@@ -170,18 +190,19 @@ function Look({ d, by, put, checked, getting, retry, back, drop, done }: LookPro
   };
   return (
     <Page title="This will be public" headRef={head} intro={by} action={<Button kind="quiet" icon={<ArrowLeft size={20} aria-hidden />} onClick={back}>Back</Button>}>
-      <form className="card report" onSubmit={(e) => void open(e)}>
-        <Box name="title" kind={d.kind} value={v.title!} put={put} />
-        {FORMS[d.kind].long.filter((n) => n !== "details").map((n) => <Box key={n} name={n} kind={d.kind} value={v[n]!} put={put} />)}
+      <form className="card report tall" onSubmit={(e) => void open(e)}>
+        <Box name="title" kind={d.kind} value={v.title!} put={put} tall />
+        {FORMS[d.kind].long.filter((n) => n !== "details").map((n) => <Box key={n} name={n} kind={d.kind} value={v[n]!} put={put} tall />)}
         {d.kind === "problem" && d.add && <>
           <div className="report-facts"><h2>Details from {brand.name}</h2><Button disabled={getting} onClick={() => { drop(); setSaid("The details are removed."); status.current?.focus(); }}>Remove details</Button></div>
           {!d.got && <><ErrorNote>The details could not be loaded. You can send the report without them.</ErrorNote><div><Button disabled={getting} onClick={retry}>Try again</Button></div></>}
-          {FACTS.map((n) => <Box key={n} name={n} kind={d.kind} value={v[n]!} put={put} />)}
+          {FACTS.map((n) => <Box key={n} name={n} kind={d.kind} value={v[n]!} put={put} tall />)}
         </>}
         {rest && <div className="stack"><p>This is too long for one link. The end is copied when you press the button. On GitHub, paste it at the end of "{LABEL[FORMS[d.kind].last]}".</p>
           <details><summary>What you will paste</summary><pre tabIndex={0}>{rest}</pre></details></div>}
         {warning && <div className="report-warn" role="alert"><p><b>{warning.found ? "This may hold something private" : "This could not be checked for private things"}</b></p>
           {warning.found ? <ul>{warning.found.map((f) => <li key={f.box + f.looks}>{LABEL[f.box]!.replace("?", "")}: {f.looks}</li>)}</ul> : <p>Read it through once more before you go on.</p>}</div>}
+        {by && long(d.kind, v) && <Long />}
         <div className="report-go">
           <Button kind="main" type="submit" disabled={checking || getting} icon={<ArrowSquareOut size={20} aria-hidden />}>{checking ? "Checking" : warning ? "Open on GitHub anyway" : "Open on GitHub"}</Button>
           <p><b>Everyone can read it, under your GitHub name.</b></p>

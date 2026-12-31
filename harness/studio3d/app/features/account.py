@@ -27,6 +27,8 @@ def _new_agent(req: Request) -> dict:
 
 def _allow_agent(req: Request) -> dict:
     d = req.json()
+    if d["what"] == "reports" and d.get("on") is True:
+        req.app.need("agents")
     auth.allow(d["id"], d["what"], d.get("on") is True, req.app.home)
     return {"agents": auth.agents(req.app.home)}
 

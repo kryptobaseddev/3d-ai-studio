@@ -420,16 +420,22 @@ GitHub's own form, in the person's account, with the boxes filled in. Screen: `w
   The lists in `lib/kept.ts` go in the same moment (`_app.tsx`). Anything else a page keeps on the device for a person belongs in `forgetDrafts`.
 
 **An agent prepares, a person sends.** With "Prepare reports for me" on for that agent, `report_prepare` leaves a report on its person's `/report`. Without it the tool
-refuses and says who can allow it, because a report is a step towards something public. Server: `app/prepared.py`. Tests: `tests/test_prepared.py`.
+refuses and says who can allow it, because a report is a step towards something public. Whoever has the right `agents` may turn it on (`OF` in `people.py`); without that right the agent
+itself gets no answer any more, and nobody can turn it on. What waits already stays the person's. Server: `app/prepared.py`. Tests: `tests/test_prepared.py`.
 
 - There is no tool to list, change, delete or send one, and never a GitHub token. `/report?prepared=ID` opens the same page with the same preview, last look and button.
   It has a draft of its own, so it can't touch what the person was writing.
-- **The text is untrusted.** `begin()` in `link.ts` takes only the form's own boxes from it, never an address, a label or a detail. `clean()` takes out characters nobody can see and those that turn text
-  around, and puts a space after the `<` of a tag or comment, so GitHub shows it instead of hiding it. It is shown in text boxes only: raw Markdown, exactly as it goes out.
+- **The text is untrusted.** `begin()` in `link.ts` takes only the form's own boxes from it, never an address, a label or a detail. `clean()` in `prepared.py` takes out characters nobody can see and those that turn text
+  around, and puts a space into what GitHub would hide, load, link under other words, or tell someone about (`_MARKUP`): tags, comments, character codes, links and pictures, footnotes, `@names`, `#12`,
+  addresses of issues, formulas. Code blocks lose their fence and tables their head line, as both can hide words. Three or more lines without a letter or number become one empty line.
+  A plain web address stays, and GitHub links it as it stands. What the person types is never changed.
+- **Everything public is in sight.** On the last page of every report, and on both pages of a prepared one, each box is as high as its text (`.tall`), so nothing waits further down inside one.
+  A prepared text of over 1,500 characters or 40 lines says so above the button.
 - The page says which agent prepared it. The public text says only "An agent helped to write this.", which the person may take out.
 - The app's details are loaded when the person goes on, with the person's rights. The agent only says whether they are wanted.
 - The agent hears which box looks private, but not from a comparison with the saved printers, also when its person is an admin: it could find out a code by asking.
 - Five wait for each person at most, and an agent can prepare ten in 24 hours. The same text twice is one. They are in `_reports.json` in the person's own folder, so they go with the account.
+  A damaged file becomes `_reports.broken.json` for 30 days and a new one begins.
   One leaves when it is opened on GitHub or deleted. After 30 days it is no longer shown, and is taken out of the file the next time that is read.
 
 ## Tests

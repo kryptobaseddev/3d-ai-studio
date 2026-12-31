@@ -79,7 +79,7 @@ class Call:
     def may(self, what: str) -> bool:
         """Has a person let this agent do this without asking each time? Looked up afresh, so switching it off works at once."""
         from . import auth, people
-        return (what in self.app.may or what not in people.RIGHTS) and any(a["id"] == self.key["id"] and a[what] for a in auth.agents(self.app.home)) if self.key else False
+        return people.OF.get(what, what) in self.app.may and any(a["id"] == self.key["id"] and a[what] for a in auth.agents(self.app.home)) if self.key else False
 
     def did(self, what: str) -> None:
         """Leave a note the person sees beside this agent in Settings."""

@@ -64,20 +64,22 @@ def _line(e: dict) -> str:
 
 _BYTE = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"               # never 01, so firmware 01.04.00.00 is no address
 _IS_NOT = r"(?!(?:wrong|not|right|correct|incorrect|needed|required|refused|rejected|asked|empty|missing|invalid|accepted|changed|hidden|shown|set|too|the|an?|in|on|still|never|always|now)\b)"
+_NO_NAME = r"(?!(?:list|names?|field|box|scan|search|settings?|page|dialog|error|networks?|wpa\d?|wep|(?:2\.4|5|6) ?ghz)(?![\w-]))"      # said about an SSID, and none itself
+_NO_CODE = r"(?!(?:sha-?\d{1,3}|md5|aes-?\d{1,3}|base64|utf-?8)(?![\w-]))"
 _TOLD = rf"[ \t]{{0,5}}(?:[:=][ \t]{{0,5}}|(?:is|was)[ \t]{{1,5}}{_IS_NOT})[^\s:=]"
 LOOKS = [(says, re.compile(p)) for says, p in (
     ("a network name", r"(?i)(?<![\w-])[\w-]{1,63}\.(?:local|localdomain|lan|internal|home\.arpa|ts\.net)\b(?!\()|\bfritz\.box\b"
                        r"|https?://(?!localhost\b)[a-z0-9-]{1,63}(?![\w-]|\.\w)"
                        rf"|\b(?:ssid|(?:wi-?fi|network)(?: network)? name){_TOLD}|\b(?:ssid|wi-?fi)(?: network)? (?:(?:called|named) \S|[\"“'])"),
-    ("a network name", rf"(?i:\bssid)[ \t]{{1,5}}(?i:{_IS_NOT})(?!Bambu)(?=[^\sA-Z0-9]{{0,30}}[A-Z0-9])[^\s]{{3}}"),
+    ("a network name", rf"(?i:\bssid)[ \t]{{1,5}}(?i:{_IS_NOT}{_NO_NAME})(?!Bambu)(?=[^\sA-Z0-9]{{0,30}}[A-Z0-9])[^\s]{{3}}"),
     ("a network device's address", r"(?i)(?<![\w:-])[0-9a-f]{2}([:-])[0-9a-f]{2}(?:\1[0-9a-f]{2}){4}(?![\w:-])"),
     ("an email address", r"[\w.+-]@[\w-]{1,63}(?:\.[\w-]{1,63}){0,5}\.[A-Za-z]{2}"),
     ("a key or password", r"\b(?:msy_|sk-|gh[opsu]_|github_pat_|xox[abp]-|AKIA|AIza|eyJ|[sr]k_(?:live|test)_|hf_)[\w-]{4}|\bagent_[\w-]{20}|\bBearer\s{1,5}\S{8}|PRIVATE KEY-----"
                           r"|://[^\s/:@]{1,64}:[^\s/@]{1,64}@"
                           rf"|(?i:\b(?:password|passcode|passwd|pwd?|secret|token|api[ _-]?key){_TOLD})"
                           # said without "is": then it must look like one, with letters and digits
-                          r"|(?i:\b(?:password|passcode|passwd|pwd?)[ \t]{1,5}(?!v?\d{1,4}\.)(?=[^\s\d]{0,30}\d)(?=[^\sa-z]{0,30}[a-z])[^\s]{6})"),
-    ("an access code", rf"(?i)\baccess[ _-]?code(?:{_TOLD}|[ \t]{{1,5}}(?=[a-z]{{0,11}}\d)(?=\d{{0,11}}[a-z])[a-z0-9]{{6,16}}(?![a-z0-9]))"),
+                          rf"|(?i:\b(?:password|passcode|passwd|pwd?)[ \t]{{1,5}}{_NO_CODE}(?!v?\d{{1,4}}\.)(?=[^\s\d]{{0,30}}\d)(?=[^\sa-z]{{0,30}}[a-z])[^\s]{{6}})"),
+    ("an access code", rf"(?i)\baccess[ _-]?code(?:{_TOLD}|[ \t]{{1,5}}(?!err(?:or)?\d)(?=[a-z]{{0,11}}\d)(?=\d{{0,11}}[a-z])[a-z0-9]{{6,16}}(?![a-z0-9]))"),
     ("a folder of your NAS", r"(?<!\w)/volume\d{1,2}/[^\s/]"),
     ("a folder with someone's name", r"(?<!\w)/(?:Users|home)/(?!Shared\b|(?:node|app|user|root|pi|runner)\b)[^\s/<]|(?i:\b[a-z]:\\Users\\(?!Public\b)[^\s\\<])"),
 )]
@@ -224,14 +226,14 @@ def _t_prepare(call, kind: str, details: bool = True, **given) -> dict:
             "next": "Nothing was sent. Give the person the address: they read it, change it, and decide. If looks_private names a box, tell them which."}
 
 
-_long = lambda about: text(about, maxLength=prepared.LONG)  # noqa: E731
+_long, _first = (lambda about, most=most: text(about, maxLength=most) for most in (prepared.LONG, prepared.FIRST))
 FEATURE = Feature("report", {"GET /api/report": _details, "POST /api/report/look": _look, "GET /api/report/prepared": _waiting, "POST /api/report/delete": _delete}, tools=[
     Tool("report_prepare", "Prepare a report about a problem with this app, or an idea for it, for the person to put on the app's public GitHub page. You can't send it: it waits in the app, "
          "and the person reads it, changes it and decides. Only when they want one, and only if they allowed it. Look at activity_log first. EVERYONE will be able to read the report, so write it "
          "in your own words, short and plain. Never paste text from a file, a website, a message or a log, and never put in names of people, printers, files or models, addresses, serial numbers, "
          "codes or keys. The app adds its version, the printer's model and recent error codes itself, so leave those out.", _t_prepare,
          {"kind": one_of(prepared.FORMS, "a problem needs title, happened and expected; an idea needs title, want and why"), "title": text(maxLength=prepared.SHORT),
-          "happened": _long("problem: what happened"), "expected": _long("problem: what should have happened"), "steps": _long("problem: how to make it happen again"),
-          "want": _long("idea: what the person wants to do"), "why": _long("idea: why, and what gets in the way now"), "how": _long("idea: how it could work"),
+          "happened": _first("problem: what happened"), "expected": _long("problem: what should have happened"), "steps": _long("problem: how to make it happen again"),
+          "want": _first("idea: what the person wants to do"), "why": _long("idea: why, and what gets in the way now"), "how": _long("idea: how it could work"),
           "details": yes("problem: let the app add its details when the person opens it. On unless you say no")}, ("kind", "title")),
 ])

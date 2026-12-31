@@ -26,6 +26,12 @@ export function begin({ kind, add, v }: Prepared): Draft {
   return { kind, add, look: false, got: false, v: { ...Object.fromEntries(["title", ...names].map((n) => [n, v[n] ?? ""])), [first]: `${v[first] ?? ""}\n\n${HELPED}` } };
 }
 
+/** Worth a word before they go on: someone may stop reading halfway. Lines count too, or a short text could still be a long page. */
+export function long(kind: Kind, v: Values) {
+  const all = ["title", ...FORMS[kind].long].filter((n) => n !== "details").map((n) => v[n] ?? "").join("\n");
+  return all.length > 1500 || all.split("\n").length > 40;
+}
+
 /** The boxes as they are now. The page, the last look, the address, the copy and the file all use this, so what isn't shown can't be sent. */
 export const boxes = ({ kind, add, v }: Pick<Draft, "kind" | "add" | "v">): Values =>
   Object.fromEntries(["title", ...FORMS[kind].long, ...FORMS[kind].short].map((n) => [n,
