@@ -39,6 +39,17 @@ EXAMPLE = ("DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMo
            "yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN")
 
 
+@pytest.fixture(params=["rust", "python"])
+def language(request, monkeypatch):
+    if request.param == "python":
+        monkeypatch.setenv("STUDIO3D_RUST", "0")
+    elif not rust.on():
+        pytest.skip("the Rust part is not built")
+
+
+both = pytest.mark.usefixtures("language")
+
+
 def says(state, job="tag", problems=()):
     return {"state": state, "job": job, "problems": [{"code": c, "level": lv, "help": "The nozzle is blocked."} for c, lv in problems]}
 
@@ -108,6 +119,7 @@ def test_the_limits_are_the_ones_people_can_choose():
         assert f"{name}: {list(limits)}" in said
 
 
+@both
 def test_a_restart_neither_loses_nor_repeats():
     notices.started("H3C", "tag", "main", "tag-1")
     now = time.time()
@@ -272,6 +284,7 @@ def kinds():
     return [n["kind"] for n in notices._read()["waiting"]]
 
 
+@both
 def test_the_starter_hears_about_the_print_and_everyone_about_the_printer():
     now = time.time()
     notices.started("H3C", "tag", "main", "tag-1")
@@ -281,6 +294,7 @@ def test_the_starter_hears_about_the_print_and_everyone_about_the_printer():
     assert [(n["kind"], n["home"], n["job"]) for n in notices.waiting()] == [("started", "main", "tag-1"), ("low", None, None)]
 
 
+@both
 def test_a_printer_that_goes_away_is_noticed_where_it_is_followed(monkeypatch):
     def gone(name):
         raise RuntimeError("no answer at 192.168.1.9")
@@ -299,6 +313,7 @@ def test_a_printer_that_goes_away_is_noticed_where_it_is_followed(monkeypatch):
     assert (n["kind"], n["title"], n["printer"]) == ("lost", "tag", "H3C") and "192.168" not in json.dumps(n)
 
 
+@both
 def test_our_own_count_only_for_a_spool_we_know():
     raw = h3c({0: tray(0, "PETG", "FFFFFFFF"), 1: tray(1, "PLA", "000000FF")})
     store.sync("H3C", raw)
@@ -309,17 +324,23 @@ def test_our_own_count_only_for_a_spool_we_know():
     assert a["left_g"] == 90 and "left_g" not in b
 
 
-def test_a_report_reaches_both_and_one_that_fails_stops_nothing(monkeypatch):
-    seen = []
-    monkeypatch.setattr(track, "observe", lambda *a: seen.append("counted"))
-    link = types.SimpleNamespace(raw={}, summary=lambda: {"state": "IDLE", "job": None, "filaments": [], "problems": []})
-    track.look("H3C", link)
-    assert "H3C" in notices._read()["more"] and "H3C" in notices._read()["printers"]
-    monkeypatch.setattr(notices, "more", lambda *a: 1 / 0)
-    track.look("H3C", link)
-    assert seen == ["counted", "counted"]
+@both
+def test_a_report_reaches_both_and_one_that_fails_stops_nothing():
+    def report(state, job):
+        return types.SimpleNamespace(raw={"gcode_state": state, "subtask_name": job, "mc_percent": 40},
+                                     summary=lambda: {"state": state, "job": job, "filaments": [], "problems": []})
+
+    def prints():
+        with store.db() as c:
+            return [(r["title"], r["state"]) for r in c.execute("SELECT * FROM prints ORDER BY id")]
+    track.look("H3C", report("RUNNING", "tag"))
+    assert "H3C" in notices._read()["more"] and "H3C" in notices._read()["printers"] and prints() == [("tag", "running")]
+    os.remove(notices._path()), os.mkdir(notices._path())                          # now nothing can be written there
+    track.look("H3C", report("FINISH", "tag")), track.look("H3C", report("RUNNING", "lid"))
+    assert prints() == [("tag", "done"), ("lid", "running")]
 
 
+@both
 def test_a_failed_backup_is_told_once_until_one_works(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO3D_DATA", str(tmp_path))
     b, how = backups.Backups(), iter(["no space", "no space", None, "no space", OSError("/private/path")])
@@ -337,6 +358,7 @@ def test_a_failed_backup_is_told_once_until_one_works(tmp_path, monkeypatch):
     assert told == [1, 1, 0, 1, 1] and set(kinds()) == {"backup"} and "path" not in json.dumps(notices.waiting())
 
 
+@both
 def test_an_update_is_told_once_for_the_version_that_runs(monkeypatch):
     mine, new = {"revision": "a", "at": "2026-01-01T00:00:00Z"}, iter("bbcc")
     monkeypatch.setattr(updates, "here", lambda: mine)
@@ -349,6 +371,7 @@ def test_an_update_is_told_once_for_the_version_that_runs(monkeypatch):
     assert kinds() == ["update", "update"]
 
 
+@both
 def test_a_print_that_is_made_ready_waits_a_moment_for_the_page(tmp_path):
     desk = types.SimpleNamespace(out=str(tmp_path), home="main", user="u", name="Ada", may={"prints"})
     assert work.do(desk, "abcdefgh", {}, lambda a, d: {"job": "tag-1", "name": "Name tag"})["job"] == "tag-1"
@@ -362,6 +385,12 @@ def test_a_print_that_is_made_ready_waits_a_moment_for_the_page(tmp_path):
     assert kinds() == []
 
 
+def request_print(folder, ticket="t"):
+    """A print someone asked for, as easy.printer keeps it."""
+    (folder / "ticket.json").write_text(json.dumps({"id": ticket, "approved": False, "made": time.time(), "printer": "H3C", "filament": None}))
+
+
+@both
 def test_a_question_counts_only_while_it_is_open(tmp_path, monkeypatch):
     monkeypatch.setattr(notices, "LOOKING", 0)
     monkeypatch.setattr(journal, "home", types.SimpleNamespace(get=lambda: "abcdefgh12"))
@@ -375,22 +404,23 @@ def test_a_question_counts_only_while_it_is_open(tmp_path, monkeypatch):
     assert notices.waiting() == [] == kinds()
 
 
+@both
 def test_a_print_an_agent_asks_for_waits_for_a_yes(tmp_path, monkeypatch):
     monkeypatch.setattr(notices, "LOOKING", 0)
     (tmp_path / "tag-1").mkdir()
     (tmp_path / "tag-1" / "plan.json").write_text('{"name": "Name tag", "source": "tag.stl"}')
-    open_ = {"ticket": "t1"}
+    request_print(tmp_path / "tag-1", "t1")
     monkeypatch.setattr(printing.printer, "request_start", lambda *a: {"ticket": "t1", "filament": None})
-    monkeypatch.setattr(printing.printer, "waiting", lambda d: open_)
     call = types.SimpleNamespace(app=types.SimpleNamespace(job_dir=lambda j: str(tmp_path / j)), may=lambda r: False, page=lambda p: p)
     printing._t_request(call, "tag-1", "H3C")
     assert [(n["kind"], n["title"], n["printer"], n["job"]) for n in notices.waiting()] == [("yes", "Name tag", "H3C", "tag-1")]
-    open_["ticket"] = "t2"
+    request_print(tmp_path / "tag-1", "t2")
     assert notices.waiting() == []
 
 
-def test_no_notice_is_worth_more_than_the_work(monkeypatch):
-    monkeypatch.setattr(keep, "write_json", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+@both
+def test_no_notice_is_worth_more_than_the_work():
+    os.makedirs(notices._path())
     notices.app("backup", "failed"), notices.ready("main", "x", "x-1"), notices.asks({"root": "", "ask": ""}), notices.seen("main", "job:x")
     notices.asks({"folder": "/gone", "ticket": "t"}, "H3C", "x-1")
 
@@ -400,6 +430,7 @@ def on_disk():
         return json.load(f)
 
 
+@both
 def test_an_older_version_never_sees_a_kind_it_does_not_know():
     """It refuses the whole list then, and sends nothing. It reads "waiting" and leaves out every other key when it writes."""
     put("lost", title="a", printer="H3C"), put("finished", title="b", printer="H3C"), put("ready", title="c", home="main", job="c-1", after=0)
@@ -413,6 +444,7 @@ def test_an_older_version_never_sees_a_kind_it_does_not_know():
     assert kinds() == ["finished"]
 
 
+@both
 def test_what_is_over_before_it_was_told_is_dropped():
     now = time.time()
     run = {"state": "RUNNING", "job": "tag"}
@@ -432,6 +464,7 @@ def test_what_is_over_before_it_was_told_is_dropped():
     assert kinds() == ["lost", "lost"]
 
 
+@both
 def test_minutes_out_of_reach_from_before_a_stop_do_not_count():
     now = time.time()
     notices.also("H3C", {"state": "RUNNING", "job": "tag"}, now - 9000)
@@ -452,6 +485,7 @@ def test_minutes_out_of_reach_from_before_a_stop_do_not_count():
     assert kinds() == ["lost"]
 
 
+@both
 def test_a_removed_printer_leaves_nothing_for_the_next_of_its_name():
     now = time.time()
     printing.printer.save_printer("H3C", "h3c", "127.0.0.1", "x", "x")
@@ -463,40 +497,42 @@ def test_a_removed_printer_leaves_nothing_for_the_next_of_its_name():
     assert "H3C" not in notices._read()["more"] and kinds() == []
 
 
-def test_a_question_that_can_not_be_read_holds_nothing_up(monkeypatch):
-    monkeypatch.setattr(notices, "LOOKING", 0)
-
-    def waiting(folder):
-        if folder == "/bad":
-            raise OSError("no such disk")
-        return {"ticket": "t"}
-    monkeypatch.setattr(printing.printer, "waiting", waiting)
-    for folder in ("/bad", "/good"):
-        put("yes", home="main", job="x", still={"folder": folder, "ticket": "t"}, after=0, title=folder)
+@both
+def test_a_question_that_can_not_be_read_holds_nothing_up(tmp_path):
+    root = tmp_path / "asks"
+    for name in ("bad", "good"):
+        with pytest.raises(asks.NeedsYes) as e:
+            asks.raise_or_use(str(root / name), "chat1", "Make it?", "x", "30 credits")
+        put("yes", home="main", chat="chat1", still={"root": str(root / name), "ask": e.value.ask["id"]}, after=0, title=name)
+    [kept] = [f for f in (root / "bad").rglob("*.json")]
+    whole = kept.read_text()
+    kept.write_text("{")
     put("finished", title="tag", printer="H3C")
-    assert [n["title"] for n in notices.waiting()] == ["/good", "tag"] and len(kinds()) == 3
-    monkeypatch.setattr(printing.printer, "waiting", lambda d: {"ticket": "t"})
-    assert len(notices.waiting()) == 3
+    told = [n["title"] for n in notices.waiting() if n["title"]]
+    assert told == ["good", "tag"] and kinds().count("yes") == 4
+    kept.write_text(whole)
+    assert [n["title"] for n in notices.waiting() if n["title"]] == ["bad", "good", "tag"]
 
 
-def test_a_problem_that_comes_and_goes_in_a_print_is_written_once(monkeypatch):
-    now, written, write = time.time(), [], keep.write_json
-    monkeypatch.setattr(keep, "write_json", lambda *a, **k: written.append(1) or write(*a, **k))
+@both
+def test_a_problem_that_comes_and_goes_in_a_print_is_written_once():
+    now, written = time.time(), []
     bad = [{"code": "A", "level": "serious", "help": "x"}]
     for i in range(20):
         notices.also("H3C", {"state": "RUNNING", "job": "tag", "problems": bad if i % 2 else []}, now + i * 10)
-    assert len(written) == 2                                 # the print, and the problem
+        written.append(os.stat(notices._path()).st_mtime_ns)
+    assert len(set(written)) == 2                            # the print, and the problem
 
 
-def test_a_chat_that_waits_for_a_yes_says_so(monkeypatch, tmp_path):
-    open_ = {"ticket": "t"}
-    monkeypatch.setattr(printing.printer, "waiting", lambda d: open_)
+@both
+def test_a_chat_that_waits_for_a_yes_says_so(tmp_path):
+    request_print(tmp_path)
     (tmp_path / "plan.json").write_text('{"name": "Name tag", "source": "tag.stl"}')
     notices.asks({"folder": str(tmp_path), "ticket": "t"}, "H3C", "tag-1", chat="c1")
     [n] = notices._read()["waiting"]
     notices.sent([n["id"]])                                  # sent or not
     assert notices.asking("c1") and not notices.asking("c2")
-    open_["ticket"] = "u"
+    request_print(tmp_path, "u")
     assert not notices.asking("c1")
 
 
@@ -532,7 +568,7 @@ def test_agents_can_change_nothing():
 # ---- who chose what
 
 def put(kind, **n):
-    notices._safely(lambda d: notices._add(d, {"kind": kind, **n}))
+    notices._put({"kind": kind, **n})
 
 
 def drained(service, n, most=20):

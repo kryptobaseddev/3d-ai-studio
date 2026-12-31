@@ -1,8 +1,8 @@
 """What people may want to hear about: prints, the printer and its filament, their own work, and the app. The web server decides who gets what
 and sends it to phones (web/src/server/notify.server.ts).
 
-`step` decides about the end of a print and `more` about everything else a printer says. Both are pure functions of JSON and have a Rust twin
-(rust/printers/src/notices.rs): change both. spools/track.py calls them for every report. What was known about each printer and what still has to be sent are in one file, so a
+`step` decides about the end of a print and `more` about everything else a printer says, both as pure functions of JSON. spools/track.py calls
+them for every report. All of this has a Rust twin, which is what runs: change both (rust/printers/src/notices.rs, and rust/follow/src/told.rs for what is kept). What was known about each printer and what still has to be sent are in one file, so a
 restart neither loses a notice nor sends one twice."""
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 
-from . import journal, keep
+from . import journal, keep, rust
 from .bambu.state import BUSY, STATES
 from .profiles import config_dir
 from .rust import either
@@ -232,6 +232,7 @@ def _write(d: dict) -> None:
     keep.write_json(_path(), {**d, "waiting": [n for n in left if n["kind"] in FIRST], "waiting_more": [n for n in left if n["kind"] not in FIRST]}, 0o600)
 
 
+@either
 def started(printer: str, title: str, home: str, job: str) -> None:
     """Someone is starting this print from the app, so its notices are theirs."""
     with _lock:
@@ -243,6 +244,8 @@ def started(printer: str, title: str, home: str, job: str) -> None:
 def look(printer: str, s: dict, now: float | None = None) -> str | None:
     """Returns what is new for the activity log. spools/track.py writes it down."""
     now = now or time.time()
+    if rust.on():
+        return rust.ask("notices.look", {"printer": printer, "s": s, "now": now})
     with _lock:
         d = _read()
         was = d["printers"].get(printer)
@@ -258,11 +261,15 @@ def look(printer: str, s: dict, now: float | None = None) -> str | None:
 
 def also(printer: str, s: dict | None, now: float | None = None) -> None:
     """Everything `look` doesn't tell. s: None while the printer can't be reached."""
-    now = now or time.time()
+    _also(printer, s, now or time.time(), AWAY)
+
+
+@either
+def _also(printer: str, s: dict | None, now: float, away: float) -> None:
     with _lock:
         d = _read()
         was = d["more"].get(printer)
-        known, told = more(was, s, now, AWAY)
+        known, told = more(was, s, now, away)
         if s is not None and s.get("state") in STATES:
             left = [n for n in d["waiting"] if n["kind"] != "lost" or n["printer"] != printer]
             if len(left) < len(d["waiting"]):                 # it is back before anyone was told
@@ -283,7 +290,7 @@ def begin() -> None:
         for k in d["more"].values():
             if k and not k["marks"].get("lost", {}).get("told"):
                 k["marks"].pop("lost", None)
-    _safely(go)
+    _safely("begin", go)
 
 
 def removed(printer: str) -> None:
@@ -292,7 +299,7 @@ def removed(printer: str) -> None:
         for k in ("printers", "more", "started"):
             d[k].pop(printer, None)
         d["waiting"] = [n for n in d["waiting"] if n["kind"] != "lost" or n["printer"] != printer]
-    _safely(go)
+    _safely("removed", go, printer=printer)
 
 
 OF_PRINT = ("finished", "stopped", "paused", "started", "layer", "percent", "minutes", "lost")
@@ -310,8 +317,12 @@ def _add(d: dict, n: dict) -> None:
 
 # ---- what doesn't come from a printer. None of these may stop what they are about
 
-def _safely(fn) -> None:
+def _safely(name: str, fn, **given) -> None:
+    """fn is the Python version of the Rust function `name`, which gets what is `given`."""
     try:
+        if rust.on():
+            rust.ask(f"notices.{name}", given)
+            return
         with _lock:
             d = _read()
             if fn(d) is not False:
@@ -331,26 +342,33 @@ def app(kind: str, what: str | None) -> None:
             _add(d, {"kind": kind})
         else:
             d["waiting"] = [n for n in d["waiting"] if n["kind"] != kind]
-    _safely(go)
+    _safely("app", go, kind=kind, what=what)
 
 
 def ready(home: str, title: str, job: str) -> None:
     """Something this person asked for is made. Not sent when they have it on screen."""
-    _safely(lambda d: _add(d, {"kind": "ready", "title": title[:200], "home": home, "job": job, "after": time.time() + LOOKING}))
+    _put({"kind": "ready", "title": title[:200], "home": home, "job": job, "after": time.time() + LOOKING})
+
+
+def _put(notice: dict) -> None:
+    _safely("put", lambda d: _add(d, notice), notice=notice)
 
 
 def asks(still: dict, printer: str | None = None, job: str | None = None, chat: str | None = None, ask: str | None = None, paid: bool = False) -> None:
     """Something waits for a person's yes. still: how to see that it still does, for _open."""
+    home = journal.home.get() or "main"
+
     def go(d):
         from .easy import about
         title = about.read(still["folder"])["name"][:200] if job else ""
-        _add(d, {"kind": "yes", "title": title, "printer": printer, "home": journal.home.get() or "main", "job": job, "chat": chat, "ask": ask, "paid": paid,
+        _add(d, {"kind": "yes", "title": title, "printer": printer, "home": home, "job": job, "chat": chat, "ask": ask, "paid": paid,
                  "still": still, "after": time.time() + LOOKING})
         if chat:
             d["asked"] = {c: q for c, q in d["asked"].items() if _open(q) is not False} | {chat: still}
-    _safely(go)
+    _safely("asks", go, still=still, printer=printer, home=home, job=job, chat=chat, ask=ask, paid=paid, looking=LOOKING)
 
 
+@either
 def asking(chat: str) -> bool:
     """Does this chat wait for a yes? Then that is what its person hears, and not also that it has answered."""
     with _lock:
@@ -383,7 +401,7 @@ def seen(home: str, what: str) -> None:
         if len(left) == len(d["waiting"]):
             return False
         d["waiting"] = left
-    _safely(go)
+    _safely("seen", go, home=home, what=what)
 
 
 def forget(home: str) -> None:
@@ -392,9 +410,10 @@ def forget(home: str) -> None:
         d["waiting"] = [n for n in d["waiting"] if n["home"] != home]
         d["asked"] = {c: q for c, q in d["asked"].items() if _open(q) is not False}
         d["started"] = {k: v for k, v in d["started"].items() if v.get("home") != home}
-    _safely(go)
+    _safely("forget", go, home=home)
 
 
+@either
 def waiting() -> list[dict]:
     """What has not been sent yet, oldest first."""
     now = time.time()
@@ -408,6 +427,7 @@ def waiting() -> list[dict]:
             if n.get("after", 0) <= now and not (n.get("still") and _open(n["still"]) is None)]
 
 
+@either
 def sent(ids: list[str]) -> None:
     with _lock:
         d = _read()

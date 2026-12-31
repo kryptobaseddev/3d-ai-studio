@@ -103,7 +103,7 @@ finished shape is under Models.
 | Bambuly's | in the code: `templates/shipped`, `tools/` | everyone; nobody can change it, only star, hide or save their own version |
 | A person's | `<config>/library/<id>/v<n>/`, listed in `library.db` | its owner, and everyone once the owner shares it |
 
-- `shelf/store.py` is the only module that opens `library.db`, tests included. `shelf/__init__.py` checks and draws what comes in,
+- `shelf/store.py` is the only module that opens `library.db`, tests included. Its Rust twin `rust/shelf` is what runs: change both (`tests/test_shelf_match.py`). `shelf/__init__.py` checks and draws what comes in,
   `shelf/carry.py` moved the templates from before there was a library, and `app/features/shelf.py` has the routes and tools.
 - An id is random and for good. Names may repeat and change, and nothing on disk is named by a person or a file. `owner` may pass to
   someone else, `maker` and the `creator` name never do, and `copy_of` says what a copy came from.
@@ -167,7 +167,7 @@ through `harness/native`: `@either` in `rust.py` marks each function that has a 
   random calls to both and compare every answer and the files they leave. The Python goes once Rust has held up in daily use.
 - After changing a table in `easy/settings.py`, `options.py` or `brands.py`, run `scripts/print_tables.py`; Rust reads what it writes.
 - Run `bin/build-native` after changing the Rust. The JSON files are read as they are, with nothing to build.
-- One program must not open `spools.db` from both Python and Rust: two copies of SQLite can undo each other's locks. So don't call
+- One program must not open `spools.db` or `library.db` from both Python and Rust: two copies of SQLite can undo each other's locks. Backups copy them with `store.copy` in Rust for the same reason. So don't call
   `store.db()` from outside `spools/`; add an `@either` function instead.
 - After adding a built-in design tool, run `scripts/print_tables.py` too: My Prints reads the list to mark a model Fixed or Custom.
 - The list goes to Python when a print was made with a template from the library, until the library moves.
@@ -352,7 +352,7 @@ A device is turned on in Settings, Notifications. What people hear about is chos
 
 The list is `web/src/lib/kinds.ts`. A new kind needs a line there, its words in `words` (`notify.server.ts`) and in `SAYS` (`Notifications.tsx`), and whoever notices it.
 
-- **Noticing** is in the engine: `spools/track.py` hands every report to `notices.look`, which tells the end of a print, and `notices.also`, which tells the rest.
+- **Noticing** is in the engine. `rust/follow` has a thread for each saved printer and is what runs; `spools/track.py` is its twin, starts it, and passes its lines on to the activity log. It hands every report to `notices.look`, which tells the end of a print, and `notices.also`, which tells the rest.
   `notices.step` and `notices.more` decide and are pure functions; their cases are in `tests/fakes/notices.json` and `notices-more.json`, for a Rust version too. What is known
   about each printer and what is still to be sent are in `notices.json` in the settings folder. Its list `waiting` has only the first three kinds, because an older
   version refuses a list with one it doesn't know and then sends nothing; the rest is in `waiting_more`. A print someone canceled is no news.

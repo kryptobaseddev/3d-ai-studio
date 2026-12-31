@@ -40,7 +40,7 @@ def clean():
     journal._lost, journal._writer = 0, None
     journal._gone.clear()
     journal._leaving.clear()
-    track._was.clear()
+    track.begin()
 
 
 @pytest.fixture(autouse=True)
@@ -251,17 +251,17 @@ def test_a_restart_neither_repeats_nor_misses_a_problem():
     name, stuck = saved(), [("0300-8000", "print error")]
     track.look(name, Link("PAUSE", stuck))
     for _ in range(3):
-        track._was.clear()                                        # as after a restart
+        track.begin()                                        # as after a restart
         track.look(name, Link("UNKNOWN"))                         # before its first real report
         track.look(name, Link("PAUSE", stuck))
     got = {e["code"]: e["count"] for e in every() if e["code"] in ("prints.paused", "printer.problem", "printer.cleared")}
     assert got == {"prints.paused": 1, "printer.problem": 1} and codes().count("prints.paused") == 1
-    track._was.clear()
+    track.begin()
     track.look(name, Link("RUNNING"))                             # it was cleared while the app was off
     assert codes().count("printer.cleared") == 1
     with open(os.path.join(journal.config_dir(), track.SEEN), "w") as f:
         f.write('{"Shelf": 3}')
-    track._was.clear()
+    track.begin()
     track.look(name, Link("RUNNING"))
     assert "notifications.missed" not in codes()
 
@@ -278,7 +278,7 @@ def test_every_print_has_one_start_and_an_end():
     say("PREPARE", "old name")
     assert say("PREPARE", "new name") == ["prints.started"]
     assert say("RUNNING", "the real name") == ["prints.started"]
-    track._was.clear()
+    track.begin()
     assert say("IDLE", None) == ["prints.started", "prints.ended"]
     assert say("IDLE", None) == say("IDLE", "x") == ["prints.started", "prints.ended"]
     say("RUNNING", "two")
