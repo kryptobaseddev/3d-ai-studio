@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace  # noqa: F401
 import numpy as np
 import trimesh
 
-from .. import origin
+from .. import keep, native, origin, rust
 from ..easy import pipeline, settings
 from ..spec import slugify
 from . import shapes as S
@@ -267,13 +267,40 @@ def build(tool_id: str, params: dict | None = None) -> tuple[Tool, dict, Build]:
     """Run a tool in memory. Used by make() and by tests."""
     t = made_with(tool_id, params)
     p = read_params(t, params)
-    b = t.fn(Settings(p))
+    b = run(t, p)
     if t.makes == "model":
         b.parts = [x for x in b.parts if not x.solid.is_empty()]
         if not b.parts:
             raise ValueError("those settings leave nothing to print; try a bigger size")
         lay_out(b.parts, together=b.laid)
     return t, p, b
+
+
+def run(t: Tool, p: dict) -> Build | dict:
+    """What a tool makes of settings that were read already."""
+    return _in_rust(t, p) or t.fn(Settings(p))
+
+
+def _in_rust(t: Tool, p: dict) -> Build | dict | None:
+    """The design or answer as rust/tools gives it, or None for a tool that isn't there yet."""
+    if t.makes == "answer":
+        if not (rust.on() and native.has("answer") and t.id in native.module().answer_ids()):
+            return None
+        said = native.ask("answer", t.id, json.dumps(p))
+        return None if said is None else {**json.loads(said[0]), **({"photo": said[1]} if said[1] else {})}
+    if not (rust.on() and native.has("tool") and t.id in native.module().tool_ids()):
+        return None
+    made = native.ask("tool", t.id, json.dumps(p), S.DATA, *([S.for_rust(p["model"])] if _changes(t) else []))
+    if made is None:
+        return None
+    parts, notes, warnings, laid, show = made
+    solids = lambda rows: [Part(name, S.solid_from(v, f) if len(f) else S.M(), ink, piece) for name, ink, piece, v, f in rows]
+    return Build(solids(parts), notes, warnings, show=solids(show) or None, laid=laid)
+
+
+def _changes(t: Tool) -> bool:
+    """Whether it starts from a model that is opened for it. Splitting colors reads the file itself, for its paint."""
+    return t.id != "split_colors" and any(q.type == "model" and q.name == "model" for q in t.params)
 
 
 def lay_out(parts: list, gap: float = 6.0, together: bool = False) -> None:
@@ -335,7 +362,8 @@ def make(tool_id: str, params: dict | None = None, out: str = "output/tools", na
             slug = slugify(name or t.id)
             folder = os.path.abspath(os.path.join(out, slug))
             os.makedirs(folder, exist_ok=True)
-            photo.save(os.path.join(folder, "photo.jpg"), quality=93)
+            path = os.path.join(folder, "photo.jpg")
+            keep.write(path, photo) if isinstance(photo, bytes) else photo.save(path, quality=93)
             res.update(name=slug, dir=folder, files={"photo": "photo.jpg"})
         return res
     from . import export

@@ -365,20 +365,21 @@ def test_split_pieces_add_up_and_fit(fx):
 
 
 def test_qr_sign_matches_the_code():
-    import segno
-    parts = T.build("qr_sign", {"link": "https://example.com/hello", "caption": "", "mount": "flat"})[2].parts
+    zxingcpp = pytest.importorskip("zxingcpp")
+    link = "https://example.com/hello"
+    parts = T.build("qr_sign", {"link": link, "caption": "", "mount": "flat"})[2].parts
     ink = next(x.solid for x in parts if x.color == "#111111" or "code" in x.name.lower())
     b = ink.bounding_box()
     flat = ink.slice((b[2] + b[5]) / 2)
-    best = 0
-    for e in "lmqh":
-        m = np.array([list(r) for r in segno.make("https://example.com/hello", error=e, micro=False, boost_error=False).matrix]) > 0
-        x0, y0, x1, y1 = flat.bounds()
-        s = (x1 - x0) / len(m)
-        got = np.array([[not (flat ^ S.rect(.05, .05).translate((x0 + (c + .5) * s, y1 - (r + .5) * s))).is_empty()
-                         for c in range(len(m))] for r in range(len(m))])
-        best = max(best, (got == m).mean())
-    assert best == 1
+    x0, y0, x1, y1 = flat.bounds()
+    n = 25                                                   # squares across, for a link this long
+    s = (x1 - x0) / n
+    dark = np.array([[not (flat ^ S.rect(.05, .05).translate((x0 + (c + .5) * s, y1 - (r + .5) * s))).is_empty() for c in range(n)] for r in range(n)])
+    picture = np.kron(np.pad(~dark, 4, constant_values=True), np.ones((6, 6))).astype(np.uint8) * 255
+    [code] = zxingcpp.read_barcodes(picture)
+    assert code.text == link
+    # none of the spare information was needed, so no square is wrong (Rust and segno may choose another mask or filler, so they are not compared)
+    assert code.extra["UEC"] == 1
 
 
 # ---- helpful with mistakes

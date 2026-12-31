@@ -5,11 +5,13 @@ import functools
 import math
 import os
 import re
-import warnings
+import unicodedata
 
 import manifold3d as m3
 import numpy as np
 import trimesh
+
+from .. import native
 
 M, C = m3.Manifold, m3.CrossSection
 SEG = 96
@@ -252,12 +254,13 @@ FONT_CHOICES = [
     ("space", "Space"), ("pixel", "Pixel"), ("army", "Army"), ("stencil", "Stencil"), ("western", "Western"), ("spooky", "Spooky"),
     ("gothic", "Gothic")]
 FONTS = {k for k, _ in FONT_CHOICES}
+DATA = os.path.join(os.path.dirname(__file__), "data")
 
 
 def font_file(kind: str) -> str:
     if kind not in FONTS:
         raise ValueError(f"unknown lettering {kind!r}")
-    return os.path.join(os.path.dirname(__file__), "data", "fonts", f"{kind}.ttf")
+    return os.path.join(DATA, "fonts", f"{kind}.ttf")
 
 
 @functools.lru_cache(maxsize=32)
@@ -266,14 +269,19 @@ def _font(kind: str):
     return fm.FontProperties(fname=font_file(kind))
 
 
+@functools.lru_cache(maxsize=32)
+def _letters(kind: str) -> frozenset:
+    from matplotlib import font_manager as fm
+    return frozenset(fm.get_font(font_file(kind)).get_charmap())
+
+
 def _line(s: str, font: str) -> C:
     from matplotlib.textpath import TextPath
-    with warnings.catch_warnings(record=True) as w:
-        warnings.simplefilter("always")
-        # "$" would switch matplotlib to maths layout
-        path = TextPath((0, 0), s.replace("$", r"\$"), size=100, prop=_font(font))
-    if any("missing from" in str(x.message) for x in w):
+    # matplotlib would draw a box from another font instead
+    if any(ord(c) not in _letters(font) for c in unicodedata.normalize("NFC", s)):
         raise ValueError(f"the {font} lettering has no shape for some characters in {s!r}; leave out emoji or try another style")
+    # "$" would switch matplotlib to maths layout
+    path = TextPath((0, 0), s.replace("$", r"\$"), size=100, prop=_font(font))
     path.should_simplify = False
     polys = [q[:-1] for q in path.to_polygons() if len(q) > 3]
     return C.non_zero(polys) if polys else C()
@@ -476,6 +484,18 @@ def load_model(path: str, most: int = 600_000) -> tuple[M, list[str]]:
     return remesh(mesh), notes + ["The model's surface was broken, so it was rebuilt. Very fine details may look softer."]
 
 
+@functools.lru_cache(maxsize=3)
+def _for_rust(path: str, stamp: float):
+    s, notes = load_model(path)
+    m = to_trimesh(s)
+    return native.module().Model(native.points(m.vertices), native.faces(m.faces), notes)
+
+
+def for_rust(path: str):
+    """A model opened for the tools in rust/tools that change one. Kept a while, because the editors ask again and again."""
+    return _for_rust(path, os.stat(path).st_mtime)
+
+
 def remesh(mesh: trimesh.Trimesh, cells: int = 170) -> M:
     pitch = float(max(mesh.extents)) / cells
     grid = mesh.voxelized(pitch).fill()
@@ -508,8 +528,9 @@ def depth_field(s: M, pitch: float) -> tuple[np.ndarray, np.ndarray]:
 
 def shrink(s: M, wall: float, pitch: float | None = None) -> M:
     """The space left inside a skin ``wall`` thick. Empty if there is no room."""
-    pitch = pitch or max(max(size(s)) / 150, 0.35)
+    # finer than the wall, or it comes out with holes
+    pitch = pitch or max(min(max(size(s)) / 150, wall / 1.5), 0.35, (math.prod(size(s)) / 12e6) ** (1 / 3))
     f, lo = depth_field(s, pitch)
     if f.max() <= wall + pitch / 2:
         return M()
-    return from_field(f, lo, pitch, wall)
+    return from_field(f, lo, pitch, wall + pitch * 1e-3)         # never exactly through a point of the grid

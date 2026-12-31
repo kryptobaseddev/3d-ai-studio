@@ -205,7 +205,8 @@ and a key never follows a redirect. `tests/test_maker_match.py` compares both ve
 
 **Shapes** (`rust/shape`) are measured, compared, mended, joined, rebuilt and drawn in Rust: the twin of `maker/measure.py` and of `make_solid`, `one_piece`,
 `join`, `rebuild` and `draw` in `maker/shape.py`. Reading and writing model files is still Python. Joining and cutting is done by Manifold, the same library and
-version as in Python, through the `manifold3d` crate. It is C++, so building needs cmake and fetches Manifold's source from GitHub. Only `kernel.rs` knows it.
+version as in Python, through the `manifold3d` crate. It is C++, so building needs cmake and fetches Manifold's source from GitHub (and oneTBB's, to use every core). Only
+`kernel.rs` and `rust/tools/src/kit.rs` know it.
 `manifold-rust` is a copy in pure Rust and gives the same volumes, but it is of Manifold 3.5: where two shapes share a side it leaves
 paper-thin scraps, and its `simplify` changed a volume. Try it again once it has caught up with 4.0. `tests/test_shape_match.py` compares both versions on random shapes (`SHAPE_SEEDS` for more).
 
