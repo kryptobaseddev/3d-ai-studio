@@ -33,7 +33,7 @@ It is read when an admin opens Settings or that page, and shown as plain text. W
 - Fixed: What went wrong, and no longer does.
 ```
 
-The time is UTC and only tells the entries apart, so never change it after the merge. People see the number and time of the merge that brought the entry. Don't write a number yourself.
+The time is UTC and only tells the entries apart, so never change it after the merge. People see the number and time of the merge that brought the entry, and the entries of one merge together. Don't write a number yourself.
 
 The website shows the same list. It is made by `docs/site/build.py` and put on GitHub Pages by `.github/workflows/site.yml` when something it shows changes in `main`.
 It needs the whole git history for the numbers. To look at it first: `python3 docs/site/build.py /tmp/site`, then `python3 -m http.server -d /tmp/site`. Tests: `tests/test_site.py`.
