@@ -3,10 +3,13 @@
 //! The web server's calls reach this through the Rust engine (`web`, `add`), the rest of the app through Python (`call`).
 //! The Python version in harness/studio3d/find is the reference the tests compare against.
 
+mod attach;
 mod inbox;
 mod licenses;
+mod link;
 mod sites;
 mod thingiverse;
+mod tidy;
 
 use serde_json::{Map, Value, json};
 use std::{
@@ -194,6 +197,24 @@ pub fn add(place: &Place, name: &str, part: Part) -> Res {
     }
 }
 
+/// Fetch the file at a web address. {upload, source}, or {choose: card} when a zip holds several models.
+fn grab(place: &Place, address: &str) -> Res {
+    let path = place.added.join(link::fetch(address, &place.added)?);
+    let Some(card) = inbox::describe(&path, "added").map_err(broken)? else {
+        fs::remove_file(&path).map_err(broken)?;
+        return no("There is no model in that file.");
+    };
+    if card["inside"].as_array().is_some_and(|a| a.len() > 1) {
+        return Ok(json!({"choose": card}));
+    }
+    let upload = inbox::bring_in(&path, None, &place.uploads)?;
+    fs::remove_file(&path).map_err(broken)?;
+    let mut source = card;
+    source["page"] = address.trim().into();
+    let source = place.remember(&upload, &source)?;
+    Ok(json!({"upload": upload, "source": source}))
+}
+
 /// What the Find screen asks, apart from `add`. None: not one of ours.
 pub fn web(
     ctx: &Ctx,
@@ -287,6 +308,28 @@ pub fn call(ctx: &Ctx, name: &str, a: &Map<String, Value>) -> Option<Res> {
         "inbox.bring_in" => {
             inbox::bring_in(Path::new(&word("path")), inside, Path::new(&word("uploads"))).map(Value::from)
         }
+        "api.grab" => place().and_then(|p| grab(&p, &word("address"))),
+        "link._check" => link::check(&word("url")).map(Value::from),
+        "link._public" => Ok(json!(word("ip").parse().is_ok_and(link::public))),
+        "link._name" => Ok(json!(link::name(&word("url"), v("said").as_str()))),
+        "tidy._waiting" => Ok(json!(tidy::waiting(
+            Path::new(&word("out")),
+            v("than").as_f64().unwrap_or(f64::MAX)
+        ))),
+        "tidy._unused" => tidy::unused(
+            Path::new(&word("out")),
+            &ctx.config,
+            v("than").as_f64().unwrap_or(f64::MAX),
+        )
+        .map(|p| json!(p)),
+        "incoming._point" => attach::point(Path::new(&word("root")), v("d")),
+        "incoming._take" => attach::take(Path::new(&word("root")), &word("name"), Path::new(&word("path"))),
+        "incoming.have" => attach::have(Path::new(&word("root")), &word("upload")),
+        "incoming.read" => attach::read(Path::new(&word("root")), &word("aid")).map(|d| json!(d)),
+        "incoming.path" => attach::path(Path::new(&word("root")), v("d"), inside).map(|p| json!(p)),
+        "incoming.said" => attach::said(Path::new(&word("root")), &word("aid")).map(Value::from),
+        "incoming.credit" => Ok(attach::credit(Path::new(&word("out")), &word("upload"))),
+        "incoming.about_3mf" => Ok(json!(attach::about_3mf(Path::new(&word("path"))))),
         "licences.explain" => Ok(licenses::explain(&word("text"))),
         "sites.read_link" => sites::read_link(&word("url")),
         "sites.looks_like_link" => Ok(json!(sites::looks_like_link(&word("text")))),

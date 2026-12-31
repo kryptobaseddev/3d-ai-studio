@@ -2,6 +2,10 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 13:56 More of the chat runs in Rust
+- Better: The chat connects to your own Blender and to Meshy's tools sooner.
+- Better: Files you add to a chat, links you paste, yes or no questions, templates and the files of a new design are handled in Rust now. They work as before.
+
 ## 2026-12-31 12:50 The design tools run in Rust
 - Fixed: **Emoji and other signs in lettering.** A sign that a lettering style can't write was printed as a box. Now you're told, so you can leave it out or pick another style.
 - Fixed: A picture made of only tiny pieces stopped the keychain, magnet and cookie cutter tools with an error. Gray pictures with 16-bit color came out blank. The listing text tool stopped with an error when the item's name had no letters.

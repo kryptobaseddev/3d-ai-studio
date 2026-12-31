@@ -15,6 +15,7 @@ studio3d-maker = { path = "../maker" }
 studio3d-spools = { path = "../spools" }
 ureq = { version = "3.6.1", default-features = false, features = ["rustls", "platform-verifier"] }
 url = "2.5.9"
+uuid = { version = "1.18", features = ["v4"] }
 xattr = "1.7.0"
 zip = { version = "9.10.1", default-features = false, features = ["deflate", "deflate64"] }
 

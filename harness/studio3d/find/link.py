@@ -16,6 +16,7 @@ import ssl
 import time
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
+from ..rust import either
 from . import inbox
 
 MOST = 200 * 1024 * 1024
@@ -27,6 +28,7 @@ CARRIERS = [ipaddress.ip_network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", 
 NOT_A_FILE = "That address is a web page, not a file. Copy the address of the download itself, or download it and add it here."
 
 
+@either
 def _public(ip: str) -> bool:
     a = ipaddress.ip_address(ip.partition("%")[0])
     a = getattr(a, "ipv4_mapped", None) or a
@@ -57,6 +59,7 @@ class _Checked(http.client.HTTPSConnection):
         raise last or OSError("no address")
 
 
+@either
 def _check(url: str) -> str:
     """The address, tidied, or why it can't be used."""
     try:
@@ -86,6 +89,7 @@ def _get(url: str):
         c.close()
 
 
+@either
 def _name(url: str, said: str | None) -> str:
     """What the site calls the file, else the end of the address."""
     if said:

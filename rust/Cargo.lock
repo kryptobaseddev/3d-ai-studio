@@ -1904,6 +1904,7 @@ dependencies = [
  "studio3d-spools",
  "ureq",
  "url",
+ "uuid",
  "xattr",
  "zip 9.10.1",
 ]
