@@ -1,0 +1,16 @@
+[package]
+name = "studio3d-shelf"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The Library: whose models and templates are whose, who may see them, and where their files are."
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled", "functions"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+studio3d-spools = { path = "../spools" }
+uuid = { version = "1.18", features = ["v4"] }
+
+[lints]
+workspace = true

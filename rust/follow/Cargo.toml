@@ -1,0 +1,18 @@
+[package]
+name = "studio3d-follow"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Follows the printers while the app runs: counts filament, writes the activity log, and keeps the notices that still have to be sent."
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+studio3d-maker = { path = "../maker" }
+studio3d-printers = { path = "../printers" }
+studio3d-prints = { path = "../prints" }
+studio3d-spools = { path = "../spools" }
+uuid = { version = "1", features = ["v4"] }
+
+[lints]
+workspace = true

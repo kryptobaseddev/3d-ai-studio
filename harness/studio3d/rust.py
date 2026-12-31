@@ -46,9 +46,9 @@ def ask(name: str, given: dict):
     return json.loads(answer)
 
 
-def either(fn):
-    """The Rust function of the same name when it is there, else this one."""
-    name, takes = f"{fn.__module__.rpartition('.')[2]}.{fn.__name__}", inspect.signature(fn)
+def either(fn, area: str | None = None):
+    """The Rust function of the same name when it is there, else this one. area: what comes before its name, when that isn't the module."""
+    name, takes = f"{area or fn.__module__.rpartition('.')[2]}.{fn.__name__}", inspect.signature(fn)
 
     @functools.wraps(fn)
     def run(*a, **k):

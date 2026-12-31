@@ -4,6 +4,8 @@
 - Prints started elsewhere, from a Bambu-tagged spool: the printer counts down by itself.
 - Prints started elsewhere, from any other spool: nobody tells us the grams, so we keep a
   question for the person instead of guessing.
+
+All of it has a Rust twin, which is what runs: change both (rust/spools/src/track.rs, and rust/follow/src/follow.rs for watching the printers).
 """
 from __future__ import annotations
 
@@ -14,9 +16,10 @@ import os
 import sys
 import threading
 import time
+import uuid
 
 from . import store
-from .. import journal, keep, notices
+from .. import journal, keep, notices, rust
 from ..bambu.state import STATES
 from ..profiles import config_dir
 from ..rust import either
@@ -171,6 +174,12 @@ def _log(name: str, raw: dict, now: dict, new: str | None) -> None:
 
 def look(name: str, link) -> None:
     raw, now = copy.deepcopy(link.raw), link.summary()
+    if rust.on():
+        lines, wrong = rust.ask("track._look", {"name": name, "raw": raw, "now": now, "away": notices.AWAY})
+        _write_down(lines)
+        if wrong:
+            raise rust.error(*wrong)
+        return
     try:
         _log(name, raw, now, notices.look(name, now))
     except Exception as e:                      # telling a phone must not stop the counting
@@ -184,6 +193,12 @@ def look(name: str, link) -> None:
     _tell(name, lambda: _counted(name, raw, now))
 
 
+def _write_down(lines: list) -> None:
+    """What Rust has to say to the activity log."""
+    for code, fields in lines:
+        journal.note(code, **{**fields, **({"error": rust.error(fields["error"])} if "error" in fields else {})})
+
+
 def _tell(name: str, what) -> None:
     """The kinds of notices that need more than the state. what() gives the report, or None when the printer can't be reached."""
     try:
@@ -193,6 +208,7 @@ def _tell(name: str, what) -> None:
         print(f"notices for {name}: {type(e).__name__}: {e}", file=sys.stderr)
 
 
+@either
 def _counted(name: str, raw: dict, now: dict) -> dict:
     """With what our own count says is left, for spools the printer can't measure. Only for a slot where we know which spool is in it."""
     held = store.in_slots(name)
@@ -233,13 +249,33 @@ def _follow(name: str, connect, stop: threading.Event) -> None:
         wait, seen = min(wait * 2, 600), -1
 
 
+def begin() -> None:
+    """The app has started: only what is in the files is known."""
+    _was.clear()
+    notices.begin()
+
+
 def watch(_app=None, stop: threading.Event | None = None) -> threading.Event:
     """Follow every saved printer, through the connection the rest of the app shares."""
     from ..easy import printer
     stop, threads = stop or threading.Event(), {}
+    if rust.on():
+        def passing_on():
+            """Rust has its own threads for the printers. The activity log is still written here."""
+            begin()
+            me = {"name": uuid.uuid4().hex, "away": notices.AWAY}
+            while not stop.is_set():
+                try:
+                    _write_down(rust.ask("track._watch", me))
+                except Exception as e:  # noqa: BLE001  (must go on for as long as the app runs)
+                    print(f"following the printers: {type(e).__name__}: {e}", file=sys.stderr)
+                    stop.wait(15)
+            rust.ask("track._unwatch", me)
+        threading.Thread(target=passing_on, daemon=True).start()
+        return stop
 
     def run():
-        notices.begin()
+        begin()
         while not stop.is_set():
             for p in printer.list_printers():
                 t = threads.get(p["name"])

@@ -11,9 +11,18 @@ use crate::{
     py::{self, Obj, at, blank, float, or_text, round, short, text, truthy},
     tags,
 };
-use rusqlite::{Connection, params_from_iter, types};
+use rusqlite::{
+    Connection,
+    backup::{Backup, StepResult},
+    params_from_iter, types,
+};
 use serde_json::{Value, json};
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::HashMap,
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
 
 const LOW_G: f64 = 150.0;
 /// how far apart two colors may be and still be the same filament: people pick a close one on the printer
@@ -52,6 +61,30 @@ CREATE TABLE IF NOT EXISTS owed(
 /// One open transaction.
 pub struct Db {
     c: Connection,
+}
+
+impl From<Connection> for Db {
+    fn from(c: Connection) -> Self {
+        Self { c }
+    }
+}
+
+/// A whole copy of a database that Rust keeps, while others may be writing to it. Never copy one with another SQLite in the same
+/// program (Python's): the two don't see each other's locks.
+pub fn copy(from: &Path, to: &Path) -> Res<()> {
+    let (a, mut b) = (Connection::open(from)?, Connection::open(to)?);
+    a.busy_timeout(Duration::from_secs(30))?;
+    let all = Backup::new(&a, &mut b)?;
+    let end = Instant::now() + Duration::from_secs(30);
+    while all.step(-1)? != StepResult::Done {
+        if Instant::now() > end {
+            return Err(Fail::Broken(format!("{} stayed busy", from.display())));
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    drop(all);
+    b.execute_batch("pragma journal_mode = delete")?; // one file, with nothing beside it
+    Ok(())
 }
 
 /// Do something in one transaction: all of it happens, or none.

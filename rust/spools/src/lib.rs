@@ -11,7 +11,7 @@ pub mod known;
 pub mod py;
 pub mod store;
 mod tags;
-mod track;
+pub mod track;
 
 use py::{Obj, at};
 use serde_json::{Value, json};
@@ -58,9 +58,23 @@ pub enum Fail {
     Broken(String),
 }
 
+impl Fail {
+    pub fn words(&self) -> &str {
+        match self {
+            Self::Value(w)
+            | Self::Missing(w)
+            | Self::NoFile(w)
+            | Self::Runtime(w)
+            | Self::Printer(w)
+            | Self::Denied(w)
+            | Self::Broken(w) => w,
+        }
+    }
+}
+
 impl From<rusqlite::Error> for Fail {
     fn from(e: rusqlite::Error) -> Self {
-        Self::Broken(format!("the spool file: {e}"))
+        Self::Broken(format!("a data file: {e}"))
     }
 }
 
@@ -168,6 +182,10 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
         "store.take_out" => store::take_out(ctx, v("ref"), v("location")),
         "store.adopt" => store::adopt(ctx, v("printer"), v("slot"), dict("d")),
         "store.sync" => store::sync(ctx, v("printer"), dict("report")),
+        "store.copy" => {
+            let path = |k| py::text(v(k));
+            store::copy(path("from").as_ref(), path("to").as_ref()).map(|()| Value::Null)
+        }
         "store.meta" => store::meta(ctx, v("k"), v("v")),
         "ams.slots" => ams::slots(dict("report")).map(|s| json!(s)),
         "catalog.public" => catalog::open(ctx).map(|c| c.public()),

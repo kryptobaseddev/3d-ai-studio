@@ -35,7 +35,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     `tools/onto.py` puts words and pictures on any finished model; its screen is `/add` (docs/APP.md). Tests: `tests/test_onto.py`.
   - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.
   - `../engine/`: the exact Rust engine that builds template recipes and STEP files. Read `docs/ENGINE.md`. Tests: `tests/test_exact.py`.
-  - `shelf/` — the Library: whose models and templates are whose, private until shared. `store.py` alone opens `library.db`. Read docs/APP.md, "The Library". Tests: `tests/test_shelf.py`.
+  - `shelf/` — the Library: whose models and templates are whose, private until shared. `store.py` alone opens `library.db` (Rust twin `rust/shelf`, which is what runs: change both). Read docs/APP.md, "The Library". Tests: `tests/test_shelf.py`.
   - `opened.py`: opens every model file (STL, 3MF, OBJ, PLY, GLB). Rust twin: `rust/ready/src/open.rs`, change both. Never call `trimesh.load` on a person's file. Tests: `tests/test_opened_match.py`.
     The fins (`easy/fins.py`) have a Rust twin too (`rust/shape/src/fins.rs`), except the engine that draws them, which is another maker's JavaScript, and `add_fins`, for a computer without Node. Tests: `tests/test_fins_match.py`.
   - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed. Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
@@ -65,7 +65,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   can reach it. Contract and rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
   Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or
   tool must say which right it needs. Tests: `tests/test_people.py`.
-- Phone notifications: `notices.py` (what to tell has a Rust twin, `rust/printers/src/notices.rs`: change both) notices (called by `spools/track.py` and others), `web/src/lib/kinds.ts` lists the kinds, `web/src/server/{notices,notify,push}.server.ts` keeps what people chose and sends. Read docs/APP.md, "Notifications". Tests: `tests/test_notices.py`.
+- Phone notifications: `notices.py` (Rust twin, which is what runs: what to tell in `rust/printers/src/notices.rs`, what is kept in `rust/follow/src/told.rs`: change both) notices (called by `spools/track.py` and others), `web/src/lib/kinds.ts` lists the kinds, `web/src/server/{notices,notify,push}.server.ts` keeps what people chose and sends. Read docs/APP.md, "Notifications". Tests: `tests/test_notices.py`.
 - The activity log (`journal.py`, screen `/settings/activity`, tool `activity_log`): what goes to stderr also gets a `journal.note(code, …)`. Codes and fields come from one table and there is no free text, so nothing private can be written. Read docs/APP.md, "The activity log". Tests: `tests/test_log.py`.
 - Restarts and being offline (`keep.py`, `app/work.py`, `web/src/lib/{reach,kept,draft}.ts`, `web/shell.mjs`): the app may be killed at any moment.
   Write files with `keep`, start other programs with `helper`, never repeat a printer command, paid step or chat tool by itself. Read docs/APP.md, "Restarts, crashes and being away". Tests: `tests/test_restart.py`.
@@ -119,7 +119,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
   AP214 STEP (no OCP on 3.14; structurally verified, CAD import not round-trip-confirmed).
 - `spools/` — filament inventory (SQLite in the config dir, or `STUDIO3D_SPOOLS_DB`). Runs in Rust (`rust/spools`), with this Python as the
   reference: change both, see docs/APP.md "The Rust engine". Printer data comes only from
-  `easy.printer.link()`; `track.py` follows prints while the app runs. Never guess an unnamed spool; ask.
+  `easy.printer.link()`; `track.py` follows prints while the app runs (the loop's Rust twin, which is what runs, is `rust/follow`: change both, tests `tests/test_follow.py`). Never guess an unnamed spool; ask.
   `spools/catalog/`: SUNLU, ELEGOO and Bambu Lab types, named colors, spool weights, barcodes. The three brand files are built by
   `scripts/build_filament_catalog.py`; corrections go in `fixes.json`. Temperatures are not there: they belong to `easy/brands.py`.
 - `print_ready` now fails when `n_components > expected_components` (detached/levitating parts).

@@ -2,6 +2,10 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 17:09 Following printers and the Library run in Rust
+- Fixed: A backup could fail, or a filament update get lost, when both happened at the same moment.
+- Better: Following your printers, keeping notices and the Library's records run in Rust now. They work the same as before.
+
 ## 2026-12-31 16:28 Prints are made ready in Rust
 - Better: Getting a model ready to print, from turning it to slicing it, runs in Rust now. Prints come out the same as before.
 - Better: If the snap-off supports can't be drawn, Bambu's own supports come on by themselves.

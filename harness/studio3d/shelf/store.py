@@ -8,10 +8,13 @@ repeat, and sharing changes one field and moves no files. `owner` may pass to so
 `_db(who)` sees and changes only what that person may: `items` and `marks` are then filtered views in front of the tables, and a trigger stops a change to
 somebody else's row, whatever a query says. Changes name the table itself (`main.items`). `_db(EVERYONE)` is for what goes across people, and stands only where
 the rule is checked beside it. web/src/server/rows.server.ts does the same for chats and accounts.
+
+All of it has a Rust twin, which is what runs: change both (rust/shelf).
 """
 from __future__ import annotations
 
 import contextlib
+import functools
 import json
 import os
 import re
@@ -21,6 +24,7 @@ import sqlite3
 import threading
 import time
 
+from .. import rust
 from ..profiles import config_dir
 
 KINDS, SEEN = ("model", "template"), ("private", "shared")
@@ -43,6 +47,7 @@ create table if not exists marks (person text not null, item text not null, star
 create table if not exists facts (what text primary key, value text not null);
 """
 EVERYONE = None
+both = functools.partial(rust.either, area="shelf")
 # temporary: these belong to one connection and are never in the file
 _OTHER = "begin select raise(abort, 'that belongs to someone else'); end;"
 GUARD = """
@@ -96,12 +101,14 @@ def _item(row, who: str) -> dict:
 _SELECT = "select i.*, m.star, m.hide from items i left join marks m on m.item = i.id and m.person = :who "
 
 
+@both
 def listing(who: str) -> list[dict]:
     """Everything this person may see, newest first."""
     with _db(who) as db:
         return [_item(r, who) for r in db.execute(_SELECT + "where not i.gone and (i.owner = :who or i.visibility = 'shared') order by i.made desc, i.id", {"who": who})]
 
 
+@both
 def get(who: str, iid: str, change: bool = False) -> dict:
     """One item. Somebody else's private one doesn't exist, as far as anyone can tell."""
     r = None
@@ -115,6 +122,7 @@ def get(who: str, iid: str, change: bool = False) -> dict:
     return _item(r, who)
 
 
+@both
 def folder(who: str, iid: str, version: int | None = None) -> str | None:
     """Where an item's files are. A shared template that was deleted still answers, for the prints made with it."""
     if not is_id(iid):
@@ -127,6 +135,7 @@ def folder(who: str, iid: str, version: int | None = None) -> str | None:
     return d if os.path.isdir(d) else None
 
 
+@both
 def path(who: str, iid: str) -> str:
     d, at = get(who, iid), folder(who, iid)
     p = os.path.join(at or "", d["file"])
@@ -135,6 +144,7 @@ def path(who: str, iid: str) -> str:
     return p
 
 
+@both
 def same(who: str, sha: str) -> str | None:
     """The id of an item of theirs with exactly this file."""
     with _db(who) as db:
@@ -146,6 +156,7 @@ def is_id(iid) -> bool:
     return isinstance(iid, str) and bool(_ID.fullmatch(iid))
 
 
+@both
 def versions(iid: str) -> list[int]:
     """The versions whose files are here, newest first."""
     d = os.path.join(root(), iid) if is_id(iid) else ""
@@ -168,6 +179,7 @@ def _place(draft: str, iid: str, version: int) -> None:
         shutil.rmtree(part, ignore_errors=True)
 
 
+@both
 def add(who: str, kind: str, name: str, draft: str, *, iid: str | None = None, creator: str = "", note: str = "", collection: str = "", file: str = "",
         sha: str = "", about: dict | None = None, shared: bool = False, copy_of: str | None = None, was: str | None = None, made: float | None = None) -> str:
     """Take a folder of finished files in as a new item. Returns its id."""
@@ -190,6 +202,7 @@ def add(who: str, kind: str, name: str, draft: str, *, iid: str | None = None, c
     return iid
 
 
+@both
 def renew(who: str, iid: str, draft: str, name: str | None = None, **about) -> int:
     """A new version of an item of theirs. The older ones stay for what was made with them."""
     with _lock:
@@ -202,6 +215,7 @@ def renew(who: str, iid: str, draft: str, name: str | None = None, **about) -> i
     return n
 
 
+@both
 def edit(who: str, iid: str, **new) -> dict:
     with _lock:
         d = get(who, iid, change=True)
@@ -214,6 +228,7 @@ def edit(who: str, iid: str, **new) -> dict:
     return get(who, iid)
 
 
+@both
 def share(who: str, iid: str, on: bool, admin: bool = False) -> dict:
     """Let everyone here use it, or stop. An admin can stop anyone's sharing, and share only what is theirs."""
     d = get(who, iid)
@@ -228,6 +243,7 @@ def share(who: str, iid: str, on: bool, admin: bool = False) -> dict:
     return {**d, "visibility": SEEN[on]}
 
 
+@both
 def delete(who: str, iid: str, admin: bool = False) -> None:
     d = get(who, iid)
     if not d["mine"] and not admin:
@@ -249,6 +265,7 @@ def _remove(items: list) -> None:
             shutil.rmtree(os.path.join(root(), d["id"]), ignore_errors=True)
 
 
+@both
 def mark(who: str, iid: str, star: bool | None = None, hide: bool | None = None) -> None:
     """A person's own star or hidden mark, also on Bambuly's templates, whose ids are not in the store."""
     with _db(who) as db:
@@ -259,12 +276,14 @@ def mark(who: str, iid: str, star: bool | None = None, hide: bool | None = None)
         db.execute("delete from main.marks where person = ? and not star and not hide", (who,))
 
 
+@both
 def marks(who: str) -> dict[str, list[str]]:
     with _db(who) as db:
         rows = db.execute("select item, star, hide from marks where person = ? order by item", (who,)).fetchall()
     return {k: [r["item"] for r in rows if r[k]] for k in ("star", "hide")}
 
 
+@both
 def was(who: str, old: str) -> str | None:
     """The id now of a template that was saved under a name, before there were ids."""
     with _db(EVERYONE) as db:
@@ -272,6 +291,7 @@ def was(who: str, old: str) -> str | None:
     return r["id"] if r else None
 
 
+@both
 def leave(who: str, heir: str) -> None:
     """Someone's account is removed: what they shared passes to the heir under the maker's name, the rest goes."""
     if not who or not heir or who == heir:
@@ -285,6 +305,7 @@ def leave(who: str, heir: str) -> None:
         db.execute("update main.items set owner = ? where owner = ?", (heir, who))         # the remains of deleted shared templates
 
 
+@both
 def fact(what: str, value: str | None = None) -> str | None:
     """A small thing the library must remember about itself. With a value, it is set."""
     with _db(EVERYONE) as db:
@@ -294,6 +315,7 @@ def fact(what: str, value: str | None = None) -> str | None:
     return r["value"] if r else None
 
 
+@both
 def rename(old: str, new: str) -> None:
     """The same person under a new account."""
     with _db(EVERYONE) as db:
