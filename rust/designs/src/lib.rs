@@ -12,8 +12,8 @@ pub mod make;
 pub mod origin;
 mod picture;
 pub mod script;
-mod share;
-mod taken;
+pub mod share;
+pub mod taken;
 pub mod templates;
 
 pub use build::{Built, Said as Made, build, open};

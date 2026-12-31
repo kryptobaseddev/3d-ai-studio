@@ -36,7 +36,7 @@ pub use kit::{M, join};
 use serde_json::{Map, Value};
 use std::{path::Path, sync::OnceLock};
 
-pub use onto::look;
+pub use onto::{centered, look};
 
 /// The outlines of plain words `tall` high, around the middle, for a label on a picture.
 pub fn label(fonts: &Path, words: &str, tall: f64) -> Result<Vec<Vec<[f64; 2]>>, String> {

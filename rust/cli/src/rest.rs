@@ -1,7 +1,6 @@
 //! The commands that are a whole part of the app each: printing, filament, finding models, design tools, templates, the chat's tools,
 //! and the app itself. The work is done by the same functions the app calls.
 
-use crate::place::{program, read, words};
 use clap::{Args, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use std::{
@@ -11,10 +10,11 @@ use std::{
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
+use studio3d_app::{sync, use_file};
 use studio3d_chat::{call, shop};
 use studio3d_designs::{Draft, list::GROUPS};
 use studio3d_find::Place;
-use studio3d_printers::saved::Printers;
+use studio3d_models::place::{program, read, words};
 use studio3d_spools::{
     Ctx, Fail, Res, keep, no,
     py::{Obj, or_text, truthy},
@@ -193,11 +193,11 @@ pub struct Easy {
     #[arg(long)]
     save: Option<PathBuf>,
     #[arg(long, default_value_t = 8765)]
-    port: u16,
+    pub port: u16,
     #[arg(long, default_value = "127.0.0.1")]
-    host: String,
+    pub host: String,
     #[arg(long, default_value = "output/easy")]
-    out: PathBuf,
+    pub out: PathBuf,
 }
 
 /// Calls one of the app's functions with these arguments.
@@ -277,71 +277,6 @@ fn spools(ctx: &Ctx, action: &str, values: &[String], more: Option<&str>) -> Res
         _ => studio3d_spools::web(ctx, action, &d)
             .unwrap_or_else(|| no(format!("unknown action {action:?}; --help lists them"))),
     }
-}
-
-/// What the printer says is in it, kept.
-fn sync(ctx: &Ctx, printer: Option<&str>) -> Res {
-    let saved = Printers::of(ctx);
-    let one = |name: &str| {
-        let link = saved.link(name)?;
-        ask(
-            ctx,
-            "track._look",
-            json!({"name": name, "raw": link.raw(), "now": link.summary(), "away": 180}),
-        )?;
-        ask(ctx, "store.sync", json!({"printer": name, "report": link.raw()}))
-    };
-    if let Some(name) = printer {
-        return one(name);
-    }
-    let (mut done, mut wrong) = (vec![], vec![]);
-    for p in ask(ctx, "printer.list_printers", json!({}))?
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
-        match one(words(&p["name"])) {
-            Ok(v) => done.push(v),
-            Err(e) => wrong.push(json!({"printer": p["name"], "problem": e.words()})),
-        }
-    }
-    Ok(json!({"refreshed": done, "problems": wrong}))
-}
-
-/// Takes what a finished print used from the spools that fed it.
-fn use_file(ctx: &Ctx, d: &Obj) -> Res {
-    let get = |k: &str| d.get(k).cloned().unwrap_or_default();
-    let file = PathBuf::from(or_text(&get("file")));
-    let number = |k: &str, usual: f64| match get(k) {
-        Value::Null => Ok(usual),
-        v => or_text(&v)
-            .parse::<f64>()
-            .or_else(|_| no(format!("{k} is not a number"))),
-    };
-    let plate = number("plate", 1.0)? as i64;
-    let used = studio3d_ready::slice::usage(&file, plate)?;
-    let slots = get("slots");
-    let mut usage = vec![];
-    for u in &used {
-        let slot = &slots[or_text(&u["filament"])];
-        if slot.is_null() {
-            return no(format!(
-                "say which slot fed filament {}: slots={{\"1\": \"0:2\"}}",
-                u["filament"]
-            ));
-        }
-        usage.push(json!({"slot": slot, "grams": u["grams"]}));
-    }
-    let job = match get("job") {
-        Value::Null => file.file_name().unwrap_or_default().to_string_lossy().into(),
-        v => v,
-    };
-    let done = number("done", 1.0)?;
-    ask(
-        ctx,
-        "store.use_slots",
-        json!({"printer": get("printer"), "job": job, "usage": usage, "done": done}),
-    )
 }
 
 // ---- finding models

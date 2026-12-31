@@ -467,7 +467,7 @@ fn field(k: &str, v: &Value) -> Res<Value> {
 }
 
 /// PA6-CF and PA-CF, or TPU and TPU-AMS, are one material to us. PETG and PETG-CF are not.
-fn same_kind(a: &Value, b: &Value) -> bool {
+pub fn same_kind(a: &Value, b: &Value) -> bool {
     let f = |m: &Value| {
         let m = or_text(m).to_uppercase();
         let first = m.split(['-', ' ']).next().unwrap_or("");

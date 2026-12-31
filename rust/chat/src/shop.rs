@@ -332,7 +332,7 @@ fn my_library(w: &Work, a: &Value) -> Res {
 
 // ---- printers
 
-fn my_printers(w: &Work) -> Res {
+pub fn my_printers(w: &Work) -> Res {
     let saved = w.ask("printer.list_printers", json!({}))?;
     if !truthy(&saved) {
         return Ok(
@@ -458,7 +458,7 @@ fn my_prints(w: &Work, a: &Value) -> Res<Blocks> {
 }
 
 /// The model a print was made from. Older ones kept no copy: then the upload, or the shape that was made to print.
-fn source_of(job: &Path, uploads: &Path) -> Res<PathBuf> {
+pub fn source_of(job: &Path, uploads: &Path) -> Res<PathBuf> {
     let model = |p: &Path| {
         let p = p.to_string_lossy().to_lowercase();
         studio3d_prints::EXTS.iter().any(|e| p.ends_with(e))
@@ -659,7 +659,7 @@ fn plate_ready(w: &Work, a: &Value) -> Res {
 
 // ---- filament
 
-fn advice(w: &Work, a: &Value) -> Res {
+pub fn advice(w: &Work, a: &Value) -> Res {
     if let Some(mix) = a["mix"].as_array().filter(|m| !m.is_empty()) {
         let [one, two] = mix.as_slice() else {
             return no("mix takes two filaments");

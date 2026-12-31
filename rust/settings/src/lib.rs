@@ -94,6 +94,22 @@ pub fn tag(ctx: &Ctx, printer: &Value) -> Res<String> {
     Ok(or_text(&tables(ctx)?.printer(printer)?.1["tag"]))
 }
 
+/// One choice there is: its key, and what is known of it.
+pub type Choice = (String, Value);
+
+/// The printers, goals or materials there are settings for, in our order.
+pub fn choices(ctx: &Ctx, which: &str) -> Res<Vec<Choice>> {
+    let t = tables(ctx)?;
+    let all = t.print[which].as_object().into_iter().flatten();
+    Ok(all.map(|(k, v)| (k.clone(), v.clone())).collect())
+}
+
+/// What a setting is called, and its unit.
+pub fn named(ctx: &Ctx, kind: &str, key: &str) -> Res<(String, String)> {
+    let t = tables(ctx)?;
+    Ok((options::name_of(&t, kind, key), or_text(&t.all[kind][key]["unit"])))
+}
+
 fn given_text(v: &Value) -> Option<String> {
     (!v.is_null()).then(|| studio3d_spools::py::text(v))
 }

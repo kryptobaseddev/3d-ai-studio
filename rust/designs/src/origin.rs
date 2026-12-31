@@ -17,7 +17,7 @@ const PLAIN: &str = "This is a plain 3D file: only the finished shape, with no s
 const SCULPTED: &str = "This shape was sculpted, so it has no sizes to change. You can resize, cut or add to it.";
 const RESIZED: &str =
     "Resizing or changing it as a whole left a plain shape. Open the version before it to change its settings.";
-const FIXED: &str = "This model has no settings yet. Ask for the ones you want.";
+pub const FIXED: &str = "This model has no settings yet. Ask for the ones you want.";
 const GONE: &str = "The template it was made with is no longer here, so its settings can't be opened.";
 
 /// Keeps `made` beside a model file, or forgets what was there.

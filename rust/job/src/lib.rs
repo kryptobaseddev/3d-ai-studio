@@ -16,7 +16,7 @@ use studio3d_spools::{
 };
 
 pub use folder::{keep_laid, laid_out, slugify};
-pub use single::{load, pose};
+pub use single::{lines_of, load, pose};
 
 /// What was asked, by Python's names. Beside those of `prepare`: `wants`, the single settings a design asks for; `own`, the
 /// rules the person wrote down; and where the fin engine is: `node`, `script`, `names`.

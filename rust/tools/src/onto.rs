@@ -355,6 +355,12 @@ fn ground(m: &Model) -> &Ground {
     m.ground.get_or_init(|| Ground::new(&m.solid))
 }
 
+/// The model in the middle of the plate, standing on it, which is where the places of words and pictures are measured.
+pub fn centered(m: &Model) -> (&[V], &[[i64; 3]], V) {
+    let g = ground(m);
+    (&g.points, &g.faces, g.size)
+}
+
 pub fn add_to_model(p: &P) -> Said<Build> {
     let model = p.model.ok_or("choose a model first")?;
     let m = ground(model);

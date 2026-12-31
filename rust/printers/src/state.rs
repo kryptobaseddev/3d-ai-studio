@@ -28,6 +28,11 @@ fn state_text(raw: &str) -> &'static str {
     }
 }
 
+/// A state in words, when it is one we know.
+pub fn word(raw: &str) -> Option<&'static str> {
+    Some(state_text(raw)).filter(|w| *w != "Unknown")
+}
+
 /// Some printers send only what changed. Lists of things with ids merge by id; other lists replace.
 pub fn merge(old: &mut Value, new: Value) {
     match (old, new) {

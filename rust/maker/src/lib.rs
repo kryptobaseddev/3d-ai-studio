@@ -1,7 +1,7 @@
 //! What the chat works with (docs/MAKER.md). The Python version in harness/studio3d/maker is the reference the tests compare against.
 
 pub mod asks;
-mod blender;
+pub mod blender;
 pub mod engines;
 pub mod extras;
 pub mod keys;

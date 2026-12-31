@@ -5,7 +5,7 @@
 //! Getting a model ready, deleting (it waits for that) and printing are still Python.
 
 pub mod about;
-mod designs;
+pub mod designs;
 pub mod origin;
 
 use regex::Regex;
@@ -148,6 +148,11 @@ fn newest_first(all: &mut [Value]) {
 
 /// Every print, newest first. None: one was made with something only Python knows.
 fn jobs(desk: &Desk) -> Res<Option<Vec<Value>>> {
+    listed(desk, &|made| Ok(origin::custom(desk, made)))
+}
+
+/// The same, where `custom` says whether a print's model has settings to change.
+pub fn listed(desk: &Desk, custom: &dyn Fn(Option<Obj>) -> Res<Option<bool>>) -> Res<Option<Vec<Value>>> {
     let mut all = Vec::new();
     let folders = match fs::read_dir(&desk.out) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Some(all)), // someone new, with nothing yet
@@ -160,7 +165,7 @@ fn jobs(desk: &Desk) -> Res<Option<Vec<Value>>> {
             continue;
         };
         let said = about::read(&folder, &p);
-        let Some(custom) = origin::custom(desk, json_file(&folder.join("origin.json"))) else {
+        let Some(custom) = custom(json_file(&folder.join("origin.json")))? else {
             return Ok(None);
         };
         p.shift_remove("dir");
@@ -176,7 +181,7 @@ fn jobs(desk: &Desk) -> Res<Option<Vec<Value>>> {
 }
 
 /// The folders a person picked: prints, and designs made by agents. All must exist, or nothing is touched.
-fn picked(desk: &Desk, d: &Obj) -> Res<Vec<PathBuf>> {
+pub fn picked(desk: &Desk, d: &Obj) -> Res<Vec<PathBuf>> {
     let names = |k: &str| {
         at(d, k)
             .as_array()
@@ -194,7 +199,7 @@ fn picked(desk: &Desk, d: &Obj) -> Res<Vec<PathBuf>> {
     Ok(all)
 }
 
-fn hide(desk: &Desk, d: &Obj) -> Res {
+pub fn hide(desk: &Desk, d: &Obj) -> Res {
     let folders = picked(desk, d)?;
     let set = |f: &Path| {
         let p = f.join(".hidden");
@@ -211,7 +216,7 @@ fn hide(desk: &Desk, d: &Obj) -> Res {
 }
 
 /// Name and note. Shared by the page and by agents.
-fn edit(desk: &Desk, d: &Obj) -> Res {
+pub fn edit(desk: &Desk, d: &Obj) -> Res {
     let job = must(d, "job")?;
     let folder = desk.job(job.as_str().unwrap_or(""))?;
     let mut out = Map::from_iter([("job".into(), job.clone())]);

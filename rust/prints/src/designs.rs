@@ -7,9 +7,12 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use studio3d_spools::{Res, py::truthy};
+use studio3d_spools::{
+    Res,
+    py::{Obj, truthy},
+};
 
-fn roots(desk: &Desk) -> Vec<PathBuf> {
+pub fn roots(desk: &Desk) -> Vec<PathBuf> {
     let mut all = vec![desk.out.join("_builds"), desk.out.join("_designs")];
     if desk.main
         && let Some(root) = desk.data.ancestors().nth(2)
@@ -59,7 +62,7 @@ fn names(folder: &Path) -> Vec<String> {
 }
 
 /// Whether it is ready, and what is wrong with it. A design tool writes design.json, a chat info.json, everything else report.json.
-fn report(d: &Path) -> Option<(bool, Value)> {
+pub fn report(d: &Path) -> Option<(bool, Value)> {
     if d.join("design.json").is_file() {
         return Some((true, json_file(&d.join("design.json"))?.get("warnings")?.clone()));
     }
@@ -73,7 +76,7 @@ fn report(d: &Path) -> Option<(bool, Value)> {
     Some((r.get("print_ready").is_some_and(truthy), issues))
 }
 
-fn thumb(d: &Path) -> Option<PathBuf> {
+pub fn thumb(d: &Path) -> Option<PathBuf> {
     ["thumb.png", "preview.png"]
         .map(|n| d.join(n))
         .into_iter()
@@ -85,6 +88,11 @@ pub fn picture(d: &Path) -> Res<PathBuf> {
 }
 
 pub fn all(desk: &Desk) -> Vec<Value> {
+    with_more(desk, &|_| None)
+}
+
+/// The same, with what `more` knows of each.
+pub fn with_more(desk: &Desk, more: &dyn Fn(&Path) -> Option<Obj>) -> Vec<Value> {
     let mut folders = Vec::new();
     for (i, r) in roots(desk).iter().enumerate() {
         // the app deletes only what is in its own work folder, never the repository's output
@@ -99,10 +107,12 @@ pub fn all(desk: &Desk) -> Vec<Value> {
             continue;
         };
         if had.insert(name.clone()) {
-            out.push(
-                json!({"hidden": hidden(&d, made), "removable": removable, "id": name, "ready": ready, "issues": issues,
-                            "made": made, "picture": thumb(&d).is_some()}),
-            );
+            let mut one = json!({"hidden": hidden(&d, made), "removable": removable, "id": name, "ready": ready, "issues": issues,
+                                 "made": made, "picture": thumb(&d).is_some()});
+            for (k, v) in more(&d).into_iter().flatten() {
+                one[k] = v;
+            }
+            out.push(one);
         }
     }
     newest_first(&mut out);

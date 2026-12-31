@@ -3,18 +3,18 @@
 //!
 //! The Python version in harness/studio3d/maker is the reference the tests compare against.
 
-mod attach;
+pub mod attach;
 mod data;
 mod find;
-mod fits;
-mod line;
+pub mod fits;
+pub mod line;
 mod look;
-mod room;
+pub mod room;
 pub mod shape;
 pub mod shop;
-mod tools;
-mod views;
-mod work;
+pub mod tools;
+pub mod views;
+pub mod work;
 
 use line::Line;
 use serde_json::{Value, json};

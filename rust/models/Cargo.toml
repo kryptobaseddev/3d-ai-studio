@@ -1,0 +1,24 @@
+[package]
+name = "studio3d-models"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "What is done to a model file outside the app's screens."
+
+[dependencies]
+serde-saphyr = "3.2"
+serde_json = { version = "1", features = ["preserve_order"] }
+studio3d-chat = { path = "../chat" }
+studio3d-designs = { path = "../designs" }
+studio3d-find = { path = "../find" }
+studio3d-know = { path = "../know" }
+studio3d-printers = { path = "../printers" }
+studio3d-ready = { path = "../ready" }
+studio3d-settings = { path = "../settings" }
+studio3d-shape = { path = "../shape" }
+studio3d-spools = { path = "../spools" }
+studio3d-tools = { path = "../tools" }
+
+[lints]
+workspace = true

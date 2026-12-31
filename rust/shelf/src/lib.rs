@@ -364,7 +364,7 @@ pub fn edit(ctx: &Ctx, who: &str, id: &str, new: &Value) -> Res {
 }
 
 /// Lets everyone here use it, or stops that. An admin can stop anyone's sharing, and share only what is theirs.
-fn share(ctx: &Ctx, who: &str, id: &str, on: bool, admin: bool) -> Res {
+pub fn share(ctx: &Ctx, who: &str, id: &str, on: bool, admin: bool) -> Res {
     let mut d = get(ctx, who, id, false)?;
     let mine = d["mine"] == true;
     if !mine && (on || !admin) {

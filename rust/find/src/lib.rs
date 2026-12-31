@@ -4,12 +4,12 @@
 //! The Python version in harness/studio3d/find is the reference the tests compare against.
 
 pub mod attach;
-mod inbox;
+pub mod inbox;
 mod licenses;
 mod link;
 pub mod sites;
 mod thingiverse;
-mod tidy;
+pub mod tidy;
 
 use serde_json::{Map, Value, json};
 use std::{
@@ -78,7 +78,8 @@ impl Place {
         Ok(kept)
     }
 
-    fn source(&self, upload: &str) -> Value {
+    /// What is known of where an upload came from.
+    pub fn source(&self, upload: &str) -> Value {
         let name = upload.rsplit('/').next().unwrap_or("");
         fs::read(self.notes.join(format!("{name}.json")))
             .ok()

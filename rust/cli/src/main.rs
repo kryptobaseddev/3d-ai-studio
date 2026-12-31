@@ -1,22 +1,17 @@
 //! The command line, for people and for agents on this computer. Every command prints one JSON object, so an agent can read the answer;
-//! words for people go to stderr. What has not moved from Python yet is passed on to it.
+//! words for people go to stderr.
 
-mod look;
-mod models;
-mod place;
-mod profiles;
 mod rest;
-mod slicers;
-mod step;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use std::{
-    env, fs,
+    fs,
     io::Read,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
+use studio3d_models::{check, look, place, profiles, slicers};
 use studio3d_spools::{Ctx, Res, no, py::Obj};
 
 #[derive(Parser)]
@@ -315,8 +310,8 @@ impl Script {
 }
 
 impl Check {
-    fn look(&self, slice: bool, repair: bool, pieces: i64) -> models::Look<'_> {
-        models::Look {
+    fn look(&self, slice: bool, repair: bool, pieces: i64) -> check::Look<'_> {
+        check::Look {
             material: &self.material,
             printer: self.printer.map(Ours::key),
             profile: self.profile.as_deref(),
@@ -337,7 +332,7 @@ fn gen_script(ctx: &Ctx, g: &GenScript) -> Res {
         None => Obj::new(),
     };
     let pieces = params.get("_expected_components").and_then(Value::as_i64).unwrap_or(1);
-    let new = models::New {
+    let new = check::New {
         name: &g.name,
         prompt: if g.prompt.is_empty() { &g.name } else { &g.prompt },
         category: &g.category,
@@ -349,7 +344,7 @@ fn gen_script(ctx: &Ctx, g: &GenScript) -> Res {
         script: Some(&script),
         params,
     };
-    models::from_script(ctx, &new, &g.check.look(!g.no_slice, true, pieces), g.timeout)
+    check::from_script(ctx, &new, &g.check.look(!g.no_slice, true, pieces), g.timeout)
 }
 
 fn profile(ctx: &Ctx, p: &Profile) -> Res {
@@ -374,33 +369,99 @@ fn profile(ctx: &Ctx, p: &Profile) -> Res {
     }
 }
 
-/// None: it is Python's.
-fn answer(ctx: &Ctx, command: &Do) -> Option<Res> {
-    Some(match command {
-        Do::GenScript(g) => gen_script(ctx, g),
-        Do::RunScript { script, out, timeout } => {
-            script.read().and_then(|s| models::run_script(ctx, &s, out, *timeout))
+/// Runs the app until it stops.
+fn serve(ctx: &Ctx, port: u16, host: &str, out: &Path) -> ExitCode {
+    match studio3d_app::serve::serve(ctx.clone(), port, out, host) {
+        Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+        Err(e) => print(&json!({"error": e.words(), "ok": false})),
+    }
+}
+
+/// Every tool the app gives agents, over stdio. Only protocol messages may reach the output.
+fn mcp(ctx: &Ctx, out: Option<&Path>, every: bool) -> ExitCode {
+    let usual = || {
+        let named = std::env::var_os("STUDIO3D_APP_OUT").filter(|v| !v.is_empty());
+        named.map_or_else(|| place::root().unwrap_or_default().join("output/easy"), PathBuf::from)
+    };
+    let out = out.map_or_else(usual, Path::to_path_buf);
+    let went = studio3d_app::App::new(ctx.clone(), &out, None, None).and_then(|app| {
+        let done = studio3d_app::stdio(&app, every);
+        app.end(false);
+        done
+    });
+    match went {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{}", e.words());
+            ExitCode::FAILURE
         }
+    }
+}
+
+/// Shows the app here, and starts it when it isn't running.
+fn open_app(port: u16, host: &str, out: &Path) -> Res {
+    use std::{os::unix::process::CommandExt, process::Stdio, thread::sleep, time::Duration};
+    let up = || studio3d_app::serve::is_up(port);
+    if !up() {
+        let mut run = Command::new(std::env::current_exe()?);
+        run.args(["app", "serve", "--port", &port.to_string(), "--host", host, "--out"])
+            .arg(out);
+        // its own group, so it goes on when this ends
+        run.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0);
+        run.spawn()?;
+        let came = (0..60).any(|_| {
+            sleep(Duration::from_millis(500));
+            up()
+        });
+        if !came {
+            return no("the app did not start; run `studio3d app serve` to see why");
+        }
+    }
+    let url = format!("http://localhost:{port}");
+    let show = place::program(if cfg!(target_os = "macos") {
+        &["open"]
+    } else {
+        &["xdg-open"]
+    });
+    if let Some(show) = show {
+        Command::new(show)
+            .arg(&url)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .ok();
+    }
+    Ok(json!({"url": url}))
+}
+
+/// Err: it wrote its own answer.
+fn answer(ctx: &Ctx, command: &Do) -> Result<Res, ExitCode> {
+    Ok(match command {
+        Do::GenScript(g) => gen_script(ctx, g),
+        Do::RunScript { script, out, timeout } => script.read().and_then(|s| check::run_script(ctx, &s, out, *timeout)),
         Do::Validate {
             mesh,
             check,
             slice,
             parts,
             no_repair,
-        } => models::validate(ctx, mesh, &check.look(*slice, !no_repair, *parts)),
+        } => check::validate(ctx, mesh, &check.look(*slice, !no_repair, *parts)),
         Do::Slice {
             mesh,
             material,
             printer,
             timeout,
-        } => models::slice(ctx, mesh, material, printer.map(Ours::key), *timeout),
+        } => check::slice(ctx, mesh, material, printer.map(Ours::key), *timeout),
         Do::Kb { query, k } => look::kb(ctx, query.as_deref(), *k),
         Do::Orient {
             mesh,
             out,
             overhang,
             printer,
-        } => models::orient(ctx, mesh, out.as_deref(), *overhang, printer.map(Ours::key)),
+        } => check::orient(ctx, mesh, out.as_deref(), *overhang, printer.map(Ours::key)),
         Do::Slicer {
             action: SlicerDo::Install,
             name,
@@ -414,14 +475,27 @@ fn answer(ctx: &Ctx, command: &Do) -> Option<Res> {
             port,
             ..
         } => rest::password(ctx, *port),
-        // these run the app's own server, which is still Python
-        Do::App { .. } | Do::Mcp { .. } => return None,
-        Do::Part(rest::Part::Easy(e)) if e.action == rest::EasyDo::Serve => return None,
+        Do::App {
+            action: AppDo::Open,
+            port,
+            host,
+            out,
+        } => open_app(*port, host, out),
+        Do::App {
+            action: AppDo::Serve,
+            port,
+            host,
+            out,
+        } => return Err(serve(ctx, *port, host, out)),
+        Do::Mcp { out, all_tools } => return Err(mcp(ctx, out.as_deref(), *all_tools)),
+        Do::Part(rest::Part::Easy(e)) if e.action == rest::EasyDo::Serve => {
+            return Err(serve(ctx, e.port, &e.host, &e.out));
+        }
         Do::Part(p) => rest::run(ctx, p),
         Do::Slicer { action, .. } => look::slicer(ctx, matches!(action, SlicerDo::Profiles)),
-        Do::Step { mesh, out } => models::to_step(mesh, out.clone()),
-        Do::Manifest { out } => models::manifest(out),
-        Do::History { design, back, out } => models::history(out, design.as_deref(), *back),
+        Do::Step { mesh, out } => check::to_step(mesh, out.clone()),
+        Do::Manifest { out } => check::manifest(out),
+        Do::History { design, back, out } => check::history(out, design.as_deref(), *back),
         Do::Examples { show } => look::examples(show.as_deref()),
         Do::Doctor => Ok(look::doctor(ctx)),
         Do::Render {
@@ -430,7 +504,7 @@ fn answer(ctx: &Ctx, command: &Do) -> Option<Res> {
             views,
             color,
             size,
-        } => models::render(mesh, out.clone(), views, color, *size),
+        } => check::render(mesh, out.clone(), views, color, *size),
         Do::Printers { search, full } => profiles::find(ctx, search).map(|all| {
             let rows = if *full {
                 all
@@ -450,7 +524,7 @@ fn answer(ctx: &Ctx, command: &Do) -> Option<Res> {
         } => {
             let of = file.file_name().unwrap_or_default().to_string_lossy();
             let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-            let new = models::New {
+            let new = check::New {
                 name: name.as_deref().unwrap_or(&stem),
                 prompt: &format!("imported from {of}"),
                 category: "mechanical",
@@ -462,7 +536,7 @@ fn answer(ctx: &Ctx, command: &Do) -> Option<Res> {
                 script: None,
                 params: Obj::new(),
             };
-            let look = models::Look {
+            let look = check::Look {
                 material: "PLA",
                 printer: None,
                 profile: None,
@@ -471,24 +545,11 @@ fn answer(ctx: &Ctx, command: &Do) -> Option<Res> {
                 slice: false,
                 pieces: 1,
             };
-            models::bring_in(ctx, file, &new, &look, *reorient)
+            check::bring_in(ctx, file, &new, &look, *reorient)
         }
         Do::Reference { subject, style } => look::reference(ctx, subject.as_deref(), style),
         Do::Styles { name } => look::style(ctx, name.as_deref()),
     })
-}
-
-/// The same words to the Python command line, in place of this program.
-fn python(ctx: &Ctx) -> ExitCode {
-    use std::os::unix::process::CommandExt;
-    let program = ctx.python.clone().unwrap_or_else(|| "python3".into());
-    let home = ctx.data.parent().unwrap_or(&ctx.data);
-    let why = Command::new(&program)
-        .env("PYTHONPATH", home)
-        .args(["-m", "studio3d.cli"])
-        .args(env::args_os().skip(1))
-        .exec();
-    print(&json!({"error": format!("{} can't be started: {why}", program.display()), "ok": false}))
 }
 
 fn print(v: &Value) -> ExitCode {
@@ -509,13 +570,13 @@ fn main() -> ExitCode {
         Err(e) => return print(&json!({"error": e.words(), "ok": false})),
     };
     match answer(&ctx, &cli.command) {
-        None => python(&ctx),
-        Some(Ok(mut v)) => {
+        Err(code) => code,
+        Ok(Ok(mut v)) => {
             if v.get("ok").is_none() {
                 v["ok"] = (v.get("sliced") != Some(&Value::Bool(false))).into();
             }
             print(&v)
         }
-        Some(Err(e)) => print(&json!({"error": e.words(), "ok": false})),
+        Ok(Err(e)) => print(&json!({"error": e.words(), "ok": false})),
     }
 }

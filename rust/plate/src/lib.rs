@@ -13,9 +13,11 @@ mod shape;
 mod show;
 mod store;
 
+pub use store::Desk;
+
 use serde_json::{Value, json};
 use std::path::PathBuf;
-use store::{Desk, Plate};
+use store::Plate;
 use studio3d_designs::Me;
 use studio3d_spools::{
     Ctx, Fail, Res,

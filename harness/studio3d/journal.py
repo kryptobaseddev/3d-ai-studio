@@ -38,16 +38,21 @@ _HOME = re.compile(r"main|[A-Za-z0-9]{8,64}")
 Kept = Callable[[object], "int | str | bool | None"]
 
 
+def _as(what: dict, keep: Kept) -> Kept:
+    keep.what = what                    # the same as data, for the Rust version: scripts/print_tables.py writes app/log.json from it
+    return keep
+
+
 def _upto(most: int, least: int = 0) -> Kept:
-    return lambda v: round(v) if type(v) in (int, float) and least <= v <= most else None
+    return _as({"least": least, "most": most}, lambda v: round(v) if type(v) in (int, float) and least <= v <= most else None)
 
 
 def _one(*words: str) -> Kept:
-    return lambda v: v if isinstance(v, str) and v in words else None
+    return _as({"one": words}, lambda v: v if isinstance(v, str) and v in words else None)
 
 
 def _like(p: str) -> Kept:
-    return lambda v: v if isinstance(v, str) and re.fullmatch(p, v) else None
+    return _as({"like": p}, lambda v: v if isinstance(v, str) and re.fullmatch(p, v) else None)
 
 
 _JS = _one("Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "AbortError", "TimeoutError", "ZodError", "EngineAway", "APIError")
@@ -65,6 +70,7 @@ def _error(v) -> str | None:
     return name if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,59}", name) else None
 
 
+_yes.what, _error.what = {"yes": True}, {"error": True}
 SECONDS, EXIT, NUMBER = _upto(999_999), _upto(255, -64), _upto(999_999)
 PROBLEM = _like(r"[0-9A-F]{4}(_[0-9A-F]{4}){3}|[0-9A-F]{4}-[0-9A-F]{4}")
 FEATURES = tuple(sorted(n[:-3] for n in os.listdir(os.path.join(os.path.dirname(__file__), "app", "features")) if n.endswith(".py")))
