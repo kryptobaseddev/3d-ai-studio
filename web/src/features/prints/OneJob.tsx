@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { z } from "zod";
 import { api, call } from "../../lib/api";
 import { useAction, useMay } from "../../lib/hooks";
+import { useSeen } from "../../lib/notify";
 import { home, jobs, type Job, type Saved, type Slot } from "../../lib/schemas";
 import { Button, ErrorNote, Field, Page, Sheet, Skeleton } from "../../ui";
 import { Kind } from "../../ui/Kind";
@@ -31,6 +32,7 @@ export function OneJob({ id, slot }: { id: string; slot?: string }) {
 
 function Shown({ j, slot }: { j: Job; slot?: string }) {
   const id = j.job;
+  useSeen(`job:${id}`, j.made);
   const qc = useQueryClient();
   const refetch = () => void qc.invalidateQueries({ queryKey: jobs.queryKey });
   const { data: h } = useQuery(home);

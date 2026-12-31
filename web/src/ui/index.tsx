@@ -61,7 +61,7 @@ export function Switch({ label, help, checked, onChange }: { label: string; help
   const { button, note } = useHelp(label, help, id);
   return (
     <div className="switch-row">
-      <div className="switch"><label><b>{label}</b><input type="checkbox" role="switch" aria-describedby={help ? id : undefined} checked={checked} onChange={(e) => onChange(e.target.checked)} /></label>{button}</div>
+      <div className="switch on-row"><label htmlFor={id + "s"}><b>{label}</b></label>{button}<input id={id + "s"} type="checkbox" role="switch" aria-describedby={help ? id : undefined} checked={checked} onChange={(e) => onChange(e.target.checked)} /></div>
       {note}
     </div>
   );

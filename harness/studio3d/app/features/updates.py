@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-from ... import journal
+from ... import journal, notices
 from ...easy import printer
 from ...maker import engines, meshy
 from .. import work
@@ -177,6 +177,7 @@ class Updates:
                 self.new, self.problem = newest(image()), None
                 if self.new.get("revision") != was and is_newer(self.new, here()):
                     journal.note("updates.found", version=self.new.get("version"))
+                    notices.app("update", here()["revision"])                 # once for each version that runs, not for each that comes out
             except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
                 journal.note("updates.unread", error=e)
                 print(f"looking for a newer version failed: {e}", file=sys.stderr)

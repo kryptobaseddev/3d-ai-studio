@@ -5,6 +5,7 @@ import json
 import os
 import time
 
+from ... import notices
 from ...bambu.discover import at, find
 from ...easy import printer
 from ..agents import Call, picture
@@ -53,8 +54,14 @@ def _save(req: Request) -> dict:
     try:
         printer.read(name, "status")
     except Exception:
-        printer.remove_printer(name)
+        remove(name)
         raise
+    return r
+
+
+def remove(name: str) -> dict:
+    r = printer.remove_printer(name)                  # in Rust, which knows nothing of notices
+    notices.removed(name)
     return r
 
 
@@ -176,7 +183,7 @@ _printer = printer          # `printer` is also what the tools call their input
 FEATURE = Feature("printers", {
     "GET /api/printers": lambda r: {"printers": printer.list_printers(), "materials": sorted(printer.FILAMENT_IDS)},
     "GET /api/printers/now": lambda r: {"printers": printer.now()},
-    "POST /api/printer/remove": lambda r: printer.remove_printer(r.json()["name"]),
+    "POST /api/printer/remove": lambda r: remove(r.json()["name"]),
     "GET /api/printer/live": _live,
     "GET /api/printer/camera.mjpg": _video,
     "GET /api/printer/report": _report,

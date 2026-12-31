@@ -20,7 +20,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use studio3d_spools::{
-    Ctx, Fail, Res, keep, no,
+    Ctx, Fail, Res, journal, keep, no,
     py::{int, or_text, repr, text, truthy},
 };
 
@@ -561,7 +561,7 @@ fn slot_key(f: &Value) -> String {
 }
 
 /// Tells the filament records which spools this print will use, before it starts, so a restart in between can't lose it.
-fn count(ctx: &Ctx, printer: &Value, title: &Value, sliced: &Path, colored: &[(i64, Value)]) -> Result<(), String> {
+fn count(ctx: &Ctx, printer: &Value, title: &Value, sliced: &Path, colored: &[(i64, Value)]) -> Res<()> {
     let fed = |n: i64| {
         colored
             .iter()
@@ -569,7 +569,8 @@ fn count(ctx: &Ctx, printer: &Value, title: &Value, sliced: &Path, colored: &[(i
             .or(colored.first())
             .map_or(String::new(), |(_, f)| slot_key(f))
     };
-    let used: Vec<Value> = usage(sliced)?
+    let used: Vec<Value> = usage(sliced)
+        .map_err(Fail::Broken)?
         .into_iter()
         .map(|(n, g)| json!({"slot": fed(n), "grams": g}))
         .collect();
@@ -577,18 +578,26 @@ fn count(ctx: &Ctx, printer: &Value, title: &Value, sliced: &Path, colored: &[(i
 }
 
 /// What the next print on this printer will use, in place of what was expected before.
-fn expect(ctx: &Ctx, printer: &Value, title: &Value, usage: Value) -> Result<(), String> {
+fn expect(ctx: &Ctx, printer: &Value, title: &Value, usage: Value) -> Res<()> {
     let ask = Map::from_iter([
         ("printer".into(), printer.clone()),
         ("title".into(), title.clone()),
         ("usage".into(), usage),
     ]);
-    studio3d_settings::call(ctx, "track.expect", &ask)
-        .map(drop)
-        .map_err(|e| format!("{e:?}"))
+    studio3d_settings::call(ctx, "track.expect", &ask).map(drop)
 }
 
 pub fn start(me: &Arc<Printers>, job: &Path) -> Res {
+    let mut to = None;
+    let done = send(me, job, &mut to);
+    if let (Err(why), Some(printer)) = (&done, to) {
+        journal::note("prints.unsent", &printer, why);
+    }
+    done
+}
+
+/// `to` is set as soon as something is on its way: what is refused before that isn't a failure.
+fn send(me: &Arc<Printers>, job: &Path, to: &mut Option<String>) -> Res {
     let _sending = Sending::begin(me)?;
     let mut t = ticket(job)?;
     let sliced = job.join("print.gcode.3mf");
@@ -654,6 +663,7 @@ pub fn start(me: &Arc<Printers>, job: &Path) -> Res {
         name: &name,
         what: json!({"printer": t["printer"], "job": folder, "title": title, "at": now()}),
     };
+    *to = Some(name.clone());
     note.step("file")?;
     let path = sliced.to_string_lossy();
     if built_in {
@@ -675,10 +685,11 @@ pub fn start(me: &Arc<Printers>, job: &Path) -> Res {
         "vibration_cali": true, "layer_inspect": false, "timelapse": false,
         "use_ams": colored.iter().any(|(_, f)| f["unit"] != 254), "ams_mapping": flat, "ams_mapping2": pairs});
     let how = how.as_object().cloned().unwrap_or_default();
-    let told = |r: Result<(), String>| {
+    let told = |r: Res<()>| {
         // counting filament must not stop a print
         if let Err(e) = r {
-            eprintln!("filament use will not be counted: {e}");
+            journal::note("filament.uncounted", &name, &e);
+            eprintln!("filament use will not be counted: {e:?}");
         }
     };
     told(count(&me.ctx, &t["printer"], &title, &sliced, &colored));

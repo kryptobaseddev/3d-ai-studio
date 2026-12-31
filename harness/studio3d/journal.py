@@ -127,6 +127,7 @@ CODES: dict[str, Code] = {
     "filament.unread": Code("error", "The list of spools could not be read.", {"error": _error}, "printer"),
     "filament.unfollowed": Code("error", "Following what a printer uses went wrong.", {"error": _error}, "printer"),
     "notifications.missed": Code("error", "A notification about a print may be missing.", {"error": _error}, "printer"),
+    "notifications.unnoted": Code("error", "A notification may be missing.", {"error": _error}),
     "notifications.refused": Code("alert", "A notification service refused a notification.", {"service": _one("Apple", "Google", "Mozilla", "Microsoft"), "status": _upto(599, 100)}),
     "notifications.unsent": Code("alert", "A notification could not be sent.", {"service": _one("Apple", "Google", "Mozilla", "Microsoft"), "error": _error}),
     "log.skipped": Code("alert", "Some entries are missing, because the log was too busy or could not be written.", {"number": NUMBER}),

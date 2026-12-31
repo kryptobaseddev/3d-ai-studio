@@ -20,6 +20,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAddRouteImport } from './routes/_app/add'
 import { Route as AppFindRouteImport } from './routes/_app/find'
 import { Route as AppLogRouteImport } from './routes/_app/log'
+import { Route as AppNotificationsRouteImport } from './routes/_app/notifications'
 import { Route as AppPrintRouteImport } from './routes/_app/print'
 import { Route as AppPrintersRouteImport } from './routes/_app/printers'
 import { Route as AppPrintingRouteImport } from './routes/_app/printing'
@@ -104,6 +105,11 @@ const AppFindRoute = AppFindRouteImport.update({
 const AppLogRoute = AppLogRouteImport.update({
   id: '/log',
   path: '/log',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNotificationsRoute = AppNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPrintRoute = AppPrintRouteImport.update({
@@ -273,6 +279,7 @@ export interface FileRoutesByFullPath {
   '/add': typeof AppAddRoute
   '/find': typeof AppFindRoute
   '/log': typeof AppLogRoute
+  '/notifications': typeof AppNotificationsRoute
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
   '/printing': typeof AppPrintingRoute
@@ -315,6 +322,7 @@ export interface FileRoutesByTo {
   '/add': typeof AppAddRoute
   '/find': typeof AppFindRoute
   '/log': typeof AppLogRoute
+  '/notifications': typeof AppNotificationsRoute
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
   '/printing': typeof AppPrintingRoute
@@ -360,6 +368,7 @@ export interface FileRoutesById {
   '/_app/add': typeof AppAddRoute
   '/_app/find': typeof AppFindRoute
   '/_app/log': typeof AppLogRoute
+  '/_app/notifications': typeof AppNotificationsRoute
   '/_app/print': typeof AppPrintRoute
   '/_app/printers': typeof AppPrintersRoute
   '/_app/printing': typeof AppPrintingRoute
@@ -406,6 +415,7 @@ export interface FileRouteTypes {
     | '/add'
     | '/find'
     | '/log'
+    | '/notifications'
     | '/print'
     | '/printers'
     | '/printing'
@@ -448,6 +458,7 @@ export interface FileRouteTypes {
     | '/add'
     | '/find'
     | '/log'
+    | '/notifications'
     | '/print'
     | '/printers'
     | '/printing'
@@ -492,6 +503,7 @@ export interface FileRouteTypes {
     | '/_app/add'
     | '/_app/find'
     | '/_app/log'
+    | '/_app/notifications'
     | '/_app/print'
     | '/_app/printers'
     | '/_app/printing'
@@ -625,6 +637,13 @@ declare module '@tanstack/react-router' {
       path: '/log'
       fullPath: '/log'
       preLoaderRoute: typeof AppLogRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/notifications': {
+      id: '/_app/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof AppNotificationsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/print': {
@@ -851,6 +870,7 @@ interface AppRouteChildren {
   AppAddRoute: typeof AppAddRoute
   AppFindRoute: typeof AppFindRoute
   AppLogRoute: typeof AppLogRoute
+  AppNotificationsRoute: typeof AppNotificationsRoute
   AppPrintRoute: typeof AppPrintRoute
   AppPrintersRoute: typeof AppPrintersRoute
   AppPrintingRoute: typeof AppPrintingRoute
@@ -877,6 +897,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAddRoute: AppAddRoute,
   AppFindRoute: AppFindRoute,
   AppLogRoute: AppLogRoute,
+  AppNotificationsRoute: AppNotificationsRoute,
   AppPrintRoute: AppPrintRoute,
   AppPrintersRoute: AppPrintersRoute,
   AppPrintingRoute: AppPrintingRoute,

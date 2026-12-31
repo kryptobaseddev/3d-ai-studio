@@ -35,7 +35,7 @@ main:has(.plate-page) + .dock-open { bottom: 20px; }
   .plate-tools { flex-direction: row; gap: 0; padding: 4px 4px 0; overflow: auto hidden; } .plate-tools button { flex: 1 0 auto; min-width: 50px; min-height: 52px; font-size: .75rem; }
   .plate-panel { gap: 10px; padding: 12px 12px 10px; height: 228px; } .acts:not(.brushes) { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .act { min-height: 52px; font-size: .75rem; padding: 4px 0; }
   .num { min-height: 42px; } .plate-panel .choices > div { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .palette { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .plate-panel .switch, .plate-panel .switch > label { min-height: 40px; }
+  .plate-panel .switch { min-height: 40px; }
   body:has(.plate-page) .dock-open { inset: auto auto calc(100dvh - var(--top) - var(--away) - 116px) 10px; width: 44px; height: 44px; }
 }
 .plate-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center; gap: 4px; } .plate-row .btn { padding: 0; }

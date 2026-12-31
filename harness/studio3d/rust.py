@@ -11,7 +11,7 @@ import inspect
 import json
 import os
 
-from . import native
+from . import journal, native
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KINDS = {"value": ValueError, "missing": KeyError, "no file": FileNotFoundError, "runtime": RuntimeError, "denied": PermissionError}
@@ -29,6 +29,13 @@ def places() -> dict:
     return {"db": db_path(), "config": config_dir(), "data": HERE, "bambu": profiles_dir()}
 
 
+def _error(kind: str, *said) -> Exception:
+    if kind == "printer":
+        from .bambu.link import PrinterError
+        return PrinterError(*said)
+    return KINDS.get(kind, OSError)(*said)
+
+
 def either(fn):
     """The Rust function of the same name when it is there, else this one."""
     name, takes = f"{fn.__module__.rpartition('.')[2]}.{fn.__name__}", inspect.signature(fn)
@@ -40,11 +47,11 @@ def either(fn):
         given = takes.bind(*a, **k)
         given.apply_defaults()
         kind, answer = native.module().run(json.dumps(places()), name, json.dumps(given.arguments, default=vars))
-        if kind == "printer":
-            from .bambu.link import PrinterError
-            raise PrinterError(answer)
+        if native.has("noted"):
+            for code, printer, why in native.module().noted():
+                journal.note(code, printer=printer, error=_error(why))
         if kind:
-            raise KINDS.get(kind, OSError)(answer)
+            raise _error(kind, answer)
         return json.loads(answer)
     run.python = fn
     return run

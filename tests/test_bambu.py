@@ -926,6 +926,42 @@ def test_a_failed_send_can_be_approved_again(fake, tmp_path):
     assert len(fake.got) == 1
 
 
+def test_what_goes_wrong_is_in_the_activity_log(fake, tmp_path, monkeypatch):
+    from studio3d import journal
+    from studio3d.spools import store
+    said = []
+    monkeypatch.setattr(journal, "note", lambda code, /, printer=None, **k: said.append((code, printer, type(k["error"]).__name__, str(k["error"]))))
+
+    def new():
+        got = [x[:3] for x in said]
+        said.clear()
+        return got
+    printer.summary("Small")
+    j = str(job(tmp_path))                                  # its file doesn't say how much filament it needs
+    t = printer.request_start("Small", j)["ticket"]
+    with pytest.raises(PermissionError):
+        printer.start(j)
+    assert new() == []                                      # a no before anything was sent is not a failure
+    fake.full = True
+    printer.approve(j, t)
+    with pytest.raises(PrinterError):
+        printer.start(j)
+    assert new() == [("prints.unsent", "Small", "PrinterError")]
+    fake.full = False
+    printer.approve(j, t)
+    printer.start(j)
+    [(code, name, kind)] = new()
+    assert (code, name) == ("filament.uncounted", "Small") and kind in ("ValueError", "KeyError", "OSError", "BadZipFile")
+    for end in ("-wal", "-shm"):
+        if os.path.exists(store.db_path() + end):
+            os.remove(store.db_path() + end)
+    with open(store.db_path(), "wb") as f:
+        f.write(b"this is no database" * 500)
+    assert printer.summary("Small")["filaments"]            # and the printer still shows
+    [(code, name, kind)] = new()
+    assert (code, name) == ("filament.unread", "Small") and kind in ("OSError", "DatabaseError")
+
+
 def test_without_developer_mode_nothing_is_sent(fake, tmp_path):
     fake.report["fun"] = "3EC1AFFF9CFF"           # a printer in normal cloud mode
     assert printer.read("Small", "status")["developer_mode"] is False

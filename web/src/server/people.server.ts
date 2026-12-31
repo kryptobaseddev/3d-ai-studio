@@ -10,6 +10,7 @@ import { z } from "zod";
 import { forgetPerson } from "./ai/store.server";
 import { engine } from "./engine.server";
 import { configDir } from "./env.server";
+import { forgetNotices } from "./notices.server";
 import { RIGHTS, type Person } from "./rights";
 
 /** The first account's folder is the app's own, so everything made before there were others stays where it was. */
@@ -158,6 +159,7 @@ export const people = (db: DatabaseSync) => {
         await engine("/private/person-gone", { for: me, body: { home: was.home || was.id, user: was.id } });
         forgetPerson(was.id);
         await c.context.internalAdapter.deleteVerificationByIdentifier(`join:${was.id}`);
+        forgetNotices(db, was.id);
         await c.context.internalAdapter.deleteUser(was.id);
         return c.json({ ok: true });
       }),

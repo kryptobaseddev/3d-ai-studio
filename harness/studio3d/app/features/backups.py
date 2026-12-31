@@ -14,7 +14,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from ... import journal, keep
+from ... import journal, keep, notices
 from ...profiles import config_dir
 from ..web import Feature, Request, Tool
 from .updates import _it as updating, _sentence, helper
@@ -104,10 +104,12 @@ class Backups:
         try:
             self.why = self._make()
             journal.note("backups.failed") if self.why else journal.note("backups.finished", seconds=time.time() - self.tried)
+            notices.app("backup", "failed" if self.why else None)
         except Exception as e:  # noqa: BLE001  (the next night gets its turn)
             journal.note("backups.failed", error=e)
             print(f"the backup failed: {type(e).__name__}: {e}", file=sys.stderr)
             self.why = "The backup didn't work. Is the disk full?"
+            notices.app("backup", "failed")
         finally:
             shutil.rmtree(os.path.join(root(), STILL), ignore_errors=True)
             self.busy = False

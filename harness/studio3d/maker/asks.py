@@ -14,7 +14,7 @@ import secrets
 import threading
 import time
 
-from .. import keep
+from .. import keep, notices
 
 TTL = 30 * 60
 _lock = threading.Lock()
@@ -80,6 +80,7 @@ def raise_or_use(root: str, chat: str, text: str, what: str, cost: str | None = 
             a = {"id": secrets.token_hex(8), "chat": chat, "text": text, "cost": cost, "what": what,
                  "made": time.time(), "state": "waiting"}
             _write(root, a)
+            notices.asks({"root": root, "ask": a["id"]}, chat=chat, ask=a["id"], paid=bool(cost))
         raise NeedsYes(a)
 
 

@@ -149,11 +149,11 @@ def test_what_looks_private_is_named(admin):
 def test_no_text_takes_long(piece):
     """Anyone signed in may send one, and while a pattern runs nothing else in the engine does."""
     printer.save_printer("Blue Heron Blue Heron", "a1", "a-a-a", "01-P0-0A3", "48213377")
-    text = (piece * report.MOST_TEXT)[:report.MOST_TEXT]
+    text = (piece * 200_000)[:200_000]                  # ten times what is let in, so one that grows with the square of it stands out
     began = time.process_time()
     for end in ("", "!"):
         report.look(text[:-1] + end, True)
-    assert time.process_time() - began < 1
+    assert time.process_time() - began < 3
 
 
 def test_this_apps_own_values_only_for_an_admin():
