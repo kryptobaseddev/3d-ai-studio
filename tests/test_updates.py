@@ -229,6 +229,40 @@ def test_an_update_waits_and_lets_go_when_it_fails(quiet, tmp_path, monkeypatch)
         assert not printer._held and not main.lock.locked()
 
 
+def test_a_busy_helper_is_not_given_up_on(quiet, tmp_path, monkeypatch, capsys):
+    """Writing a new version to the disk can keep a small computer so busy that the helper answers late."""
+    monkeypatch.setenv("STUDIO3D_RUST", "0")
+    ask, silent = updates.helper, []
+    main = types.SimpleNamespace(lock=threading.Lock(), out=str(tmp_path), agents=types.SimpleNamespace(unfinished=lambda: False))
+    with helper(tmp_path, fails="the backup failed") as h:
+        monkeypatch.setenv("STUDIO3D_UPDATES", h.path)
+        monkeypatch.setattr(updates, "helper", lambda word="status": ask(word) if not silent else None)
+        u = updates.Updates()
+        u.begin(main)
+        until(lambda: h.heard == ["fetch"])
+        silent.append(1)
+        time.sleep(1.5)
+        assert u.state == "downloading" and u.show()["button"]
+        silent.clear()
+        h.now.update(state="ready")
+        until(lambda: u.state == "idle")
+        assert h.heard == ["fetch", "install"] and u.why == "The backup failed."
+        assert "while installing: The backup failed." in capsys.readouterr().err
+        # while it is being replaced nothing may start, however long the helper is silent
+        h.now.update(state="idle", why=None)
+        monkeypatch.setattr(updates, "SILENT", 4)
+        monkeypatch.setattr(updates, "helper", lambda word="status": None if silent else h.now.update(state="installing") or dict(h.now) if word == "install" else ask(word))
+        u.begin(main)
+        until(lambda: h.now["state"] == "fetching")
+        h.now.update(state="ready")
+        until(lambda: u.state == "installing")
+        silent.append(1)
+        time.sleep(1.5)
+        assert u.state == "installing" and printer._held
+        until(lambda: u.state == "idle")
+        assert u.why == "The update helper did not finish." and not printer._held
+
+
 def test_what_changed(monkeypatch, tmp_path):
     (tmp_path / "v.json").write_text(json.dumps(MINE))
     monkeypatch.setenv("STUDIO3D_VERSION_FILE", str(tmp_path / "v.json"))

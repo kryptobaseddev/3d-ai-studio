@@ -8,7 +8,11 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - Better: What your phone hears about a print is decided in Rust now. You get the same notices as before.
 - Fixed: A small 3MF that uses the same part a great many times could use up the computer's memory. Bambuly now says the file is too large.
 
-## 2026-12-31 13:56 More of the chat runs in Rust
+## 2026-12-31 15:30 Updates on a busy computer
+- Fixed: **An update could be reported as failed while it was still going on.** Bambuly gave up when its update helper needed more than a few seconds to answer. It is patient now, and nothing else can start until the update is through.
+- New: The activity log says at which step an update stopped.
+
+## 2026-12-31 13:56 Models open faster and at the right size
 - Better: **Opening big models.** STL, 3MF, OBJ, PLY and GLB files open about three to five times faster.
 - Fixed: A 3MF saved in inches or centimeters came in at the wrong size. Support blockers and other helper parts of a 3MF were printed as if they belonged to the model.
 - Better: Snap-off supports and mending models with holes run in Rust now. Very detailed models get their supports a little sooner.

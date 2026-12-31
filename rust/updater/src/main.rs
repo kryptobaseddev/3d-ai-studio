@@ -40,6 +40,8 @@ struct Updater {
     wait: Duration,
     keep: usize,
     now: Mutex<Now>,
+    /// held while `state.json` is written, which can take long on a busy disk; `now` stays free to answer the app
+    writing: Mutex<()>,
 }
 
 /// What it is doing. `last` is how the last update went; it and `going` outlive a restart.
@@ -101,6 +103,7 @@ fn main() -> Result<(), String> {
             .parse()
             .map_err(|_| "UPDATE_KEEP is not a number")?,
         now: Mutex::default(),
+        writing: Mutex::default(),
     });
     u.take_over()?;
     u.clear_next();
@@ -185,11 +188,15 @@ impl Updater {
     }
 
     fn keep(&self, change: impl FnOnce(&mut Value)) -> Res<()> {
-        let mut n = self.now.lock().unwrap();
-        change(&mut n.kept);
+        let _one_at_a_time = self.writing.lock().unwrap();
+        let kept = {
+            let mut n = self.now.lock().unwrap();
+            change(&mut n.kept);
+            n.kept.to_string()
+        };
         let (to, new) = (self.backups.join("state.json"), self.backups.join("state.new"));
         fs::File::create(&new)
-            .and_then(|mut f| f.write_all(n.kept.to_string().as_bytes()).and_then(|()| f.sync_all()))
+            .and_then(|mut f| f.write_all(kept.as_bytes()).and_then(|()| f.sync_all()))
             .and_then(|()| fs::rename(&new, &to))
             .map_err(|e| format!("the backup folder can't be written: {e}"))
     }
