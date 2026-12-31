@@ -1906,6 +1906,7 @@ dependencies = [
  "roxmltree",
  "rustybuzz",
  "serde_json",
+ "studio3d-shape",
  "zip",
 ]
 

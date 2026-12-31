@@ -1,5 +1,6 @@
 //! Python bindings. Every input is checked here, so the code behind it can index freely.
 
+mod files;
 mod mesh;
 mod plate;
 mod printer;
@@ -198,6 +199,10 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tools::answer, m)?)?;
     m.add_function(wrap_pyfunction!(tools::tool, m)?)?;
     m.add_function(wrap_pyfunction!(tools::look_onto, m)?)?;
+    m.add_function(wrap_pyfunction!(files::lay_out, m)?)?;
+    m.add_function(wrap_pyfunction!(files::design_files, m)?)?;
+    m.add_function(wrap_pyfunction!(files::color_3mf, m)?)?;
+    m.add_function(wrap_pyfunction!(files::model_picture, m)?)?;
     m.add_function(wrap_pyfunction!(records::noted, m)?)?;
     m.add_function(wrap_pyfunction!(records::run, m)?)?;
     Ok(())

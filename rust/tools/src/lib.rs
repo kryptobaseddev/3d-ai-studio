@@ -4,6 +4,7 @@
 mod areas;
 mod cases;
 mod change;
+pub mod files;
 mod fixings;
 mod home;
 mod inside;
@@ -17,6 +18,7 @@ mod panes;
 mod photo;
 mod pictures;
 mod play;
+pub mod rows;
 mod sell;
 mod sky;
 mod sound;
