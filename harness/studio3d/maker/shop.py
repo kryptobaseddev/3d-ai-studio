@@ -10,6 +10,7 @@ import os
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 
+from .. import notices
 from .. import plate as plates
 from ..bambu.state import describe_filaments
 from ..easy import about, options, printer, settings
@@ -343,6 +344,7 @@ def ask_to_print(work, job, printer, unit=None, slot=None, slots=None):
         raise ValueError("give unit and slot together")
     r = _printer.request_start(printer, folder, None if slot is None else [unit, slot], slots)
     work.emit(type="print", job=job, ticket=r["ticket"], printer=printer, filament=r["filament"])
+    notices.asks({"folder": folder, "ticket": r["ticket"]}, printer, job, chat=work.chat)
     return {**{k: r[k] for k in ("filament", "filaments", "warning") if r.get(k)}, "status": "The person now sees a Print button. Nothing starts until they press it."}
 
 

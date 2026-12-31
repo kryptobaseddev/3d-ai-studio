@@ -179,6 +179,28 @@ def look(name: str, link) -> None:
         store.sync(name, raw)
     except RuntimeError:
         pass                                    # no filament news in the report yet
+    _tell(name, lambda: _counted(name, raw, now))
+
+
+def _tell(name: str, what) -> None:
+    """The kinds of notices that need more than the state. what() gives the report, or None when the printer can't be reached."""
+    try:
+        notices.also(name, what())
+    except Exception as e:
+        journal.note("notifications.missed", printer=name, error=e)
+        print(f"notices for {name}: {type(e).__name__}: {e}", file=sys.stderr)
+
+
+def _counted(name: str, raw: dict, now: dict) -> dict:
+    """With what our own count says is left, for spools the printer can't measure. Only for a slot where we know which spool is in it."""
+    held = store.in_slots(name)
+    two = len(raw.get("vir_slot") or []) > 1                 # then the report doesn't say which holder it means
+    for f in now["filaments"]:
+        spool = held.get(slot_key(f)) if f["loaded"] and f.get("remaining_percent") is None and not (two and f["unit"] >= 247) else None
+        s = store.get(spool) if spool else None
+        if s and not s["bambu_tag"]:
+            f.update(left_g=s["left_g"], spool=s["id"])
+    return now
 
 
 def _follow(name: str, connect, stop: threading.Event) -> None:
@@ -196,8 +218,10 @@ def _follow(name: str, connect, stop: threading.Event) -> None:
                     stop.wait(10)               # reports come every second; this is often enough
             if not stop.is_set():
                 journal.note("printer.lost", printer=name)
+                _tell(name, lambda: None)
         except (RuntimeError, OSError) as e:    # switched off or out of reach
             journal.note("printer.lost", printer=name, error=e)
+            _tell(name, lambda: None)
         except ValueError:
             return                              # no longer a saved printer
         except Exception as e:
@@ -213,6 +237,7 @@ def watch(_app=None, stop: threading.Event | None = None) -> threading.Event:
     stop, threads = stop or threading.Event(), {}
 
     def run():
+        notices.begin()
         while not stop.is_set():
             for p in printer.list_printers():
                 t = threads.get(p["name"])

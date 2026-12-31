@@ -13,6 +13,8 @@ import { z } from "zod";
 import brand from "../../../harness/studio3d/app/brand.json";
 import { connecting } from "./connect.server";
 import { authSecret, configDir, origin, secure } from "./env.server";
+import { browser } from "../lib/text";
+import { prepareNotices, signedIn } from "./notices.server";
 import { anyone, asPerson, newcomer, people, personAt, personWith, prepare, settle, signupsOpen } from "./people.server";
 import type { Person } from "./rights";
 
@@ -54,7 +56,11 @@ function build(db: DatabaseSync) {
     databaseHooks: { user: { create: {
       before: async (user, c) => ({ data: { ...user, ...newcomer(db, user, c?.path, c?.headers ?? c?.request?.headers) } }),
       after: async () => settle(db),
-    } } },
+    } }, session: { create: { after: async (s, c) => {
+      const was = c?.context?.session?.user;
+      if (was?.id === s.userId) return;                      // the same person getting a fresh login is no new sign-in
+      try { signedIn(db, s.userId, s.id, browser(s.userAgent)); } catch (e) { console.error(`a sign-in was not noted: ${(e as Error).name}`); }       // never keeps anyone out
+    } } } },
     // roles and blocking come from the admin plugin. Its own addresses are off: people.server.ts has the few we need, with our rules
     disabledPaths: [...ADMIN, "/token"],
     plugins: [pairing, people(db), admin({ bannedUserMessage: "This account is blocked. Ask an admin." }), twoFactor({ issuer: brand.name }), ...connecting(db), tanstackStartCookies()],
@@ -73,6 +79,7 @@ function open() {
     const auth = build(db);
     await (await getMigrations(auth.options)).runMigrations();
     prepare(db);
+    prepareNotices(db);
     settle(db);
     return { auth, db };
   })());

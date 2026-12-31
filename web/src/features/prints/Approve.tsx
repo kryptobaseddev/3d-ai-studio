@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
+import { useSeen } from "../../lib/notify";
 import { Button, ErrorNote, Field } from "../../ui";
 import type { Ask, Job, Slot } from "../../lib/schemas";
 import { useLive } from "../printers/live";
@@ -9,6 +10,7 @@ import { CameraView } from "../printers/CameraView";
 /** The one place a print is started. Only a person's click gets here. */
 export function ApprovePrint({ job, ask, done }: { job: Job; ask: Ask; done: () => void }) {
   const [sent, setSent] = useState<string | null>(null);
+  useSeen(`job:${job.job}`, ask.ticket);
   const yes = useAction(async () => setSent((await api<{ text: string }>("/api/print/approve", { job: job.job, ticket: ask.ticket })).text));
   const no = useAction(async () => { await api("/api/print/refuse", { job: job.job }); done(); });
   const [look, setLook] = useState<{ stop: boolean; text: string }>();

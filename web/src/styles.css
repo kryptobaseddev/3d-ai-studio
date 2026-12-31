@@ -129,7 +129,9 @@ input[type=color] { width: 64px; height: 48px; padding: 4px; border: 1px solid v
 .switch { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; cursor: pointer; }
 .switch span { display: grid; } .switch b { font-weight: 500; } .switch small { font-size: .9375rem; color: var(--soft); }
 .switch .row { display: flex; flex-wrap: nowrap; gap: 4px; } .health { font-size: .9375rem; } .health, .switch .health { display: flex; align-items: center; gap: 6px; } .health svg { flex: none; } .health.good, .switch .health.good { color: light-dark(#1a7f4b, #6fd39b); } .health.bad, .switch .health.bad { color: var(--bad); }
-.switch > label { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; cursor: pointer; }
+/* the whole row turns it: the label lies over it, and only the help button and the switch itself are above */
+.on-row { position: relative; justify-content: flex-start; gap: 0; } .on-row > label { min-width: 0; overflow-wrap: anywhere; cursor: pointer; } .on-row > label::after { content: ""; position: absolute; inset: 0; }
+.on-row > :is(.why, input) { position: relative; z-index: 1; flex: none; } .on-row > input[role=switch] { margin-left: auto; } .on-row > label:has(+ input) { margin-right: 12px; }
 input[role=switch] { appearance: none; flex: none; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: light-dark(#858c97, #59616c); cursor: pointer; transition: background .2s; }
 input[role=switch]::before { content: ""; display: block; width: 26px; height: 26px; margin: 3px; border-radius: 50%; background: #fcfcfd; transition: transform .25s var(--ease); }
 input[role=switch]:checked { background: var(--accent); } input[role=switch]:checked::before { transform: translateX(20px); }
@@ -190,7 +192,7 @@ body:has(dialog[open]) { overflow: hidden; }
 
 /* a mouse needs less room than a finger */
 @media (pointer: fine) {
-  .btn, .choices span, .pick, .switch, .switch > label, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]), select, textarea { min-height: 42px; }
+  .btn, .choices span, .pick, .switch, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]), select, textarea { min-height: 42px; }
   input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]), select, textarea { padding-block: 7px; }
   select { height: 42px; }
   input[type=color] { width: 56px; height: 42px; }
@@ -230,7 +232,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .job-view { height: 38dvh; } @container page (min-width: 780px) { .job-view { position: sticky; top: calc(var(--top) + 20px); height: clamp(260px, 66dvh, 680px); } .split.job { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
 .qr { width: min(240px, 100%); border-radius: var(--r); }
 .code-text { font-size: 1.25rem; letter-spacing: .08em; white-space: nowrap; }
-.plain { list-style: none; } .plain li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; } .plain li span { display: grid; min-width: 0; } .plain b { font-weight: 500; } .plain small { color: var(--soft); font-size: .9375rem; }
+.plain { list-style: none; } .plain li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; } .plain li span { display: grid; min-width: 0; overflow-wrap: anywhere; } .plain li .health { flex: none; display: flex; } .plain b { font-weight: 500; } .plain small { color: var(--soft); font-size: .9375rem; }
 .prepare { gap: 24px; }
 .plain-details { padding: 4px 20px; } .plain-details[open] { padding-bottom: 20px; }
 progress { appearance: none; width: 100%; height: 10px; border: 0; border-radius: 5px; overflow: hidden; background: var(--sunk); }

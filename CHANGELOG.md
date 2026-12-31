@@ -2,6 +2,15 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 07:00 More notifications, and you choose which
+- New: **Choose your notifications.** Hear when a print starts, finishes its first layer, is part of the way or almost done, when a printer can't be reached, when filament is low or damp, when an answer is ready or something waits for your yes, and about new sign-ins to your account. Admins can hear about failed backups and updates. Open Settings, Notifications, Choose which.
+- New: **For each device.** Any device can leave out some of what you hear about. You can also leave out a printer.
+- New: **Quiet hours.** Nothing is sent then, except urgent ones if you want.
+- New: **What was sent.** The page lists your notifications of the last 30 days.
+- Better: If you had notifications on, you keep the ones you had. Nothing new comes until you turn it on.
+- Better: Switches stand in one line, with the help button beside the name.
+- Fixed: Settings no longer scrolls sideways on a small phone when a folder has a long name.
+
 ## 2026-12-31 06:20 No supports where none are needed
 - Fixed: **Supports.** Changing a print setting could switch supports on for a design made to print without them, such as the pen case, or after you had turned them off. They now stay off until you turn them on.
 
