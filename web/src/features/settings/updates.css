@@ -1,6 +1,11 @@
 .gear { position: relative; }
 .update-dot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
-.updates p > .health { display: inline-flex; margin-right: 10px; }
+.versions { display: grid; gap: 16px; margin: 0; }
+.versions dt { color: var(--soft); }
+.versions dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; }
+.versions b { font-size: 1.375rem; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.versions .health { display: inline-flex; }
+.versions ul { flex-basis: 100%; display: grid; gap: 4px; margin: 6px 0 0; padding-left: 20px; }
 .updates [role=status] { display: flex; align-items: center; gap: 10px; }
 .updates [role=status] svg { flex: none; }
 .backup-when { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

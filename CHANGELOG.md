@@ -5,6 +5,10 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 ## 2026-12-31 04:10 Stops when asked
 - Fixed: **Stopping and restarting.** Now and then Bambuly took half a minute to stop for an update or a restored backup, and was then cut off. It stops within seconds.
 
+## 2026-12-31 03:10 Version numbers
+- New: **Version numbers.** Every version has a number, such as 2026.12.79. Settings shows the one you have and the one that is ready to install, with what it brings.
+- Better: **What's new.** Each entry says which version it came in, and when.
+
 ## 2026-12-31 03:01 Help build Bambuly
 - New: **Share an idea or report a problem.** Two short forms on GitHub, linked from the website.
 - New: **A guide for helping.** How to contribute, with or without code.

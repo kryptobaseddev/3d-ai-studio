@@ -65,7 +65,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
 - `rust/updater/` — the Update button's helper, a container of its own and the only part with the Docker socket. The app may only say "fetch" and "install", and "copy" and "restore" for backups, to it
   (`app/features/updates.py`, `backups.py`). Never give the app or an agent more. Anything new that must not be cut off goes in `waiting_for`; running prints carry on and are not in it. A new version must run
   with an old `compose.yaml`: no new required setting, volume or port, and the helper's path stays. Read `docs/UPDATES.md`.
-  What people notice goes in `CHANGELOG.md`, in the same pull request, in plain words. The app shows it.
+  What people notice goes in `CHANGELOG.md`, in the same pull request, in plain words. The app shows it. Version numbers come from `bin/version.py` by themselves: never write one.
   Tests: `tests/test_updates.py`, `tests/test_backups.py`, and `tests/test_updater.py` with real containers.
 - `web/` — the public server and screens: TanStack Start, Router, Query and AI, Better Auth, React 19, three.js. Screens in
   `src/features/`, addresses in `src/routes/`, server code in `src/server/` (`*.server.ts` never reaches the browser). Versions are

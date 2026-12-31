@@ -1,14 +1,14 @@
 import { ArrowClockwise, CheckCircle, CircleNotch, Copy, DownloadSimple } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { brand, call, load } from "../../lib/api";
 import { useAction, useMay } from "../../lib/hooks";
 import { Button, ErrorNote, Sheet } from "../../ui";
+import { called, changes, Version, when } from "./changes";
 import "./updates.css";
 
-const Version = z.object({ revision: z.string(), at: z.string().nullish() });
 const State = z.object({
   here: Version.nullable(), new: Version.nullable(), changes: z.string().nullable(), checked: z.number().nullable(), problem: z.string().nullable(),
   button: z.boolean(), state: z.enum(["idle", "downloading", "waiting", "installing"]), percent: z.number(), why: z.string().nullable(), failed: z.string().nullable(),
@@ -16,8 +16,6 @@ const State = z.object({
 type State = z.infer<typeof State>;
 const updates = { ...load("/api/updates", State), staleTime: 60_000, retry: false,
   refetchInterval: (q: { state: { data?: State } }) => (q.state.data && q.state.data.state !== "idle" ? 1500 : 30 * 60_000) };
-
-const when = (v: z.infer<typeof Version>) => (v.at ? new Date(v.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : v.revision.slice(0, 7));
 
 /** A dot on the settings button, for admins, when there is something to update to. */
 export function UpdateDot() {
@@ -50,8 +48,10 @@ export function Updates() {
         {loading && <progress max={100} value={data.percent} aria-label="Update" />}
         {state !== "installing" && !error && <div><Button kind="quiet" busy={cancel.busy} onClick={() => void cancel.run()}>Cancel</Button></div>}
       </> : <>
-        {fresh ? <p><b>Update available</b><br /><span className="soft">{when(fresh)}</span></p>
-          : <p><span className="health good"><CheckCircle size={18} weight="fill" aria-hidden />{data.checked && !data.problem ? "Up to date" : "Running"}</span><span className="soft">{when(data.here)}</span></p>}
+        <dl className="versions">
+          <One label="You have" v={data.here}>{!fresh && data.checked && !data.problem && <span className="health good"><CheckCircle size={18} weight="fill" aria-hidden />Up to date</span>}</One>
+          {fresh && <One label="Ready to install" v={fresh}><Brings /></One>}
+        </dl>
         <ErrorNote>{failed ? "The new version didn't start, so the one before is back with your data as it was." : data.why ?? install.error ?? check.error ?? data.problem}</ErrorNote>
         <div className="row">
           {fresh && (data.button || !data.changes ? <Button kind="main" icon={<DownloadSimple size={20} />} busy={install.busy} onClick={() => void install.run()}>{failed ? "Try again" : "Update"}</Button>
@@ -63,6 +63,17 @@ export function Updates() {
       {how && data.changes && <How repo={data.changes.split("/compare/")[0]!} onClose={() => setHow(false)} />}
     </section>
   );
+}
+
+function One({ label, v, children }: { label: string; v: z.infer<typeof Version>; children?: ReactNode }) {
+  return <div><dt>{label}</dt><dd><b>{called(v)}</b>{v.at && <span className="soft">{when(v.at)}</span>}{children}</dd></div>;
+}
+
+/** The names of the versions between this one and the one on offer. */
+function Brings() {
+  const { data } = useQuery(changes);
+  const list = data?.coming ?? [];
+  return list.length ? <ul>{list.slice(0, 3).map((r) => <li key={r.at}>{r.title}</li>)}{list.length > 3 && <li>{list.length - 3} more</li>}</ul> : null;
 }
 
 const LINES = "docker compose pull\ndocker compose up -d";

@@ -1,12 +1,19 @@
 # Updates
 
-Settings, Updates (admins only) shows which version runs and if there is a newer one. A dot on the settings button says the same.
+Settings, Updates (admins only) shows the version you have and, when there is a newer one, its number, its date and what it brings. A dot on the settings button says the same.
 
 A Docker container can't be changed from inside: it is replaced by a new one made from the new image. The data is in a volume outside it and stays.
 
+## Version numbers
+
+`2026.12.79` is the 79th change to `main` in December 2026 (UTC). The count starts again each month, and a number is never used twice.
+`bin/version.py` works it out from git while the image and the website are built, so nobody picks one, and the same commit always has the same number.
+Not every number becomes an image: changes to the documentation alone build none, and when two changes come close together only the last is built, with both in it.
+**Change `main` only by merging pull requests on GitHub, and never rewrite its history.** Otherwise numbers can change or come twice. Each image is also on GHCR under its number, to stay on or go back to.
+
 ## Looking for a newer version
 
-The image carries `/app/version.json`: the commit it was built from and when. Every six hours, and when an admin presses Check now, the app asks
+The image carries `/app/version.json`: the commit it was built from, when, its number, and which version brought each entry of the list below. The image's labels say the same. Every six hours, and when an admin presses Check now, the app asks
 GHCR what the tag in `STUDIO3D_IMAGE` points at. It sends nothing about you and needs no account. A newer version is another commit, built later.
 `latest`, which `compose.yaml` follows, moves only when something is merged into main: that is a release.
 Without that file, as when the app runs from a folder, there is nothing to compare and the card isn't shown.
@@ -15,7 +22,7 @@ Without that file, as when the app runs from a folder, there is nothing to compa
 
 `CHANGELOG.md` has every version and what it brought, newest first. It is in the image, and the What's new page (`/whats-new`, from the Updates card) shows it.
 When there is an update, the page reads the same file from GitHub at exactly the commit on offer, and shows the versions this copy doesn't know yet.
-It is read when someone opens the page, and shown as plain text. When it can't be read, the page says so, and updating works the same.
+It is read when an admin opens Settings or that page, and shown as plain text. When it can't be read, the page says so, and updating works the same.
 
 **Every pull request that changes something people notice adds to it**, in the same pull request, in words for the person using the app. Lines that look different are left out:
 
@@ -26,10 +33,10 @@ It is read when someone opens the page, and shown as plain text. When it can't b
 - Fixed: What went wrong, and no longer does.
 ```
 
-The time is UTC and tells the versions apart, so never change it after the merge.
+The time is UTC and only tells the entries apart, so never change it after the merge. People see the number and time of the merge that brought the entry. Don't write a number yourself.
 
 The website shows the same list. It is made by `docs/site/build.py` and put on GitHub Pages by `.github/workflows/site.yml` when something it shows changes in `main`.
-To look at it first: `python3 docs/site/build.py /tmp/site`, then `python3 -m http.server -d /tmp/site`. Tests: `tests/test_site.py`.
+It needs the whole git history for the numbers. To look at it first: `python3 docs/site/build.py /tmp/site`, then `python3 -m http.server -d /tmp/site`. Tests: `tests/test_site.py`.
 
 ## The Update button
 
