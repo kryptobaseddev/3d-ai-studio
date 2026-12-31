@@ -22,6 +22,7 @@ SHORT, LONG = 200, 4500                 # what the boxes on the page hold
 FIRST = LONG - 50                       # the page adds a line to the first long box, and it must still have room to change something
 _lock = threading.Lock()
 # seen as nothing or as a space, though Unicode counts them as letters or marks. Selectors can carry a hidden text
+_STACKED = re.compile("([\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{4})[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+")      # accents piled up over other lines
 _UNSEEN = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U000e0000-\U000e0fff]")
 
 
@@ -32,6 +33,8 @@ _MARKUP = [(re.compile(p), r) for p, r in (
     (r"&(?=#?\w{1,40};)", "& "),                                            # characters written as numbers or names
     (r"\](?=[(\[:])", "] "), (r"\[(?=\^)", "[ "),                           # links, pictures, footnotes and what they point to
     (r"(?<![A-Za-z0-9])@(?=\w)", "@ "),                                     # people, but not an email address
+    (r"(?m)^([ >*+-]*)#(?=\d)", r"\1\\# "),                                 # "#1" at the start of a line, which would become a heading
+    (r"@(?=[0-9a-f]{7,40}(?![\w.]))", "@ "),                                 # a commit of another project
     (r"#(?=\d)", "# "), (r"(?i)\b(GH-)(?=\d)", r"\1 "),                     # issues, which "closes #1" would close
     (r"(?i)(/(?:issues|pulls?|discussions|commits?)/)(?=\w)", r"\1 "),      # and their addresses
     (r"\$(?=\S)", "$ "),                                                    # formulas can be written in white
@@ -43,7 +46,7 @@ def clean(text: str) -> str:
     text = re.sub("\r\n?|[\x0b\x0c\x85\u2028\u2029]", "\n", text)
     # C is everything without a shape: control and zero-width characters, and those that turn the direction of the text around
     text = "".join(" " if c == "\t" or category(c) == "Zs" else c for c in text if c in "\n\t" or category(c)[0] != "C")
-    text = _UNSEEN.sub("", text)
+    text = _STACKED.sub(r"\1", _UNSEEN.sub("", text))
     for p, r in _MARKUP:
         text = p.sub(r, text)
     lines = []

@@ -273,3 +273,11 @@ def test_each_person_has_their_own(site, tmp_path):  # noqa: F811
     assert ok(site("/api/report/prepared", cookie=other)) == {"waiting": []} and "version" in ok(site("/api/report", cookie=other))
     assert ok(site("/api/auth/people/remove", {"id": who}, me)) is not None
     assert not [n for d, _, files in os.walk(tmp_path) for n in files if n.startswith("_reports")]
+
+
+def test_a_number_is_no_heading_and_accents_do_not_pile_up():
+    assert prepared.clean("#1 priority\n- #2 next") == "\\# 1 priority\n- \\# 2 next"
+    assert prepared.clean("see some/project@deadbeef1 and me@example.com") == "see some/project@ deadbeef1 and me@example.com"
+    assert prepared.clean("a" + "\u0301" * 300 + "b, é, ấ") == "a" + "\u0301" * 4 + "b, é, ấ"
+    for text in ("#1 priority", "x/y@deadbeef1"):
+        assert prepared.clean(prepared.clean(text)) == prepared.clean(text)
