@@ -349,7 +349,7 @@ journal.note("slicing.failed", seconds=12, error=e)        # pass the exception 
 
 ## Reports and ideas
 
-`/report` (from Settings, Activity and the page for an unexpected error) helps someone report a problem or share an idea on GitHub. The app sends nothing: the button opens
+`/report` (from Activity and the page for an unexpected error; `features/settings/Report.tsx` is the card for Settings, Help) helps someone report a problem or share an idea on GitHub. The app sends nothing: the button opens
 GitHub's own form, in the person's account, with the boxes filled in. Screen: `web/src/features/report`. Server: `app/features/report.py`. Tests: `tests/test_report.py`.
 
 - **The boxes** are those of `.github/ISSUE_TEMPLATE/{problem,idea}.yml`, named by their ids in `link.ts`. Change them together. No labels in the address: the forms set them.

@@ -3,7 +3,7 @@
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
 ## 2026-12-31 07:10 Report a problem, share an idea
-- New: **Feedback.** Report a problem or share an idea from Settings, the Activity page, or a page that didn't work. Bambuly can add details such as its version, your printer's model and recent error codes. You see and can change every word before GitHub opens, and you can leave the details out. It also warns you when your text seems to hold something private, such as an access code.
+- New: **Report a problem, share an idea.** Do it from the Activity page, or from a page that didn't work. Bambuly can add details such as its version, your printer's model and recent error codes. You see and can change every word before GitHub opens, and you can leave the details out. It also warns you when your text seems to hold something private, such as an access code.
 
 ## 2026-12-31 07:00 More notifications, and you choose which
 - New: **Choose your notifications.** Hear when a print starts, finishes its first layer, is part of the way or almost done, when a printer can't be reached, when filament is low or damp, when an answer is ready or something waits for your yes, and about new sign-ins to your account. Admins can hear about failed backups and updates. Open Settings, Notifications, Choose which.

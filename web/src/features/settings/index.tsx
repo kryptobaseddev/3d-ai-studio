@@ -1,4 +1,4 @@
-import { ChatCircleText, DeviceMobile, DownloadSimple, ListBullets, Trash } from "@phosphor-icons/react";
+import { DeviceMobile, DownloadSimple, ListBullets, Trash } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -36,7 +36,7 @@ export function Settings() {
   const reload = () => void refetch();
   const may = useMay();
   return (
-    <Page title="Settings" action={<div className="row"><Link to="/report" className="btn"><ChatCircleText size={20} aria-hidden /><span>Feedback</span></Link><Link to="/log" className="btn"><ListBullets size={20} aria-hidden /><span>Activity</span></Link></div>}>
+    <Page title="Settings" action={<Link to="/log" className="btn"><ListBullets size={20} aria-hidden /><span>Activity</span></Link>}>
       <ErrorNote>{error?.message}</ErrorNote>
       {!data ? <Skeleton height={160} /> : (
         <div className="split">
