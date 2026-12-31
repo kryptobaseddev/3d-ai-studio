@@ -2,6 +2,10 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 21:20 Checking a model really slices it
+- Fixed: When an agent checked a model and asked for a real slice, the slice always failed and a good model was called not ready. It now slices with Bambu Studio and gives the print time and the grams.
+- Fixed: Those checks measured every model against a 256 mm plate. They now use the plate of your own printer, or of the one the agent names.
+
 ## 2026-12-31 19:17 The build plate and designs run in Rust
 - Better: **The build plate answers faster.** When the chat or an agent works on a plate, painting, arranging and its picture take a third of the time or less.
 - Better: Making designs, saving and sharing templates and adding models to the Library run in Rust now. They work the same as before.

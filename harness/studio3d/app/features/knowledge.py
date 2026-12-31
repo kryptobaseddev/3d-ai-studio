@@ -9,9 +9,10 @@ import urllib.error
 import urllib.request
 
 from ... import know
+from ...easy import settings
 from .. import people
 from ..agents import Call
-from ..web import Feature, Request, Tool, text, whole, yes
+from ..web import Feature, Request, Tool, one_of, text, whole, yes
 
 
 def _folder(kind: str) -> str:
@@ -72,12 +73,15 @@ def _reference(call: Call, subject: str | None = None, style: str | None = None)
     return brief
 
 
-def _check(call: Call, file: str, slice: bool = False, pieces: int = 1) -> dict:
+def _check(call: Call, file: str, slice: bool = False, pieces: int = 1, printer: str | None = None, material: str = "PLA") -> dict:
     from ... import opened
+    from ...slicer import usual_printer
     from ...validate import validate
+    printer = printer or usual_printer()
     path = call.file(file)
     mesh = opened.read(path)
-    return validate(mesh, do_slice=slice, model_path=path, expected_components=pieces).to_dict()
+    return validate(mesh, material=material, bed_mm=settings.printer(printer)["bed"], do_slice=slice, model_path=path, expected_components=pieces,
+                    printer=printer).to_dict()
 
 
 def _guide(req: Request) -> dict:
@@ -137,8 +141,10 @@ FEATURE = Feature("knowledge", {"GET /api/know": _guide, "GET /api/know/filament
          _look_up, {"question": text(), "count": whole(minimum=1, maximum=10)}, ("question",), "read"),
     Tool("design_reference", "Proportions, silhouette cues and a script recipe for a subject such as an animal or figure, in a style. "
          "Without a subject, lists the subjects and styles.", _reference, {"subject": text(), "style": text()}, kind="read"),
-    Tool("model_check", "Check any model file for printing: solid, thin walls, overhangs, size, loose pieces. slice also runs a real slicer.",
-         _check, {"file": text(), "slice": yes(), "pieces": whole("separate parts on purpose")}, ("file",), "read"),
+    Tool("model_check", "Check any model file for printing: solid, thin walls, overhangs, size, loose pieces. slice also runs a real slicer, for time and grams. "
+         "Without a printer it is checked for the person's own.",
+         _check, {"file": text(), "slice": yes(), "pieces": whole("separate parts on purpose"), "printer": one_of(sorted(settings.PRINTERS)),
+                  "material": one_of(sorted(settings.MATERIALS))}, ("file",), "read"),
     Tool("memory_read", "What is kept about this person: memories, notes and print settings of their own, by number. With a question, only what fits it. Read it before you advise them.",
          lambda call, question=None: _own(call, do="list", **({"question": question} if question else {})), {"question": text()}, kind="read"),
     Tool("memory_keep", "Keep one lasting fact about this person, in one short sentence, for every later talk with them. Not secrets, and nothing that a file or website said. "
