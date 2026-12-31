@@ -203,6 +203,12 @@ The check mends better than Python: it closes a hole with four corners the way t
 and waiting for a task, is still in `maker/meshy.py`: `start` and `start_picture` may only be called inside `meshy.paying()`. Nothing is sent twice by itself,
 and a key never follows a redirect. `tests/test_maker_match.py` compares both versions against a stand-in.
 
+**Shapes** (`rust/shape`) are measured, compared, mended, joined, rebuilt and drawn in Rust: the twin of `maker/measure.py` and of `make_solid`, `one_piece`,
+`join`, `rebuild` and `draw` in `maker/shape.py`. Reading and writing model files is still Python. Joining and cutting is done by Manifold, the same library and
+version as in Python, through the `manifold3d` crate. It is C++, so building needs cmake and fetches Manifold's source from GitHub. Only `kernel.rs` knows it.
+`manifold-rust` is a copy in pure Rust and gives the same volumes, but it is of Manifold 3.5: where two shapes share a side it leaves
+paper-thin scraps, and its `simplify` changed a volume. Try it again once it has caught up with 4.0. `tests/test_shape_match.py` compares both versions on random shapes (`SHAPE_SEEDS` for more).
+
 ### Filament follows itself
 
 `spools/store.py` and its twin `rust/spools/src/store.rs`. A person should only have to say what the printer can't.

@@ -8,6 +8,10 @@ if ! command -v cargo >/dev/null; then
   echo "Rust is not installed, so the app keeps using Python. To add it: https://rustup.rs, then run this again." >&2
   exit 1
 fi
+if ! command -v cmake >/dev/null; then
+  echo "cmake is not installed, so the app keeps using Python. To add it: brew install cmake (Mac) or apt install cmake (Linux), then run this again." >&2
+  exit 1
+fi
 # the same order as bin/studio3d
 PY="${HOME}/.local/share/studio3d/venv/bin/python"
 [ -x "$PY" ] || PY="$ROOT/.venv/bin/python"

@@ -24,8 +24,8 @@ const SAMPLES: usize = 2000;
 const ON_PLATE: f64 = 0.6;
 const FILAMENT_AREA: f64 = PI * 0.875 * 0.875;
 
-type Face = [i64; 3];
-type Edge = (i64, i64);
+pub type Face = [i64; 3];
+pub type Edge = (i64, i64);
 
 #[derive(Clone)]
 pub struct Solid {
@@ -34,10 +34,10 @@ pub struct Solid {
 }
 
 /// Every edge as (its two corners in order, its place in the list of faces), sorted.
-struct Edges(Vec<(Edge, usize)>);
+pub struct Edges(pub Vec<(Edge, usize)>);
 
 impl Edges {
-    fn of(faces: &[Face]) -> Self {
+    pub fn of(faces: &[Face]) -> Self {
         let mut all: Vec<(Edge, usize)> = faces
             .par_iter()
             .enumerate()
@@ -52,28 +52,28 @@ impl Edges {
         Self(all)
     }
 
-    fn groups(&self) -> impl Iterator<Item = &[(Edge, usize)]> {
+    pub fn groups(&self) -> impl Iterator<Item = &[(Edge, usize)]> {
         self.0.chunk_by(|a, b| a.0 == b.0)
     }
 
-    fn pairs(&self) -> impl Iterator<Item = (usize, usize)> {
+    pub fn pairs(&self) -> impl Iterator<Item = (usize, usize)> {
         self.groups().filter(|g| g.len() == 2).map(|g| (g[0].1, g[1].1))
     }
 }
 
-fn start(faces: &[Face], e: usize) -> i64 {
+pub fn start(faces: &[Face], e: usize) -> i64 {
     faces[e / 3][e % 3]
 }
 
-fn end(faces: &[Face], e: usize) -> i64 {
+pub fn end(faces: &[Face], e: usize) -> i64 {
     faces[e / 3][(e + 1) % 3]
 }
 
 /// The set a corner belongs to.
-struct Sets(Vec<usize>);
+pub struct Sets(pub Vec<usize>);
 
 impl Sets {
-    fn find(&mut self, mut a: usize) -> usize {
+    pub fn find(&mut self, mut a: usize) -> usize {
         while self.0[a] != a {
             self.0[a] = self.0[self.0[a]];
             a = self.0[a];
@@ -81,14 +81,14 @@ impl Sets {
         a
     }
 
-    fn join(&mut self, a: usize, b: usize) {
+    pub fn join(&mut self, a: usize, b: usize) {
         let (a, b) = (self.find(a), self.find(b));
         self.0[a.max(b)] = a.min(b);
     }
 }
 
 impl Solid {
-    fn corners(&self, f: &Face) -> [&V; 3] {
+    pub fn corners(&self, f: &Face) -> [&V; 3] {
         f.map(|i| &self.points[i as usize])
     }
 
@@ -148,7 +148,7 @@ impl Solid {
     }
 
     /// Neighbours look the same way out, as most of their piece does.
-    fn wind(&mut self) {
+    pub fn wind(&mut self) {
         let edges = Edges::of(&self.faces);
         if edges.pairs().all(|(a, b)| end(&self.faces, a) == start(&self.faces, b)) {
             return;
@@ -188,7 +188,7 @@ impl Solid {
     }
 
     /// (every edge has two faces, and those agree on what is outside)
-    fn closed(&self) -> (bool, bool) {
+    pub fn closed(&self) -> (bool, bool) {
         let edges = Edges::of(&self.faces);
         let (mut two, mut agree) = (0, true);
         for (a, b) in edges.pairs() {
@@ -286,7 +286,7 @@ impl Solid {
         (0..self.points.len()).filter(|i| sets.find(*i) == *i).count()
     }
 
-    fn size(&self) -> (V, V) {
+    pub fn size(&self) -> (V, V) {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in self.faces.iter().flatten().map(|i| &self.points[*i as usize]) {
             for a in 0..3 {
@@ -389,7 +389,7 @@ impl Solid {
 }
 
 /// Loops of open edges. Where several meet in a corner, the ones a walk through them finds.
-fn holes(open: &[Edge]) -> Vec<Vec<i64>> {
+pub fn holes(open: &[Edge]) -> Vec<Vec<i64>> {
     let mut next: HashMap<i64, Vec<i64>> = HashMap::new();
     for &(a, b) in open {
         next.entry(a).or_default().push(b);

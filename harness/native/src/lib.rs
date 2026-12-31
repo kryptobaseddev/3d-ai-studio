@@ -4,9 +4,9 @@ mod lay;
 mod mesh;
 mod plate;
 mod printer;
-mod raster;
 mod recipe;
 mod records;
+mod shape;
 mod solid;
 mod strength;
 
@@ -71,7 +71,7 @@ fn draw<'py>(
         views.push((v, f, line(s, f.len(), "shade")?, *color));
     }
     let rgb = py.detach(|| {
-        let mut c = raster::Canvas::new(width, height, background);
+        let mut c = studio3d_shape::raster::Canvas::new(width, height, background);
         for (v, f, s, color) in views {
             for (t, &shade) in f.iter().zip(s) {
                 c.triangle(t.map(|i| v[i as usize]), shade, color);
@@ -185,6 +185,13 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(recipe::recipe, m)?)?;
     m.add_function(wrap_pyfunction!(recipe::recipe_step, m)?)?;
     m.add_function(wrap_pyfunction!(lay_on, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::measure, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::compare, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::make_solid, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::one_piece, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::join_up, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::rebuild, m)?)?;
+    m.add_function(wrap_pyfunction!(shape::picture, m)?)?;
     m.add_function(wrap_pyfunction!(records::noted, m)?)?;
     m.add_function(wrap_pyfunction!(records::run, m)?)?;
     Ok(())
