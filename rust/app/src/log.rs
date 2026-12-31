@@ -13,7 +13,7 @@ use crate::{
     each, hold, json_file, now, secret,
 };
 use regex::Regex;
-use rusqlite::{Connection, OptionalExtension, functions::FunctionFlags, named_params, params};
+use rusqlite::{Connection, OptionalExtension, functions::FunctionFlags, named_params, params, types::ValueRef};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -31,7 +31,7 @@ use std::{
 use studio3d_printers::saved::Printers;
 use studio3d_spools::{
     Ctx, Fail, Res, journal, keep, no,
-    py::{Obj, at, or_text},
+    py::{Obj, at, or_text, repr},
 };
 
 const FILE: &str = "log.db";
@@ -685,9 +685,14 @@ pub fn read(ctx: &Ctx, who: &str, may: &BTreeSet<&'static str>, ask: &Ask) -> Re
         );
         let look = |db: &Connection| -> rusqlite::Result<Vec<Row>> {
             db.create_scalar_function("mixed", 4, FunctionFlags::SQLITE_UTF8, |c| {
-                let all = (0..4).map(|i| Ok(format!("{:?}", c.get_raw(i))));
-                let all: rusqlite::Result<Vec<String>> = all.collect();
-                let d = Sha256::digest(all?.join("|"));
+                let all = (0..4).map(|i| match c.get_raw(i) {
+                    ValueRef::Integer(n) => json!(n),
+                    ValueRef::Real(n) => json!(n),
+                    ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
+                    ValueRef::Null | ValueRef::Blob(_) => Value::Null,
+                });
+                let all: Vec<String> = all.map(|v| repr(&v)).collect();
+                let d = Sha256::digest(format!("({})", all.join(", ")));
                 Ok(d[..6].iter().fold(0_i64, |n, b| n << 8 | i64::from(*b)))
             })?;
             let given = named_params! {":home": who, ":prints": prints, ":admin": admin, ":printer": ask.printer,

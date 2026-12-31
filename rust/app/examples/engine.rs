@@ -9,12 +9,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ctx = studio3d_models::place::ctx().map_err(said)?;
     let out = env::var("ENGINE_OUT")?;
     let downloads = env::var_os("ENGINE_DOWNLOADS").map(Into::into);
+    let number = |k| env::var(k).ok()?.parse::<u64>().ok();
+    if let Some(ms) = number("ENGINE_HOLD") {
+        studio3d_app::agents::HOLD.store(ms, std::sync::atomic::Ordering::Relaxed);
+    }
     let log = env::var_os("ENGINE_LOG").is_some();
     if log {
         studio3d_app::log::begin(&ctx);
     }
     let app = App::new(ctx, Path::new(&out), downloads, env::var("ENGINE_SECRET").ok()).map_err(said)?;
-    let door = serve::Door::open(app.clone())?;
+    let door = serve::Door::open(app.clone(), number("ENGINE_PORT").unwrap_or(0) as u16)?;
     println!("{}", door.port);
     if env::var_os("ENGINE_START").is_some() {
         features_start(&app);

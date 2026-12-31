@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
+import rust_app
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 pytestmark = pytest.mark.skipif(not shutil.which("node") or not os.path.exists(os.path.join(ROOT, "web/dist/server/server.js")),
@@ -35,7 +36,7 @@ def serving(tmp_path):
     base = f"http://127.0.0.1:{port}"
     env = {**os.environ, "PYTHONPATH": os.path.join(ROOT, "harness"), "STUDIO3D_CONFIG": str(tmp_path / "cfg")}
     log = open(tmp_path / "log", "w+")
-    p = subprocess.Popen([sys.executable, "-m", "studio3d.cli", "app", "serve", "--port", str(port), "--out", str(tmp_path / "out")],
+    p = subprocess.Popen([*rust_app.command(), "app", "serve", "--port", str(port), "--out", str(tmp_path / "out")],
                          env=env, stdout=log, stderr=log)
     opener = urllib.request.build_opener(NoRedirect)
 

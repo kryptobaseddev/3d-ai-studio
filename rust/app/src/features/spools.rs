@@ -105,7 +105,7 @@ pub fn run(ctx: &Ctx, action: &str, d: &Obj) -> Res {
         _ => web(ctx, action, d).unwrap_or_else(|| gone("not found")),
     };
     done.map_err(|e| match e {
-        Fail::Missing(what) => Fail::Value(format!("missing {what}")),
+        Fail::Missing(what) => Fail::Value(format!("missing '{}'", what.trim_matches('\''))),
         e => e,
     })
 }

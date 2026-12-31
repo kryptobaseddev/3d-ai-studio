@@ -18,7 +18,10 @@ use std::{
     io::{BufRead, Write},
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
-    sync::{Arc, Condvar, LazyLock, Mutex, PoisonError},
+    sync::{
+        Arc, Condvar, LazyLock, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -32,8 +35,8 @@ const OLD: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const META: &str = "io.modelcontextprotocol/";
 /// The longest message.
 pub const MOST: usize = 24 << 20;
-/// Most agents give up on a call after 60 seconds, so long work is handed over before that.
-const HOLD: Duration = Duration::from_secs(45);
+/// Most agents give up on a call after 60 seconds, so long work is handed over before that. In milliseconds; only tests change it.
+pub static HOLD: AtomicU64 = AtomicU64::new(45_000);
 const LIFE: f64 = 3600.0;
 
 pub struct Tool {
@@ -727,7 +730,7 @@ pub fn outside(desk: Desk, key: Value, base: &str, every: bool) -> Call {
 
 impl Work {
     fn result(&self) -> Option<Result<Blocks, String>> {
-        let end = Instant::now() + HOLD;
+        let end = Instant::now() + Duration::from_millis(HOLD.load(Ordering::Relaxed));
         let mut done = hold(&self.done);
         while done.is_none() {
             let left = end.saturating_duration_since(Instant::now());
@@ -772,7 +775,7 @@ fn header(v: Option<&str>) -> Option<String> {
 
 fn explain(e: &Fail) -> String {
     match e {
-        Fail::Missing(what) => format!("missing {what}"),
+        Fail::Missing(what) => format!("missing '{}'", what.trim_matches('\'')),
         Fail::Broken(why) => {
             eprintln!("an agent's tool failed: {why}");
             journal::line("agents.failed", &json!({"error": "broken"}));

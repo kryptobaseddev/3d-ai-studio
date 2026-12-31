@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 import pytest
+import rust_app
 
 from studio3d.app.people import RIGHTS as ALL
 from studio3d.app.server import load_features
@@ -245,7 +246,7 @@ def test_an_update_keeps_the_account_and_makes_it_the_admin(tmp_path, monkeypatc
         assert go("/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, Authorization=f"Bearer {key}")[0] == 200
         assert go("/api/auth/sign-up/email", {**BEN, "password": "long enough"})[0] == 403
         env = {**os.environ, "PYTHONPATH": os.path.join(ROOT, "harness"), "STUDIO3D_CONFIG": str(tmp_path / "cfg")}
-        out = json.loads(subprocess.run([sys.executable, "-m", "studio3d.cli", "app", "password"], env=env, capture_output=True, check=True).stdout)
+        out = json.loads(subprocess.run([*rust_app.command(), "app", "password"], env=env, capture_output=True, check=True).stdout)
         code = out["open"].split("#join=")[1]
         assert go("/api/auth/people/join", {"code": "main.wrong", "password": "a new password"})[0] == 400
         assert go("/api/auth/people/join", {"code": code, "password": "a new password"})[0] == 200

@@ -392,20 +392,30 @@ async fn agent_file(app: &Arc<App>, ticket: String, method: &str, sent: Body, he
 pub struct Door {
     pub port: u16,
     pub url: String,
-    _run: Runtime,
+    run: Option<Runtime>,
+}
+
+impl Drop for Door {
+    /// Work that is still going must not hold up the end: it is written down, and taken up again after the next start.
+    fn drop(&mut self) {
+        if let Some(run) = self.run.take() {
+            run.shutdown_background();
+        }
+    }
 }
 
 impl Door {
-    pub fn open(app: Arc<App>) -> io::Result<Self> {
+    /// On this port, or 0 for any that is free.
+    pub fn open(app: Arc<App>, port: u16) -> io::Result<Self> {
         let run = Runtime::new()?;
-        let listener = run.block_on(tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))?;
+        let listener = run.block_on(tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)))?;
         let port = listener.local_addr()?.port();
         let router = Router::new().fallback(any).with_state(app);
         run.spawn(async move { axum::serve(listener, router).await });
         Ok(Self {
             port,
             url: format!("http://127.0.0.1:{port}"),
-            _run: run,
+            run: Some(run),
         })
     }
 }
@@ -610,7 +620,7 @@ pub fn serve(ctx: Ctx, port: u16, out: &Path, host: &str) -> Res<i32> {
         tls: tls.is_some(),
     };
     WEB.set(web).ok();
-    let door = Door::open(app.clone())?;
+    let door = Door::open(app.clone(), 0)?;
     let mut cmd = Command::new(node);
     cmd.arg("--disable-warning=ExperimentalWarning")
         .arg(root.join("web/serve.mjs"));
@@ -634,7 +644,9 @@ pub fn serve(ctx: Ctx, port: u16, out: &Path, host: &str) -> Res<i32> {
         answered: AtomicBool::new(false),
         health: format!("http{}://127.0.0.1:{port}/health", if tls.is_some() { "s" } else { "" }),
     });
-    listen(&door._run, &keeper)?;
+    if let Some(run) = &door.run {
+        listen(run, &keeper)?;
+    }
     features::start(&app);
     let code = keeper.run(&mut || cmd.spawn())?;
     app.end(code == 0);

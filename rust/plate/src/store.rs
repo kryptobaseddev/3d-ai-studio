@@ -203,6 +203,12 @@ impl Desk<'_> {
         if text.is_empty() {
             return Ok(None);
         }
+        if !text
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'A'..=b'F' | b'*' | b','))
+        {
+            return no("that isn't paint");
+        }
         self.keep(text, "paint", text.as_bytes()).map(Some)
     }
 

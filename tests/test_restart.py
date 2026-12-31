@@ -14,6 +14,7 @@ from pathlib import Path
 import urllib.request
 
 import pytest
+import rust_app
 import trimesh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,7 +43,7 @@ class Home:
 
     def start(self):
         self.log = open(self.tmp / "log", "a")
-        self.p = subprocess.Popen([sys.executable, "-m", "studio3d.cli", "app", "serve", "--port", str(self.port), "--out", str(self.tmp / "out")],
+        self.p = subprocess.Popen([*rust_app.command(), "app", "serve", "--port", str(self.port), "--out", str(self.tmp / "out")],
                                   env=self.env, stdout=self.log, stderr=self.log)
         until(self.up, 30, self.said)
 

@@ -459,7 +459,7 @@ def studio(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO3D_BBL_PROFILES", str(d))
 
 
-def test_the_chat_finds_checks_uses_and_saves_settings(world, studio):
+def test_the_chat_finds_checks_uses_and_saves_settings(studio, world):
     chat, petg = new(world), {"printer": "h3c", "material": "PETG", "goal": "everyday"}
     got = lambda tool, **k: json.loads(said(use(world, chat, tool, **k)))
     main = got("print_settings", **petg)["settings"]
@@ -680,6 +680,7 @@ def test_connected_is_only_said_after_asking_the_service(world, monkeypatch):
     r = test("meshy")
     assert not r["ok"] and "didn't accept" in r["text"] and "msy_typo" not in json.dumps(r)
     monkeypatch.setenv("STUDIO3D_MESHY_URL", "http://127.0.0.1:9")
+    getattr(world.studio, "again", bool)()
     code, _ = call(world, "/api/maker/keys", {"service": "meshy", "key": MESHY_KEY})
     assert code == 200 and test("meshy") == {"ok": False, "text": "Can't reach Meshy. Check the internet connection"}
 

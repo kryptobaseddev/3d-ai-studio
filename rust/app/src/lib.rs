@@ -3,7 +3,7 @@
 //!
 //! The Python version in harness/studio3d/app is the reference the tests compare against. How it all fits: docs/APP.md.
 
-mod agents;
+pub mod agents;
 mod auth;
 mod changelog;
 mod features;
@@ -547,7 +547,7 @@ pub fn answer(r: &Request, private: bool) -> Reply {
 
 fn failed(e: &Fail, code: &str, feature: &str) -> Reply {
     match e {
-        Fail::Missing(what) => Reply::Said(400, json!({"error": format!("missing {what}")})),
+        Fail::Missing(what) => Reply::Said(400, json!({"error": format!("missing '{}'", what.trim_matches('\''))})),
         Fail::Broken(why) => {
             eprintln!("{feature}: {why}");
             journal::line(code, &json!({"feature": feature, "error": "broken"}));

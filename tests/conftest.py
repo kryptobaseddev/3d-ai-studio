@@ -6,6 +6,11 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "harness"))
 
+if os.environ.get("TEST_APP") == "rust":                 # the same tests of the app's addresses, asked of its Rust server
+    import rust_app
+    from studio3d.app import server
+    server.App = rust_app.App
+
 
 @pytest.fixture(autouse=True)
 def private_config(tmp_path, monkeypatch):
