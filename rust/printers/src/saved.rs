@@ -297,7 +297,11 @@ impl Printers {
         let ask = json!({"name": name, "model": model, "slots": s["filaments"]});
         match studio3d_settings::call(&self.ctx, "brands.on_printer", ask.as_object().unwrap_or(&Map::new())) {
             Ok(known) => s["filaments"] = known,
-            Err(e) => eprintln!("spools: {e:?}"), // a broken spool list must not hide the printer
+            Err(e) => {
+                // a broken spool list must not hide the printer
+                studio3d_spools::journal::note("filament.unread", name, &e);
+                eprintln!("spools: {e:?}");
+            }
         }
         Ok(s)
     }
