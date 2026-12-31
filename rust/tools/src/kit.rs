@@ -111,13 +111,27 @@ impl M {
         self.0.bounding_box().map_or(0.0, |b| b.max()[2])
     }
 
+    pub fn bottom(&self) -> f64 {
+        self.0.bounding_box().map_or(0.0, |b| b.min()[2])
+    }
+
+    /// How many loose pieces it has.
+    pub fn pieces(&self) -> usize {
+        self.0.decompose().len()
+    }
+
+    /// Moves every corner, after making its faces small enough to bend.
+    pub fn warp(&self, fine: f64, f: impl Fn(f64, f64, f64) -> [f64; 3]) -> Self {
+        Self(self.0.refine_to_length(fine).warp(f))
+    }
+
     /// Bends a flat solid round a cylinder: x goes round, y goes up, z goes outward. `radius` is asked for every height, for a cone.
     pub fn wrap(&self, radius: impl Fn(f64) -> f64) -> Self {
-        Self(self.0.refine_to_length(1.5).warp(|x, y, z| {
+        self.warp(1.5, |x, y, z| {
             let base = radius(y);
             let (a, r) = (x / base, base + z);
             [r * a.sin(), -r * a.cos(), y]
-        }))
+        })
     }
 
     /// (corners, faces)
@@ -199,6 +213,12 @@ impl C {
     pub fn center(&self) -> Self {
         let [x0, y0, x1, y1] = self.bounds();
         self.at(-(x0 + x1) / 2.0, -(y0 + y1) / 2.0)
+    }
+
+    /// As wide as this, in proportion, centered.
+    pub fn fit(&self, w: f64) -> Self {
+        let k = w / self.size().0;
+        self.center().scale(k, k)
     }
 
     pub fn simplify(&self, off: f64) -> Self {
@@ -498,8 +518,12 @@ pub fn ball(d: f64, seg: i32) -> M {
 
 /// With a rounded top edge, and bottom edge if asked, in steps finer than a print layer.
 pub fn soft(c: &C, h: f64, edge: f64, bottom: bool) -> M {
+    soft_in(c, h, edge, bottom, 0.2)
+}
+
+pub fn soft_in(c: &C, h: f64, edge: f64, bottom: bool, layer: f64) -> M {
     let edge = edge.min(h * if bottom { 0.5 } else { 0.95 });
-    let n = 3.max((edge / 0.2 * 1.5) as usize);
+    let n = 3.max((edge / layer * 1.5) as usize);
     let zs = steps(0.0, edge, n + 1);
     let mut slabs = vec![c.ext_at(
         h - edge * if bottom { 2.0 } else { 1.0 } + 0.001,
@@ -637,9 +661,8 @@ pub fn backing(c: &C, margin: f64) -> C {
     join_flat([b, spine].into_iter().chain(bars)).fill()
 }
 
-/// The largest roughly 2:1 rectangle that fits inside an outline: (width, height, center).
-pub fn plate_room(plate: &C, margin: f64) -> (f64, f64, (f64, f64)) {
-    let aspect = 2.0;
+/// The largest rectangle, roughly `aspect` wide for each high, that fits inside an outline: (width, height, center).
+pub fn plate_room(plate: &C, margin: f64, aspect: f64) -> (f64, f64, (f64, f64)) {
     let inner = plate.grow(-margin);
     let [x0, y0, x1, y1] = inner.bounds();
     let x = (x0 + x1) / 2.0;

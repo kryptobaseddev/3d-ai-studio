@@ -16,7 +16,7 @@ pub fn tool_ids() -> Vec<&'static str> {
 
 /// (parts, notes, warnings) of one design. `given` is every setting it has, as JSON.
 #[pyfunction]
-pub fn tool(py: Python<'_>, id: &str, given: &str, fonts: PathBuf) -> PyResult<(Vec<Part>, Vec<String>, Vec<String>)> {
+pub fn tool(py: Python<'_>, id: &str, given: &str, data: PathBuf) -> PyResult<(Vec<Part>, Vec<String>, Vec<String>)> {
     let bad = |e: String| PyValueError::new_err(e);
     let given = serde_json::from_str(given).map_err(|e| bad(e.to_string()))?;
     let made = py.detach(|| {
@@ -24,7 +24,7 @@ pub fn tool(py: Python<'_>, id: &str, given: &str, fonts: PathBuf) -> PyResult<(
             id,
             &tools::P {
                 given: &given,
-                fonts: &fonts,
+                data: &data,
             },
         )?;
         let parts: Vec<_> = b

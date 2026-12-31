@@ -252,13 +252,13 @@ FONT_CHOICES = [
     ("space", "Space"), ("pixel", "Pixel"), ("army", "Army"), ("stencil", "Stencil"), ("western", "Western"), ("spooky", "Spooky"),
     ("gothic", "Gothic")]
 FONTS = {k for k, _ in FONT_CHOICES}
-FONT_DIR = os.path.join(os.path.dirname(__file__), "data", "fonts")
+DATA = os.path.join(os.path.dirname(__file__), "data")
 
 
 def font_file(kind: str) -> str:
     if kind not in FONTS:
         raise ValueError(f"unknown lettering {kind!r}")
-    return os.path.join(FONT_DIR, f"{kind}.ttf")
+    return os.path.join(DATA, "fonts", f"{kind}.ttf")
 
 
 @functools.lru_cache(maxsize=32)

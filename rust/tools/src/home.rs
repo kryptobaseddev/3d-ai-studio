@@ -270,7 +270,7 @@ pub fn lidded_box(p: &P) -> Said<Build> {
         return Ok(Build::of(parts));
     }
     // lettering must face up, so the lip becomes its own piece
-    let (w, tall, at) = plate_room(&c, 3.0);
+    let (w, tall, at) = plate_room(&c, 3.0, 2.0);
     let ink = p
         .text(p.s("text"), 60.0, w, tall)?
         .at(at.0, at.1)

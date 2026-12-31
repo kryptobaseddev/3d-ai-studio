@@ -4,6 +4,10 @@
 mod fixings;
 mod home;
 mod kit;
+mod names;
+mod sky;
+mod sound;
+mod sums;
 mod text;
 
 pub use kit::M;
@@ -17,7 +21,8 @@ pub type Said<T> = Result<T, String>;
 /// The settings a person gave, all of them filled in.
 pub struct P<'a> {
     pub given: &'a Map<String, Value>,
-    pub fonts: &'a Path,
+    /// `tools/data`: the fonts and the stars
+    pub data: &'a Path,
 }
 
 impl P<'_> {
@@ -44,7 +49,11 @@ impl P<'_> {
 
     /// Lettering in the person's `font`, at most this wide and high.
     fn text(&self, words: &str, tall: f64, wide: f64, high: f64) -> Said<kit::C> {
-        text::text(self.fonts, words, tall, self.s("font"), wide, high)
+        self.text_in(self.s("font"), words, tall, wide, high)
+    }
+
+    fn text_in(&self, font: &str, words: &str, tall: f64, wide: f64, high: f64) -> Said<kit::C> {
+        text::text(&self.data.join("fonts"), words, tall, font, wide, high)
     }
 }
 
@@ -100,23 +109,41 @@ impl Build {
 type Tool = fn(&P) -> Said<Build>;
 
 const TOOLS: &[(&str, Tool)] = &[
+    ("balloon_letters", names::balloon_letters),
+    ("bauble", names::bauble),
     ("bolt", fixings::bolt),
     ("bracket", home::bracket),
     ("cable_clip", fixings::cable_clip),
+    ("cake_topper", names::cake_topper),
+    ("chain", names::chain),
     ("cup_sleeve", home::cup_sleeve),
     ("dispenser", home::dispenser),
     ("drawers", home::drawers),
     ("grid_bin", home::grid_bin),
+    ("hidden_tag", names::hidden_tag),
     ("hinged_box", home::hinged_box),
+    ("initial_sign", names::initial_sign),
+    ("jar_label", names::jar_label),
+    ("letter_beads", names::letter_beads),
     ("lidded_box", home::lidded_box),
+    ("name_cuff", names::name_cuff),
+    ("name_keychain", names::name_keychain),
     ("name_organizer", home::name_organizer),
+    ("name_sign", names::name_sign),
+    ("ornament", names::ornament),
     ("pegboard", home::pegboard),
+    ("phone_grip_top", names::phone_grip_top),
     ("plant_pot", home::plant_pot),
+    ("qr_sign", names::qr_sign),
     ("screw_jar", home::screw_jar),
     ("shelf", home::shelf),
+    ("snowflake", names::snowflake),
     ("soap_dish", home::soap_dish),
+    ("sound_wave", names::sound_wave),
     ("spacer", fixings::spacer),
+    ("spirit_bell", names::spirit_bell),
     ("stacking_bin", home::stacking_bin),
+    ("star_map", names::star_map),
     ("swing_tower", home::swing_tower),
     ("tray", home::tray),
 ];

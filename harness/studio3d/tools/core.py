@@ -280,7 +280,7 @@ def _in_rust(t: Tool, p: dict) -> Build | None:
     """The design as rust/tools makes it, or None for a tool that isn't there yet."""
     if not (rust.on() and native.has("tool") and t.id in native.module().tool_ids()):
         return None
-    made = native.ask("tool", t.id, json.dumps(p), S.FONT_DIR)
+    made = native.ask("tool", t.id, json.dumps(p), S.DATA)
     if made is None:
         return None
     parts, notes, warnings = made
