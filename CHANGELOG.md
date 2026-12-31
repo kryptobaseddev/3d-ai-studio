@@ -8,6 +8,10 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 ## 2026-12-31 04:10 Stops when asked
 - Fixed: **Stopping and restarting.** Now and then Bambuly took half a minute to stop for an update or a restored backup, and was then cut off. It stops within seconds.
 
+## 2026-12-31 03:20 A log of what happened
+- New: **Activity.** Settings has a list of what went wrong and what happened in the last 30 days, such as errors, printer problems, prints, updates and backups. Each line has a code you can pass on when you ask for help. What it keeps has no names, keys or addresses; this page only adds the names of your printers. An admin also sees other people's errors and alerts, marked "Someone else".
+- New: Agents can read the same list, to help find out what is wrong.
+
 ## 2026-12-31 03:10 Version numbers
 - New: **Version numbers.** Every version has a number, such as 2026.12.79. Settings shows the one you have and the one that is ready to install, with what it brings.
 - Better: **What's new.** Each entry says which version it came in, and when.

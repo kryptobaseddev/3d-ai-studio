@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
+from ... import journal
 from ...easy import printer
 from ...maker import engines, meshy
 from .. import work
@@ -172,8 +173,12 @@ class Updates:
     def look(self) -> None:
         with self.looking:
             try:
+                was = self.new.get("revision")
                 self.new, self.problem = newest(image()), None
+                if self.new.get("revision") != was and is_newer(self.new, here()):
+                    journal.note("updates.found", version=self.new.get("version"))
             except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+                journal.note("updates.unread", error=e)
                 print(f"looking for a newer version failed: {e}", file=sys.stderr)
                 self.problem = "Couldn't ask for the newest version. Try again later."
             self.checked = time.time()
@@ -185,6 +190,7 @@ class Updates:
             try:
                 self.notes = new["revision"], _theirs(new)
             except (OSError, ValueError) as e:
+                journal.note("updates.notes", error=e)
                 print(f"reading what the newer version changes failed: {e}", file=sys.stderr)
         read = bool(new) and self.notes[0] == new["revision"]
         known = {r["at"] for r in ours}
@@ -226,7 +232,10 @@ class Updates:
     def _go(self, main) -> None:
         try:
             self.why = self._run(main)
+            if self.why:
+                journal.note("updates.failed")
         except Exception as e:  # noqa: BLE001  (whatever happens, prints must be possible again)
+            journal.note("updates.failed", error=e)
             print(f"the update stopped: {type(e).__name__}: {e}", file=sys.stderr)
             self.why = "Something went wrong. Nothing was changed."
         finally:
@@ -308,6 +317,9 @@ def _cancel(req: Request) -> dict:
 
 
 def _start(app) -> None:
+    last = (helper() or {}).get("last") or {}
+    if last.get("ok") is False and time.time() - last["at"] < 900:          # it just put us back
+        journal.note("updates.undone")
     if here().get("revision"):
         threading.Thread(target=_it.every, daemon=True).start()
 

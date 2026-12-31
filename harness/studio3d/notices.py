@@ -52,6 +52,20 @@ def step(was: dict | None, s: dict, now: float) -> tuple[dict | None, dict | Non
     return over, _notice("stopped", s)
 
 
+def news(was: dict | None, known: dict | None, notice: dict | None, s: dict) -> str | None:
+    """What a step means for the activity log: also a start and a cancel, which no phone hears about."""
+    if not known:
+        return None
+    if not known["over"]:
+        return "prints.started" if not was or was["over"] or was["job"] != known["job"] else None
+    if notice:
+        return f"prints.{notice['kind']}"
+    if s.get("state") == "IDLE":                                # its end came and went while nobody looked
+        return "prints.ended" if was and (not was["over"] or "ending" in was) else None
+    seen = was and (not was["over"] or was["job"] != known["job"] or "ending" in was)
+    return "prints.canceled" if seen and "ending" not in known and s.get("state") == "FAILED" else None
+
+
 def _notice(kind: str, s: dict) -> dict:
     why = next(iter(s.get("problems") or []), None) if kind != "finished" else None
     return {"kind": kind, "title": (s.get("job") or "A print")[:200], "why": why["help"][:300] if why and not why["help"].startswith("http") else None}
@@ -82,14 +96,15 @@ def started(printer: str, title: str, home: str, job: str) -> None:
         _write(d)
 
 
-def look(printer: str, s: dict, now: float | None = None) -> None:
+def look(printer: str, s: dict, now: float | None = None) -> str | None:
+    """Returns what is new for the activity log. spools/track.py writes it down."""
     now = now or time.time()
     with _lock:
         d = _read()
         was = d["printers"].get(printer)
         known, notice = step(was, s, now)
         if known == was and not notice:
-            return
+            return None
         d["printers"][printer] = known
         if notice:
             who = d["started"].get(printer) or {}
@@ -97,6 +112,7 @@ def look(printer: str, s: dict, now: float | None = None) -> None:
             d["waiting"].append({"id": secrets.token_hex(8), "at": now, "printer": printer, **notice,
                                  "home": who["home"] if mine else None, "job": who["job"] if mine else None})
         _write(d)
+    return news(was, known, notice, s)
 
 
 def waiting() -> list[dict]:

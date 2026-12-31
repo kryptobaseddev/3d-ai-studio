@@ -19,7 +19,7 @@ import time
 from ..bambu.link import NEEDS_DEV, Identity, Link, PrinterError, RustLink, connect, said
 from ..bambu.state import SPEEDS, describe_filaments, print_slot
 from . import brands, colors
-from .. import keep, native, rust
+from .. import journal, keep, native, rust
 from ..profiles import config_dir
 from ..rust import either
 from .about import read as about
@@ -182,6 +182,7 @@ def summary(name: str) -> dict:
     try:
         s["filaments"] = brands.on_printer(name, _get(name)["model"], s["filaments"])
     except Exception as e:                                    # a broken spool list must not hide the printer
+        journal.note("filament.unread", printer=name, error=e)
         print(f"spools: {type(e).__name__}: {e}", file=sys.stderr)
     return s
 
@@ -702,6 +703,9 @@ def _start(job_dir: str) -> dict:
     going = {"printer": t["printer"], "job": os.path.basename(os.path.abspath(job_dir)), "title": title, "at": time.time()}
     try:
         return _send_and_start(job_dir, t, p, l, s, colored, title, going)
+    except Exception as e:
+        journal.note("prints.unsent", printer=t["printer"], error=e)
+        raise
     finally:                                              # the person gets an answer. Only a restart leaves the note behind
         _note(_SENDING, t["printer"], None)
 
@@ -746,6 +750,7 @@ def _count(name: str, title: str | None, sliced: str, colored: list) -> None:
         fed = {m["filament"]: track.slot_key(f) for m, f in colored}
         track.expect(name, title, [{"slot": fed.get(u["filament"], track.slot_key(colored[0][1])), "grams": u["grams"]} for u in api.usage_in_file(sliced)])
     except Exception as e:                  # counting filament must not stop a print
+        journal.note("filament.uncounted", printer=name, error=e)
         print(f"filament use will not be counted: {e}", file=sys.stderr)
 
 

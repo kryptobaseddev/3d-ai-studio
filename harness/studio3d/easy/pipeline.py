@@ -8,12 +8,13 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from urllib.parse import quote
 
 import numpy as np
 import trimesh
 
-from .. import keep, native, origin
+from .. import journal, keep, native, origin
 from ..spec import slugify
 from ..validate import heal, validate
 from . import about, colors, settings, strength
@@ -229,7 +230,7 @@ def prepare(path: str, printer: str = "h3c", material: str = "PLA", goal: str = 
     except Exception as e:  # a missing picture must not fail the job
         notes.append(f"No preview picture ({type(e).__name__}).")
 
-    sliced = slice_job(job, printer, preset) if do_slice else {"sliced": False, "reason": "skipped"}
+    sliced = _noted(slice_job, job, printer, preset) if do_slice else {"sliced": False, "reason": "skipped"}
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
     plan = {"job": slug, "dir": os.path.abspath(job), "source": first, "name": said, "printer": p["tag"],
@@ -350,7 +351,7 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
         files["preview"] = "preview.png"
     except Exception as e:  # a missing picture must not fail the job
         notes.append(f"No preview picture ({type(e).__name__}).")
-    sliced = slice_plate(job, printer, main, presets, [f["color"] for f in kept], plate, move, boxes, spot) if do_slice else {"sliced": False, "reason": "skipped"}
+    sliced = _noted(slice_plate, job, printer, main, presets, [f["color"] for f in kept], plate, move, boxes, spot) if do_slice else {"sliced": False, "reason": "skipped"}
     tower, cost, grams = sliced.pop("tower", None), sliced.pop("cost", None), sliced.pop("grams", {})
     if sliced["sliced"]:
         files["sliced"] = "print.gcode.3mf"
@@ -438,6 +439,24 @@ def _no_slicer() -> dict:
             "This machine can't make the final print file, because Bambu Lab has no Bambu Studio for its processor."}
 
 
+def _noted(slicing, *a) -> dict:
+    """Slices, and leaves a line in the activity log."""
+    began, seconds = time.monotonic(), lambda: time.monotonic() - began
+    try:
+        r = slicing(*a)
+    except Exception as e:
+        journal.note("slicing.failed", seconds=seconds(), error=e)
+        raise
+    code = r.pop("exit", None)
+    if r["sliced"]:
+        journal.note("slicing.finished", seconds=seconds())
+    elif not bambu_exe():
+        journal.note("slicing.missing")
+    else:
+        journal.note("slicing.failed", seconds=seconds(), exit=code)
+    return r
+
+
 def slice_plate(job: str, printer: str, main: dict, presets: list, hues: list, plate, move, boxes: list, spot, timeout: float = 300) -> dict:
     """Slice in several colors, exactly as laid out. Then once more in one color, to say what the colors cost."""
     from ..slicer import _parse_gcode_text, _read_gcode_from_3mf, _run
@@ -449,7 +468,10 @@ def slice_plate(job: str, printer: str, main: dict, presets: list, hues: list, p
     prof = settings.write_slicer_profiles(printer, main, job)
     each = settings.write_filaments(printer, presets, hues, job)
 
+    code = None
+
     def go(model: str, filaments: list, to: str, at, seconds: float) -> str:
+        nonlocal code
         with open(prof["process"], encoding="utf-8") as f:
             d = json.load(f)
         if at:
@@ -460,7 +482,7 @@ def slice_plate(job: str, printer: str, main: dict, presets: list, hues: list, p
             os.remove(to)
         res = _run([exe, "--load-settings", f"{prof['machine']};{prof['process']}", "--load-filaments", ";".join(filaments),
                     "--arrange", "0", "--orient", "0", "--slice", "0", "--export-3mf", to, model], seconds, dict(os.environ), cwd=job)
-        text = _read_gcode_from_3mf(to) if os.path.exists(to) else ""
+        code, text = res.get("rc"), _read_gcode_from_3mf(to) if os.path.exists(to) else ""
         if not text:
             raise RuntimeError((res.get("tail") or "Bambu Studio made no print file.")[-500:])
         return text
@@ -480,7 +502,7 @@ def slice_plate(job: str, printer: str, main: dict, presets: list, hues: list, p
     except RuntimeError as e:
         if os.path.exists(out):
             os.remove(out)
-        return {"sliced": False, "reason": str(e)}
+        return {"sliced": False, "reason": str(e), "exit": code}
     _name_printer(out, settings.model_id(printer))
     made = {"sliced": True, **_parse_gcode_text(text, main["material"]), "grams": {u["filament"]: round(u["grams"], 2) for u in usage_in_file(out)}}
     if tower:
@@ -533,7 +555,7 @@ def slice_job(job: str, printer: str, preset: dict, timeout: float = 300) -> dic
     if not text:
         if os.path.exists(out):
             os.remove(out)
-        return {"sliced": False, "reason": (res.get("tail") or "Bambu Studio made no print file.")[-500:]}
+        return {"sliced": False, "reason": (res.get("tail") or "Bambu Studio made no print file.")[-500:], "exit": res.get("rc")}
     _name_printer(out, settings.model_id(printer))
     return {"sliced": True, **_parse_gcode_text(text, preset["material"])}
 

@@ -21,6 +21,7 @@ from concurrent.futures import Future, TimeoutError as NotYet
 from dataclasses import dataclass, field
 from typing import Any
 
+from .. import journal
 from .web import Response, Tool
 
 NEW, OLD = "2026-07-28", ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -376,8 +377,9 @@ class Agents:
                 reply = self.answer(msg, Call(self.app, "this computer", local=True, every=every))
             except Rejected as e:
                 reply = refusal(rid, e)
-            except Exception:
+            except Exception as e:
                 traceback.print_exc()
+                journal.note("agents.failed", error=e)
                 reply = refusal(rid, Rejected(-32603, "something went wrong"))
             if reply is not None:
                 with lock:
@@ -423,6 +425,7 @@ def explain(e: Exception) -> str:
     if isinstance(e, FRIENDLY) or type(e).__module__.startswith("studio3d"):
         return (str(e) or type(e).__name__)[-3000:]
     traceback.print_exception(e)
+    journal.note("agents.failed", error=e)
     return f"Something went wrong ({type(e).__name__}: {str(e)[-500:]})"
 
 

@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 
-from .. import keep
+from .. import journal, keep
 from ..app.people import RIGHTS
 from . import asks
 from .tools import Work, seen
@@ -131,12 +131,15 @@ class Chat:
                         raise RuntimeError("The person pressed stop before this ran.")
                     r = {"content": [self._light(b) for b in self.work.run(tool, inputs)], "error": False}
                 except Exception as e:
+                    if not self.work.stopped():
+                        journal.note("chat.step", error=e)
                     r = {"content": [{"type": "text", "text": (str(e) or type(e).__name__)[-3000:]}], "error": True}
                 finally:
                     self._call = self._out = None
                 try:
                     self._write(call, {"tool": tool, "at": time.time(), "result": r})
                 except OSError as e:
+                    journal.note("chat.unkept", error=e)
                     print(f"a tool's result was not kept: {e}", file=sys.stderr)
             out.put({"type": "result", **r})
         self._going.add(call)

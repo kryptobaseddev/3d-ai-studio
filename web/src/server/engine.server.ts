@@ -61,6 +61,13 @@ function relay(from: ReadableStream<Uint8Array>) {
   });
 }
 
+/** Leave a line in the activity log. The engine keeps it, and only what its table (harness/studio3d/journal.py) allows: a code and a few fixed words or
+ * numbers, never a message. Whoever calls this doesn't wait for it, and doesn't hear when it fails. */
+export function report(code: string, fields: Record<string, string | number> = {}, who?: Person) {
+  const what = { body: { code, fields }, signal: AbortSignal.timeout(5000) };
+  void engine("/private/log", who ? { for: who, ...what } : { for: "nobody", ...what }).catch(() => {});
+}
+
 const PASS = ["content-type", "content-length", "content-disposition", "cache-control"];
 /** Hand a browser's request to the engine and stream the answer back. */
 export async function forward(request: Request, person: Person): Promise<Response> {
@@ -79,6 +86,7 @@ export async function forward(request: Request, person: Person): Promise<Respons
   } catch (e) {
     if (request.signal.aborted || (e as Error).name === "AbortError") return new Response(null, { status: 499 });
     console.error(e);
+    report("server.web_error", { error: (e as Error).name });
     return Response.json({ error: "The app is still starting. Try again in a moment." }, { status: 503 });
   }
   return new Response(r.body && relay(r.body), { status: r.status, headers: Object.fromEntries(PASS.flatMap((k) => { const v = r.headers.get(k); return v ? [[k, v]] : []; })) });

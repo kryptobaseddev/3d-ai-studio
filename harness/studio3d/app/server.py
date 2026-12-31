@@ -22,6 +22,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlparse
 
+from .. import journal
 from ..easy import printer
 from ..profiles import config_dir
 from . import agents, auth, front, people
@@ -41,7 +42,8 @@ def load_features() -> list[Feature]:
             f = getattr(importlib.import_module(f"{features.__name__}.{m.name}"), "FEATURE", None)
             if f:
                 out.append(f)
-        except Exception:
+        except Exception as e:
+            journal.note("server.feature", feature=m.name, error=e)
             print(f"feature {m.name} did not load", file=sys.stderr)
             traceback.print_exc()
     return out
@@ -214,23 +216,24 @@ class Handler(BaseHTTPRequestHandler):
         if not person and not private:
             return self._json({"error": "sign in first"}, 401)
         method = "GET" if self.command == "HEAD" else self.command
-        fn = next((h for f in self.server.features if (h := f.find(method, path, private))), None)
+        fn, at = next(((h, f.id) for f in self.server.features if (h := f.find(method, path, private))), (None, ""))
         if not fn:
             return self._json({"error": "not found"}, 404)
         body = self._body() if self.command not in ("GET", "HEAD") else b""
         if body is None:
             return
-        self._run(lambda: fn(Request(self.command, path, dict(parse_qsl(u.query)), self.headers, body, "" if private else person, desk)))
+        self._run(lambda: fn(Request(self.command, path, dict(parse_qsl(u.query)), self.headers, body, "" if private else person, desk)), at)
 
     do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = _handle
 
-    def _run(self, fn):
+    def _run(self, fn, feature: str = ""):
         try:
             r = fn()
         except FRIENDLY as e:
             return self._json({"error": f"missing {e}" if isinstance(e, KeyError) else str(e)}, 400)
         except Exception as e:
             traceback.print_exc()
+            journal.note("server.request", feature=feature, error=e)
             return self._json({"error": f"Something went wrong ({type(e).__name__})."}, 500)
         self._send(r) if isinstance(r, Response) else self._json(r)
 
@@ -311,6 +314,7 @@ class Web:
             code = self._ended(run)
             if self._closed.is_set():
                 return 0
+            journal.note("server.web_stopped", exit=code)
             falls = [t for t in falls if time.monotonic() - t < 120] + [time.monotonic()]
             if len(falls) >= 5 or (len(falls) == 1 and not self._answered):
                 return code or 1
@@ -345,6 +349,7 @@ class Web:
                 misses += up                           # a slow first start is not a failure
             if misses >= self.MISSES and run.poll() is None:
                 print("the web server no longer answers", file=sys.stderr)
+                journal.note("server.web_silent")
                 run.kill()
                 return
 
@@ -363,6 +368,7 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
     if not os.path.exists(os.path.join(ROOT, "web", "dist", "server", "server.js")):
         raise RuntimeError("the screens are not built yet. Run: cd web && npm ci && npm run build")
     app = App(0, out)
+    journal.begin()
     tls = certificate()
     os.environ.update(APP_PORT=str(port), APP_HOST=host)
     threading.Thread(target=app.serve_forever, daemon=True).start()
@@ -374,13 +380,18 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
             f.start(app)
     web = Web([node, "--disable-warning=ExperimentalWarning", web_entry()], {**env, "APP_PARENT": "1"}, f"http{'s' if tls else ''}://127.0.0.1:{port}/health")
     signal.signal(signal.SIGTERM, lambda *_: web.close())
+    code = 1
     try:
-        return web.run()
+        code = web.run()
     except KeyboardInterrupt:
         web.close()
-        return 0
+        code = 0
     finally:
         if rust:
             rust.close()
         printer.close_all()
         app.shutdown()
+        if not code:
+            journal.note("server.stopped")
+        journal.close()
+    return code
