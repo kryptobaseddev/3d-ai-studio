@@ -3,6 +3,7 @@ import base64
 import contextlib
 import json
 import os
+import random
 import shutil
 import sqlite3
 import subprocess
@@ -19,7 +20,7 @@ from test_chat import app  # noqa: F401
 from test_people import add, ok, has
 from test_spools import h3c, tray
 
-from studio3d import journal, keep, notices
+from studio3d import journal, keep, notices, rust
 from studio3d.app import work
 from studio3d.app.features import backups, printers, printing, updates
 from studio3d.app.server import load_features
@@ -59,6 +60,45 @@ def test_what_else_is_news(case):
         known, new = notices.more(json.loads(json.dumps(known)), s, at)
         told += [[at, n["kind"], n["title"], *([n["passed"]] if "passed" in n else []), *([n["value"]] if "value" in n else [])] for n in new]
     assert told == case["tells"]
+
+
+def test_both_versions_think_the_same():
+    """Random histories of a printer, each look on top of what was known before."""
+    if not rust.on():
+        pytest.skip("the Rust part is not built")
+    r = random.Random(7)
+    pick = lambda *a: r.choice(a)                                                   # noqa: E731
+    told = {}
+    for _ in range(int(os.environ.get("NOTICE_SEEDS", 150))):
+        ends, others, now, percent, layer, jobs = None, None, 1.7e9 + r.random(), 0, 0, ["tag", "lid", None, "é" * 250, ""]
+        job, stays, last = pick(*jobs), pick(True, False), None
+        for _ in range(60):
+            now += pick(1, 5, 10, 70, 130, 400, 700, 4000)
+            state = pick(*["RUNNING"] * 7, "PAUSE", "PAUSE", "PREPARE", "SLICING", "FINISH", "FAILED", "IDLE", "", "odd", None)
+            if r.random() < .12:
+                job, percent, layer = pick(*jobs), 0, 0
+            percent, layer = min(100, percent + r.randrange(9)), layer + r.randrange(2)
+            s = {"state": state, "job": job, "layer": pick(layer, layer, None), "progress_percent": pick(percent, percent, None, 0), "minutes_left": pick(100 - percent, 100 - percent, None, 0),
+                 "problems": [{"code": pick("0300-400C", "0500-400E", "A", "B"), "level": pick("print error", "fatal", "serious", "info"), "help": pick("Look.", "https://x", "é" * 400)} for _ in range(pick(0, 0, 1, 2))],
+                 "filaments": [{"unit": u, "slot": 1, "loaded": pick(True, True, False), "label": f"A{u}", "remaining_percent": pick(None, 0, 5, 10, 15, 20, 90), "left_g": pick(None, 0.0, 99.5, 150, 170.5, 200, 800.25),
+                                "spool": pick(None, 3), "material": pick("PLA", None), "color": "#fff", "name": pick("SUNLU PLA", None)} for u in range(2)],
+                 "filament_units": [{"unit": 0, "name": "AMS", "zones": [{"slots": pick([1, 2], []), "humidity_percent": pick(None, 30, 36, 45, 55, 70), "drying_minutes_left": pick(None, 0, 0, 5, 60)} for _ in range(2)]}]}
+            if stays and last and r.random() < .7:                  # one state for longer, or a pause and a problem would never last
+                s.update({k: last[k] for k in ("state", "job", "problems")})
+            last = s
+            if r.random() < .05:
+                s = {"state": state, "job": job}
+            a, b = ((*f(ends, s, now),) for f in (notices.step.python, notices.step))
+            assert a == b, (ends, s)
+            assert notices.news.python(ends, *a, s) == notices.news(ends, *b, s)
+            if a[1]:
+                told[a[1]["kind"]] = 1
+            seen = None if r.random() < .15 else s
+            a2, b2 = ((*f(others, seen, now, notices.AWAY),) for f in (notices.more.python, notices.more))
+            assert a2 == b2, (others, seen)
+            told.update({n["kind"]: 1 for n in a2[1]})
+            ends, others = json.loads(json.dumps([a[0], a2[0]]))
+    assert set(told) == {"finished", "stopped", "paused", "started", "layer", "percent", "minutes", "lost", "problem", "low", "humidity", "dried"}
 
 
 def test_the_limits_are_the_ones_people_can_choose():

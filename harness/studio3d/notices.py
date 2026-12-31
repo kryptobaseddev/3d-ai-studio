@@ -1,8 +1,8 @@
 """What people may want to hear about: prints, the printer and its filament, their own work, and the app. The web server decides who gets what
 and sends it to phones (web/src/server/notify.server.ts).
 
-`step` decides about the end of a print and `more` about everything else a printer says. Both are pure functions of JSON, so they can move to Rust
-with spools/track.py, which calls them for every report. What was known about each printer and what still has to be sent are in one file, so a
+`step` decides about the end of a print and `more` about everything else a printer says. Both are pure functions of JSON and have a Rust twin
+(rust/printers/src/notices.rs): change both. spools/track.py calls them for every report. What was known about each printer and what still has to be sent are in one file, so a
 restart neither loses a notice nor sends one twice."""
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import time
 from . import journal, keep
 from .bambu.state import BUSY, STATES
 from .profiles import config_dir
+from .rust import either
 
 FILE = "notices.json"            # {"printers": {name: known}, "more": {name: known}, "started": {name: who}, "app": {kind: what}, "asked": {chat: question},
                                  #  "waiting": [notice], "waiting_more": [notice]}. An older version refuses a list with a kind it doesn't know, so only the first three are in "waiting"
@@ -34,6 +35,7 @@ LOW, LOW_G = (10, 20), (150, 200)        # filament left, percent or grams: low 
 _lock = threading.Lock()
 
 
+@either
 def step(was: dict | None, s: dict, now: float) -> tuple[dict | None, dict | None]:
     """What was known about a printer and what it says now -> what is known now, and a notice or None.
 
@@ -63,6 +65,7 @@ def step(was: dict | None, s: dict, now: float) -> tuple[dict | None, dict | Non
     return over, _notice("stopped", s)
 
 
+@either
 def news(was: dict | None, known: dict | None, notice: dict | None, s: dict) -> str | None:
     """What a step means for the activity log: also a start and a cancel, which no phone hears about."""
     if not known:
@@ -112,7 +115,8 @@ def _passed(p: dict, what: str, limits: tuple, value: float | None, up: bool) ->
     return new
 
 
-def more(was: dict | None, s: dict | None, now: float) -> tuple[dict | None, list[dict]]:
+@either
+def more(was: dict | None, s: dict | None, now: float, away: float = AWAY) -> tuple[dict | None, list[dict]]:
     """Like step, for every other kind. `s` is None while the printer can't be reached.
 
     A value the printer doesn't give is None here, and its kinds stay silent. A print that was already going at the first look is not told as started."""
@@ -123,7 +127,7 @@ def more(was: dict | None, s: dict | None, now: float) -> tuple[dict | None, lis
     def tell(kind: str, title: str | None, **also) -> None:
         out.append({"kind": kind, "title": ("A print" if title is None else title)[:200], "why": None, **also})
     if s is None:
-        if p and _once(marks, "lost", True, now, AWAY):
+        if p and _once(marks, "lost", True, now, away):
             tell("lost", p["job"])
         return (None if first else k), out
     state, job = s.get("state") or "", s.get("job")
@@ -258,7 +262,7 @@ def also(printer: str, s: dict | None, now: float | None = None) -> None:
     with _lock:
         d = _read()
         was = d["more"].get(printer)
-        known, told = more(was, s, now)
+        known, told = more(was, s, now, AWAY)
         if s is not None and s.get("state") in STATES:
             left = [n for n in d["waiting"] if n["kind"] != "lost" or n["printer"] != printer]
             if len(left) < len(d["waiting"]):                 # it is back before anyone was told
