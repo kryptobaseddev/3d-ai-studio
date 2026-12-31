@@ -276,15 +276,21 @@ def build(tool_id: str, params: dict | None = None) -> tuple[Tool, dict, Build]:
     return t, p, b
 
 
-def _in_rust(t: Tool, p: dict) -> Build | None:
-    """The design as rust/tools makes it, or None for a tool that isn't there yet."""
+def _in_rust(t: Tool, p: dict) -> Build | dict | None:
+    """The design or answer as rust/tools gives it, or None for a tool that isn't there yet."""
+    if t.makes == "answer":
+        if not (rust.on() and native.has("answer") and t.id in native.module().answer_ids()):
+            return None
+        said = native.ask("answer", t.id, json.dumps(p))
+        return None if said is None else json.loads(said)
     if not (rust.on() and native.has("tool") and t.id in native.module().tool_ids()):
         return None
     made = native.ask("tool", t.id, json.dumps(p), S.DATA)
     if made is None:
         return None
-    parts, notes, warnings = made
-    return Build([Part(name, S.solid_from(v, f) if len(f) else S.M(), ink, piece) for name, ink, piece, v, f in parts], notes, warnings)
+    parts, notes, warnings, laid, show = made
+    solids = lambda rows: [Part(name, S.solid_from(v, f) if len(f) else S.M(), ink, piece) for name, ink, piece, v, f in rows]
+    return Build(solids(parts), notes, warnings, show=solids(show) or None, laid=laid)
 
 
 def lay_out(parts: list, gap: float = 6.0, together: bool = False) -> None:

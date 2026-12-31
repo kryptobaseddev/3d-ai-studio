@@ -172,4 +172,69 @@ impl Dice {
             }
         }
     }
+
+    /// Around 0, most of them between -1 and 1 (a bell curve, by numpy's "ziggurat" with 256 steps).
+    pub fn bell(&mut self, steps: &Bell) -> f64 {
+        loop {
+            let r = self.next();
+            let i = (r & 255) as usize;
+            let far = r >> 9 & ((1 << 52) - 1);
+            let sign = if r >> 8 & 1 == 1 { -1.0 } else { 1.0 };
+            let x = sign * far as f64 * steps.wide[i];
+            if far < steps.sure[i] {
+                return x;
+            }
+            if i == 0 {
+                loop {
+                    let a = -(-self.one()).ln_1p() / Bell::END;
+                    let b = -(-self.one()).ln_1p();
+                    if b + b > a * a {
+                        return if far >> 8 & 1 == 1 {
+                            -(Bell::END + a)
+                        } else {
+                            Bell::END + a
+                        };
+                    }
+                }
+            }
+            let high = steps.high[i];
+            if (steps.high[i - 1] - high) * self.one() + high < (-0.5 * x * x).exp() {
+                return x;
+            }
+        }
+    }
+}
+
+/// The steps under the bell curve.
+pub struct Bell {
+    sure: [u64; 256],
+    wide: [f64; 256],
+    high: [f64; 256],
+}
+
+impl Bell {
+    const END: f64 = 3.654_152_885_361_009;
+
+    pub fn new() -> Self {
+        const EACH: f64 = 0.004_928_673_233_974_655;
+        let (m, e) = ((1_u64 << 52) as f64, |x: f64| (-0.5 * x * x).exp());
+        let mut x = Self::END;
+        let q = EACH / e(x);
+        let mut b = Self {
+            sure: [0; 256],
+            wide: [q / m; 256],
+            high: [1.0; 256],
+        };
+        b.sure[0] = (x / q * m) as u64;
+        b.wide[255] = x / m;
+        b.high[255] = e(x);
+        for i in (1..255).rev() {
+            let was = x;
+            x = (-2.0 * (EACH / x + e(x)).ln()).sqrt();
+            b.sure[i + 1] = (x / was * m) as u64;
+            b.high[i] = e(x);
+            b.wide[i] = x / m;
+        }
+        b
+    }
 }

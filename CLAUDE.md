@@ -31,7 +31,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     Tests: `tests/test_maker.py`, `tests/test_maker_match.py`, `tests/test_shape_match.py`, `tests/test_engines.py`, `tests/test_chat.py` (needs the built screens).
   - `tools/` — 96 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
     definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
-    Half of them have a Rust twin (`rust/tools`), which is what runs: change both. Tests: `tests/test_tools_match.py`.
+    Most of them, and `pictures.py`, have a Rust twin (`rust/tools`), which is what runs: change both. Tests: `tests/test_tools_match.py`.
     `tools/onto.py` puts words and pictures on any finished model; its screen is `/add` (docs/APP.md). Tests: `tests/test_onto.py`.
   - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.
   - `../engine/`: the exact Rust engine that builds template recipes and STEP files. Read `docs/ENGINE.md`. Tests: `tests/test_exact.py`.

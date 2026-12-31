@@ -15,7 +15,10 @@ def open_image(path: str, most: int = 700):
         im = Image.open(path)
         if im.width * im.height > 80_000_000:
             raise ValueError("that picture is too large; save a smaller copy first")
-        im = ImageOps.exif_transpose(im).convert("RGBA")
+        im = ImageOps.exif_transpose(im)
+        if im.mode.startswith("I;16"):
+            im = Image.fromarray((np.asarray(im) >> 8).astype(np.uint8))         # Pillow itself would turn nearly all of it white
+        im = im.convert("RGBA")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as e:
         raise ValueError(f"that picture could not be opened ({type(e).__name__})") from None
     im.thumbnail((most, most), Image.LANCZOS)
@@ -77,7 +80,8 @@ def trace(mask: np.ndarray, k: float, smooth: float = 1.0, detail: float = .08) 
 
 
 def drop_specks(c: C, area: float) -> C:
-    return join([p for p in c.decompose() if p.area() >= area])
+    bits = [p for p in c.decompose() if p.area() >= area]
+    return join(bits) if bits else C()
 
 
 def color_areas(im, mask: np.ndarray, n: int, k: float, speck: float = 1.2) -> list[tuple[str, C]]:

@@ -147,6 +147,19 @@ impl M {
     }
 
     /// How many loose pieces it has.
+    /// The lowest x, y and z and the highest.
+    pub fn bounds(&self) -> [f64; 6] {
+        self.0.bounding_box().map_or([0.0; 6], |b| {
+            let ([x0, y0, z0], [x1, y1, z1]) = (b.min(), b.max());
+            [x0, y0, z0, x1, y1, z1]
+        })
+    }
+
+    pub fn split(&self) -> Vec<Self> {
+        self.0.decompose().into_iter().map(Self).collect()
+    }
+
+    /// How many loose bodies it is.
     pub fn pieces(&self) -> usize {
         self.0.decompose().len()
     }
@@ -252,6 +265,13 @@ impl C {
         self.center().scale(k, k)
     }
 
+    /// As large as goes in this, in proportion, centered.
+    pub fn fit_in(&self, w: f64, h: f64) -> Self {
+        let (x, y) = self.size();
+        let k = (w / x).min(h / y);
+        self.center().scale(k, k)
+    }
+
     pub fn simplify(&self, off: f64) -> Self {
         Self(self.0.simplify(off))
     }
@@ -292,6 +312,11 @@ impl C {
         Self(CrossSection::batch_hull(
             &all.iter().map(|c| c.0.clone()).collect::<Vec<_>>(),
         ))
+    }
+
+    /// Outlines where every second one is a hole, whichever way they turn.
+    pub fn even_odd(all: &[Vec<[f64; 2]>]) -> Self {
+        Self(CrossSection::from_polygons_with_fill_rule(all, FillRule::EvenOdd))
     }
 
     pub fn from_lines(all: &[Vec<[f64; 2]>]) -> Self {
@@ -629,6 +654,58 @@ pub fn turned(radius: &[Vec<f64>], zs: &[f64]) -> Said<M> {
         faces.push([hi, p(n - 1, j), p(n - 1, j + 1)]);
     }
     M::from_mesh(&points, faces)
+}
+
+/// Closes two grids of points, one above the other, into a solid. `round` joins the last row to the first.
+pub fn between(top: &[Vec<[f64; 3]>], bottom: &[Vec<[f64; 3]>], round: bool) -> Said<M> {
+    let (n, m) = (top.len(), top[0].len());
+    let k = (n * m) as u64;
+    let p = |r: usize, c: usize| (r % n * m + c) as u64;
+    let mut faces = vec![];
+    for i in 0..if round { n } else { n - 1 } {
+        for j in 0..m - 1 {
+            let (a, b, c, d) = (p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1));
+            faces.extend([[a, b, c], [a, c, d], [c + k, b + k, a + k], [d + k, c + k, a + k]]);
+        }
+    }
+    let mut skirt = |rim: Vec<u64>| {
+        for (i, x) in rim.iter().enumerate() {
+            let y = rim[(i + 1) % rim.len()];
+            faces.extend([[y, *x, x + k], [y, x + k, y + k]]);
+        }
+    };
+    if round {
+        skirt((0..n).map(|i| p(i, 0)).collect());
+        skirt((0..n).rev().map(|i| p(i, m - 1)).collect());
+    } else {
+        let down = (0..n).map(|i| p(i, 0)).chain((1..m).map(|j| p(n - 1, j)));
+        let back = (0..n - 1)
+            .rev()
+            .map(|i| p(i, m - 1))
+            .chain((1..m - 1).rev().map(|j| p(0, j)));
+        skirt(down.chain(back).collect());
+    }
+    let points: Vec<[f64; 3]> = top.iter().chain(bottom).flatten().copied().collect();
+    M::from_mesh(&points, faces)
+}
+
+/// A picture of heights (its first row is the far edge) as a solid `w` by `h` that stands on z = 0.
+pub fn relief<'a>(z: impl Iterator<Item = &'a [f64]>, w: f64, h: f64) -> Said<M> {
+    let rows: Vec<&[f64]> = z.collect();
+    let (xs, ys) = (
+        steps(-w / 2.0, w / 2.0, rows[0].len()),
+        steps(h / 2.0, -h / 2.0, rows.len()),
+    );
+    let grid = |high: bool| -> Vec<Vec<[f64; 3]>> {
+        let line = |(row, y): (&&[f64], &f64)| {
+            row.iter()
+                .zip(&xs)
+                .map(|(z, x)| [*x, *y, if high { *z } else { 0.0 }])
+                .collect()
+        };
+        rows.iter().zip(&ys).map(line).collect()
+    };
+    between(&grid(true), &grid(false), false)
 }
 
 /// A right-hand screw, `d` wide outside. For the hole, make one that is wider by the gap and cut it out.

@@ -1,15 +1,23 @@
 //! The design tools (`harness/studio3d/tools`), group by group. What a tool is called and asks for is still kept in Python;
 //! the settings that get here have been read and checked there.
 
+mod areas;
+mod cases;
 mod fixings;
 mod home;
 mod kit;
+mod land;
 mod names;
+mod panes;
+mod photo;
+mod pictures;
 mod play;
+mod sell;
 mod sky;
 mod sound;
 mod space;
 mod sums;
+mod svg;
 mod text;
 mod wear;
 
@@ -84,6 +92,10 @@ pub struct Build {
     pub parts: Vec<Part>,
     pub notes: Vec<String>,
     pub warnings: Vec<String>,
+    /// the parts already lie where they print
+    pub laid: bool,
+    /// what to look at, when that isn't how it prints
+    pub show: Vec<Part>,
 }
 
 impl Build {
@@ -113,52 +125,83 @@ type Tool = fn(&P) -> Said<Build>;
 
 const TOOLS: &[(&str, Tool)] = &[
     ("armor_cuff", wear::armor_cuff),
+    ("badge_reel", pictures::badge_reel),
+    ("bag_charm", pictures::bag_charm),
     ("balloon_letters", names::balloon_letters),
     ("bauble", names::bauble),
     ("bolt", fixings::bolt),
     ("bracket", home::bracket),
     ("cable_clip", fixings::cable_clip),
     ("cake_topper", names::cake_topper),
+    ("can_opener", pictures::can_opener),
+    ("cap_topper", pictures::cap_topper),
     ("chain", names::chain),
+    ("charm", pictures::with_loop),
+    ("clicker", play::clicker),
+    ("coaster", pictures::coaster),
+    ("cookie_cutter", pictures::cookie_cutter),
     ("cup_sleeve", home::cup_sleeve),
     ("dice", play::dice),
     ("dispenser", home::dispenser),
     ("drawers", home::drawers),
+    ("earrings", pictures::earrings),
     ("fidget_slider", play::fidget_slider),
+    ("filament_art", pictures::filament_art),
+    ("flexi", play::flexi),
     ("grid_bin", home::grid_bin),
+    ("hair_tie_holder", pictures::hair_tie_holder),
     ("hidden_tag", names::hidden_tag),
     ("hinged_box", home::hinged_box),
     ("initial_sign", names::initial_sign),
     ("jar_label", names::jar_label),
+    ("jigsaw", play::jigsaw),
     ("letter_beads", names::letter_beads),
     ("lidded_box", home::lidded_box),
+    ("lithophane", pictures::lithophane),
+    ("magnet", pictures::magnet),
     ("marble_run", play::marble_run),
     ("maze_box", play::maze_box),
     ("name_cuff", names::name_cuff),
     ("name_keychain", names::name_keychain),
     ("name_organizer", home::name_organizer),
     ("name_sign", names::name_sign),
+    ("note_holder", pictures::note_holder),
     ("ornament", names::ornament),
+    ("papel_picado", pictures::papel_picado),
     ("party_glasses", wear::party_glasses),
     ("pegboard", home::pegboard),
+    ("pen_case", cases::pen_case),
     ("phone_grip_top", names::phone_grip_top),
+    ("phone_stand", pictures::phone_stand),
+    ("picture_holder", pictures::picture_holder),
+    ("picture_keychain", pictures::with_loop),
+    ("picture_ornament", pictures::with_loop),
+    ("picture_to_model", pictures::picture_to_model),
     ("plant_pot", home::plant_pot),
+    ("play_cookie", pictures::play_cookie),
     ("potion_bottle", play::potion_bottle),
     ("qr_sign", names::qr_sign),
     ("screw_jar", home::screw_jar),
     ("shelf", home::shelf),
     ("snowflake", names::snowflake),
     ("soap_dish", home::soap_dish),
+    ("song_plaque", names::song_plaque),
     ("sound_wave", names::sound_wave),
     ("space_helmet", wear::space_helmet),
     ("space_sword", wear::space_sword),
     ("spacer", fixings::spacer),
     ("spirit_bell", names::spirit_bell),
     ("stacking_bin", home::stacking_bin),
+    ("stained_glass", pictures::stained_glass),
     ("star_map", names::star_map),
+    ("straw_topper", pictures::straw_topper),
+    ("svg_to_model", pictures::svg_to_model),
     ("swing_tower", home::swing_tower),
+    ("terrain", land::terrain),
     ("tic_tac_toe", play::tic_tac_toe),
+    ("tool_tracer", pictures::tool_tracer),
     ("tray", home::tray),
+    ("trinket_tray", pictures::trinket_tray),
     ("turtle", play::turtle),
 ];
 
@@ -174,4 +217,38 @@ pub fn build(id: &str, p: &P) -> Said<Build> {
         .find(|t| t.0 == id)
         .ok_or_else(|| format!("there is no tool called '{id}'"))?;
     tool.1(p)
+}
+
+type Answer = fn(&P) -> Said<Value>;
+
+/// The tools that work something out and make no model.
+const ANSWERS: &[(&str, Answer)] = &[
+    ("listing_text", sell::listing_text),
+    ("print_cost", sell::print_cost),
+    ("sales_plan", sell::sales_plan),
+    ("shop_profit", sell::shop_profit),
+];
+
+pub fn answers() -> Vec<&'static str> {
+    ANSWERS.iter().map(|(id, _)| *id).collect()
+}
+
+/// What such a tool says: lines for the screen, the bare numbers, and notes.
+pub fn answer(id: &str, p: &P) -> Said<Value> {
+    let (_, f) = ANSWERS
+        .iter()
+        .find(|(k, _)| *k == id)
+        .ok_or("there is no tool with that name")?;
+    f(p)
+}
+
+/// As short as it can be: "40" and "2.5", with at most six digits.
+fn short(v: f64) -> String {
+    let digits = if v == 0.0 {
+        1
+    } else {
+        v.abs().log10().floor() as i32 + 1
+    };
+    let n = (6 - digits).max(0) as usize;
+    format!("{v:.n$}").parse::<f64>().unwrap_or(v).to_string()
 }

@@ -2,6 +2,7 @@
 
 use crate::{
     Build, P, Part, Said,
+    areas::{drop_specks, gray, split_at, trace_as},
     kit::*,
     sky, sound,
     sums::{Dice, along, between},
@@ -827,4 +828,85 @@ pub fn star_map(p: &P) -> Said<Build> {
             "North is at the top and east is on the left, as if you were looking up.",
         )
         .note(true, "Planets and the Moon are not shown."))
+}
+
+pub fn song_plaque(p: &P) -> Said<Build> {
+    let w = p.n("width");
+    let m = w * 0.08;
+    let inner = w - 2.0 * m;
+    let (mut ink, mut y) = (vec![], 0.0);
+    if !p.s("photo").is_empty() {
+        let (z, asp) = gray(p.s("photo"), 180)?;
+        let high = (inner * asp).min(inner * 1.2);
+        let z = z.crop(high / inner);
+        let least = split_at(&z.v);
+        let spot = trace_as(&z.map(|v| v > least), inner / z.wide as f64, 0.8, 0.08);
+        let spot = drop_specks(&spot, 0.8) ^ rect(inner, high, 0.0);
+        let at = y - m - high / 2.0;
+        let frame = rect(inner + 2.0, high + 2.0, 1.0) - rect(inner, high, 0.0);
+        ink.extend([spot.at(0.0, at), frame.at(0.0, at)]);
+        y -= m + high;
+    }
+    let t = p.text_in("bold", p.s("title"), w * 0.07, inner, ANY)?;
+    let high = t.size().1;
+    y -= m * 0.8 + high / 2.0;
+    ink.push(t.at(0.0, y));
+    y -= high / 2.0;
+    if !p.s("artist").trim().is_empty() {
+        let a = p.text_in("plain", p.s("artist"), w * 0.042, inner, ANY)?;
+        let high = a.size().1;
+        y -= m * 0.5 + high / 2.0;
+        ink.push(a.at(0.0, y));
+        y -= high / 2.0;
+    }
+    y -= m * 0.9;
+    ink.push(rect(inner, 1.2, 0.5).at(0.0, y));
+    ink.push(circle(w * 0.035).at(-inner / 2.0 + inner * p.n("progress") / 100.0, y));
+    y -= m * 1.3;
+    let k = w * 0.05;
+    for s in [-1.0, 1.0] {
+        let skip = poly(&[(-0.5, -0.6), (0.6, 0.0), (-0.5, 0.6)]).scale(s * k, k);
+        ink.push(skip.at(s * w * 0.2, y));
+        ink.push(skip.at(s * (w * 0.2 + k * 0.8), y));
+        ink.push(rect(1.2, k * 1.2, 0.0).at(s * (w * 0.2 + k * 1.6), y));
+        ink.push(rect(k * 0.4, k * 1.5, 0.0).at(s * k * 0.45, y));
+    }
+    y -= m;
+    let mut code = vec![];
+    let mut fine = false;
+    if !p.s("link").is_empty() {
+        let side = (inner * 0.55).min(60.0);
+        let (squares, q) = qr_code(p.s("link"), side)?;
+        y -= side / 2.0 + m * 0.4;
+        let patch = rect(side + 8.0 * q, side + 8.0 * q, 1.0).at(0.0, y);
+        code.push(Part::new("code patch", patch.ext_at(0.4, 3.0), "#ffffff", "main"));
+        code.push(Part::new(
+            "code",
+            squares.at(0.0, y).ext_at(0.8, 3.4),
+            "#111111",
+            "main",
+        ));
+        y -= side / 2.0 + m;
+        fine = q < 0.8;
+    }
+    let linked = !code.is_empty();
+    y -= m * 0.4 + 7.0;
+    let base = rect(w, -y, 5.0).at(0.0, y / 2.0).ext(3.0);
+    let mut parts = vec![
+        Part::new("base", base, p.s("base_color"), "main"),
+        Part::new("player", join_flat(ink).ext_at(1.0, 3.0), p.s("ink_color"), "main"),
+    ];
+    parts.extend(code);
+    parts.push(Part::new(
+        "stand",
+        slotted_stand(w * 0.7, 3.0),
+        p.s("base_color"),
+        "stand",
+    ));
+    Ok(Build::of(parts)
+        .note(linked, "Test the code with your phone before you print.")
+        .warn(
+            fine,
+            "The code's squares are very small. Use a shorter link or a wider plaque.",
+        ))
 }

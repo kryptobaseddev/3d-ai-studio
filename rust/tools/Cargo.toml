@@ -9,7 +9,9 @@ description = "The design tools: a person's settings to solids, one function eac
 [dependencies]
 # the same version as in ../shape
 manifold3d = { version = "=0.5.1", default-features = false, features = ["parallel"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
 qrcodegen = "1.8"
+roxmltree = "0.21"
 rustybuzz = "0.20"
 serde_json = { version = "1", features = ["preserve_order"] }
 

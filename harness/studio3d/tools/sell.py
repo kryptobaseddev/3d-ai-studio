@@ -77,6 +77,8 @@ def listing_text(p):
         if len(title) + len(extra) + 2 <= 140:
             title += ", " + extra
     base = re.sub(r"[^\w\s'-]", "", p.item.lower()).split()
+    if not base:
+        raise ValueError("say what it is in a few words")
     tags = []
     pool = [" ".join(base), " ".join(base[-2:]), *(f"{w} gift" for w in who), *(f"gift for {w}" for w in who), *feats, f"3d printed {base[-1]}", f"custom {base[-1]}", f"{base[-1]} gift", "3d printed gift", "small gift idea", "made to order"]
     for t in pool:

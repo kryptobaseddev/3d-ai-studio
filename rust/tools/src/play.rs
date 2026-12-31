@@ -2,7 +2,11 @@
 
 use crate::{
     Build, P, Part, Said,
+    areas::{Grid, color_areas, subject, trace_as},
     kit::*,
+    names::loop_at,
+    photo::Photo,
+    pictures::sized,
     space::{V, add, cross, dot, len, sub, times, unit},
     sums::{Dice, Smooth, between, slopes},
 };
@@ -614,4 +618,242 @@ pub fn potion_bottle(p: &P) -> Said<Build> {
     Ok(Build::of(parts.into_iter().chain(label).collect())
         .note(true, "Clear PETG with a small LED inside looks good.")
         .warn(true, "This is a prop. It is not safe for drinks."))
+}
+
+pub fn jigsaw(p: &P) -> Said<Build> {
+    let w = p.n("width");
+    let (nx, ny) = (p.whole("columns"), p.whole("rows"));
+    let (h, areas) = if !p.s("image").is_empty() {
+        let im = Photo::open(p.s("image"), 600)?;
+        let k = w / im.wide as f64;
+        let areas = color_areas(&im, &Grid::of(&im, |_| true), p.whole("colors"), k);
+        (w * im.high as f64 / im.wide as f64, areas)
+    } else if !p.s("text").trim().is_empty() {
+        let h = w * ny as f64 / nx as f64;
+        let words = p.text(p.s("text"), h, w * 0.85, h * 0.75)?;
+        (h, vec![(p.s("ink_color").to_string(), words)])
+    } else {
+        return Err("add a picture, or type some words to use instead".into());
+    };
+    let mut dice = Dice::new(p.whole("seed") as u32);
+    let (cw, ch) = (w / nx as f64, h / ny as f64);
+    let r = cw.min(ch);
+    if r < 14.0 {
+        return Err("those pieces are too small; use fewer pieces or a bigger puzzle".into());
+    }
+    let neck = [
+        (-r * 0.1, -0.5),
+        (r * 0.1, -0.5),
+        (r * 0.075, r * 0.1),
+        (-r * 0.075, r * 0.1),
+    ];
+    let knob = circle_of(r * 0.26, 32).at(0.0, r * 0.15) + poly(&neck);
+    let mid = |i: usize, j: usize| (-w / 2.0 + cw * (i as f64 + 0.5), -h / 2.0 + ch * (j as f64 + 0.5));
+    let mut cells: Vec<C> = (0..nx * ny)
+        .map(|k| mid(k / ny, k % ny))
+        .map(|(x, y)| rect(cw, ch, 0.0).at(x, y))
+        .collect();
+    for i in 0..nx {
+        for j in 0..ny {
+            for beside in [true, false] {
+                let (i2, j2) = if beside { (i + 1, j) } else { (i, j + 1) };
+                if i2 >= nx || j2 >= ny {
+                    continue;
+                }
+                let (this, next) = (i * ny + j, i2 * ny + j2);
+                let mine = dice.one() < 0.5;
+                let along = dice.between(-0.1, 0.1);
+                let (x, y) = mid(i, j);
+                let (x, y) = if beside {
+                    (x + cw / 2.0, y + along * ch)
+                } else {
+                    (x + along * cw, y + ch / 2.0)
+                };
+                let turn = if beside { -90.0 } else { 0.0 } + if mine { 0.0 } else { 180.0 };
+                let q = knob.turn(turn).at(x, y);
+                let (a, b) = if mine { (this, next) } else { (next, this) };
+                cells[a] = cells[a].clone() + q.clone();
+                cells[b] = cells[b].clone() - q;
+            }
+        }
+    }
+    let (thick, mut parts) = (p.n("thickness"), vec![]);
+    for (k, c) in cells.iter().enumerate() {
+        let c = c.grow(-p.n("gap") / 2.0);
+        let name = format!("piece {}-{}", k % ny + 1, k / ny + 1);
+        parts.push(Part::new(&name, c.ext(thick), p.s("base_color"), "puzzle"));
+        for (n, (color, a)) in areas.iter().enumerate() {
+            let s = (c.clone() ^ a.clone()).ext_at(0.8, thick);
+            parts.push(Part::new(format!("{name} color {}", n + 1), s, color, "puzzle"));
+        }
+    }
+    if p.on("tray") {
+        let tray = bx(w + 12.0, h + 12.0, thick + 3.0, 4.0) - bx(w + 1.0, h + 1.0, 99.0, 0.3).up(1.6);
+        parts.push(Part::new("tray", tray, p.s("ink_color"), "tray"));
+    }
+    Ok(Build::of(parts).note(
+        true,
+        "The pieces print in place with small gaps. Flex the sheet to free them.",
+    ))
+}
+
+pub fn clicker(p: &P) -> Said<Build> {
+    let a = sized(p)?;
+    let t = p.n("thickness").max(2.4);
+    let [x0, y0, x1, y1] = a.plate.bounds();
+    let mut parts = vec![Part::new("cap", a.plate.ext(t), p.s("base_color"), "cap")];
+    parts.extend(a.on(p, t, "cap"));
+    // the socket for a standard cross-shaped (MX style) switch is glued to the cap, so the picture prints facing up
+    let stem = p.n("stem");
+    let cross = rect(4.1 + stem, 1.25 + stem, 0.0) + rect(1.25 + stem, 4.1 + stem, 0.0);
+    let stem = bx(13.0, 13.0, 1.6, 2.0) + cyl(6.4, 5.4) - cross.ext_at(4.0, 1.6);
+    let outer = if p.s("holder") == "desk" {
+        let small = a.plate.at(-(x0 + x1) / 2.0, -(y0 + y1) / 2.0).scale(0.72, 0.72);
+        C::hull(&[rect(19.0, 19.0, 3.0), small])
+    } else {
+        rect(19.5, 19.5, 3.0)
+    };
+    let high = 12.0;
+    let mut body = soft(&outer, high, 1.0, false)
+        - bx(14.0, 14.0, 99.0, 0.3).up(high - 5.01)
+        - bx(15.2, 15.2, high - 3.5, 1.0).up(2.0);
+    if p.s("holder") == "keychain" {
+        let (add, cut) = loop_at(&outer, 5.0, false, 2.4);
+        body = body + (add - outer).ext(4.0) - cut.ext_at(99.0, -1.0);
+    }
+    parts.push(Part::new("stem", stem, p.s("base_color"), "stem"));
+    parts.push(Part::new("holder", body, p.s("ink_color"), "holder"));
+    Ok(Build::of(parts)
+        .note(
+            true,
+            "You need one MX style keyboard switch. Press it into the holder until it snaps.",
+        )
+        .note(
+            true,
+            "Glue the stem to the middle of the picture's back, then push it onto the switch.",
+        ))
+}
+
+pub fn flexi(p: &P) -> Said<Build> {
+    let long = p.n("length");
+    let (picture, words) = (!p.s("image").is_empty(), !p.s("text").trim().is_empty());
+    let c = if picture {
+        trace_as(&subject(&Photo::open(p.s("image"), 700)?)?, 0.2, 2.0, 0.08)
+            .fill()
+            .fit(long)
+    } else if words {
+        backing(
+            &p.text(p.s("text"), 40.0, f64::INFINITY, f64::INFINITY)?.fit(long - 6.0),
+            3.0,
+        )
+    } else if p.s("shape") == "snake" {
+        let xs = steps(-long / 2.0, long / 2.0, 80);
+        let at = [-0.5, -0.42, -0.3, -0.2, 0.1, 0.5].map(|k| k * long);
+        let wide = [0.035, 0.075, 0.07, 0.05, 0.055, 0.025].map(|k| k * long);
+        let half = |x: &f64| between(*x, &at, &wide);
+        let top = xs.iter().map(|x| (*x, half(x)));
+        let bottom = xs.iter().rev().map(|x| (*x, -half(x)));
+        poly(&top.chain(bottom).collect::<Vec<_>>())
+    } else {
+        let c = shape(p.s("shape"), long, Some(long), None)?;
+        if p.s("shape") == "leaf" { c.turn(90.0) } else { c }.fit(long)
+    };
+    let c = c
+        .grow(-0.8)
+        .grow(0.8)
+        .pieces()
+        .into_iter()
+        .reduce(|a, b| if b.area() > a.area() { b } else { a })
+        .ok_or("that shape is too thin for joints")?;
+    let [x0, _, x1, _] = c.bounds();
+    let solid = soft(&c, p.n("thickness"), 1.4, false);
+    let high = solid.top();
+    let mut made = jointed(p, &solid, (x0, x1), high, None)?;
+    if p.on("face") && !picture && !words {
+        let x = x0 + (x1 - x0) * 0.07;
+        let band = c ^ rect(0.2, 9999.0, 0.0).at(x, 0.0);
+        if !band.is_empty() {
+            let [_, y0, _, y1] = band.bounds();
+            for s in [-1.0, 1.0] {
+                let y = (y0 + y1) / 2.0 + s * ((y1 - y0) * 0.22).min(5.0);
+                let eye = cyl(2.6, 1.2).at(x + 1.5, y, high - 0.6);
+                made.parts[0].solid = made.parts[0].solid.clone() - eye.clone();
+                made.parts.push(Part::new("eye", eye, p.s("ink_color"), "main"));
+            }
+        }
+    }
+    Ok(made)
+}
+
+/// Cuts along x and puts a captive hinge, printed in place, at every cut. Sockets stay inside `keep`.
+pub fn jointed(p: &P, solid: &M, (x0, x1): (f64, f64), high: f64, keep: Option<&M>) -> Said<Build> {
+    let (n, g, t) = (p.whole("joints"), p.n("gap"), high);
+    let (mut body, mut adds) = (solid.clone(), vec![]);
+    for x in &steps(x0, x1, n + 2)[1..=n] {
+        let band = solid.slice(t / 2.0) ^ rect(0.2, 9999.0, 0.0).at(*x, 0.0);
+        let widest = band
+            .pieces()
+            .into_iter()
+            .reduce(|a, b| if b.area() > a.area() { b } else { a });
+        let [_, y0, _, y1] = widest
+            .ok_or("a joint landed in empty space; change the number of joints")?
+            .bounds();
+        let (y, wide) = ((y0 + y1) / 2.0, y1 - y0);
+        let r = (t * 0.33).clamp(2.6, 5.0).min(wide / 4.4);
+        if r < 1.9 {
+            return Err("the model is too narrow for a joint there; use fewer joints or a bigger model".into());
+        }
+        let gap = 2.0 * r * 0.55 + 1.2;
+        // clear a slot right across, then rebuild a round-headed tongue in a round socket
+        body = body - bx(gap, 9999.0, t * 3.0, 0.0).at(*x, 0.0, -t);
+        let neck = r * 0.8;
+        let sx = x + gap / 2.0 + r * 0.9;
+        let from = x - gap / 2.0;
+        let tongue = spindle(r, t, 0.0).at(sx, y, 0.0)
+            + bx(sx - from + 1.2, neck, t * 0.5, 0.0).at((sx + from) / 2.0 - 0.6, y, t * 0.25);
+        let (far, side) = (-(r * 0.9 + gap * 0.6), neck / 2.0 + g);
+        let swing = poly(&[
+            (0.0, side),
+            (far, side + r * 0.33),
+            (far, -side - r * 0.33),
+            (0.0, -side),
+        ])
+        .ext_at(t * 0.5 + 2.0 * g, t * 0.25 - g)
+        .at(sx, y, 0.0);
+        let need = circle(2.0 * r + 2.0 * g + 3.2).ext(t).at(sx, y, 0.0)
+            ^ bx(9999.0, 9999.0, 9999.0, 0.0).at(x + gap / 2.0 + 4999.5, 0.0, -1.0);
+        adds.push((need, spindle(r + g, t, g).at(sx, y, 0.0) + swing, tongue));
+    }
+    let mut tongues = vec![];
+    for (need, socket, tongue) in adds {
+        let need = match keep {
+            Some(k) => need ^ k.clone(),
+            None => need,
+        };
+        body = body + need - socket;
+        tongues.push(tongue);
+    }
+    let body = join([body].into_iter().chain(tongues));
+    let bits = body.split();
+    let big: Vec<M> = bits.iter().filter(|b| b.volume() > 20.0).cloned().collect();
+    let moving = big.len();
+    let body = join(if big.is_empty() { bits } else { big });
+    Ok(Build::of(vec![Part::new("body", body, p.s("base_color"), "main")])
+        .note(true, "Print it flat with no supports. Bend each joint gently once it is cool.")
+        .note(true, "If the joints fuse, raise the joint gap by 0.05 mm.")
+        .warn(
+            moving != n + 1,
+            format!(
+                "This made {moving} moving pieces instead of {}. Check the preview, and change the number of joints if some look loose.",
+                n + 1
+            ),
+        ))
+}
+
+/// A double cone: wide in the middle so it can't fall out, narrow at both ends so it prints without support.
+fn spindle(r: f64, high: f64, g: f64) -> M {
+    let a = r * 0.62 + g * 0.4;
+    let e = if g > 0.0 { 0.01 } else { 0.0 };
+    let half = high * 0.5;
+    cone(2.0 * a, half + e, 2.0 * r).up(-e) + cone(2.0 * r, half + e, 2.0 * a).up(half)
 }

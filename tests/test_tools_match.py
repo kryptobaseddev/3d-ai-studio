@@ -8,6 +8,7 @@ import wave
 
 import numpy as np
 import pytest
+from PIL import Image, ImageDraw
 
 from studio3d import native, rust
 from studio3d.tools import core
@@ -30,6 +31,54 @@ def sound(rng):
     return path
 
 
+def picture(rng):
+    """Pictures of every kind people have: drawings, photos, clear backgrounds, small and large, turned by the phone."""
+    w, h = (int(v) for v in rng.integers(40, [200, 900][rng.integers(2)], 2))
+    kind = ["drawing", "clear", "photo", "gray", "few colors", "tiny"][rng.choice(6, p=[.4, .2, .25, .06, .06, .03])]
+    if kind == "tiny":
+        w = 5
+    back = tuple(int(v) for v in rng.integers(170, 256, 3))
+    im = Image.new("RGBA", (w, h), back + ((0,) if kind == "clear" else (255,)))
+    draw = ImageDraw.Draw(im)
+    for _ in range(rng.integers(1, 6)):
+        ink = tuple(int(v) for v in rng.integers(0, 256, 3)) + (255,)
+        x, y = rng.uniform(.1, .6, 2) * (w, h)
+        a, b = rng.uniform(.1, .4, 2) * (w, h)
+        [draw.ellipse, draw.rectangle][rng.integers(2)]((x, y, x + a, y + b), fill=ink)
+    if kind == "photo":
+        y, x = np.mgrid[:h, :w]
+        soft = [128 + 60 * np.sin(x / rng.uniform(20, 90) + c) + 60 * np.cos(y / rng.uniform(20, 90) - c) for c in range(3)]
+        im = Image.fromarray(np.clip(np.dstack(soft) + rng.normal(0, 4, (h, w, 3)), 0, 255).astype(np.uint8))
+    im = {"gray": lambda: im.convert("L"), "few colors": lambda: im.convert("P")}.get(kind, lambda: im)()
+    path = os.path.join(tempfile.mkdtemp(), "it" + [".png", ".bmp"][int(kind in ("photo", "drawing") and rng.random() < .3)])
+    turned = Image.Exif()
+    turned[274] = int(rng.integers(1, 9))
+    if path.endswith("p"):
+        im = im.convert("RGB")
+    im.save(path, **({} if path.endswith("p") else {"exif": turned}))
+    return path
+
+
+DRAWINGS = [
+    '<rect x="2" y="3" width="40" height="20" rx="4" fill="red"/><circle cx="30" cy="20" r="9" fill="#00f"/>',
+    '<g transform="translate(5 5) rotate(20) scale(2,1.5)" style="fill: rgb(10, 20,30); stroke:#0a0; stroke-width:1.5px"><path d="M0 0h10v10H0z M2 2l6 0 0 6-6 0Z" fill-rule="evenodd"/><line x1="0" y1="20" x2="30" y2="25"/></g>',
+    '<path d="M10,30 A20,20 0,0,1 50,30 A20,20 0,0,1 90,30 Q90,60 50,90 Q10,60 10,30 z" fill="tomato"/><path d="M20 20c5-5 10-5 15 0s10 5 15 0t9 3 T70 20l0 9z" fill="hsl(200, 50%, 40%)"/>',
+    '<path d="m5 5 a3 3 0 015 5 l-9 1e0.5.5z" stroke="black" fill="none"/><polygon points="0,0 10,0 5,9" transform="matrix(1 .2 -.1 1 3 4) skewX(10)"/><polyline points="1 1 20 30 40 2" fill="none" stroke="gold"/>',
+    '<defs><rect width="9" height="9"/></defs><g display="none"><circle r="5"/></g><ellipse cx="5" cy="5" rx="9" ry="4"/><rect width="5" height="5" fill="url(#x)" x="20"/>',
+    '<text x="3" y="3">hi</text>', '<rect width="5"',
+]
+
+
+def drawing(rng):
+    path = os.path.join(tempfile.mkdtemp(), "it.svg")
+    with open(path, "w") as f:
+        f.write(f'<?xml version="1.0"?><!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 99 99">{DRAWINGS[rng.integers(len(DRAWINGS))]}</svg>')
+    return path
+
+
+FILES = {"audio": sound, "image": picture, "svg": drawing, "logo": lambda rng: [picture, drawing][rng.integers(2)](rng)}
+
+
 def some(rng, p):
     """A setting as a person might give it; often left alone."""
     if rng.random() < .35 and not p.required:
@@ -45,8 +94,8 @@ def some(rng, p):
         return p.choices[rng.integers(len(p.choices))]["value"]
     if p.type == "list":
         return [float(rng.integers(1, 5)) for _ in range(rng.integers(0, 5))]
-    if p.type == "audio":
-        return sound(rng)
+    if p.type in FILES:
+        return FILES[p.type](rng)
     if p.type == "text":
         if p.name in ("date", "time"):
             return {"date": ["2026-6-1", "1999-12-31", "2024-02-29", "2025-02-29", "soon"], "time": ["9:05", "23:59", "", "24:00"]}[p.name][rng.integers(4)]
@@ -61,36 +110,55 @@ def made(tool, given):
         return str(e)
 
 
-def differs(a, b):
-    """What is not the same about two designs."""
+def differs(a, b, rough=1):
+    """What is not the same about two designs. An outline taken from a picture may start at another dot, so those are compared a little less strictly."""
+    if isinstance(a, str) and isinstance(b, str) and "SVG could not be read" in a:
+        return b.split("(")[0] != a.split("(")[0] and (a, b)             # each reader has its own words for what is wrong
     if isinstance(a, str) or isinstance(b, str):
         return a != b and (a, b)
     if (a.notes, a.warnings) != (b.notes, b.warnings):
         return a.notes, a.warnings, b.notes, b.warnings
     if [(x.name, x.color, x.piece) for x in a.parts] != [(x.name, x.color, x.piece) for x in b.parts]:
         return [x.name for x in a.parts], [x.name for x in b.parts]
-    for x, y in zip(a.parts, b.parts):
+    if a.laid != b.laid or [(x.name, x.color) for x in a.show or []] != [(x.name, x.color) for x in b.show or []]:
+        return "laid out or shown another way"
+    for x, y in zip([*a.parts, *(a.show or [])], [*b.parts, *(b.show or [])]):
         (v, area), (w, brea) = ((s.solid.volume(), s.solid.surface_area()) for s in (x, y))
-        if not np.allclose(x.solid.bounding_box(), y.solid.bounding_box(), atol=.01):
+        if not np.allclose(x.solid.bounding_box(), y.solid.bounding_box(), atol=.01 if rough == 1 else max(.05, 5e-4 * max(S.size(x.solid)))):
             return x.name, x.solid.bounding_box(), y.solid.bounding_box()
-        if abs(v - w) > 3e-4 * v + .01 or abs(area - brea) > 1e-3 * area + .05:
+        if abs(v - w) > 3e-4 * rough * v + .01 or abs(area - brea) > 1e-3 * rough * area + .05:
             return x.name, v, w, area, brea
-        if (off := (x.solid - y.solid).volume()) > 1e-3 * v + .05:       # the same place, not only the same size
+        if (off := (x.solid - y.solid).volume()) > 1e-3 * rough * v + .05:       # the same place, not only the same size
             return x.name, v, off
 
 
-def read_code(b):
+CODES = {"qr_sign": "lettering", "song_plaque": "code"}
+
+
+def read_code(b, name):
     """What a phone reads."""
     import zxingcpp
-    from PIL import Image, ImageDraw
-    x0, y0, z0, x1, y1, z1 = b.parts[1].solid.bounding_box()
+    code = next(x.solid for x in b.parts if x.name == name)
+    b.parts = [x for x in b.parts if x.name != name]
+    x0, y0, z0, x1, y1, z1 = code.bounding_box()
     im = Image.new("L", (int((x1 - x0) * 10) + 200, int((y1 - y0) * 10) + 200), 255)
     draw = ImageDraw.Draw(im)
-    for part in b.parts[1].solid.slice((z0 + z1) / 2).decompose():
+    for part in code.slice((z0 + z1) / 2).decompose():
         for q in sorted(part.to_polygons(), key=lambda q: -np.ptp(q[:, 0])):
             turns = (q[:, 0] * np.roll(q[:, 1], -1) - q[:, 1] * np.roll(q[:, 0], -1)).sum() > 0
             draw.polygon([(100 + (x - x0) * 10, 100 + (y1 - y) * 10) for x, y in q], fill=0 if turns else 255)
     return [r.text for r in zxingcpp.read_barcodes(im)] or pytest.fail("no phone can read that code")
+
+
+ANSWERS = native.module().answer_ids() if native.on() and native.has("answer") else []
+
+
+@pytest.mark.parametrize("tool", ANSWERS)
+def test_same_answer(tool, monkeypatch):
+    rng = np.random.default_rng(3)
+    for _ in range(SEEDS * 10):
+        given = {p.name: v for p in core.TOOLS[tool].params if (v := some(rng, p)) is not None}
+        assert in_python(monkeypatch, tool, given) == made(tool, given), given
 
 
 def in_python(monkeypatch, tool, given):
@@ -109,10 +177,42 @@ def test_same_design(tool, monkeypatch):
         else:
             given = {p.name: p.example or p.default if p.type == "text" else some(rng, p) for p in params if p.required}
         a, b = in_python(monkeypatch, tool, given), made(tool, given)
-        off = differs(a, b)
-        if tool == "qr_sign" and not isinstance(b, str) and off and off[0] == "lettering":
-            off = read_code(a) != read_code(b) and "another code"     # the same words can be written in several patterns
+        off = differs(a, b, rough=5 if any(p.type in ("image", "svg", "logo") for p in params) else 1)
+        if off and off[0] == CODES.get(tool):                            # the same words can be written in several patterns
+            off = read_code(a, CODES[tool]) != read_code(b, CODES[tool]) and "another code" or differs(a, b, rough=5)
         assert not off, (tool, given, off)
+
+
+@pytest.mark.parametrize("name,how", [("a.jpg", {"quality": 90}), ("b.jpg", {"quality": 60, "progressive": True, "subsampling": 2}), ("c.webp", {}), ("d.webp", {"lossless": True}),
+                                      ("e.png", {}), ("f.png", "P"), ("g.png", "LA"), ("h.png", "1"), ("i.jpg", "L"), ("j.jpg", "CMYK"), ("k.png", "I;16")])
+def test_same_photo(name, how, tmp_path, monkeypatch):
+    """Every kind of picture file. JPEG readers round a little differently, which must not show."""
+    y, x = np.mgrid[:360, :520]
+    a = np.clip(np.dstack([127 + 120 * np.sin(x / 40 + c) * np.cos(y / (30 + 9 * c)) for c in range(3)]), 0, 255).astype(np.uint8)
+    im = Image.fromarray(a)
+    ImageDraw.Draw(im).ellipse((150, 90, 330, 280), fill=(250, 240, 30))
+    if how == "I;16":
+        im = Image.fromarray(np.asarray(im.convert("L")).astype(np.uint16) * 257)
+    elif isinstance(how, str):
+        im = im.convert(how)
+    im.save(tmp_path / name, **(how if isinstance(how, dict) else {}))
+    for look in ("relief", "layers"):
+        given = {"image": str(tmp_path / name), "look": look, "colors": 3}
+        a, b = in_python(monkeypatch, "picture_to_model", given), made("picture_to_model", given)
+        if look == "layers":                                                 # the colors may be one step off
+            assert [p.name for p in a.parts] == [p.name for p in b.parts]
+        for p, q in zip(a.parts, b.parts):
+            assert (p.solid - q.solid).volume() + (q.solid - p.solid).volume() < .01 * p.solid.volume(), look
+
+
+def test_only_specks(tmp_path, monkeypatch):
+    """A picture so small that every piece is a speck is no reason to stop."""
+    im = Image.new("RGB", (200, 200), "white")
+    ImageDraw.Draw(im).rectangle((20, 20, 60, 25), fill="black")
+    im.save(tmp_path / "a.png")
+    given = {"image": str(tmp_path / "a.png"), "size": 20, "look": "silhouette", "outline": "circle"}
+    a, b = in_python(monkeypatch, "picture_keychain", given), made("picture_keychain", given)
+    assert not isinstance(a, str) and not differs(a, b)
 
 
 @pytest.mark.parametrize("font", sorted(S.FONTS))
