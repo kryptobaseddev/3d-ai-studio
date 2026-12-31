@@ -130,6 +130,20 @@ def test_switches_stay_and_people_stay_apart(site):
     assert mcp(site, hers["access_token"])[0] == 401
 
 
+def test_an_agent_that_signed_in_needs_the_switch_for_reports_too(site):
+    me = cookies(site("/api/auth/sign-up/email", ME)[2])
+    token = connect(site, me)["access_token"]
+    ask = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "report_prepare", "arguments": {"kind": "idea", "title": "A clock", "want": "See the time.", "why": "It is small."}}}
+    names = lambda: [r["agent"] for r in json.loads(site("/api/report/prepared", cookie=me)[1])["waiting"]]
+    assert "only the person can allow this" in mcp(site, token, ask)[1].decode() and names() == []
+    [a] = agents(site, me)
+    assert a["reports"] is False and site("/api/account/agent/allow", {"id": a["id"], "what": "reports", "on": True}, me)[0] == 200
+    assert "Nothing was sent" in mcp(site, token, ask)[1].decode() and names() == ["Claude"]
+    assert site("/api/report/prepared", Authorization=f"Bearer {token}")[0] == 401
+    site("/api/account/agent/remove", {"id": a["id"]}, me)
+    assert mcp(site, token, ask)[0] == 401 and names() == ["Claude"]
+
+
 def test_claude_code_comes_back_on_any_port(site):
     me = cookies(site("/api/auth/sign-up/email", ME)[2])
     assert mcp(site, connect(site, me, CODE, "http://localhost:53118/callback")["access_token"])[0] == 200

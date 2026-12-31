@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 08:50 Agents can prepare a report
+- New: **Your agent can prepare a report.** Let it write up a problem or an idea for you. It waits under Report a problem or idea, where you read it, change it and decide. Only you can open it on GitHub. This is off for every agent until you turn on "Prepare reports for me" under Settings, Connections.
+
 ## 2026-12-31 08:40 Bambuly learns, and so does yours
 - New: **Print knowledge renews itself.** New temperatures, settings and tips reach your Bambuly without an app update or a restart. Settings, System shows which version you have, and has a switch to turn it off.
 - New: **Your own print settings.** When something worked on your printer, tell the chat to keep it. Every later print it fits uses it by itself, before what Bambuly picks.

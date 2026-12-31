@@ -285,7 +285,7 @@ def test_nobody_becomes_admin_by_signing_up_with_the_admins_address(tmp_path, mo
 
 OPEN = """designs/use account/agent/allow account/agent/check account/agent/remove account/agent/rename add/look add/done add/open fins/place fins/try find/add find/fetch find/link find/temp/clear find/use job/edit jobs/delete jobs/hide
     library/use prints/tune plates/start plates/paint plates/save plates/change plates/upload plates/ready plates/delete
-    maker/* prepare report/look shelf/add shelf/copy shelf/delete shelf/edit shelf/keep shelf/mark shelf/share shelf/use print-settings print-settings/check print/refuse templates/bring templates/delete templates/edit templates/mark templates/save
+    maker/* prepare report/delete report/look shelf/add shelf/copy shelf/delete shelf/edit shelf/keep shelf/mark shelf/share shelf/use print-settings print-settings/check print/refuse templates/bring templates/delete templates/edit templates/mark templates/save
     tools/make tools/piece tools/upload upload""".split()
 
 
