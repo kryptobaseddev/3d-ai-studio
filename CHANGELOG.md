@@ -2,8 +2,14 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 23:55 The whole app server runs in Rust
+- Better: **Bambuly's own server runs in Rust now**, with everything your agents use. It works the same as before.
+- Better: Models the chat shapes itself come out sooner, and when one fails, Claude sees which line went wrong and can fix it.
+- Fixed: In those models, letters like O and A keep their holes, and a shape turned only part of the way has proper ends.
+- Better: iPhone photos (HEIC) open without extra software.
+
 ## 2026-12-31 21:40 The terminal commands run in Rust
-- Better: **Every `studio3d` command starts at once.** They all moved to Rust, and none was dropped. Only `app serve` and `mcp` still start Python.
+- Better: **Every `studio3d` command starts at once.** They all moved to Rust, and none was dropped.
 - New: `studio3d history` shows the earlier versions of a design you made in the terminal, and `--back 2` goes back to one.
 - Better: When an agent lists your designs, it gets the tool, settings, size, colors, grams and print time of each. So it can answer "which of these fits in 10 cm?" by itself.
 

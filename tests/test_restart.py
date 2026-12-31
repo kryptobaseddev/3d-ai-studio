@@ -344,7 +344,7 @@ def test_a_script_at_work_ends_with_the_app(home):
     me, chat = home.me, home.me.new()
     home.fake.script = [[tool("t1", "build_model", name="Slow", script=SLOW)]]
     begin(me, chat, "a box", lambda e: e["type"] == "CUSTOM" and e["name"] == "working")
-    until(lambda: any("setrlimit" in c or "studio3d.sandbox" in c for c in family(home.p.pid).values()))
+    until(lambda: any("setrlimit" in c or "studio3d.sandbox" in c or "script-job" in c for c in family(home.p.pid).values()))
     home.kill()                                                      # looks for itself that nothing is left
     home.start()
 

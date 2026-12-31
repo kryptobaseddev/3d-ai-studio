@@ -6,10 +6,10 @@ use crate::{
     agents::{Call, Out},
     each, file_name, gone,
 };
-use image::{DynamicImage, ImageDecoder, ImageReader, Limits, imageops::FilterType};
-use rxing::BarcodeFormat;
+use image::imageops::FilterType;
 use serde_json::{Value, json};
-use std::{io::Cursor, path::PathBuf};
+use std::path::PathBuf;
+use studio3d_chat::attach;
 use studio3d_printers::saved::Printers;
 use studio3d_spools::{
     Ctx, Fail, Res, catalog, journal, no,
@@ -117,51 +117,19 @@ pub fn read_photo(data: &[u8]) -> Res<Vec<String>> {
     if data.len() > 25_000_000 {
         return no("that photo is too big");
     }
-    let open = || {
-        let mut reader = ImageReader::new(Cursor::new(data)).with_guessed_format().ok()?;
-        let mut most = Limits::default();
-        most.max_image_width = Some(20_000);
-        most.max_image_height = Some(20_000);
-        reader.limits(most);
-        let mut decoder = reader.into_decoder().ok()?;
-        let turned = decoder.orientation().ok()?;
-        let mut im = DynamicImage::from_decoder(decoder).ok()?;
-        if im.width().max(im.height()) > SIDE {
-            im = im.resize(SIDE, SIDE, FilterType::Triangle);
-        }
-        im.apply_orientation(turned);
-        Some(im.into_luma8())
-    };
-    let Some(im) = open() else {
+    let Some(im) = attach::open(data, SIDE, FilterType::Triangle)? else {
         return no("that file is not a photo the app can read");
     };
+    let im = im.into_luma8();
     let (w, h) = im.dimensions();
-    let look = |hard| {
-        let mut how = rxing::DecodeHints {
-            TryHarder: Some(hard),
-            AlsoInverted: Some(true),
-            ..Default::default()
-        };
-        rxing::helpers::detect_multiple_in_luma_with_hints(im.as_raw().clone(), w, h, &mut how).unwrap_or_default()
-    };
-    let mut found = look(false);
-    if found.is_empty() {
-        found = look(true);
-    }
-    let shop = |f: &BarcodeFormat| {
-        matches!(
-            f,
-            BarcodeFormat::EAN_13 | BarcodeFormat::EAN_8 | BarcodeFormat::UPC_A | BarcodeFormat::UPC_E
-        )
-    };
+    let broken = |e: zxingcpp::Error| Fail::Runtime(format!("the photo could not be searched: {e}"));
+    let view = zxingcpp::ImageView::from_slice(im.as_raw(), w, h, zxingcpp::ImageFormat::Lum).map_err(broken)?;
     let mut all: Vec<(bool, String)> = vec![];
-    for b in &found {
-        let mut said = b.getText().trim().to_string();
-        if *b.getBarcodeFormat() == BarcodeFormat::UPC_A && said.len() == 12 {
-            said.insert(0, '0'); // the same code as in the rest of the world, and as it is kept
-        }
+    for b in zxingcpp::read().from(view).map_err(broken)? {
+        let said = b.text().trim().to_string();
+        let kind = b.format().to_string();
         if !said.is_empty() && !all.iter().any(|(_, t)| *t == said) {
-            all.push((!shop(b.getBarcodeFormat()), said));
+            all.push((!(kind.contains("EAN") || kind.contains("UPC")), said));
         }
     }
     all.sort_by_key(|(other, _)| *other);

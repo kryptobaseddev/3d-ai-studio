@@ -33,6 +33,11 @@ impl Body {
         Self(Manifold::batch_union(&parts))
     }
 
+    pub fn union(parts: &[&Self]) -> Self {
+        let parts: Vec<Manifold> = parts.iter().map(|p| p.0.clone()).collect();
+        Self(Manifold::batch_union(&parts))
+    }
+
     pub fn shared(&self, other: &Self) -> Self {
         Self(self.0.intersection(&other.0))
     }
@@ -61,4 +66,21 @@ impl Body {
             faces: faces.as_chunks::<3>().0.iter().map(|f| f.map(|i| i as i64)).collect(),
         }
     }
+}
+
+/// The faces that fill an outline, as places in it. It may turn either way.
+pub fn fill(outline: &[[f64; 2]]) -> Option<Vec<[usize; 3]>> {
+    let n = outline.len();
+    let area: f64 = (0..n)
+        .map(|i| (outline[i], outline[(i + 1) % n]))
+        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+        .sum();
+    let turned = area < 0.0;
+    let mut line = outline.to_vec();
+    if turned {
+        line.reverse();
+    }
+    let faces = manifold3d::triangulation::triangulate_polygons(&[line], -1.0)?;
+    let at = |i: u32| if turned { n - 1 - i as usize } else { i as usize };
+    Some(faces.iter().map(|f| f.map(at)).collect())
 }

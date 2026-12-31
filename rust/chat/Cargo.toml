@@ -8,6 +8,7 @@ description = "What Claude and other agents can do in a chat: build, change, loo
 
 [dependencies]
 base64 = "0.23"
+heic-decoder = "0.1.1"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 regex = "1.13.2"
 serde_json = { version = "1", features = ["preserve_order"] }

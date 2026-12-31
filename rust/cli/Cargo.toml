@@ -24,6 +24,7 @@ studio3d-printers = { path = "../printers" }
 studio3d-ready = { path = "../ready" }
 studio3d-settings = { path = "../settings" }
 studio3d-shape = { path = "../shape" }
+studio3d-script = { path = "../script" }
 studio3d-spools = { path = "../spools" }
 studio3d-tools = { path = "../tools" }
 

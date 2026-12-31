@@ -196,7 +196,11 @@ tickets with their approval (`tickets.rs`) are there too; `easy/printer.py` call
   right that is taken away counts at once. `maker/tools.py` and `room.py` do only that when Rust is on.
 - Two turns are shared by both languages, through `rust.Turn`: one for slicing and making designs in the whole app, and one for each chat. Take them only through it.
 - `maker/chat.json` holds the tools' names, texts and inputs. `scripts/print_tables.py` writes it from the Python definitions.
-- Still Python: opening a HEIC photo, the scripts the chat writes itself (`sandbox.py`, started by Rust), what Claude is told at the start (`prompt.py`) and the web addresses (`api.py`).
+- The scripts the chat writes itself look like Python and are run by RustPython (`rust/script`), built without its way to files, programs or the internet. `designs/src/script.rs` starts
+  `studio3d script-job FOLDER` for each, so a mistake can't stop the app: 6 GB, its own processor time, and the usual clock. The words a script has are in `words.py`, with the part of
+  numpy that scripts use; the geometry behind them is in `shapes.rs`. `tests/test_script_match.py` holds every word against `sandbox.py` and `dsl`. RustPython's number library is LGPL, so
+  `numbers/` puts num-bigint (MIT) in its place. Its other parts have to match to the version: after `cargo update`, build it.
+- Photos: `attach.rs` opens iPhone photos (HEIC) with `heic-decoder`; the `heic` crate is AGPL, don't use it. Barcodes are read by zxing-cpp, the same library as in Python.
 - `tests/test_chat_match.py` takes the same steps in both and compares answers, cards and files.
 
 **Getting a model ready to print** (`rust/ready`) moves over one part at a time. There now: reading, moving and writing a 3MF in several colors
@@ -214,8 +218,12 @@ The whole of it is `rust/job`, the twin of `prepare` and `prepare_plate` in `eas
 for (`wants`), the person's own rules (`own`) and where the fin engine is. When that engine breaks, the Rust version turns on Bambu's own supports;
 Python draws its older fins. The way a part lies (`pose`) must come out the same in both, or fins a person placed are dropped. `tests/test_job_match.py` compares whole prints.
 
-**The commands** (`rust/cli`, the program `studio3d`): `bin/studio3d` starts it when it is built, and `cli.py` otherwise. Only `app serve`, `app open`, `easy serve`
-and `mcp` still go to Python. It prints one JSON object, with `ok`, as before. A design made with `gen-script` keeps its earlier versions in
+**The app's own server** (`rust/app`, started by `studio3d app serve`) is every address under `/api`, `/mcp`, the tools of outside agents, the queue of long work, restarts, updates and
+backups: one file per area in `src/features`, with the same names as in `harness/studio3d/app/features`. Change both. `studio3d mcp` serves the same tools over stdio. `STUDIO3D_RUST=0`
+goes back to Python. `tests/test_app_match.py` compares every address, right and tool; `TEST_APP=rust` makes the app's own tests use this server (`tests/rust_app.py`). A few of those
+change Python from the inside and can't pass that way; they say so by failing on what they changed. New in a feature: nothing may be read or changed without `r.may(…)` for the right it needs.
+
+**The commands** (`rust/cli`, the program `studio3d`): `bin/studio3d` starts it when it is built, and `cli.py` otherwise. It prints one JSON object, with `ok`, as before. A design made with `gen-script` keeps its earlier versions in
 `<out>/.earlier/<name>/<n>`, the last 20, for `history`. Slicing uses Bambu Studio with the settings of the printer (`slicers.rs`), or another slicer named
 in `STUDIO3D_SLICER`. `tests/test_commands.py` runs the commands; `docker/check.py` tries the image.
 

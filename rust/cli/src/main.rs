@@ -34,6 +34,9 @@ enum Do {
         #[arg(long, default_value_t = 60.0)]
         timeout: f64,
     },
+    /// Does the work in this folder; the app starts it for every script
+    #[command(hide = true)]
+    ScriptJob { folder: PathBuf },
     /// Check a model file for printing
     Validate {
         mesh: PathBuf,
@@ -440,6 +443,7 @@ fn open_app(port: u16, host: &str, out: &Path) -> Res {
 /// Err: it wrote its own answer.
 fn answer(ctx: &Ctx, command: &Do) -> Result<Res, ExitCode> {
     Ok(match command {
+        Do::ScriptJob { folder } => studio3d_script::job(folder).map(|()| json!({})).map_err(Into::into),
         Do::GenScript(g) => gen_script(ctx, g),
         Do::RunScript { script, out, timeout } => script.read().and_then(|s| check::run_script(ctx, &s, out, *timeout)),
         Do::Validate {

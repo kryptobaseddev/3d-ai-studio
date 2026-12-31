@@ -182,7 +182,7 @@ def _fits(given, schema: dict) -> None:
 
 def attach(root: str, name: str, data: bytes) -> dict:
     """Store a photo (shrunk, turned upright, location data removed) or a 3D file."""
-    if rust.on() and not name.lower().endswith((".heic", ".heif")):           # no free reader of these for Rust yet
+    if rust.on():
         with tempfile.NamedTemporaryFile() as f:
             f.write(data)
             f.flush()

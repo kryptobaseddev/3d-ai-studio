@@ -274,6 +274,19 @@ def test_a_photo_is_kept_upright_and_small(chats, how):
     chats.both(lambda on: tools.attach(chats.work(on).root, "notes.txt", b"words"))
 
 
+@pytest.mark.parametrize("size, turn, kind", [((400, 200), 1, "RGB"), ((401, 203), 6, "RGB"), ((3000, 1000), 8, "RGB"), ((120, 90), 3, "RGBA"), ((90, 64), 1, "L")])
+def test_an_iphone_photo_is_kept_upright_and_small(chats, size, turn, kind):
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+    b, how = io.BytesIO(), Image.Exif()
+    how[274] = turn
+    Image.open(io.BytesIO(picture(*size))).convert(kind).save(b, "HEIF", quality=90, exif=how)
+    ids = chats.add("IMG_1.HEIC", b.getvalue())
+    both = [np.asarray(Image.open(tools.attachment(chats.work(on).root, ids[on])), float) for on in (0, 1)]
+    assert both[0].shape == both[1].shape and np.abs(both[0] - both[1]).mean() < 2.5
+    chats.both(lambda on: tools.attach(chats.work(on).root, "a.heic", b.getvalue()[:300]))
+
+
 def test_a_file_is_opened_with_whose_it_is(chats):
     one = trimesh.creation.box((10, 20, 30))
     a, b = chats.add("from others.stl", one.export(file_type="stl"))

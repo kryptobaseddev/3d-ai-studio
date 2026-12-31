@@ -1,7 +1,9 @@
 //! Photos and files a person adds. Twin of `attach` and `attachment` in maker/tools.py. A photo is shrunk and turned upright, and what
 //! the camera wrote into it, such as the place, is gone.
 
-use image::{DynamicImage, ImageDecoder, ImageReader, Rgb, RgbImage, codecs::jpeg::JpegEncoder, imageops::FilterType};
+use image::{
+    DynamicImage, ImageDecoder, ImageReader, Rgb, RgbImage, RgbaImage, codecs::jpeg::JpegEncoder, imageops::FilterType,
+};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -12,7 +14,9 @@ use studio3d_find::attach;
 use studio3d_spools::{Fail, Res, no, py::repr};
 
 const MOST: u32 = 1568;
-const PHOTOS: [&str; 5] = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
+/// The biggest photo that is opened, in dots: a small file can claim more than the memory there is. As Pillow does it.
+const MOST_DOTS: u64 = 178_956_970;
+const PHOTOS: [&str; 7] = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif"];
 
 /// The name without what could do harm in a list.
 fn label(name: &str) -> String {
@@ -36,18 +40,56 @@ pub fn keep(root: &Path, name: &str, from: &Path) -> Res {
     attach::take(root, &label(name), from)
 }
 
-pub fn photo(root: &Path, name: &str, data: &[u8]) -> Res {
-    let unread = |_| Fail::Value("that picture couldn't be opened".into());
-    let reader = ImageReader::new(Cursor::new(data))
-        .with_guessed_format()
-        .map_err(|e| unread(e.into()))?;
-    let mut decoder = reader.into_decoder().map_err(unread)?;
-    let turned = decoder.orientation().map_err(unread)?;
-    let mut im = DynamicImage::from_decoder(decoder).map_err(unread)?;
-    if im.width().max(im.height()) > MOST {
-        im = im.resize(MOST, MOST, FilterType::CatmullRom);
+/// Opens a photo of any usual kind, no longer than `most` on a side, and the right way up. None: it can't be read.
+pub fn open(data: &[u8], most: u32, how: FilterType) -> Res<Option<DynamicImage>> {
+    let small = |w: u32, h: u32| {
+        if u64::from(w) * u64::from(h) > MOST_DOTS {
+            return no("that picture is too large; save a smaller copy first");
+        }
+        Ok(())
+    };
+    let fit = |im: DynamicImage| {
+        if im.width().max(im.height()) > most {
+            im.resize(most, most, how)
+        } else {
+            im
+        }
+    };
+    // iPhone photos, whatever they are called. The file itself says how it is turned, so what the camera wrote about it doesn't count.
+    if data.get(4..8) == Some(b"ftyp") {
+        let Ok(info) = heic_decoder::probe(data) else {
+            return Ok(None);
+        };
+        small(info.width as u32, info.height as u32)?;
+        let made = heic_decoder::decode(data).and_then(|im| Ok((im.width, im.height, im.to_rgba8()?.data)));
+        let made = made
+            .ok()
+            .and_then(|(w, h, dots)| RgbaImage::from_raw(w as u32, h as u32, dots));
+        return Ok(made.map(|im| fit(im.into())));
     }
-    im.apply_orientation(turned);
+    let Some(mut decoder) = ImageReader::new(Cursor::new(data))
+        .with_guessed_format()
+        .ok()
+        .and_then(|r| r.into_decoder().ok())
+    else {
+        return Ok(None);
+    };
+    let (w, h) = decoder.dimensions();
+    small(w, h)?;
+    let Ok(turned) = decoder.orientation() else {
+        return Ok(None);
+    };
+    Ok(DynamicImage::from_decoder(decoder).ok().map(|im| {
+        let mut im = fit(im);
+        im.apply_orientation(turned);
+        im
+    }))
+}
+
+pub fn photo(root: &Path, name: &str, data: &[u8]) -> Res {
+    let Some(im) = open(data, MOST, FilterType::CatmullRom)? else {
+        return no("that picture couldn't be opened");
+    };
     let im = im.to_rgba8();
     let flat = RgbImage::from_fn(im.width(), im.height(), |x, y| {
         let [r, g, b, a] = im.get_pixel(x, y).0;

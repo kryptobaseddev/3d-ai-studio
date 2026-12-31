@@ -157,7 +157,9 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
             let seconds = v("seconds").as_f64().unwrap_or(90.0);
             script::run(ctx, &word("script"), v("params"), seconds, 80).map(|m| {
                 let parts: Vec<_> = m.parts.iter().map(|(_, color, name)| [color, name]).collect();
-                json!({"faces": m.shape.faces.len(), "volume": m.shape.volume(), "parts": parts})
+                let (closed, wound) = m.shape.closed();
+                json!({"faces": m.shape.faces.len(), "volume": m.shape.volume(), "parts": parts, "size": m.shape.size(),
+                       "closed": closed && wound})
             })
         }
         "origin.of" => Ok(studio3d_prints::origin::of(&file("path")).map_or(Value::Null, Value::from)),

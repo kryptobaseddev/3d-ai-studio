@@ -9,7 +9,7 @@ mod fixings;
 pub mod forms;
 mod home;
 mod inside;
-mod kit;
+pub mod kit;
 mod land;
 pub mod lay;
 mod names;
@@ -27,7 +27,7 @@ mod sound;
 mod space;
 mod sums;
 mod svg;
-mod text;
+pub mod text;
 mod wear;
 
 pub use change::{Halves, halves, loose_peg};
