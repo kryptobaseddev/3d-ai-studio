@@ -22,7 +22,8 @@ FROM python:3.14 AS native
 COPY --from=rust /usr/local/rustup /usr/local/rustup
 COPY --from=rust /usr/local/cargo /usr/local/cargo
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
-RUN pip install --no-cache-dir "maturin>=1.9,<2"
+# cmake builds the library that joins and cuts shapes (rust/shape)
+RUN pip install --no-cache-dir "maturin>=1.9,<2" "cmake>=3.28,<5"
 WORKDIR /src
 COPY rust/ rust/
 COPY harness/engine/ harness/engine/
