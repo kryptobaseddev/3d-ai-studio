@@ -1,6 +1,6 @@
 # MCP: agents using the app
 
-Settings, Agents (MCP): pick Claude Code, Claude Desktop, Cursor or Other, press Connect, copy what it shows. Each agent gets its own
+Settings, Connections, Agents (MCP): pick Claude Code, Claude Desktop, Cursor or Other, press Connect, copy what it shows. Each agent gets its own
 key, so one can be removed without touching the others. The app must be reachable from where the agent runs: `localhost` on the same
 computer, the app's network address otherwise. claude.ai reaches it only
 at a public https address.

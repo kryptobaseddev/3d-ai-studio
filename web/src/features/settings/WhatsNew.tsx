@@ -1,10 +1,9 @@
-import { ArrowLeft } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { brand } from "../../lib/api";
-import { Button, Choices, ErrorNote, Page, Skeleton } from "../../ui";
+import { Button, Choices, ErrorNote, Skeleton } from "../../ui";
 import { called, changes, Kind, type Release, when } from "./changes";
+import { Pane } from "./Frame";
 import "./whatsnew.css";
 
 const WORD: Record<Kind, string> = { new: "New", better: "Better", fixed: "Fixed" };
@@ -25,7 +24,7 @@ export function WhatsNew() {
   const pick = (list: Release[]) => together(list.map((r) => ({ ...r, items: r.items.filter((i) => show === "all" || i.kind === show) })).filter((r) => r.items.length));
   const coming = pick(data?.coming ?? []), had = pick(data?.releases ?? []);
   return (
-    <Page title="What's new" action={<Link to="/settings" className="btn quiet"><ArrowLeft size={20} aria-hidden /><span>Settings</span></Link>}>
+    <Pane title="What's new" up="help">
       <ErrorNote>{error?.message}</ErrorNote>
       {!data ? !error && <Skeleton /> : <>
         <Choices label="Show" value={show} options={SHOW} onChange={setShow} />
@@ -41,7 +40,7 @@ export function WhatsNew() {
           {!had.length && <p className="soft">{data.releases.length ? "Nothing of this kind." : "The list of changes is missing."}</p>}
         </section>
       </>}
-    </Page>
+    </Pane>
   );
 }
 

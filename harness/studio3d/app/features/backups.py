@@ -215,7 +215,7 @@ def _start(app) -> None:
 
 def _t_list(call) -> dict:
     s = _backups.show()
-    return s | {"to_restore": f"An admin presses Restore at {call.page('/settings')}. There is no tool for it."}
+    return s | {"to_restore": f"An admin presses Restore at {call.page('/settings/system')}. There is no tool for it."}
 
 
 def _t_now(call) -> dict:

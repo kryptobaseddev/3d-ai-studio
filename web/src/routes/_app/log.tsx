@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Activity, ActivitySearch } from "../../features/settings/Activity";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { ActivitySearch } from "../../features/settings/Activity";
 
-export const Route = createFileRoute("/_app/log")({ validateSearch: ActivitySearch, component: () => <Activity search={Route.useSearch()} /> });
+/** Where this page was before. */
+export const Route = createFileRoute("/_app/log")({ validateSearch: ActivitySearch, beforeLoad: ({ search }) => { throw redirect({ to: "/settings/activity", search, replace: true }); } });

@@ -1,7 +1,7 @@
-import { DeviceMobile, DownloadSimple, ListBullets, Trash } from "@phosphor-icons/react";
+import { CaretRight, DeviceMobile, DownloadSimple, Gift, ListBullets, Trash } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Link, Navigate, useRouteContext, useRouter } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import { load } from "../../lib/api";
 import { changePassword, endSession, sessions, signOut, startPairing } from "../../lib/auth";
@@ -11,13 +11,13 @@ import { kept } from "../../lib/kept";
 import { turnOff } from "../../lib/notify";
 import { installed } from "../../lib/place";
 import { browser } from "../../lib/text";
-import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
+import { Button, ErrorNote, Field, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
 import { Memory } from "./Memory";
 import { Kept } from "./Kept";
 import { Agents, Outsider } from "./Agent";
-import { Notifications } from "./Notifications";
+import { Pane } from "./Frame";
 import { Backups } from "./Backups";
 import { People } from "./People";
 import { Qr } from "./Qr";
@@ -29,37 +29,43 @@ import { Updates } from "./Updates";
 const Account = z.object({
   agents: z.array(Outsider), phone_url: z.string().nullable(), container: z.boolean(),
 });
-type Account = z.infer<typeof Account>;
 
-export function Settings() {
-  const { data, error, refetch } = useQuery(load("/api/account", Account));
-  const reload = () => void refetch();
-  const may = useMay();
+const account = load("/api/account", Account);
+
+/** What each section holds. Notifications has a page of its own (Notifications.tsx). */
+export function SettingsSection({ section }: { section: string }) {
+  const admin = useMay()("admin"), chat = useMay()("chat");
+  if (section === "account") return <Pane title="Account"><Me /><TwoStep /></Pane>;
+  if (section === "devices") return <Pane title="Devices"><Phone /><Install /><Devices /><Kept /></Pane>;
+  if (section === "ai" && (admin || chat)) return <Pane title="AI and tools">{admin && <Connect />}{chat && <Memory />}{admin && <FindSettings />}</Pane>;
+  if (section === "connections") return <Pane title="Connections"><MyAgents /></Pane>;
+  if (section === "people" && admin) return <Pane title="People"><People /></Pane>;
+  if (section === "system") return <Pane title="System">{admin && <><Updates /><Backups /><Storage /></>}<Temporary /></Pane>;
+  if (section === "help") return <Pane title="Help"><Help /></Pane>;
+  return <Navigate to="/settings" replace />;
+}
+
+function Help() {
   return (
-    <Page title="Settings" action={<Link to="/log" className="btn"><ListBullets size={20} aria-hidden /><span>Activity</span></Link>}>
-      <ErrorNote>{error?.message}</ErrorNote>
-      {!data ? <Skeleton height={160} /> : (
-        <div className="split">
-          <div className="stack">
-            {may("admin") && <Updates />}
-            {may("admin") && <People />}
-            {may("admin") && <Connect />}
-            {may("chat") && <Memory />}
-            {may("admin") && <FindSettings />}
-            <Agents list={data.agents} reload={reload} />
-          </div>
-          <div className="stack"><Notifications /><Phone account={data} /><Install /><Kept /><Me /><TwoStep /><Devices />{may("admin") && <Backups />}{may("admin") && <Storage />}<Temporary /></div>
-        </div>
-      )}
-    </Page>
+    <nav className="card help-links" aria-label="Help">
+      <Link to="/settings/activity"><ListBullets size={22} aria-hidden /><b>Activity</b><CaretRight size={18} aria-hidden /></Link>
+      <Link to="/settings/whats-new"><Gift size={22} aria-hidden /><b>What's new</b><CaretRight size={18} aria-hidden /></Link>
+    </nav>
   );
 }
 
-function Phone({ account }: { account: Account }) {
+function MyAgents() {
+  const { data, error, refetch } = useQuery(account);
+  const reload = useCallback(() => void refetch(), [refetch]);
+  return data ? <Agents list={data.agents} reload={reload} /> : error ? <ErrorNote>{error.message}</ErrorNote> : <Skeleton rows={1} height={160} />;
+}
+
+function Phone() {
+  const { data } = useQuery(account);
   const [code, setCode] = useState<string | null>(null);
   const add = useAction(async () => setCode((await startPairing()).code));
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-  const base = account.phone_url ?? (local ? null : location.origin);
+  const base = data?.phone_url ?? (local ? null : location.origin);
   return (
     <section className="card">
       <h2>Add a phone</h2>
@@ -68,7 +74,7 @@ function Phone({ account }: { account: Account }) {
         <div><Button kind="main" icon={<DeviceMobile size={20} />} busy={add.busy} onClick={() => void add.run()}>Show the code</Button></div>
       </> : <>
         {base ? <><Qr text={`${base}/welcome#code=${code}`} label="QR code that signs a phone in" /><p className="soft">Scan with the phone's camera. Works once, for ten minutes.</p></>
-          : <p className="soft">{account.container
+          : <p className="soft">{data?.container
             ? "Phones can't use this address. Open this page by the computer's own address, such as http://192.168.1.20:8765, and show the code there."
             : "Phones can't reach the app yet. Start it with --host 0.0.0.0 to open it to your home network."}</p>}
       </>}

@@ -60,7 +60,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or
   tool must say which right it needs. Tests: `tests/test_people.py`.
 - Phone notifications: `notices.py` notices (called by `spools/track.py` and others), `web/src/lib/kinds.ts` lists the kinds, `web/src/server/{notices,notify,push}.server.ts` keeps what people chose and sends. Read docs/APP.md, "Notifications". Tests: `tests/test_notices.py`.
-- The activity log (`journal.py`, screen `/log`, tool `activity_log`): what goes to stderr also gets a `journal.note(code, …)`. Codes and fields come from one table and there is no free text, so nothing private can be written. Read docs/APP.md, "The activity log". Tests: `tests/test_log.py`.
+- The activity log (`journal.py`, screen `/settings/activity`, tool `activity_log`): what goes to stderr also gets a `journal.note(code, …)`. Codes and fields come from one table and there is no free text, so nothing private can be written. Read docs/APP.md, "The activity log". Tests: `tests/test_log.py`.
 - Restarts and being offline (`keep.py`, `app/work.py`, `web/src/lib/{reach,kept,draft}.ts`, `web/shell.mjs`): the app may be killed at any moment.
   Write files with `keep`, start other programs with `helper`, never repeat a printer command, paid step or chat tool by itself. Read docs/APP.md, "Restarts, crashes and being away". Tests: `tests/test_restart.py`.
 - `rust/updater/` — the Update button's helper, a container of its own and the only part with the Docker socket. The app may only say "fetch" and "install", and "copy" and "restore" for backups, to it
