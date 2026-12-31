@@ -261,7 +261,9 @@ def test_pen_case_prints_on_one_plate_in_its_colors(pins, tmp_path, monkeypatch)
     assert len(plan["colors"]) == 2 and not plan["issues"]
     hangs = lambda plan: any("supports are on" in n for n in plan["notes"])
     monkeypatch.setattr(pipeline, "designed_for", lambda made, changes: {**(changes or {}), "process": {"enable_support": "0", **(changes or {}).get("process", {})}} if made else changes)
-    monkeypatch.setattr(pipeline.settings, "build", lambda *a, real=pipeline.settings.build: real(*a[:4]))      # no Bambu Studio here to check a change against
+    if not pipeline.settings.profiles_dir():             # no Bambu Studio here to check a change against, which Rust can't be told to skip
+        monkeypatch.setenv("STUDIO3D_RUST", "0")
+        monkeypatch.setattr(pipeline.settings, "build", lambda *a, real=pipeline.settings.build: real(*a[:4]))
     plan = pipeline.prepare(path, "h3c", "PETG", "fast", out=str(tmp_path / "e2"), do_slice=False)
     again = pipeline.prepare(path, "h3c", "PETG", "everyday", out=str(tmp_path / "e2"), into=plan["job"], changes=plan["changes"], do_slice=False)
     on = pipeline.prepare(path, "h3c", "PETG", "everyday", out=str(tmp_path / "e2"), into=plan["job"], changes={"process": {"enable_support": "1"}}, do_slice=False)

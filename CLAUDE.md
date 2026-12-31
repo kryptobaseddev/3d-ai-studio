@@ -40,7 +40,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     The fins (`easy/fins.py`) have a Rust twin too (`rust/shape/src/fins.rs`), except the engine that draws them, which is another maker's JavaScript, and `add_fins`, for a computer without Node. Tests: `tests/test_fins_match.py`.
   - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed. Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
-    `fins` (snap-off supports), `pipeline` (the job), `colors` (prints in several colors), `sources`, `printer` (saved printers, controls,
+    `fins` (snap-off supports), `pipeline` (the job; Rust twin `rust/job`, which is what runs: change both, tests `tests/test_job_match.py`), `colors` (prints in several colors), `sources`, `printer` (saved printers, controls,
     print tickets). Screens and API are in `app/`. `settings`, `options` and `brands` have a Rust twin (`rust/settings`), and
     so have the My Prints list with `about` (`rust/prints`) and `printer` (`rust/printers`): change both. `printer.approve` and `start` may only be called
     from the page, and in the `print_request` tool behind `call.may("prints")`, a switch only a signed-in person can flip. Never from the CLI or the chat.
@@ -65,7 +65,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   can reach it. Contract and rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
   Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or
   tool must say which right it needs. Tests: `tests/test_people.py`.
-- Phone notifications: `notices.py` notices (called by `spools/track.py` and others), `web/src/lib/kinds.ts` lists the kinds, `web/src/server/{notices,notify,push}.server.ts` keeps what people chose and sends. Read docs/APP.md, "Notifications". Tests: `tests/test_notices.py`.
+- Phone notifications: `notices.py` (what to tell has a Rust twin, `rust/printers/src/notices.rs`: change both) notices (called by `spools/track.py` and others), `web/src/lib/kinds.ts` lists the kinds, `web/src/server/{notices,notify,push}.server.ts` keeps what people chose and sends. Read docs/APP.md, "Notifications". Tests: `tests/test_notices.py`.
 - The activity log (`journal.py`, screen `/settings/activity`, tool `activity_log`): what goes to stderr also gets a `journal.note(code, …)`. Codes and fields come from one table and there is no free text, so nothing private can be written. Read docs/APP.md, "The activity log". Tests: `tests/test_log.py`.
 - Restarts and being offline (`keep.py`, `app/work.py`, `web/src/lib/{reach,kept,draft}.ts`, `web/shell.mjs`): the app may be killed at any moment.
   Write files with `keep`, start other programs with `helper`, never repeat a printer command, paid step or chat tool by itself. Read docs/APP.md, "Restarts, crashes and being away". Tests: `tests/test_restart.py`.

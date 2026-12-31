@@ -69,7 +69,7 @@ fn split(s: &Solid) -> Vec<Solid> {
     all.iter().map(|g| only(s, g)).collect()
 }
 
-fn only(s: &Solid, faces: &[usize]) -> Solid {
+pub fn only(s: &Solid, faces: &[usize]) -> Solid {
     // numbered by first use, so that many small pieces of a big shape stay quick
     let mut to = std::collections::HashMap::new();
     let mut points = vec![];
@@ -87,7 +87,7 @@ fn only(s: &Solid, faces: &[usize]) -> Solid {
     Solid { points, faces }
 }
 
-fn together(parts: &[Solid]) -> Solid {
+pub fn together(parts: &[Solid]) -> Solid {
     let (mut points, mut faces): (Vec<[f64; 3]>, Vec<Face>) = (vec![], vec![]);
     for p in parts {
         let n = points.len() as i64;

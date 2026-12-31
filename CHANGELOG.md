@@ -2,6 +2,12 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 16:28 Prints are made ready in Rust
+- Better: Getting a model ready to print, from turning it to slicing it, runs in Rust now. Prints come out the same as before.
+- Better: If the snap-off supports can't be drawn, Bambu's own supports come on by themselves.
+- Better: What your phone hears about a print is decided in Rust now. You get the same notices as before.
+- Fixed: A small 3MF that uses the same part a great many times could use up the computer's memory. Bambuly now says the file is too large.
+
 ## 2026-12-31 15:30 Updates on a busy computer
 - Fixed: **An update could be reported as failed while it was still going on.** Bambuly gave up when its update helper needed more than a few seconds to answer. It is patient now, and nothing else can start until the update is through.
 - New: The activity log says at which step an update stopped.

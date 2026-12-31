@@ -28,11 +28,22 @@ def places() -> dict:
     return {"db": db_path(), "config": config_dir(), "data": HERE, "bambu": profiles_dir()}
 
 
-def _error(kind: str, *said) -> Exception:
+def error(kind: str, *said) -> Exception:
     if kind == "printer":
         from .bambu.link import PrinterError
         return PrinterError(*said)
     return KINDS.get(kind, OSError)(*said)
+
+
+def ask(name: str, given: dict):
+    """Runs one Rust function by its name. Only when `on()`."""
+    kind, answer = native.module().run(json.dumps(places()), name, json.dumps(given, default=vars))
+    if native.has("noted"):
+        for code, printer, why in native.module().noted():
+            journal.note(code, printer=printer, error=error(why))
+    if kind:
+        raise error(kind, answer)
+    return json.loads(answer)
 
 
 def either(fn):
@@ -45,12 +56,6 @@ def either(fn):
             return fn(*a, **k)
         given = takes.bind(*a, **k)
         given.apply_defaults()
-        kind, answer = native.module().run(json.dumps(places()), name, json.dumps(given.arguments, default=vars))
-        if native.has("noted"):
-            for code, printer, why in native.module().noted():
-                journal.note(code, printer=printer, error=_error(why))
-        if kind:
-            raise _error(kind, answer)
-        return json.loads(answer)
+        return ask(name, given.arguments)
     run.python = fn
     return run

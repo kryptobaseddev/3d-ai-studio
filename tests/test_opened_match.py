@@ -171,8 +171,9 @@ def test_3mf_that_is_broken(both, tmp_path):
     loop = '<object id="1"><components><component objectid="1"/></components></object>'
     both("loop.3mf", model(loop, '<item objectid="1"/>'), says="")
     many = "".join(f'<object id="{i}"><components>{f"<component objectid=\'{i + 1}\'/>" * 50}</components></object>' for i in range(8)) + mesh_of(8, trimesh.creation.box((1, 1, 1)))
-    with pytest.raises(ValueError, match="too large"):
-        native.module().open_model(_keep(tmp_path / "x.3mf", model(many, '<item objectid="0"/>')))
+    empty = many.partition('<object id="8"')[0] + '<object id="8"><components/></object>'      # nothing to see, 50 to the power of 8 times
+    for res in (many, empty):
+        both("many.3mf", model(res, '<item objectid="0"/>'), says="too large")
     both("not.3mf", b"hello", says="3MF")
 
 

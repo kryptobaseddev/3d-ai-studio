@@ -75,13 +75,14 @@ def _check(url: str) -> str:
     path = quote(u.path or "/", safe="/%:@!$&'()*+,;=~-._")
     if host == "github.com" and (m := re.fullmatch(r"(/[^/]+/[^/]+)/blob/(.+)", path)):
         path = f"{m[1]}/raw/{m[2]}"                        # the page that shows a file, to the file
+    host = f"[{host}]" if ":" in host else host             # an address in numbers keeps its brackets
     return f"https://{host}{path}" + (f"?{quote(u.query, safe='/%:@!$&()*+,;=~-._?')}" if u.query else "")
 
 
 @contextlib.contextmanager
 def _get(url: str):
     u = urlsplit(url)
-    c = _Checked(u.hostname, timeout=30)
+    c = _Checked(u.netloc, timeout=30)                    # with its brackets, or the end of ::1 is taken for a port
     try:
         c.request("GET", u.path + (f"?{u.query}" if u.query else ""), headers={"User-Agent": "studio3d", "Accept": "*/*"})
         yield c.getresponse()

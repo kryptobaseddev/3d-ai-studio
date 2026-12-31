@@ -6,6 +6,7 @@ pub mod discover;
 pub mod ftp;
 mod keep;
 pub mod link;
+mod notices;
 pub mod report;
 pub mod saved;
 pub mod state;
@@ -30,6 +31,12 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let get = |k| py::at(a, k);
     let secs = |k| Duration::from_secs_f64(py::float(get(k)).unwrap_or(0.0).clamp(0.0, 60.0));
     Some(Ok(match name {
+        "notices.step" => notices::step(get("was"), get("s"), py::float(get("now")).unwrap_or(0.0)),
+        "notices.news" => notices::news(get("was"), get("known"), get("notice"), get("s")),
+        "notices.more" => {
+            let number = |k| py::float(get(k)).unwrap_or(0.0);
+            notices::more(get("was"), get("s"), number("now"), number("away"))
+        }
         "state.merge" => {
             let mut old = get("old").clone();
             state::merge(&mut old, get("new").clone());

@@ -1,7 +1,10 @@
 //! Models in more than one color. The file is Bambu Studio's own kind of 3MF: a filament number on each part, and paint on
 //! single triangles. Here it is read, set on the plate and written again without anything that isn't shape or color.
 
-use crate::colors::clean;
+use crate::{
+    colors::clean,
+    open::{MOST as MOST_CORNERS, MOST_USES},
+};
 use roxmltree::{Document, Node};
 use serde_json::Value;
 use std::{
@@ -31,6 +34,8 @@ const DEPTH: usize = 8;
 /// Rows of a 3 by 4 matrix; the last row is always 0 0 0 1.
 type Place = [[f64; 4]; 3];
 const HERE: Place = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+
+const TOO_BIG: &str = "that 3MF is too big";
 
 fn damaged<T>() -> Res<T> {
     no("that 3MF is damaged")
@@ -177,6 +182,8 @@ struct Reader<'a> {
     own: &'a HashMap<String, Thing>,
     parts: Vec<Part>,
     used: BTreeSet<i64>,
+    /// how many shapes were looked at, and the corners and triangles so far: a small file can use one shape a million times over
+    seen: [usize; 3],
 }
 
 fn core(tag: &str) -> impl Fn(&Node) -> bool + '_ {
@@ -189,6 +196,10 @@ impl<'a> Reader<'a> {
         let Some(o) = self.shapes.get(&(file, id)).copied().filter(|_| deep <= DEPTH) else {
             return damaged();
         };
+        self.seen[0] += 1;
+        if self.seen[0] > MOST_USES {
+            return no(TOO_BIG);
+        }
         for c in o.descendants().filter(core("component")) {
             let Some(id) = c.attribute("objectid") else {
                 return damaged();
@@ -243,6 +254,11 @@ impl<'a> Reader<'a> {
         if made.faces.iter().flatten().any(|i| !(0..many).contains(i)) {
             return damaged();
         }
+        self.seen[1] += made.points.len();
+        self.seen[2] += made.faces.len();
+        if self.seen[1..].iter().any(|n| *n > MOST_CORNERS) {
+            return no(TOO_BIG);
+        }
         self.parts.push(made);
         Ok(())
     }
@@ -291,7 +307,7 @@ impl Plate {
             size = size.saturating_add(z.by_index_raw(i).or_else(|_| damaged())?.size());
         }
         if size > BIGGEST {
-            return no("that 3MF is too big");
+            return no(TOO_BIG);
         }
         if !names.iter().any(|n| n == MODEL) {
             return no("that is not a 3MF model");
@@ -332,6 +348,7 @@ impl Plate {
             own: &own,
             parts: vec![],
             used: BTreeSet::new(),
+            seen: [0; 3],
         };
         let (mut items, mut groups) = (vec![], vec![]);
         let printed = |i: &Node| core("item")(i) && i.attribute("printable") != Some("0");

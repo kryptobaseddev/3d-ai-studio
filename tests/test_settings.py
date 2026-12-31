@@ -76,16 +76,25 @@ def test_printfins_hold_a_wide_overhang():
     assert r["fins"] > 0 and r["covered"] > 0.8 and r["mesh"].is_watertight
 
 
+@node
 def test_unheld_overhang_turns_supports_on(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO3D_BAMBU", str(tmp_path / "missing"))
-    monkeypatch.setattr(pipeline, "best_fins", lambda m, *a: {"mesh": m, "fins": 0, "teeth": 0, "covered": 0.0,
-                                                              "uncovered_mm2": 100.0, "warnings": ["x"]})
+    engine = tmp_path / "engine.mjs"
+    monkeypatch.setattr(fins, "ENGINE", str(engine))
     _table().export(tmp_path / "t.stl")
-    p = pipeline.prepare(str(tmp_path / "t.stl"), out=str(tmp_path / "o"), orient=False)
-    with zipfile.ZipFile(os.path.join(p["dir"], "bambu-settings.zip")) as z:
-        found = [json.loads(z.read(n)) for n in z.namelist()]
-    assert any(f.get("enable_support") == "1" for f in found)
-    assert any("supports are on" in w for w in p["warnings"])
+    engines = {"finds no place": "console.log(JSON.stringify({stats: {}}))"}
+    if rust.on():                                                    # Python has older fins of its own for this one
+        engines["breaks"] = "throw new Error('no')"
+    for how, code in engines.items():
+        engine.write_text(code)
+        for wants, on in ((None, True), ({"process": {"enable_support": "0"}}, False)):
+            if wants and not settings.profiles_dir():
+                continue
+            p = pipeline.prepare(str(tmp_path / "t.stl"), out=str(tmp_path / "o"), orient=False, do_slice=False, changes=wants)
+            with zipfile.ZipFile(os.path.join(p["dir"], "bambu-settings.zip")) as z:
+                found = [json.loads(z.read(n)) for n in z.namelist()]
+            assert any(f.get("enable_support") == "1" for f in found) == on, how
+            assert any("supports are on" in w for w in p["warnings"]) == on and p["warnings"] and p["fins"]["fins"] == 0, how
 
 
 def test_sliced_file_names_its_printer(tmp_path):
