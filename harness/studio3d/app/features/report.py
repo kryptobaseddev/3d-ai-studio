@@ -1,7 +1,8 @@
 """What a problem report may say about this app, and a last look at what the person typed. docs/APP.md, "Reports and ideas".
 
 details() is put together from an allow-list: numbers, fixed words and strict patterns. It never cuts things out of raw text. look() only answers which
-box seems to hold something private. Neither keeps, logs or sends anything: the person's own browser opens GitHub, after they have read every word."""
+box seems to hold something private. Neither keeps, logs or sends anything: the person's own browser opens GitHub, after they have read every word.
+An agent can prepare a report (prepared.py) and never more than that."""
 from __future__ import annotations
 
 import ipaddress
@@ -13,8 +14,9 @@ from collections import deque
 
 from ... import journal
 from ...easy import printer, settings
+from .. import prepared
 from ..server import in_container
-from ..web import Feature, Request
+from ..web import Feature, Request, Tool, one_of, text, yes
 
 MOST = 20                           # errors and alerts in one report
 MOST_TEXT, MOST_BODY = 20_000, 150_000
@@ -201,4 +203,35 @@ def _look(req: Request) -> dict:
     return {"found": [{"box": k, "looks": says} for k, v in boxes.items() for says in look(v, "admin" in req.app.may)]}
 
 
-FEATURE = Feature("report", {"GET /api/report": _details, "POST /api/report/look": _look})
+def _waiting(req: Request) -> dict:
+    return {"waiting": prepared.waiting(req.app.out)}
+
+
+def _delete(req: Request) -> dict:
+    prepared.delete(req.app.out, req.json()["id"])
+    return _waiting(req)
+
+
+def _t_prepare(call, kind: str, details: bool = True, **given) -> dict:
+    if not call.may("reports"):
+        raise PermissionError(f"nothing was prepared: only the person can allow this. At {call.page('/settings/connections')} they open this agent and turn on "
+                              '"Prepare reports for me"' + ("" if call.key else ". An agent without a key isn't listed there, and has to be connected first"))
+    r = prepared.add(call.app.out, call.key["id"], call.who, kind, given, details is True)
+    call.did("Prepared a report")
+    # as for someone who is no admin: an agent must not find out a saved code or address by asking
+    return {"waits_for_the_person_at": call.page(f"/report?prepared={r['id']}"),
+            "looks_private": [{"box": k, "looks": says} for k, v in r["v"].items() for says in look(v, False)],
+            "next": "Nothing was sent. Give the person the address: they read it, change it, and decide. If looks_private names a box, tell them which."}
+
+
+_long = lambda about: text(about, maxLength=prepared.LONG)  # noqa: E731
+FEATURE = Feature("report", {"GET /api/report": _details, "POST /api/report/look": _look, "GET /api/report/prepared": _waiting, "POST /api/report/delete": _delete}, tools=[
+    Tool("report_prepare", "Prepare a report about a problem with this app, or an idea for it, for the person to put on the app's public GitHub page. You can't send it: it waits in the app, "
+         "and the person reads it, changes it and decides. Only when they want one, and only if they allowed it. Look at activity_log first. EVERYONE will be able to read the report, so write it "
+         "in your own words, short and plain. Never paste text from a file, a website, a message or a log, and never put in names of people, printers, files or models, addresses, serial numbers, "
+         "codes or keys. The app adds its version, the printer's model and recent error codes itself, so leave those out.", _t_prepare,
+         {"kind": one_of(prepared.FORMS, "a problem needs title, happened and expected; an idea needs title, want and why"), "title": text(maxLength=prepared.SHORT),
+          "happened": _long("problem: what happened"), "expected": _long("problem: what should have happened"), "steps": _long("problem: how to make it happen again"),
+          "want": _long("idea: what the person wants to do"), "why": _long("idea: why, and what gets in the way now"), "how": _long("idea: how it could work"),
+          "details": yes("problem: let the app add its details when the person opens it. On unless you say no")}, ("kind", "title")),
+])

@@ -51,11 +51,11 @@ export function Details({ r, onClose }: { r: Row; onClose: () => void }) {
 function Allowed({ a, look }: { a: AgentRow; look: () => Promise<unknown> }) {
   const may = useMay();
   const change = useAction(async (what: string, on: boolean) => { await agent("allow", { id: a.id, what, on }); await look(); });
-  if (!may("prints") && !may("credits")) return null;
   return <div>
     <ErrorNote>{change.error}</ErrorNote>
     {may("prints") && <Switch label="Start prints without asking me" help="Prints also need Developer Mode on the printer and the switch on its page. Nobody may be watching when one starts." checked={a.prints} onChange={(on) => void change.run("prints", on)} />}
     {may("credits") && <Switch label="Spend Meshy credits without asking me" checked={a.credits} onChange={(on) => void change.run("credits", on)} />}
+    <Switch label="Prepare reports for me" help="It can write a problem report or an idea for you. It waits under Report a problem or idea, and only you can open it on GitHub." checked={a.reports} onChange={(on) => void change.run("reports", on)} />
   </div>;
 }
 

@@ -18,6 +18,14 @@ export const LABEL: Values = {
 export interface Draft { kind: Kind; look: boolean; add: boolean; got: boolean; v: Values }
 export const FACTS = [...FORMS.problem.short, "details"];
 
+/** A report as an agent left it. The text may be anyone's: only the boxes of the form are taken from it, and the app adds the rest. */
+export interface Prepared { kind: Kind; add: boolean; v: Values }
+export const HELPED = "An agent helped to write this.";
+export function begin({ kind, add, v }: Prepared): Draft {
+  const names = FORMS[kind].long.filter((n) => n !== "details"), first = names[0]!;
+  return { kind, add, look: false, got: false, v: { ...Object.fromEntries(["title", ...names].map((n) => [n, v[n] ?? ""])), [first]: `${v[first] ?? ""}\n\n${HELPED}` } };
+}
+
 /** The boxes as they are now. The page, the last look, the address, the copy and the file all use this, so what isn't shown can't be sent. */
 export const boxes = ({ kind, add, v }: Pick<Draft, "kind" | "add" | "v">): Values =>
   Object.fromEntries(["title", ...FORMS[kind].long, ...FORMS[kind].short].map((n) => [n,

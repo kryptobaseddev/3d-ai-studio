@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 08:13 Agents can prepare a report
+- New: **Your agent can prepare a report.** Let it write up a problem or an idea for you. It waits under Report a problem or idea, where you read it, change it and decide. Only you can open it on GitHub. This is off for every agent until you turn on "Prepare reports for me" under Settings, Connections.
+
 ## 2026-12-31 07:50 Report a problem, share an idea
 - New: **Report a problem, share an idea.** Do it under Settings, Help, from the Activity page, or from a page that didn't work. Bambuly can add details such as its version, your printer's model and recent error codes. You see and can change every word before GitHub opens, and you can leave the details out. It also warns you when your text seems to hold something private, such as an access code.
 - Fixed: On a device that more than one person uses, the next person no longer sees the lists of the one before for a moment.
