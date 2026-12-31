@@ -10,6 +10,7 @@ import { waiting } from "../../lib/install";
 import { kept } from "../../lib/kept";
 import { turnOff } from "../../lib/notify";
 import { installed } from "../../lib/place";
+import { browser } from "../../lib/text";
 import { Button, ErrorNote, Field, Page, Skeleton } from "../../ui";
 import { Connect } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
@@ -74,12 +75,6 @@ function Phone({ account }: { account: Account }) {
     </section>
   );
 }
-
-const browser = (ua: string | null | undefined) => {
-  const a = ua ?? "";
-  const what = /iPhone/.test(a) ? "iPhone" : /iPad/.test(a) ? "iPad" : /Android/.test(a) ? "Android" : /Mac/.test(a) ? "Mac" : /Windows/.test(a) ? "Windows PC" : "Computer";
-  return `${what}, ${/Firefox/.test(a) ? "Firefox" : /Edg/.test(a) ? "Edge" : /Chrome|CriOS/.test(a) ? "Chrome" : "Safari"}`;
-};
 
 function Devices() {
   const { me } = useRouteContext({ from: "/_app" });

@@ -3,10 +3,11 @@ import os
 import re
 import subprocess
 import sys
+from html import escape
 
 import yaml
 
-from studio3d.app.changelog import releases
+from studio3d.app.changelog import numbered, releases, together
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -25,7 +26,9 @@ def test_the_website(tmp_path):
             assert not part or f'id="{part}"' in pages[name or ("index.html" if link.startswith("./") else page)], link
     with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
         want = releases(f.read())
-    assert pages["changes.html"].count('class="release"') == len(want) and pages["changes.html"].count("<li ") == sum(len(r["items"]) for r in want)
+    versions = re.findall(r'<details class="release"[^>]*><summary><span><small><b>([\d.]+)</b>', pages["changes.html"])        # none without git
+    assert len(set(versions)) == len(versions) and versions == sorted(versions, key=lambda v: [int(n) for n in v.split(".")], reverse=True)
+    assert all(pages["changes.html"].count(escape(r["title"])) for r in want) and pages["changes.html"].count("<li ") == sum(len(r["items"]) for r in want)
 
 
 def test_the_forms_on_github():
@@ -38,3 +41,12 @@ def test_the_forms_on_github():
         assert [b["id"] for b in fields] == ids and form["name"] and form["description"]
         assert {b["type"] for b in fields} <= {"input", "textarea"}         # the kinds a link can fill in
         assert len({b["attributes"]["label"] for b in fields}) == len(ids)
+
+
+def test_a_version_is_one_group_and_the_newest_is_first():
+    """Two branches write their entries side by side and are merged in the other order; one merge brings several."""
+    log = releases("## 2027-01-02 09:00 C\n- New: c\n## 2027-01-02 08:00 B\n- New: b\n## 2027-01-01 08:00 A\n- New: a\n## 2026-12-31 08:00 Old\n- New: o\n")
+    first, second = {"version": "2027.1.1", "at": "2027-01-02T10:00:00Z"}, {"version": "2027.1.2", "at": "2027-01-02T11:00:00Z"}
+    got = together(numbered(log, {"2027-01-02T09:00:00Z": first, "2027-01-02T08:00:00Z": second, "2027-01-01T08:00:00Z": second}))
+    assert [[r["title"] for r in g] for g in got] == [["B", "A"], ["C"], ["Old"]]
+    assert [len(g) for g in together(numbered(log, {}))] == [1, 1, 1, 1]

@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 
-from .. import journal, keep
+from .. import journal, keep, notices
 from . import people
 
 ID = re.compile(r"[a-z0-9]{8,40}")
@@ -69,6 +69,7 @@ def do(app, wid: str | None, asked: dict, run) -> dict:
     try:
         plan = run(app, asked)
         w |= {"state": "done", "job": plan["job"]}
+        notices.ready(app.home, plan.get("name") or plan["job"], plan["job"])
         return plan
     except Exception as e:
         w |= {"state": "failed", "error": str(e) or type(e).__name__}

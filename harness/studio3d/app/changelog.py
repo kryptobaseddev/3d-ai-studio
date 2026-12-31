@@ -17,8 +17,20 @@ def releases(text: str) -> list[dict]:
 
 
 def numbered(found: list[dict], notes: dict) -> list[dict]:
-    """Each with the version that brought it and when that came out, as far as known. The time in the file only tells the entries apart."""
-    return [{**r, "version": (n := notes.get(r["at"]) or {}).get("version"), "out": n.get("at") or r["at"]} for r in found]
+    """Each with the version that brought it and when that came out, as far as known, newest version first. The time in the file only tells entries apart:
+    two that were written side by side can come out in the other order."""
+    return sorted(({**r, "version": (n := notes.get(r["at"]) or {}).get("version"), "out": n.get("at") or r["at"]} for r in found), key=lambda r: (r["out"], r["at"]), reverse=True)
+
+
+def together(found: list[dict]) -> list[list[dict]]:
+    """The entries of one version as one group. One without a number stands alone."""
+    groups: list[list[dict]] = []
+    for r in found:
+        if groups and r["version"] and groups[-1][0]["version"] == r["version"]:
+            groups[-1].append(r)
+        else:
+            groups.append([r])
+    return groups
 
 
 def _real(at: str) -> bool:

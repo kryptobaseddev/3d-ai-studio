@@ -66,11 +66,11 @@ function pass(to: string) {
 }
 
 /** "sent", "gone" when the device no longer wants any, "refused" when trying again won't help, "later" when it might. */
-export async function push(d: Device, message: object): Promise<"sent" | "gone" | "refused" | "later"> {
+export async function push(d: Device, message: object, seconds = 43200): Promise<"sent" | "gone" | "refused" | "later"> {
   try {
     const r = await fetch(fake() ? `${fake()}/${encodeURIComponent(d.endpoint)}` : d.endpoint, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000), body: seal(JSON.stringify(message), d),
-      headers: { authorization: pass(new URL(d.endpoint).origin), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "43200", urgency: "high" },
+      headers: { authorization: pass(new URL(d.endpoint).origin), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: String(seconds), urgency: "high" },
     });
     if (r.ok) { await r.body?.cancel(); return "sent"; }
     if (r.status === 404 || r.status === 410) return "gone";

@@ -1,0 +1,15 @@
+.notify { gap: 16px; }
+.notify details { gap: 0; padding-block: 4px; }
+.notify details[open] { padding-bottom: 16px; }
+.notify .pair { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.notify summary { gap: 12px; min-height: 56px; }
+.notify summary h2 { margin-right: auto; }
+.notify summary small { font-size: .9375rem; font-weight: 400; white-space: nowrap; }
+.notify details .field { margin-block: 8px 4px; }
+.sent { list-style: none; gap: 0; padding-block: 4px; }
+/* the whole entry is the link */
+.sent a::after { content: ""; position: absolute; inset: 0; }
+.sent li { position: relative; display: grid; gap: 2px; padding: 14px 0; }
+.sent li + li { border-top: 1px solid var(--line); }
+.sent a { justify-self: start; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.sent small { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: .9375rem; }

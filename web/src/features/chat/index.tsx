@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { jobs } from "../../lib/schemas";
 import { ApprovePrint } from "../prints/Approve";
 import { useAction } from "../../lib/hooks";
+import { useSeen } from "../../lib/notify";
 import { Button, ErrorNote, Page, Sheet } from "../../ui";
 import { Asks } from "./Asides";
 import { COPY } from "../tools/ChangeModel";
@@ -57,6 +58,7 @@ export function Lines({ chat, pick }: { chat: Chat; pick: (version: number) => v
   const down = () => { if (stay.current) box.current?.scrollTo({ top: box.current.scrollHeight }); };
   useEffect(() => { stay.current = true; down(); }, [asked]);
   useEffect(down, [chat.items, chat.busy]);
+  useSeen(`chat:${chat.id}`, `${chat.busy} ${chat.items.filter((i) => i.type === "ask" || i.type === "print").length}`);
   return (
     <div ref={box} className="lines" aria-live="polite" onLoadCapture={down} onScroll={(e) => { const b = e.currentTarget; stay.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
       <Asks not={chat.id} />

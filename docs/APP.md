@@ -276,18 +276,45 @@ app is opened by its icon within three days, it goes back there, with Home behin
 
 ## Notifications
 
-Settings, Notifications: this device is told when a print finishes, stops early, or has been paused by a problem for two minutes.
+A device is turned on in Settings, Notifications. What people hear about is chosen on `/notifications`. Tests: `tests/test_notices.py`.
 
-- **Noticing** is in the engine: `spools/track.py` hands every report to `notices.look`. `notices.step` decides and is a pure function; its cases are in
-  `tests/fakes/notices.json`, for a Rust version too. What is known about each printer and what is still to be sent are in `notices.json` in the settings
-  folder. A print someone canceled is no news.
+| Group | Kinds |
+|---|---|
+| Prints (right: `prints`) | `finished`, `stopped`, `paused` by a problem for two minutes, `started`, `layer` (the second layer begins), `percent` (25, 50, 75 or 90), `minutes` left (60, 30 or 10) |
+| Printer and filament (`prints`) | `lost` (can't be reached during a print), `problem` (fatal or serious, outside a print), `low` filament, `humidity` (40, 50 or 60%), `dried` |
+| Your work | `ready` (a chat's answer, or a print that was made ready), `yes` (a print, a paid step or another question waits) |
+| Account and app | `signin`, and for admins `backup` failed and `update` ready |
+
+The list is `web/src/lib/kinds.ts`. A new kind needs a line there, its words in `words` (`notify.server.ts`) and in `SAYS` (`Notifications.tsx`), and whoever notices it.
+
+- **Noticing** is in the engine: `spools/track.py` hands every report to `notices.look`, which tells the end of a print, and `notices.also`, which tells the rest.
+  `notices.step` and `notices.more` decide and are pure functions; their cases are in `tests/fakes/notices.json` and `notices-more.json`, for a Rust version too. What is known
+  about each printer and what is still to be sent are in `notices.json` in the settings folder. Its list `waiting` has only the first three kinds, because an older
+  version refuses a list with one it doesn't know and then sends nothing; the rest is in `waiting_more`. A print someone canceled is no news.
+- **A value the printer doesn't give stays silent.** So does one that was already past its limit when the print was first seen: it may be left from the print before.
+  No real printer has been seen to report every one of layer, minutes left, humidity and drying time; `prints.report` in the activity log says what yours gives.
+- **Once.** `_once` tells when something has been so for a while, and only again after it was over for an hour. Humidity is over 5% below its limit, filament at 20% or 200 g.
+  Filament is the printer's own percent for tagged Bambu spools, and our own count for a spool someone placed in that slot. Anything else is never guessed.
+  A printer is `lost` after three minutes, counted from the first failure after the app's start. What is over before it was sent (the printer is back, a backup worked) is dropped.
+  Switched off and a broken network look the same, and the words say so.
+- **People** can hear about their own work (`notices.ready`, `notices.asks`, `answered` in `notices.server.ts`). These wait 25 seconds, and the page takes them back with `useSeen` while it
+  shows the chat, the print or the question. A question that was answered meanwhile is dropped. A chat that ends by asking for a yes sends only the question.
+- **Choosing.** A person has one list of kinds (`notify_choices` in `accounts.db`), and a device can only leave some of them out (`devices.off`). Also theirs: the limits, printers to
+  leave out, and quiet hours in their own time zone. In quiet hours only `paused`, `stopped` and `lost` are sent, if they want. The rest is written down as not sent, and never sent later.
+- **Defaults.** Whoever had notifications before there was a choice has `finished`, `stopped` and `paused`, and nothing new. Anyone else starts with those, `lost` and `signin`, admins with `backup` too.
+  That is saved when they turn on their first device, so becoming an admin later adds nothing. At every start, whoever has a device but no choices gets the old three: they turned it on
+  with an older version.
+  A kind added later is off for everyone who has chosen before.
 - **Sending** is in the web server (`server/notify.server.ts`), which asks the engine every five seconds. It goes through the browser maker's own
-  service (Apple, Google, Mozilla or Microsoft), locked so that only the device can read it (`push.server.ts`). What can't be sent is tried again for 12 hours.
-- **Who hears it:** whoever started the print in the app, or else everyone who may use the printers. A device belongs to a login, so signing out,
-  blocking someone or taking the printers away ends it. `lib/notify.ts` tells the server at each start that the device is still the one.
+  service (Apple, Google, Mozilla or Microsoft), locked so that only the device can read it (`push.server.ts`). What can't be sent is tried again for 12 hours; how far a print is, for
+  half an hour.
+- **Who hears it:** what is about a print goes to whoever started it in the app, or else to everyone who may use the printers. Rights are looked at when it is sent. A device belongs
+  to a login, so signing out or blocking someone ends it. `lib/notify.ts` tells the server at each start that the device is still the one.
+- **What it says** shows on a locked screen: the print's name, the printer's, and Bambu's own words for a problem. Never an address, an error's message, what was said in a chat, or where someone signed in.
+- What was sent is on the page for 30 days, 100 at most, for that person only (`notify_sent`). It goes with the account.
 - The app's keys for this are in `push-keys.json`. If that file is lost, each device signs up again the next time the app is opened there.
 - iPhones only allow it in the installed app, over https. The server needs to reach `*.push.apple.com`.
-- There is no tool for agents: it is a switch on a person's own device.
+- There is no tool for agents to change any of it.
 
 ## The activity log
 
@@ -306,6 +333,8 @@ journal.note("slicing.failed", seconds=12, error=e)        # pass the exception 
 
 - **To add something:** a line in `CODES`, then `journal.note(...)` beside the message for stderr. Never change what a code means, and never use an old one for something else.
   The web server uses `report(code, fields)` in `engine.server.ts`, which goes through the same table.
+- **From Rust:** `studio3d_spools::journal::note(code, printer, &error)`. It only keeps the line; `rust.either` writes it here right after the
+  call, so one program alone opens `log.db`. Only the kind of error is handed over, never its words.
 - **It never gets in the way.** `note` checks, puts the entry in a queue and returns. It never raises, waits or touches the disk. One thread writes, about once a second. When
   the queue is full or the disk can't be written, entries are counted and `log.skipped` says how many. A damaged file becomes `log.broken`, for 30 days, and a new one begins.
   Only the running app writes (`journal.begin`), not the command line or an agent's own process.
