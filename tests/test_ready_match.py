@@ -493,6 +493,28 @@ def hurt(r, m):
     return trimesh.Trimesh(v, f, process=False)
 
 
+def test_a_face_that_is_only_a_line_may_close_a_mesh(both):
+    """As in the lid of the pen case: without its 65 such faces it was no longer closed."""
+    from studio3d import validate
+    box = trimesh.creation.box((30, 20, 10))
+    a, b = box.faces[0][:2]
+    middle = len(box.vertices)
+    c = box.faces[0][2]
+    m = trimesh.Trimesh([*box.vertices, (box.vertices[a] + box.vertices[b]) / 2], [*box.faces[1:], [a, middle, c], [middle, b, c], [a, b, middle]], process=False)
+    assert m.is_watertight and not m.nondegenerate_faces().all()
+    for color in (False, True):
+        after = []
+
+        def go():
+            after.append(m.copy())
+            if color:
+                after[-1].visual.face_colors = [200, 0, 0, 255]
+            return validate.validate(after[-1])
+        for how, r in both(go):
+            assert how == "ok" and r.metrics["watertight"] and not r.issues, r.issues
+        assert all(x.is_watertight and x.volume == pytest.approx(6000) for x in after)
+
+
 def test_the_model_check(both):
     import trimesh
     from studio3d import validate

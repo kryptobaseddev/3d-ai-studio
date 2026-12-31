@@ -53,7 +53,8 @@ def repair(mesh: trimesh.Trimesh) -> dict:
     # remove degenerate & duplicate faces (API varies across trimesh versions)
     try:
         nondegen = mesh.nondegenerate_faces()
-        if not nondegen.all():
+        # a face that is only a line can be what closes the mesh, between one long edge and the two halves of it
+        if not nondegen.all() and not (mesh.is_watertight and not trimesh.Trimesh(mesh.vertices, mesh.faces[nondegen], process=False).is_watertight):
             mesh.update_faces(nondegen)
             actions["removed_degenerate"] = int(n_faces_0 - len(mesh.faces))
     except Exception:
