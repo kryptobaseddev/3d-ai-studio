@@ -327,7 +327,7 @@ def _start(app) -> None:
 
 def _t_status(call) -> dict:
     s = _it.show()
-    return {k: s[k] for k in ("here", "new", "changes", "checked", "problem", "state")} | {"brings": _it.changes()["coming"], "to_update": f"An admin presses Update at {call.page('/settings')}. There is no tool for it."}
+    return {k: s[k] for k in ("here", "new", "changes", "checked", "problem", "state")} | {"brings": _it.changes()["coming"], "to_update": f"An admin presses Update at {call.page('/settings/system')}. There is no tool for it."}
 
 
 # Installing has no private route and no tool: only an admin at the page may replace the app.

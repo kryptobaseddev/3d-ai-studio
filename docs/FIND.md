@@ -40,7 +40,7 @@ directly, so a server that reaches the internet only through a proxy can't use i
 ## Unused files
 
 `tidy.py`. Zips and files that came in but were never picked are deleted after `STUDIO3D_KEEP_DAYS` days (`KEEP_DAYS` in Docker, 30, 0 for
-never). Models that were picked stay until a person presses Clear under Settings, Unused files, or an agent calls `find_clear`;
+never). Models that were picked stay until a person presses Clear under Settings, System, Unused files, or an agent calls `find_clear`;
 that deletes only what no print, plate, design or chat note names, and nothing from the last day. The Library keeps its own copies.
 
 ## Connecting Thingiverse
@@ -48,7 +48,7 @@ that deletes only what no print, plate, design or chat note names, and nothing f
 On 2026-12-30 api.thingiverse.com answered a request from a cloud server, sent without a token, with a robot check. Home connections
 and requests with a token are untested. If it happens, Find says so and offers the site's own search; the check is never worked around.
 
-Settings, Finding models, Connect. The person makes a "Web App" at thingiverse.com/apps/create and pastes its App Token. It is
+Settings, AI and tools, Finding models, Connect. The person makes a "Web App" at thingiverse.com/apps/create and pastes its App Token. It is
 checked, then kept with the other keys, readable only by that user. `THINGIVERSE_TOKEN` also works. Agents can't set or read it.
 
 ## Downloads

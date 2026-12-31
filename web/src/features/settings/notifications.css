@@ -13,3 +13,7 @@
 .sent li + li { border-top: 1px solid var(--line); }
 .sent a { justify-self: start; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .sent small { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: .9375rem; }
+.segments { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--sunk); }
+.segments a { flex: 1 1 auto; display: grid; place-items: center; min-height: 44px; padding: 0 8px; border-radius: var(--r); color: var(--soft); font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; transition: background .2s, color .2s; }
+.segments a:hover { color: var(--ink); }
+.segments a[aria-current] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px light-dark(#1b233326, #0008); }

@@ -71,7 +71,7 @@ export function LinkView({ l }: { l: Link }) {
     <section className="card">
       <h2>{l.id ? `A model on ${l.name}` : `A page on ${l.name}`}</h2>
       <GetIt site={l.name} page={l.page} tip={l.tip} />
-      {l.site === "thingiverse" && <div className="row"><To to="/settings" className="btn">Connect Thingiverse to skip this</To></div>}
+      {l.site === "thingiverse" && <div className="row"><To to="/settings/$section" params={{ section: "ai" }} hash="finding" className="btn">Connect Thingiverse to skip this</To></div>}
     </section>
   );
 }

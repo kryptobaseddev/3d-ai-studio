@@ -1,6 +1,6 @@
 import { ArrowSquareOut } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { Button, ErrorNote, Field } from "../../ui";
@@ -33,13 +33,16 @@ export function TokenForm({ url, done }: { url: string; done?: () => void }) {
 
 export function FindSettings() {
   const { data } = useQuery(status);
+  const card = useRef<HTMLElement>(null), there = !!data;
+  // the cards above it are still arriving when someone is sent here
+  useEffect(() => { if (!there || location.hash !== "#finding") return; const t = setTimeout(() => card.current?.scrollIntoView({ block: "center" }), 400); return () => clearTimeout(t); }, [there]);
   const refresh = useRefresh();
   const [open, setOpen] = useState(false);
   const off = useAction(async () => { await api("/api/find/connect", { token: "" }); await refresh(); });
   if (!data) return null;
   const on = data.thingiverse.connected;
   return (
-    <section className="card">
+    <section className="card" id="finding" ref={card}>
       <h2>Finding models</h2>
       <div className="switch"><span><b>Thingiverse</b><small>{on ? "Connected" : "Not connected"}</small></span>
         {on ? <Button kind="danger" busy={off.busy} onClick={() => void off.run()}>Disconnect</Button> : !open && <Button onClick={() => setOpen(true)}>Connect</Button>}</div>

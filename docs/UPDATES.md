@@ -1,6 +1,6 @@
 # Updates
 
-Settings, Updates (admins only) shows the version you have and, when there is a newer one, its number, its date and what it brings. A dot on the settings button says the same.
+Settings, System, Updates (admins only) shows the version you have and, when there is a newer one, its number, its date and what it brings. A dot on the settings button says the same.
 
 A Docker container can't be changed from inside: it is replaced by a new one made from the new image. The data is in a volume outside it and stays.
 
@@ -20,7 +20,7 @@ Without that file, as when the app runs from a folder, there is nothing to compa
 
 ## What's new
 
-`CHANGELOG.md` has every version and what it brought, newest first. It is in the image, and the What's new page (`/whats-new`, from the Updates card) shows it.
+`CHANGELOG.md` has every version and what it brought, newest first. It is in the image, and the What's new page (`/settings/whats-new`, from the Updates card and Help) shows it.
 When there is an update, the page reads the same file from GitHub at exactly the commit on offer, and shows the versions this copy doesn't know yet.
 It is read when an admin opens Settings or that page, and shown as plain text. When it can't be read, the page says so, and updating works the same.
 
@@ -79,7 +79,7 @@ Pinning to a tag such as `sha-859e52a` is fine, and means you stay there. `pull_
 
 ## Backups
 
-Every night at 3 the updater also copies all of `/data` while Bambuly goes on, and keeps the last 7. Settings, Backups (admins only) changes the time and the
+Every night at 3 the updater also copies all of `/data` while Bambuly goes on, and keeps the last 7. Settings, System, Backups (admins only) changes the time and the
 number, makes one now, and restores one. A night when the machine was off is made up for. Without the updater there are no backups.
 
 - They are in `bambuly_backups`, or in `BACKUP_DIR`: put that on another disk if you can. A copy on the same disk doesn't help when the disk fails.
