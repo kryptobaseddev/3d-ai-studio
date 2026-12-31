@@ -2,7 +2,7 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
-## 2026-12-31 09:00 Filament keeps track of itself
+## 2026-12-31 07:32 Filament keeps track of itself
 - New: **Edit any spool.** Every spool has an Edit button, in a printer or in storage. Adding details to an unnamed spool in a printer puts it on your list.
 - New: **Stock.** Identical spools stand together with a count: in a printer, opened and unopened. Plus and minus change how many unopened ones you have.
 - New: **Swaps are followed.** When a spool comes out, Bambuly keeps how much is left and asks where it went. When one goes in, it works out which it is if only one fits, and you can correct it.
