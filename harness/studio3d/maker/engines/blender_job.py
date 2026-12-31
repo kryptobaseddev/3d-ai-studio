@@ -3,12 +3,27 @@ import builtins
 import io
 import json
 import os
+import runpy
 import sys
 import traceback
 
 D = sys.argv[1]
 with open(os.path.join(D, "job.json"), encoding="utf-8") as f:
     JOB = json.load(f)
+RULES = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "allowed.py"))
+
+
+def answer(**out):
+    with open(os.path.join(D, "out.json"), "w", encoding="utf-8") as f:
+        json.dump(out, f)
+    sys.stdout.flush()
+    os._exit(0)                # Blender's own tidying up takes longer than the job
+
+
+try:
+    RULES["refuse"](JOB["script"])
+except (ValueError, RecursionError, MemoryError) as e:
+    answer(refused=str(e) or "that script can't be read")
 try:
     import resource
     resource.setrlimit(resource.RLIMIT_CPU, (900, 900))
@@ -113,7 +128,7 @@ def allowed(name, globals=None, locals=None, fromlist=(), level=0):
 said, out = io.StringIO(), {"files": []}
 try:
     first = start()
-    safe = {n: getattr(builtins, n) for n in JOB["builtins"] if hasattr(builtins, n)}
+    safe = {n: getattr(builtins, n) for n in RULES["BUILTINS"] if hasattr(builtins, n)}
     safe["__import__"] = allowed
     safe["print"] = lambda *a, sep=" ", end="\n", **_: said.write(sep.join(map(str, a)) + end) if said.tell() < 20000 else None
     code = compile(JOB["script"], "<script>", "exec")
@@ -132,8 +147,4 @@ try:
 except BaseException as e:
     lines = [f"line {f.lineno}: " for f in traceback.extract_tb(e.__traceback__) if f.filename == "<script>"]
     out["error"] = f"{lines[-1] if lines else ''}{type(e).__name__}: {e}"
-out["said"] = said.getvalue()
-with open(os.path.join(D, "out.json"), "w", encoding="utf-8") as f:
-    json.dump(out, f)
-sys.stdout.flush()
-os._exit(0)                    # Blender's own tidying up takes longer than the job
+answer(**out, said=said.getvalue())

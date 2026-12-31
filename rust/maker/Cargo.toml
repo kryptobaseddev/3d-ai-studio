@@ -4,12 +4,17 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "What the chat works with: the person's keys, Claude's model list and Meshy."
+description = "What the chat works with: the person's keys, Claude's model list, Meshy, Sculta and Blender."
 
 [dependencies]
 base64 = "0.23"
+flate2 = "1"
+rustix = { version = "1", features = ["fs"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11"
+studio3d-ready = { path = "../ready" }
 studio3d-spools = { path = "../spools" }
+tar = { version = "0.4", default-features = false }
 ureq = { version = "3.6.1", default-features = false, features = ["rustls", "platform-verifier"] }
 uuid = { version = "1.18", features = ["v4"] }
 

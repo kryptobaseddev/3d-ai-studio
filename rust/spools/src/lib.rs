@@ -72,6 +72,12 @@ impl Fail {
     }
 }
 
+impl From<std::io::Error> for Fail {
+    fn from(e: std::io::Error) -> Self {
+        Self::Broken(e.to_string())
+    }
+}
+
 impl From<rusqlite::Error> for Fail {
     fn from(e: rusqlite::Error) -> Self {
         Self::Broken(format!("a data file: {e}"))

@@ -3,6 +3,7 @@
 The tests that run the real programs need them on disk: STUDIO3D_ENGINES=/some/folder, filled by the app's own set-up."""
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -13,7 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 import trimesh
 
+from studio3d import rust
 from studio3d.maker import asks, engines, extras, keys, tools
+from studio3d.maker.engines import allowed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIZE = [{"key": "size", "label": "Size", "value": 20, "min": 10, "max": 30}]
@@ -23,6 +26,14 @@ real = lambda e: pytest.mark.skipif(not os.environ.get("STUDIO3D_ENGINES") or no
 @pytest.fixture
 def work(tmp_path):
     return tools.Work(str(tmp_path / "out" / "_maker"), "chat", str(tmp_path / "out"), wait_for_yes=False)
+
+
+@pytest.fixture(params=["0", "1"], ids=["python", "rust"])
+def version(request, monkeypatch):
+    """The connection has a Python and a Rust version."""
+    monkeypatch.setenv("STUDIO3D_RUST", request.param)
+    yield
+    extras.close()
 
 
 def facts(r):
@@ -37,12 +48,12 @@ def facts(r):
     "from mathutils import noise as n\nn.os", "bmesh = bpy\nbmesh.ops.wm.x()", "bpy.ops.export_mesh.stl()", "bpy.ops.object.modifier_add(\n"])
 def test_blender_scripts_that_reach_too_far_never_start(script):
     with pytest.raises(ValueError):
-        engines.refuse(script)
+        allowed.refuse(script)
 
 
 def test_ordinary_blender_scripts_are_let_through():
-    engines.refuse(tools.BLENDER_GUIDE.split("Example:\n")[1])
-    engines.refuse("import bmesh\nfrom mathutils import Vector\nbm = bmesh.new()\nbmesh.ops.create_cube(bm, size=2)\nbpy.ops.sculpt.sculptmode_toggle()")
+    allowed.refuse(tools.BLENDER_GUIDE.split("Example:\n")[1])
+    allowed.refuse("import bmesh\nfrom mathutils import Vector\nbm = bmesh.new()\nbmesh.ops.create_cube(bm, size=2)\nbpy.ops.sculpt.sculptmode_toggle()")
 
 
 def test_blender_is_set_up_only_after_a_yes_and_then_the_same_call_goes_on(work, monkeypatch):
@@ -63,6 +74,7 @@ def test_blender_is_set_up_only_after_a_yes_and_then_the_same_call_goes_on(work,
 
 
 def test_a_failed_set_up_says_why_and_leaves_nothing_half_done(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO3D_RUST", "0")
     monkeypatch.setenv("STUDIO3D_ENGINES", str(tmp_path / "e"))
     monkeypatch.setattr(engines, "blender_kind", lambda: ("5.3.1", "3.13", "blender-5.3.txt"))
     monkeypatch.setattr(engines, "uv", lambda: "uv")
@@ -76,6 +88,7 @@ def test_a_failed_set_up_says_why_and_leaves_nothing_half_done(tmp_path, monkeyp
 
 def test_a_changed_sculta_download_is_thrown_away(tmp_path, monkeypatch):
     import io
+    monkeypatch.setenv("STUDIO3D_RUST", "0")                             # Rust's own test of this is in rust/maker/src/engines.rs
     monkeypatch.setenv("STUDIO3D_ENGINES", str(tmp_path / "e"))
     monkeypatch.setattr(engines.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(b"not it"))
     with pytest.raises(RuntimeError, match="not the file"):
@@ -84,7 +97,7 @@ def test_a_changed_sculta_download_is_thrown_away(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("engine", [pytest.param("sculta", marks=real("sculta")), pytest.param("blender", marks=real("blender"))])
-def test_the_real_program_builds_adjusts_and_changes_a_model(work, engine):
+def test_the_real_program_builds_adjusts_and_changes_a_model(version, work, engine):
     new, more = {"sculta": ("ball = sphere(size, segs=64) | smooth_add(sphere(8), at=(size, 0, 0), k=4)",
                             'ball = load("current.stl") | cut(box(200, 200, 20, z0=-5))'),
                  "blender": ("bpy.ops.mesh.primitive_uv_sphere_add(radius=P['size'], segments=64, ring_count=32)\n"
@@ -102,23 +115,45 @@ def test_the_real_program_builds_adjusts_and_changes_a_model(work, engine):
         work.run("shape_model", {"engine": engine, "name": "bad", "script": "x = nothing(1)"})
 
 
+@pytest.mark.skipif(not rust.on(), reason="needs bin/build-native")
+@pytest.mark.parametrize("engine", [pytest.param("sculta", marks=real("sculta")), pytest.param("blender", marks=real("blender"))])
+def test_rust_and_python_run_them_the_same_way(engine, tmp_path, monkeypatch):
+    start = str(tmp_path / "start.stl")
+    trimesh.creation.box((10, 20, 30)).export(start)
+    good = {"sculta": 'a = load("current.stl") | cut(box(4, 4, 60))', "blender": "print('é', P['size'], P['on'])\ncurrent.scale.x = P['size']"}[engine]
+    params = {"size": 2, "on": True, "word": 'a "b"'} if engine == "blender" else {"size": 2, "word": 'a "b"'}
+    tries = [(good, params, start), ("x = nothing(1)", {}, None), ("import os", {}, None), ("a = (", {}, None), ("", {}, None), ("x" * 200_001, {}, None)]
+
+    def all_of():
+        out = []
+        for t in tries:
+            try:
+                made, said = engines.run(engine, *t)
+                out.append(([(len(m.faces), m.bounds.round(3).tolist(), round(m.volume, 2)) for m in made], said))
+            except (RuntimeError, ValueError) as e:
+                out.append((type(e).__name__, str(e)))
+        return out, engines.ready(engine), {**engines.status(), "state": 0, "text": 0}, engines.sculta_guide() if engine == "sculta" else None
+    new = all_of()
+    monkeypatch.setenv("STUDIO3D_RUST", "0")
+    assert new == all_of()
+    if engine == "blender":
+        monkeypatch.delenv("STUDIO3D_RUST")
+        with pytest.raises(RuntimeError, match="still going after 4 seconds"):
+            engines.run("blender", "while True: pass", timeout=4)
+
+
 @real("blender")
 def test_a_running_script_still_cannot_touch_files(tmp_path, monkeypatch):
-    monkeypatch.setattr(engines, "refuse", lambda s: None)               # as if a script had slipped past the first check
+    monkeypatch.setenv("STUDIO3D_RUST", "0")                             # the guard is in Blender's own part, the same for both
+    here = shutil.copytree(engines.HERE, tmp_path / "engines")
+    (here / "allowed.py").write_text((here / "allowed.py").read_text() + "\n\ndef refuse(script):\n    pass\n")
+    monkeypatch.setattr(engines, "HERE", str(here))                      # as if a script had slipped past the first check
     for script in ("np.save('x', np.zeros(3))", "np.fromfile('/etc/hostname')", "import subprocess\nsubprocess.run(['true'])", "import os\nos.remove('job.json')",
                    "import socket\nsocket.create_connection(('127.0.0.1', 1))"):
         with pytest.raises(RuntimeError, match="aren't available|SystemError"):
             engines.run("blender", script)
     with pytest.raises(RuntimeError, match="still going"):
         engines.run("blender", "while True: pass", timeout=4)
-
-
-@pytest.fixture(params=["0", "1"], ids=["python", "rust"])
-def version(request, monkeypatch):
-    """The connection has a Python and a Rust version."""
-    monkeypatch.setenv("STUDIO3D_RUST", request.param)
-    yield
-    extras.close()
 
 
 @pytest.fixture
