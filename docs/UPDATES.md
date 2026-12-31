@@ -9,7 +9,7 @@ A Docker container can't be changed from inside: it is replaced by a new one mad
 `2026.12.79` is the 79th change to `main` in December 2026 (UTC). The count starts again each month, and a number is never used twice.
 `bin/version.py` works it out from git while the image and the website are built, so nobody picks one, and the same commit always has the same number.
 Not every number becomes an image: changes to the documentation alone build none, and when two changes come close together only the last is built, with both in it.
-**Never rewrite the history of `main`**: numbers would change. Each image is also on GHCR under its number, to stay on or go back to.
+**Change `main` only by merging pull requests on GitHub, and never rewrite its history.** Otherwise numbers can change or come twice. Each image is also on GHCR under its number, to stay on or go back to.
 
 ## Looking for a newer version
 
@@ -22,7 +22,7 @@ Without that file, as when the app runs from a folder, there is nothing to compa
 
 `CHANGELOG.md` has every version and what it brought, newest first. It is in the image, and the What's new page (`/whats-new`, from the Updates card) shows it.
 When there is an update, the page reads the same file from GitHub at exactly the commit on offer, and shows the versions this copy doesn't know yet.
-It is read when someone opens the page, and shown as plain text. When it can't be read, the page says so, and updating works the same.
+It is read when an admin opens Settings or that page, and shown as plain text. When it can't be read, the page says so, and updating works the same.
 
 **Every pull request that changes something people notice adds to it**, in the same pull request, in words for the person using the app. Lines that look different are left out:
 

@@ -90,11 +90,15 @@ def test_reads_the_newest_version(index):
 
 def test_reads_the_number_of_the_newest_version():
     good = "2026-12-30T09:50:00Z=2026.12.80/2026-12-30T09:55:00Z"
-    with registry(more={"org.opencontainers.image.version": "2026.12.81", updates.NOTES: f"{good} x=<b>/y 2026-12-30T09:00:00Z=2026.12.79/soon"}) as name:
+    with registry(more={"org.opencontainers.image.version": "2026.12.81", updates.NOTES: f"{good} x=<b>/y 2026-12-30T09:00:00Z=2026.12.79/soon 2026-12-30T09:00:00Z=2026.12/x"}) as name:
         new = updates.newest(name)
     assert new["version"] == "2026.12.81" and new["notes"] == {"2026-12-30T09:50:00Z": {"version": "2026.12.80", "at": "2026-12-30T09:55:00Z"}}
-    with registry(more={"org.opencontainers.image.version": "<b>1</b>"}) as name:
-        assert "version" not in updates.newest(name)
+    for odd in ("<b>1</b>", 7, ["2026.12.81"]):
+        with registry(more={"org.opencontainers.image.version": odd}) as name:
+            assert "version" not in updates.newest(name)
+    began = time.monotonic()
+    with registry(more={"org.opencontainers.image.version": "2026.12.81", updates.NOTES: "1" * 500_000}) as name:
+        assert updates.newest(name)["notes"] == {} and time.monotonic() - began < 5
 
 
 def test_what_counts_as_newer():
@@ -224,6 +228,8 @@ def test_an_update_waits_and_lets_go_when_it_fails(quiet, tmp_path, monkeypatch)
 
 
 def test_what_changed(monkeypatch, tmp_path):
+    (tmp_path / "v.json").write_text(json.dumps(MINE))
+    monkeypatch.setenv("STUDIO3D_VERSION_FILE", str(tmp_path / "v.json"))
     ours = updates._ours()
     assert ours == sorted(ours, key=lambda r: r["at"], reverse=True) and len({r["at"] for r in ours}) == len(ours)
     with open(os.path.join(updates.ROOT, "CHANGELOG.md"), encoding="utf-8") as f:       # a line written another way would silently be left out
@@ -240,8 +246,6 @@ def test_what_changed(monkeypatch, tmp_path):
         return io.BytesIO((top + "\n".join(lines)).encode())
 
     monkeypatch.setattr(updates.urllib.request, "urlopen", answer)
-    (tmp_path / "v.json").write_text(json.dumps(MINE))
-    monkeypatch.setenv("STUDIO3D_VERSION_FILE", str(tmp_path / "v.json"))
     u = updates.Updates()
     mine = {**MINE, "version": None}
     assert u.changes() == {"here": mine, "new": None, "update": None, "coming": [], "releases": ours} and not asked

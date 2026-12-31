@@ -77,9 +77,9 @@ def newest(name: str) -> dict:
         m = get(f"{base}/manifests/{next((x for x in real if x['platform'].get('architecture') == arch), real[0])['digest']}")
     labels = get(f"{base}/blobs/{m['config']['digest']}")["config"].get("Labels") or {}
     found = {k: labels.get(LABEL + v) for k, v in (("revision", "revision"), ("at", "created"), ("source", "source"))}
-    if re.fullmatch(VERSION, labels.get(LABEL + "version") or ""):              # images from before the numbers say "latest" there
+    if re.fullmatch(VERSION, str(labels.get(LABEL + "version") or "")):              # images from before the numbers say "latest" there
         found |= {"version": labels[LABEL + "version"], "notes": {
-            m[1]: {"version": m[2], "at": m[3]} for m in re.finditer(rf"(\S+?)=({VERSION})/(\d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\dZ)(?!\S)", labels.get(NOTES) or "")}}
+            m[1]: {"version": m[2], "at": m[3]} for x in str(labels.get(NOTES) or "").split() if (m := re.fullmatch(rf"([\d:TZ-]+)=({VERSION})/([\d:TZ-]+)", x))}}
     return found
 
 
@@ -173,13 +173,13 @@ class Updates:
         with self.looking:
             try:
                 self.new, self.problem = newest(image()), None
-            except (OSError, ValueError, KeyError, IndexError) as e:
+            except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
                 print(f"looking for a newer version failed: {e}", file=sys.stderr)
                 self.problem = "Couldn't ask for the newest version. Try again later."
             self.checked = time.time()
 
     def changes(self) -> dict:
-        """Every version and what it brought. Asked for only when someone wants to read it, so it never holds up looking or updating."""
+        """Every version and what it brought. Asked for only by someone at the page, so it never holds up looking or updating."""
         new, ours = self.new if is_newer(self.new, here()) else None, _ours()
         if new and self.notes[0] != new["revision"]:
             try:

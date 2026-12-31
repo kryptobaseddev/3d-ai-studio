@@ -23,7 +23,10 @@ jobs:
         with:
           fetch-depth: 0          # the version number is counted from the history
       - id: version
+        env:
+          MAIN: ${{ github.ref_name == github.event.repository.default_branch }}
         run: |
+          if [ "$MAIN" != true ]; then echo "number=none" >> "$GITHUB_OUTPUT"; exit; fi          # numbers belong to main
           python3 bin/version.py > version.json
           { echo "labels<<END"; python3 bin/version.py --labels; echo END; } >> "$GITHUB_OUTPUT"
           echo "number=$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')" >> "$GITHUB_OUTPUT"

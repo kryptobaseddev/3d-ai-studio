@@ -23,7 +23,7 @@ BEFORE = {
 
 
 def _git(*a: str) -> str:
-    return subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True, check=True, encoding="utf-8").stdout
+    return subprocess.run(["git", "-C", str(ROOT), "-c", "log.showSignature=false", *a], capture_output=True, text=True, check=True, encoding="utf-8").stdout
 
 
 def number(commits: list[tuple[str, str]]) -> dict[str, dict]:
@@ -45,7 +45,7 @@ def versions() -> tuple[str, dict[str, dict], dict[str, dict]]:
     lines = _git("log", "--first-parent", "--reverse", "--format=%H %cI").split("\n")
     all_ = number([tuple(x.split(" ")) for x in lines if x])
     notes, sha = {}, ""
-    for line in _git("log", "--first-parent", "-m", "-p", "--reverse", "--no-color", "--no-ext-diff", "--format=commit %H", "--", "CHANGELOG.md").split("\n"):
+    for line in _git("log", "--first-parent", "--diff-merges=first-parent", "-p", "--reverse", "--no-color", "--no-ext-diff", "--format=commit %H", "--", "CHANGELOG.md").split("\n"):
         if m := re.fullmatch(r"commit ([0-9a-f]{40})", line):
             sha = m[1]
         elif m := re.match(r"\+## (\d{4}-\d\d-\d\d) (\d\d:\d\d) ", line):
