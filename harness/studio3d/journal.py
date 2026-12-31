@@ -102,7 +102,7 @@ CODES: dict[str, Code] = {
     "slicing.missing": Code("alert", "There is no Bambu Studio to slice with.", whose="person"),
     "updates.found": Code("info", "A newer version is ready.", {"version": _like(VERSION.pattern)}),
     "updates.finished": Code("info", "The app runs another version than before.", {"before": _like(VERSION.pattern)}, each=True),
-    "updates.failed": Code("error", "An update or a restore did not work.", {"error": _error}),
+    "updates.failed": Code("error", "An update or a restore did not work.", {"error": _error, "step": _one("downloading", "waiting", "installing")}),
     "updates.undone": Code("error", "The new version did not start, so the one before came back."),
     "updates.unread": Code("alert", "Could not ask for the newest version.", {"error": _error}),
     "updates.notes": Code("alert", "Could not read what the newer version changes.", {"error": _error}),
