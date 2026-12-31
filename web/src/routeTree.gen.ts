@@ -61,6 +61,8 @@ import { Route as ApiChatStopRouteImport } from './routes/api/chat_.stop'
 import { Route as ApiFindWebRouteImport } from './routes/api/find.web'
 import { Route as ApiKnowledgeAgentRouteImport } from './routes/api/knowledge_.agent'
 import { Route as McpFilesSplatRouteImport } from './routes/mcp_.files.$'
+import { Route as AppSettingsPeopleIndexRouteImport } from './routes/_app/settings.people.index'
+import { Route as AppSettingsPeopleIdRouteImport } from './routes/_app/settings.people.$id'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -322,6 +324,16 @@ const McpFilesSplatRoute = McpFilesSplatRouteImport.update({
   path: '/mcp/files/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppSettingsPeopleIndexRoute = AppSettingsPeopleIndexRouteImport.update({
+  id: '/people/',
+  path: '/people/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsPeopleIdRoute = AppSettingsPeopleIdRouteImport.update({
+  id: '/people/$id',
+  path: '/people/$id',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -375,6 +387,8 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof AppSettingsIndexRoute
   '/spools/': typeof AppSpoolsIndexRoute
   '/tools/': typeof AppToolsIndexRoute
+  '/settings/people/$id': typeof AppSettingsPeopleIdRoute
+  '/settings/people/': typeof AppSettingsPeopleIndexRoute
 }
 export interface FileRoutesByTo {
   '/connect': typeof ConnectRoute
@@ -427,6 +441,8 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsIndexRoute
   '/spools': typeof AppSpoolsIndexRoute
   '/tools': typeof AppToolsIndexRoute
+  '/settings/people/$id': typeof AppSettingsPeopleIdRoute
+  '/settings/people': typeof AppSettingsPeopleIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -482,6 +498,8 @@ export interface FileRoutesById {
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/spools/': typeof AppSpoolsIndexRoute
   '/_app/tools/': typeof AppToolsIndexRoute
+  '/_app/settings/people/$id': typeof AppSettingsPeopleIdRoute
+  '/_app/settings/people/': typeof AppSettingsPeopleIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -537,6 +555,8 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/spools/'
     | '/tools/'
+    | '/settings/people/$id'
+    | '/settings/people/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/connect'
@@ -589,6 +609,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/spools'
     | '/tools'
+    | '/settings/people/$id'
+    | '/settings/people'
   id:
     | '__root__'
     | '/_app'
@@ -643,6 +665,8 @@ export interface FileRouteTypes {
     | '/_app/settings/'
     | '/_app/spools/'
     | '/_app/tools/'
+    | '/_app/settings/people/$id'
+    | '/_app/settings/people/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1036,6 +1060,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof McpFilesSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/settings/people/': {
+      id: '/_app/settings/people/'
+      path: '/people'
+      fullPath: '/settings/people/'
+      preLoaderRoute: typeof AppSettingsPeopleIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/people/$id': {
+      id: '/_app/settings/people/$id'
+      path: '/people/$id'
+      fullPath: '/settings/people/$id'
+      preLoaderRoute: typeof AppSettingsPeopleIdRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
   }
 }
 
@@ -1046,6 +1084,8 @@ interface AppSettingsRouteChildren {
   AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsWhatsNewRoute: typeof AppSettingsWhatsNewRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+  AppSettingsPeopleIdRoute: typeof AppSettingsPeopleIdRoute
+  AppSettingsPeopleIndexRoute: typeof AppSettingsPeopleIndexRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
@@ -1055,6 +1095,8 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsWhatsNewRoute: AppSettingsWhatsNewRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
+  AppSettingsPeopleIdRoute: AppSettingsPeopleIdRoute,
+  AppSettingsPeopleIndexRoute: AppSettingsPeopleIndexRoute,
 }
 
 const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(

@@ -22,6 +22,7 @@ function Connect() {
   const { me, asking } = Route.useLoaderData();
   const answer = useAction(async (yes: boolean) => { location.href = await answerAgent(asking!.query, yes); });
   if (!asking) return <main className="alone"><img src="/icon.svg" alt="" width={56} height={56} /><h1>Start again</h1><p>Go back to your agent and connect once more.</p></main>;
+  if (!me.may.includes("agents")) return <main className="alone"><img src="/icon.svg" alt="" width={56} height={56} /><h1>Ask an admin first</h1><p>You can't connect agents yet. An admin can let you in Settings, People.</p></main>;
   return (
     <main className="alone">
       <img src="/icon.svg" alt="" width={56} height={56} />

@@ -95,7 +95,7 @@ function Unopened({ s, n, act }: { s: Spool; n: number; act: Act }) {
 
 /** Everything there is of one filament. */
 export function StockSheet({ g, d, act, open, onClose }: { g: Stock; d: Data; act: Act; open: (s: Spool) => void; onClose: () => void }) {
-  const may = useMay()("prints");
+  const may = useMay()("filament");
   const [editing, edit] = useState(false);
   const mine = g.spools.flatMap((id) => d.spools.find((s) => s.id === id) ?? []), s = mine[0]!;
   const started = mine.filter((x) => isIn(x) || !x.sealed), full = mine.filter((x) => !started.includes(x));
@@ -129,7 +129,7 @@ export function Detail({ s, d, act, reload, onClose, onOther, note }: { s: Spool
         <p className="soft">No. {s.id}. {placeOf(s, d)}.</p><p className="soft">{s.sealed ? "Unopened." : s.dried_at ? `Dried ${ago(s.dried_at)}.` : "Not marked as dried."}</p>{printText(s.print) && <p className="soft">{printText(s.print)}</p>}{s.notes && <p>{s.notes}</p>}</div><Left s={s} /></div>
       {note && <p className="note" role="status">{note}</p>}
       <ErrorNote>{quick.error}</ErrorNote>
-      {!may("prints") ? null : s.archived ? <div><Button onClick={() => void quick.run("restore", {})}>Put it back on the list</Button></div> : <>
+      {!may("filament") ? null : s.archived ? <div><Button onClick={() => void quick.run("restore", {})}>Put it back on the list</Button></div> : <>
         {inside && s.guess && <div className="card"><b>This is probably the spool in {placeOf(s, d)}.</b><div className="row"><Button kind="main" disabled={quick.busy} onClick={() => void quick.run("place", { printer: inside.printer, slot: inside.slot })}>Yes, it is</Button><Button onClick={() => onOther?.(inside.printer, inside.slot)}>Another spool</Button></div></div>}
         <div className="row"><Button kind={s.guess ? "plain" : "main"} icon={<PencilSimple size={20} aria-hidden />} onClick={() => edit(true)}>Edit</Button>
           {inside && !s.guess && !s.bambu_tag && <Button onClick={() => onOther?.(inside.printer, inside.slot)}>Another spool is in</Button>}

@@ -51,9 +51,14 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
   sign-up is closed until an admin turns it on (Settings, People). An admin can also add people: they get a link to choose a password,
   once, within a week. With `STUDIO3D_ADMIN` set to an email address, only that address can make the first account, it is always an
   admin, and nobody can sign up with it later. A phone can join by scanning a QR code from Settings, Devices, once, within ten minutes.
-- A person can always design, and use templates and search. An admin turns the rest on for each of them: `prints` (printers, camera,
-  filament, saved settings), `chat` (Claude, on the app's key) and `credits` (Meshy). Admins have it all, and only they can change
-  printers, keys, storage and people.
+- A person can always design, and use templates and search. The rest are rights: `prints` (printers, camera), `filament`, `settings` (saved print settings),
+  `share` (in the Library), `agents` (connect outside agents), `chat` (Claude, on the app's key) and `credits` (Meshy). An admin gives someone a role, and rights
+  on top of it. Roles are made and changed in Settings, People; Maker, Designer and Guest are there to begin with. Admins have every right, and only they can
+  change printers, keys, storage and people.
+- Roles are Better Auth's (`web/src/server/roles.server.ts`): its access control decides what a role allows, and its `role` field on an account names them,
+  such as `admin`, `ROLE_ID` or `ROLE_ID,can:credits`. The roles themselves are in `app_roles`. The columns `prints`, `chat` and `credits` are kept the same for
+  an older version of the app, and what an admin changed there holds after the next update. **A new right** goes in `RIGHTS` and `NO` in `rights.ts` and
+  `app/people.py`, and in `ABOUT` in `features/settings/access.ts`.
 - **Private to each person:** chats, what Bambuly remembers, prints, uploads, designs, plates and their agents, and their models and templates until they share
   them ("The Library"). **Shared:** printers, filament and saved print settings.
 - The first account's folder is the app's own `out`. Everyone else has the same layout in `out/_people/<home>`. `req.app` and
@@ -62,7 +67,7 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - Removing a person deletes all of theirs. A feature that keeps something elsewhere clears it in `_gone` in `features/account.py`.
 - **A new route that changes something** goes in `RULES` in `web/src/server/rights.ts` when it needs a right, or in `OPEN` in
   `tests/test_people.py` when anyone signed in may use it. That list is in the web server because parts of the engine are Rust. Give the
-  same feature's tools `needs="prints"` or `needs="admin"`, and the chat's tools an entry in `NEEDS` in `maker/shop.py`.
+  same feature's tools `needs="prints"` or another right, and the chat's tools an entry in `NEEDS` in `maker/shop.py`.
 - A route in `routes` needs a signed-in person. The web server tells the engine who with `X-User`, `X-Name`, `X-Home` and `X-May`, and
   the engine refuses a call without a home. The same headers sent by a browser are thrown away.
 - Whatever a model steers uses private routes only. So anything a person must decide (approve a print, spend money, save an

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { load } from "../../../lib/api";
 import { Connected } from "../../../lib/connected";
+import { useMay } from "../../../lib/hooks";
 import { useReach } from "../../../lib/reach";
 import { Button, Empty, ErrorNote, Skeleton } from "../../../ui";
 import { Pane } from "../Frame";
@@ -29,7 +30,7 @@ export const Picture = ({ r }: { r: Row }) => (r.kind === "agent" ? <Robot size=
 
 /** Everything that can use the app as this person: agents, and the browsers and phones they are signed in on. */
 export function ConnectedPage({ search }: { search: Search }) {
-  const { away } = useReach();
+  const { away } = useReach(), may = useMay();
   const { data, error } = useQuery({ ...connectedNow, refetchInterval: 15_000 });
   const navigate = useNavigate();
   const set = (s: Search) => void navigate({ to: "/settings/connections", search: Object.fromEntries(Object.entries({ ...search, ...s }).filter(([, v]) => v)), replace: true, resetScroll: false });
@@ -50,7 +51,7 @@ export function ConnectedPage({ search }: { search: Search }) {
     <Pane title="Connections">
       <div className="p-tools">
         <label className="p-search"><MagnifyingGlass size={20} aria-hidden /><input type="search" aria-label="Search connections" placeholder="Name, app or ID" value={search.q ?? ""} onChange={(e) => set({ q: e.target.value })} /></label>
-        <Button kind="main" icon={<Plus size={20} />} onClick={() => setAdding(true)}>Connect an agent</Button>
+        {may("agents") && <Button kind="main" icon={<Plus size={20} />} onClick={() => setAdding(true)}>Connect an agent</Button>}
         <div className="p-filters c-filters">
           {pick("Show", "show", "Everything", [["agents", "Agents"], ["devices", "Browsers and phones"]])}
           {pick("Use", "state", "Any use", STATES)}

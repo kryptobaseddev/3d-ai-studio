@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { call, load } from "../../lib/api";
 import { listPeople, type Member } from "../../lib/auth";
-import { useAction } from "../../lib/hooks";
+import { useAction, useMay } from "../../lib/hooks";
 import { Button, ErrorNote, Field, Sheet, Switch } from "../../ui";
 import { fromDrop, fromInput, MOST, type Picked } from "./files";
 import { Got, useFresh } from "./data";
@@ -34,7 +34,7 @@ export function AddToLibrary({ first, admin, onClose }: { first?: Promise<Picked
   const stop = useRef<AbortController>(undefined);
   const fresh = useFresh();
   const { data: folder } = useQuery({ ...nas, enabled: admin, staleTime: 0 });
-  const { me } = useRouteContext({ from: "/_app" });
+  const { me } = useRouteContext({ from: "/_app" }), may = useMay();
   const [to, setTo] = useState("");
   const { data: team } = useQuery({ queryKey: ["people"], queryFn: listPeople, enabled: admin && ways.some((w) => w.nas) });
   const put = (p: Picked[]) => { setNone(!p.length); setWays((w) => [...w, ...p.map(mine).filter((x) => !w.some((y) => y.key === x.key))]); };
@@ -86,7 +86,7 @@ export function AddToLibrary({ first, admin, onClose }: { first?: Promise<Picked
       </div>
       <ErrorNote>{drop.error ?? go.error ?? (none ? "There is no model or template in that. Use STL, 3MF, OBJ, PLY, GLB, .template or a zip." : null)}</ErrorNote>
       {ways.length > 0 && <>
-        <Switch label="Share with everyone here" checked={shared} onChange={setShared} />
+        {may("share") && <Switch label="Share with everyone here" checked={shared} onChange={setShared} />}
         {(team?.people.length ?? 0) > 1 && ways.some((w) => w.nas) && <Field label="Whose library?">{(id) => <select id={id} disabled={going} value={to} onChange={(e) => setTo(e.target.value)}><option value="">Mine</option>{team!.people.filter((p) => p.id !== me.id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</Field>}
         <div className="lib-ways">{folders.map((f) => { const here = ways.filter((w) => w.folder === f); return (
           <section key={f}>{(f || folders.length > 1) && <h3><label><input type="checkbox" disabled={going} checked={here.some((w) => w.on)} onChange={(e) => setWays((w) => w.map((x) => (x.folder === f ? { ...x, on: e.target.checked } : x)))} />{f || "No folder"}</label></h3>}

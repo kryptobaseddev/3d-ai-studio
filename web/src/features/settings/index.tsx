@@ -18,7 +18,6 @@ import { Kept } from "./Kept";
 import { Knowledge } from "./Knowledge";
 import { Pane } from "./Frame";
 import { Backups } from "./Backups";
-import { People } from "./People";
 import { Qr } from "./Qr";
 import { Storage } from "./Storage";
 import { Temporary } from "./Temporary";
@@ -37,7 +36,6 @@ export function SettingsSection({ section }: { section: string }) {
   if (section === "account") return <Pane title="Account"><Me /><TwoStep /></Pane>;
   if (section === "devices") return <Pane title="Devices"><Phone /><Install /><SignedIn /><Kept /></Pane>;
   if (section === "ai" && (admin || chat)) return <Pane title="AI and tools">{admin && <Connect />}{chat && <Memory />}{admin && <FindSettings />}</Pane>;
-  if (section === "people" && admin) return <Pane title="People"><People /></Pane>;
   if (section === "system") return <Pane title="System">{admin && <><Updates /><Knowledge /><Backups /><Storage /></>}<Temporary /></Pane>;
   if (section === "help") return <Pane title="Help"><Help /></Pane>;
   return <Navigate to="/settings" replace />;
