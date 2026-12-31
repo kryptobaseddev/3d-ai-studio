@@ -387,7 +387,8 @@ def test_a_template_with_a_script_from_the_chat(sides):
     sides.same(keep)
     sides.same(lambda on: X.save("Two", script=two, params=[w]))
     for script in ("def build():\n    return nope", "import os", "x = 1", "def build(:\n", "def build():\n    return P['gone']"):
-        sides.same(lambda on, script=script: X.save("Bad", script=script, params=[w]), script)
+        a, b = sides.each(lambda on, script=script: X.save("Bad", script=script, params=[w]))
+        assert a[:60] == b[:60] and "settings" in a, script                       # why is said in the words of each
     sides.same(lambda on: X.save("Wide", base=kept[on]["id"], values={"w": 44}, ask=[]))
     for t in ("Hook", "Two", "Wide"):
         for given in ({}, {"w": 33}, {"w": 700}):

@@ -78,6 +78,8 @@ class Chats(Sides):
                     return self.tidy(json.loads(x), on)
                 except ValueError:
                     pass
+            if x.startswith("authored script failed:"):                 # Rust says which line, Python where in its own code
+                x = "failed: " + x.splitlines()[-1]
             x = ID.sub("item", x.replace(f"side{on}", "side"))
             return re.sub(r"words \d+", "words", RANDOM.sub(lambda m: "#", x)).replace(": ", ":").replace(", ", ",")
         return x
