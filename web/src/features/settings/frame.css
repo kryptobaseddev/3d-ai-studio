@@ -1,0 +1,42 @@
+.settings-page .sections { display: grid; min-width: 0; }
+.settings-page .sections a { position: relative; display: flex; align-items: center; gap: 12px; color: var(--soft); text-decoration: none; }
+.settings-page .sections b { font-weight: 500; }
+.settings-page .sections svg { flex: none; }
+.settings-page .sections .update-dot { position: static; flex: none; box-shadow: none; }
+.pane { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.pane > * { min-width: 0; }
+.pane > header { display: grid; justify-items: start; gap: 4px; }
+.pane > header .btn { margin-left: -18px; }
+.help-links { gap: 0; padding-block: 4px; }
+.help-links a { display: flex; align-items: center; gap: 14px; min-height: 64px; color: var(--ink); text-decoration: none; }
+.help-links a + a { border-top: 1px solid var(--line); }
+.help-links a > svg { flex: none; color: var(--soft); } .help-links a > svg:last-child { margin-left: auto; }
+.help-links a:hover b { text-decoration: underline; text-underline-offset: .2em; }
+.help-links b { font-weight: 500; }
+
+@media (min-width: 768px) {
+  .settings-page { grid-template-columns: 216px minmax(0, 680px); gap: 24px 48px; }
+  .settings-page > h1 { grid-column: 1 / -1; }
+  .settings-page .sections { position: sticky; top: calc(var(--top) + var(--away) + 32px); gap: 4px; align-self: start; }
+  .settings-page .sections a { min-height: 44px; padding: 0 14px; border-radius: var(--r); transition: background .2s, color .2s; }
+  .settings-page .sections a:hover, .settings-page .sections a[aria-current] { background: var(--sunk); color: var(--ink); }
+  .settings-page .sections a[aria-current] svg { color: var(--accent-ink); }
+  .settings-page .sections small, .settings-page .sections .go { display: none; }
+}
+@media (max-width: 767px) {
+  .settings-page.list .sections { background: var(--surface); border-radius: var(--R); padding: 4px 16px; box-shadow: var(--shadow); }
+  .settings-page.list .sections a { gap: 14px; min-height: 64px; padding-block: 8px; color: var(--ink); }
+  .settings-page.list .sections a + a { border-top: 1px solid var(--line); }
+  .settings-page.list .sections a > svg:first-child { color: var(--accent-ink); }
+  .settings-page.list .sections span { display: grid; margin-right: auto; min-width: 0; }
+  .settings-page.list .sections small { font-size: .9375rem; line-height: 1.35; color: var(--soft); }
+  .settings-page.list .sections .go { color: var(--soft); }
+  .settings-page.in { padding-top: 0; gap: 12px; }
+  .settings-page.in .sections { position: sticky; top: calc(var(--top) + var(--away)); z-index: 5; display: flex; margin: 0 -16px; padding: 0 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .settings-page.in .sections::-webkit-scrollbar { display: none; }
+  .settings-page.in .sections a { flex: none; gap: 6px; min-height: 48px; padding: 0 10px; white-space: nowrap; border-bottom: 3px solid transparent; }
+  .settings-page.in .sections a[aria-current] { color: var(--ink); border-color: var(--accent); }
+  .settings-page.in .sections a > svg, .settings-page.in .sections small { display: none; }
+  /* the tab says it already */
+  .pane > header.is-tab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

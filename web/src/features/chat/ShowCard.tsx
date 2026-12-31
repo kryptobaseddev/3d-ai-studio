@@ -70,4 +70,4 @@ function Live({ fields, m, chat }: { fields: Field[]; m: Model; chat: Chat }) {
 }
 
 /** Something it will remember in every chat. Settings has the list, where it can be deleted. */
-export const Learned = ({ text }: { text: string }) => <p className="learned">I'll remember: {text} <Link to="/settings" hash="memory">Change<ArrowRight size={14} aria-hidden /></Link></p>;
+export const Learned = ({ text }: { text: string }) => <p className="learned">I'll remember: {text} <Link to="/settings/$section" params={{ section: "ai" }} hash="memory">Change<ArrowRight size={14} aria-hidden /></Link></p>;

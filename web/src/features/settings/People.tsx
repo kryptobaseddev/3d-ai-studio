@@ -25,8 +25,7 @@ export function People() {
   const signups = useAction(async (on: boolean) => { await setSignups(on); await qc.invalidateQueries(people); });
   const who = data?.people.find((p) => p.id === open);
   return (
-    <section className="card">
-      <h2>People</h2>
+    <section className="card" aria-label="People">
       <ErrorNote>{signups.error ?? error?.message}</ErrorNote>
       {!data ? !error && <Skeleton rows={1} /> : <>
         <ul className="plain">{data.people.map((p) => (

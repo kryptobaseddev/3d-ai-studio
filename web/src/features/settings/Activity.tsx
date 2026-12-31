@@ -1,10 +1,11 @@
-import { ArrowLeft, CheckCircle, Info, Warning, WarningCircle } from "@phosphor-icons/react";
+import { CheckCircle, Info, Warning, WarningCircle } from "@phosphor-icons/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { z } from "zod";
 import { call } from "../../lib/api";
-import { Button, Choices, Empty, ErrorNote, Field, Page, Skeleton } from "../../ui";
+import { Button, Choices, Empty, ErrorNote, Field, Skeleton } from "../../ui";
+import { Pane } from "./Frame";
 import "./activity.css";
 
 const Kind = z.enum(["error", "alert", "info"]);
@@ -34,7 +35,7 @@ const clock = (s: number) => new Date(s * 1000).toLocaleTimeString(undefined, { 
 /** What went wrong and what happened, newest first. The engine decides who sees what (harness/studio3d/journal.py). */
 export function Activity({ search }: { search: Search }) {
   const navigate = useNavigate();
-  const show = (s: Search) => void navigate({ to: "/log", search: { ...search, ...s }, replace: true, resetScroll: false });
+  const show = (s: Search) => void navigate({ to: "/settings/activity", search: { ...search, ...s }, replace: true, resetScroll: false });
   const { data, error, isFetching, refetch, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = useInfiniteQuery({
     queryKey: ["/api/log", search.kind ?? "", search.part ?? ""], initialPageParam: "",
     queryFn: ({ pageParam, signal }) => call(Log, `/api/log?${new URLSearchParams({ kind: search.kind ?? "", part: search.part ?? "", before: pageParam })}`, undefined, { signal }),
@@ -50,7 +51,7 @@ export function Activity({ search }: { search: Search }) {
   const parts = [...new Set([...known.current, ...(search.part ? [search.part] : [])])];
   const failed = <ErrorNote>{error?.message}</ErrorNote>;
   return (
-    <Page title="Activity" action={<Link to="/settings" className="btn quiet"><ArrowLeft size={20} aria-hidden /><span>Settings</span></Link>}>
+    <Pane title="Activity" up="help">
       <div className="activity-pick">
         <Choices label="Show" value={search.kind ?? "all"} options={SHOW} onChange={(k) => show({ kind: k === "all" ? undefined : k })} />
         <Field label="Part">{(id) => <select id={id} value={search.part ?? ""} onChange={(e) => show({ part: e.target.value || undefined })}>
@@ -64,7 +65,7 @@ export function Activity({ search }: { search: Search }) {
         {isFetchNextPageError && failed}
         {hasNextPage && <div><Button busy={isFetchingNextPage} onClick={() => void fetchNextPage()}>Show older</Button></div>}
       </>}
-    </Page>
+    </Pane>
   );
 }
 

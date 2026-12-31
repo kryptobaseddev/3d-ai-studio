@@ -41,6 +41,11 @@ import { Route as AppPlateIdRouteImport } from './routes/_app/plate.$id'
 import { Route as AppPrintsIndexRouteImport } from './routes/_app/prints.index'
 import { Route as AppPrintsJobRouteImport } from './routes/_app/prints.$job'
 import { Route as AppSRefRouteImport } from './routes/_app/s.$ref'
+import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
+import { Route as AppSettingsSectionRouteImport } from './routes/_app/settings.$section'
+import { Route as AppSettingsActivityRouteImport } from './routes/_app/settings.activity'
+import { Route as AppSettingsNotificationsRouteImport } from './routes/_app/settings.notifications'
+import { Route as AppSettingsWhatsNewRouteImport } from './routes/_app/settings.whats-new'
 import { Route as AppSpoolsIndexRouteImport } from './routes/_app/spools.index'
 import { Route as AppSpoolsRefRouteImport } from './routes/_app/spools.$ref'
 import { Route as AppToolsIndexRouteImport } from './routes/_app/tools.index'
@@ -211,6 +216,32 @@ const AppSRefRoute = AppSRefRouteImport.update({
   path: '/s/$ref',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsSectionRoute = AppSettingsSectionRouteImport.update({
+  id: '/$section',
+  path: '/$section',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsActivityRoute = AppSettingsActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsNotificationsRoute =
+  AppSettingsNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
+const AppSettingsWhatsNewRoute = AppSettingsWhatsNewRouteImport.update({
+  id: '/whats-new',
+  path: '/whats-new',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSpoolsIndexRoute = AppSpoolsIndexRouteImport.update({
   id: '/spools/',
   path: '/spools/',
@@ -277,7 +308,7 @@ export interface FileRoutesByFullPath {
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
   '/printing': typeof AppPrintingRoute
-  '/settings': typeof AppSettingsRoute
+  '/settings': typeof AppSettingsRouteWithChildren
   '/whats-new': typeof AppWhatsNewRoute
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
@@ -291,6 +322,10 @@ export interface FileRoutesByFullPath {
   '/plate/$id': typeof AppPlateIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
   '/s/$ref': typeof AppSRefRoute
+  '/settings/$section': typeof AppSettingsSectionRoute
+  '/settings/activity': typeof AppSettingsActivityRoute
+  '/settings/notifications': typeof AppSettingsNotificationsRoute
+  '/settings/whats-new': typeof AppSettingsWhatsNewRoute
   '/spools/$ref': typeof AppSpoolsRefRoute
   '/tools/$id': typeof AppToolsIdRoute
   '/tools/manage': typeof AppToolsManageRoute
@@ -302,6 +337,7 @@ export interface FileRoutesByFullPath {
   '/library/': typeof AppLibraryIndexRoute
   '/plate/': typeof AppPlateIndexRoute
   '/prints/': typeof AppPrintsIndexRoute
+  '/settings/': typeof AppSettingsIndexRoute
   '/spools/': typeof AppSpoolsIndexRoute
   '/tools/': typeof AppToolsIndexRoute
 }
@@ -319,7 +355,6 @@ export interface FileRoutesByTo {
   '/print': typeof AppPrintRoute
   '/printers': typeof AppPrintersRoute
   '/printing': typeof AppPrintingRoute
-  '/settings': typeof AppSettingsRoute
   '/whats-new': typeof AppWhatsNewRoute
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
@@ -334,6 +369,10 @@ export interface FileRoutesByTo {
   '/plate/$id': typeof AppPlateIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
   '/s/$ref': typeof AppSRefRoute
+  '/settings/$section': typeof AppSettingsSectionRoute
+  '/settings/activity': typeof AppSettingsActivityRoute
+  '/settings/notifications': typeof AppSettingsNotificationsRoute
+  '/settings/whats-new': typeof AppSettingsWhatsNewRoute
   '/spools/$ref': typeof AppSpoolsRefRoute
   '/tools/$id': typeof AppToolsIdRoute
   '/tools/manage': typeof AppToolsManageRoute
@@ -345,6 +384,7 @@ export interface FileRoutesByTo {
   '/library': typeof AppLibraryIndexRoute
   '/plate': typeof AppPlateIndexRoute
   '/prints': typeof AppPrintsIndexRoute
+  '/settings': typeof AppSettingsIndexRoute
   '/spools': typeof AppSpoolsIndexRoute
   '/tools': typeof AppToolsIndexRoute
 }
@@ -364,7 +404,7 @@ export interface FileRoutesById {
   '/_app/print': typeof AppPrintRoute
   '/_app/printers': typeof AppPrintersRoute
   '/_app/printing': typeof AppPrintingRoute
-  '/_app/settings': typeof AppSettingsRoute
+  '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/whats-new': typeof AppWhatsNewRoute
   '/api/$': typeof ApiSplatRoute
   '/api/chat': typeof ApiChatRoute
@@ -379,6 +419,10 @@ export interface FileRoutesById {
   '/_app/plate/$id': typeof AppPlateIdRoute
   '/_app/prints/$job': typeof AppPrintsJobRoute
   '/_app/s/$ref': typeof AppSRefRoute
+  '/_app/settings/$section': typeof AppSettingsSectionRoute
+  '/_app/settings/activity': typeof AppSettingsActivityRoute
+  '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
+  '/_app/settings/whats-new': typeof AppSettingsWhatsNewRoute
   '/_app/spools/$ref': typeof AppSpoolsRefRoute
   '/_app/tools/$id': typeof AppToolsIdRoute
   '/_app/tools/manage': typeof AppToolsManageRoute
@@ -390,6 +434,7 @@ export interface FileRoutesById {
   '/_app/library/': typeof AppLibraryIndexRoute
   '/_app/plate/': typeof AppPlateIndexRoute
   '/_app/prints/': typeof AppPrintsIndexRoute
+  '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/spools/': typeof AppSpoolsIndexRoute
   '/_app/tools/': typeof AppToolsIndexRoute
 }
@@ -424,6 +469,10 @@ export interface FileRouteTypes {
     | '/plate/$id'
     | '/prints/$job'
     | '/s/$ref'
+    | '/settings/$section'
+    | '/settings/activity'
+    | '/settings/notifications'
+    | '/settings/whats-new'
     | '/spools/$ref'
     | '/tools/$id'
     | '/tools/manage'
@@ -435,6 +484,7 @@ export interface FileRouteTypes {
     | '/library/'
     | '/plate/'
     | '/prints/'
+    | '/settings/'
     | '/spools/'
     | '/tools/'
   fileRoutesByTo: FileRoutesByTo
@@ -452,7 +502,6 @@ export interface FileRouteTypes {
     | '/print'
     | '/printers'
     | '/printing'
-    | '/settings'
     | '/whats-new'
     | '/api/$'
     | '/api/chat'
@@ -467,6 +516,10 @@ export interface FileRouteTypes {
     | '/plate/$id'
     | '/prints/$job'
     | '/s/$ref'
+    | '/settings/$section'
+    | '/settings/activity'
+    | '/settings/notifications'
+    | '/settings/whats-new'
     | '/spools/$ref'
     | '/tools/$id'
     | '/tools/manage'
@@ -478,6 +531,7 @@ export interface FileRouteTypes {
     | '/library'
     | '/plate'
     | '/prints'
+    | '/settings'
     | '/spools'
     | '/tools'
   id:
@@ -511,6 +565,10 @@ export interface FileRouteTypes {
     | '/_app/plate/$id'
     | '/_app/prints/$job'
     | '/_app/s/$ref'
+    | '/_app/settings/$section'
+    | '/_app/settings/activity'
+    | '/_app/settings/notifications'
+    | '/_app/settings/whats-new'
     | '/_app/spools/$ref'
     | '/_app/tools/$id'
     | '/_app/tools/manage'
@@ -522,6 +580,7 @@ export interface FileRouteTypes {
     | '/_app/library/'
     | '/_app/plate/'
     | '/_app/prints/'
+    | '/_app/settings/'
     | '/_app/spools/'
     | '/_app/tools/'
   fileRoutesById: FileRoutesById
@@ -774,6 +833,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSRefRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings/': {
+      id: '/_app/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/$section': {
+      id: '/_app/settings/$section'
+      path: '/$section'
+      fullPath: '/settings/$section'
+      preLoaderRoute: typeof AppSettingsSectionRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/activity': {
+      id: '/_app/settings/activity'
+      path: '/activity'
+      fullPath: '/settings/activity'
+      preLoaderRoute: typeof AppSettingsActivityRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/notifications': {
+      id: '/_app/settings/notifications'
+      path: '/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof AppSettingsNotificationsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/whats-new': {
+      id: '/_app/settings/whats-new'
+      path: '/whats-new'
+      fullPath: '/settings/whats-new'
+      preLoaderRoute: typeof AppSettingsWhatsNewRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/spools/': {
       id: '/_app/spools/'
       path: '/spools'
@@ -847,6 +941,26 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppSettingsRouteChildren {
+  AppSettingsSectionRoute: typeof AppSettingsSectionRoute
+  AppSettingsActivityRoute: typeof AppSettingsActivityRoute
+  AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
+  AppSettingsWhatsNewRoute: typeof AppSettingsWhatsNewRoute
+  AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+}
+
+const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsSectionRoute: AppSettingsSectionRoute,
+  AppSettingsActivityRoute: AppSettingsActivityRoute,
+  AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
+  AppSettingsWhatsNewRoute: AppSettingsWhatsNewRoute,
+  AppSettingsIndexRoute: AppSettingsIndexRoute,
+}
+
+const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
+  AppSettingsRouteChildren,
+)
+
 interface AppRouteChildren {
   AppAddRoute: typeof AppAddRoute
   AppFindRoute: typeof AppFindRoute
@@ -855,7 +969,7 @@ interface AppRouteChildren {
   AppPrintRoute: typeof AppPrintRoute
   AppPrintersRoute: typeof AppPrintersRoute
   AppPrintingRoute: typeof AppPrintingRoute
-  AppSettingsRoute: typeof AppSettingsRoute
+  AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppWhatsNewRoute: typeof AppWhatsNewRoute
   AppIndexRoute: typeof AppIndexRoute
   AppChatChatIdRoute: typeof AppChatChatIdRoute
@@ -881,7 +995,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPrintRoute: AppPrintRoute,
   AppPrintersRoute: AppPrintersRoute,
   AppPrintingRoute: AppPrintingRoute,
-  AppSettingsRoute: AppSettingsRoute,
+  AppSettingsRoute: AppSettingsRouteWithChildren,
   AppWhatsNewRoute: AppWhatsNewRoute,
   AppIndexRoute: AppIndexRoute,
   AppChatChatIdRoute: AppChatChatIdRoute,

@@ -89,7 +89,7 @@ export async function notify({ request }: { request: Request }) {
     return Response.json({ ok: true });
   }
   const it = mine(d.endpoint);
-  const went = it ? await push(it, message(it, { title: "Notifications work", body: "This is what they look like.", path: "/notifications" }, "test")) : "gone";
+  const went = it ? await push(it, message(it, { title: "Notifications work", body: "This is what they look like.", path: "/settings/notifications" }, "test")) : "gone";
   if (went === "gone") drop(db, d.endpoint);
   return went === "sent" ? Response.json({ ok: true })
     : Response.json({ error: went === "gone" ? "This device no longer takes them. Turn them off and on again." : went === "later" ? "Couldn't reach the notification service. Try again in a minute." : "The notification service refused it. The app's log says why." }, { status: 400 });
@@ -118,9 +118,9 @@ function words(n: Notice, home: string): Words {
     case "dried": return { title: "Drying has ended", body: of, path: "/printers" };
     case "ready": return n.chat ? { title: n.failed ? "Claude couldn't finish" : "Claude has answered", body: "Open the chat to see it.", path: `/chat/${encodeURIComponent(n.chat)}` } : { title: "Ready to print", body: n.title, path: job ?? "/prints" };
     case "yes": return n.job ? { title: "A print waits for your yes", body: it, path: job ?? "/" } : { title: n.paid ? "A paid step waits for your yes" : "A question waits for you", body: "Open the app to answer.", path: "/" };
-    case "signin": return { title: "New sign-in to your account", body: `${n.title}. If this wasn't you, sign it out in Settings and change your password.`, path: "/settings" };
-    case "backup": return { title: "The backup failed", body: "Settings says why.", path: "/settings" };
-    case "update": return { title: "An update is ready", body: "Install it in Settings.", path: "/settings" };
+    case "signin": return { title: "New sign-in to your account", body: `${n.title}. If this wasn't you, sign it out in Settings and change your password.`, path: "/settings/devices" };
+    case "backup": return { title: "The backup failed", body: "Settings says why.", path: "/settings/system" };
+    case "update": return { title: "An update is ready", body: "Install it in Settings.", path: "/settings/system" };
   }
 }
 

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { NotificationsPage } from "../../features/settings/Notifications";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/_app/notifications")({ component: NotificationsPage });
+/** Where this page was before. Notifications that were already sent still lead here. */
+export const Route = createFileRoute("/_app/notifications")({ beforeLoad: () => { throw redirect({ to: "/settings/notifications", replace: true }); } });
