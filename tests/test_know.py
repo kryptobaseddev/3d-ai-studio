@@ -161,3 +161,10 @@ def test_a_print_is_made_even_when_no_advice_can_be_given(monkeypatch, tmp_path)
         raise OSError("rules.json is gone")
     monkeypatch.setattr(know, "advise", broken)
     assert know.tune({"material": "PLA", "process": {}}, str(tmp_path / "x.stl"), "H3C", "everyday", None, None) is None
+
+
+@needs_rust
+def test_searching_gives_the_same_in_rust_and_python():
+    for q in ("does PETG stick to PLA", "overhang angle support 45 degrees", "arachne 50 degrees wall", "", "the", "zzzqq", "ASA outdoors sun", "Clearance for a hinge?", "boolean union fails coplanar", "é 0.2 mm"):
+        for k in (1, 4, 30):
+            assert kb.search(q, k) == kb.search.python(q, k), q
