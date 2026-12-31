@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Updates, What's new. How to add to it: docs/UPDATES.md.
 
+## 2026-12-31 04:10 Stops when asked
+- Fixed: **Stopping and restarting.** Now and then Bambuly took half a minute to stop for an update or a restored backup, and was then cut off. It stops within seconds.
+
 ## 2026-12-31 00:10 A website
 - New: **A website.** It shows what Bambuly can do, how to install it, and what is new: https://kryptobaseddev.github.io/bambuly/
 

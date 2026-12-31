@@ -292,6 +292,7 @@ class Web:
     in here carry on. If it can't stay up, we give up, and whatever started us (Docker) starts everything afresh."""
 
     EVERY, MISSES, WAIT = 15, 4, 10        # a look every so many seconds, how many may fail in a row, and how long one may take
+    GRACE = 5                              # seconds it gets to stop
 
     def __init__(self, cmd: list[str], env: dict, health: str):
         self._cmd, self._env, self._health = cmd, env, health
@@ -307,7 +308,7 @@ class Web:
                 # it stops by itself when its input closes, so it can't outlive us and keep the port
                 self._run = run = subprocess.Popen(self._cmd, env=self._env, stdin=subprocess.PIPE)
             threading.Thread(target=self._watch, args=(run,), daemon=True).start()
-            code = run.wait()
+            code = self._ended(run)
             if self._closed.is_set():
                 return 0
             falls = [t for t in falls if time.monotonic() - t < 120] + [time.monotonic()]
@@ -316,6 +317,17 @@ class Web:
             print(f"the web server stopped ({code}); starting it again", file=sys.stderr)
             if self._closed.wait(min(5, len(falls) - 1)):
                 return 0
+
+    def _ended(self, run: subprocess.Popen) -> int:
+        """Wait until it ends. Never in one endless wait: a stop signal may reach another thread, and Python only acts on it when this one wakes up."""
+        done, left = threading.Event(), self.GRACE
+        threading.Thread(target=lambda: (run.wait(), done.set()), daemon=True).start()
+        while not done.wait(1):
+            if self._closed.is_set():
+                left -= 1
+                if left <= 0:
+                    run.kill()                     # it keeps nothing, and Docker would kill all of us
+        return run.returncode
 
     _answered = False
 
