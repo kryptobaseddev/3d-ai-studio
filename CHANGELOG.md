@@ -10,6 +10,14 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - New: The chat and other agents know all of this too, and tell you when a spool in storage suits better than the one that is loaded.
 - Better: **Strong** prints use 6 walls with a lighter inside. By the slicer's estimate that is quicker and uses less filament.
 
+## 2026-12-31 07:32 Filament keeps track of itself
+- New: **Edit any spool.** Every spool has an Edit button, in a printer or in storage. Adding details to an unnamed spool in a printer puts it on your list.
+- New: **Stock.** Identical spools stand together with a count: in a printer, opened and unopened. Plus and minus change how many unopened ones you have.
+- New: **Swaps are followed.** When a spool comes out, Bambuly keeps how much is left and asks where it went. When one goes in, it works out which it is if only one fits, and you can correct it.
+- New: **No print is forgotten.** Filament used from a slot without a named spool comes off as soon as you name it. This includes the last week's prints.
+- New: **Common storage places** to pick with one tap, and an exact spot if you want one.
+- New: Each spool shows its history. A spool added by mistake can be deleted.
+
 ## 2026-12-31 07:20 Settings in sections
 - Better: **Settings.** No more long list. It has sections: Account, Notifications, Devices, AI and tools, Connections, People, System and Help. On a phone you see them all at once, and switch between them with tabs at the top. On a computer they stand beside what you have open.
 - Better: **Notifications.** Everything about them is in one place: what you want to hear about, your quiet hours, and what was sent in the last 30 days.

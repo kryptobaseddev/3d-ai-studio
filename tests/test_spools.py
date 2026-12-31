@@ -143,19 +143,146 @@ def test_bad_details_are_refused(bad):
     assert store.overview()["spools"] == []
 
 
-def test_swap_is_noticed_and_never_charged_to_the_old_spool():
-    store.add({"material": "PETG", "color": "#FFFFFF"})
-    store.add({"material": "PETG", "color": "#000080"})
-    r = store.sync("H3C", h3c({0: tray(0, "PETG", "FFFFFFFF")}))
-    assert r["which_spool_is_in"] == ["Slot 1"]
-    assert store.overview()["printers"][0]["slots"][0]["maybe"] == [1, 2]       # nearest color first
-    assert "warning" not in store.place(1, "H3C", "Slot 1")
-    assert store.sync("H3C", h3c({0: tray(0, "PETG", "FFFFFFFF")}))["which_spool_is_in"] == []
-    assert store.sync("H3C", h3c({0: tray(0, "PETG", "000080FF")}))["which_spool_is_in"] == ["Slot 1"]
-    r = store.use_slots("H3C", "j", [{"slot": "32:0", "grams": 5}])
-    assert r == {"counted": [], "no_spool_known": [{"slot": "32:0", "grams": 5.0}]}
-    store.sync("H3C", h3c({}))
-    assert store.get(1)["in_printer"] is None
+def slot_of(i=0):
+    return store.overview()["printers"][0]["slots"][i]
+
+
+def see(*filled):
+    """The H3C with these colors of PETG in its first slots; None is an empty one."""
+    return store.sync("H3C", h3c({i: tray(i, "PETG", c) for i, c in enumerate(filled) if c}))["which_spool_is_in"]
+
+
+WHITE, NAVY = "FFFFFFFF", "000080FF"
+
+
+def petg(color="#FFFFFF", **k):
+    return store.add({"material": "PETG", "brand": "SUNLU", "color": color, **k})["added"]
+
+
+def test_a_swap_is_followed_without_asking():
+    petg(left_g=600), petg("#000080", location="Shelf")
+    assert see(WHITE) == [] and (slot_of()["spool"], slot_of()["guess"]) == (1, True)
+    track.expect("H3C", "case", [{"slot": "32:0", "grams": 250}])
+    run("RUNNING", "case", 50), run("FINISH", "case", 100)
+    assert see(None) == []                                                      # White comes out with what the print left
+    s = store.get(1)
+    assert (s["left_g"], s["in_printer"], s["sealed"]) == (350, None, False) and s["out_at"]
+    assert (s["history"][0]["kind"], s["history"][0]["grams"], s["history"][0]["note"]) == ("taken out", 350, "H3C, Slot 1")
+    assert see(NAVY) == [] and slot_of()["spool"] == 2 and not store.get(2)["sealed"]
+    assert see(None) == [] and see(WHITE) == [] and slot_of()["spool"] == 1     # and back
+    assert store.get(1)["left_g"] == 350 and store.get(1)["out_at"] is None and store.get(2)["location"] == "Shelf"
+
+
+def test_a_unit_missing_from_the_report_is_not_empty():
+    petg(), see(WHITE)
+    store.sync("H3C", {"vir_slot": [tray(254, "PLA", "FFFFFFFF")]})             # the printer is starting up
+    assert see(WHITE) == [] and [e["kind"] for e in store.get(1)["history"]] == ["placed", "added"]
+
+
+def test_two_that_could_be_it_are_asked_about():
+    petg(left_g=600), petg(left_g=300)
+    assert see(WHITE) == ["Slot 1"] and slot_of()["spool"] is None and slot_of()["maybe"] == [1, 2]
+    store.place(2, "H3C", "Slot 1")
+    assert slot_of()["spool"] == 2 and not slot_of()["guess"]
+    assert see(NAVY) == ["Slot 1"] and slot_of()["spool"] is None               # nothing on the list is navy
+    assert see(WHITE) == ["Slot 1"] and slot_of()["maybe"] == [2, 1]            # either could be in now; the last one first
+
+
+def test_the_same_spool_stays_when_its_slot_is_set_more_exactly():
+    petg()
+    see(WHITE), store.place(1, "H3C", "Slot 1")
+    assert see("F5F5F5FF") == [] and slot_of()["spool"] == 1 and store.get(1)["history"][0]["kind"] == "placed"
+
+
+def test_an_empty_one_that_was_replaced_is_not_taken_for_the_new_one():
+    petg(left_g=40), petg()
+    see(WHITE)
+    assert slot_of()["spool"] == 1                                              # the opened one before the unopened one
+    see(None)
+    assert see(WHITE) == ["Slot 1"] and slot_of()["maybe"] == [1, 2]
+    store.archive(1)
+    assert see(WHITE) == [] and slot_of()["spool"] == 2
+
+
+def test_a_wrong_guess_is_put_right_with_what_it_printed():
+    petg(), petg("#FFFFFF", name="Other", brand="ELEGOO", left_g=500)
+    store.archive(2), see(WHITE), store.archive(2, False)
+    assert slot_of()["guess"]
+    store.use_slots("H3C", "j", [{"slot": "32:0", "grams": 30}])
+    store.place(2, "H3C", "Slot 1")
+    a, b = store.get(1), store.get(2)
+    assert (a["left_g"], a["sealed"], b["left_g"]) == (1000, True, 470)
+    assert [e["kind"] for e in a["history"]] == ["added"]
+
+
+def test_a_print_from_a_slot_without_a_name_comes_off_once_it_has_one():
+    see(WHITE)
+    track.expect("H3C", "pen case", [{"slot": "32:0", "grams": 67}])
+    run("RUNNING", "pen case", 50), run("FINISH", "pen case", 100)
+    assert slot_of()["owed"][0]["grams"] == 67 and slot_of()["owed"][0]["title"] == "pen case"
+    s = store.adopt("H3C", "32:0", {"brand": "SUNLU"})
+    assert s["left_g"] == 933 and slot_of()["owed"] == []
+    # the amount somebody reads off the spool now already has that print in it
+    store.take_out(s["id"]), store.use_slots("H3C", "k", [{"slot": "32:0", "grams": 20}])
+    assert store.adopt("H3C", "32:0", {"left_g": 800})["left_g"] == 800
+
+
+def test_a_print_whose_spool_left_without_a_name_is_asked_about():
+    see(WHITE), store.use_slots("H3C", "a", [{"slot": "32:0", "grams": 9}]), store.use_slots("H3C", "b", [{"slot": "32:0", "grams": 5}])
+    see(None), petg()
+    a, b = store.overview()["unclaimed"]
+    assert (a["grams"], a["label"], a["material"], a["maybe"]) == (9, "Slot 1", "PETG", [1])
+    api.run("claim", {"owed": a["id"], "spool": 1}), api.run("claim", {"owed": b["id"]})
+    assert store.get(1)["left_g"] == 991 and store.overview()["unclaimed"] == []
+    with pytest.raises(ValueError, match="already"):
+        store.claim(a["id"], 1)
+
+
+def test_a_swap_in_the_middle_of_a_print_is_shared_out():
+    petg(left_g=100), petg(name="B", left_g=900)
+    see(WHITE), store.place(1, "H3C", "Slot 1")
+    track.expect("H3C", "big", [{"slot": "32:0", "grams": 200}])
+    run("RUNNING", "big", 40)
+    see(None), see(WHITE), store.place(2, "H3C", "Slot 1")
+    run("FINISH", "big", 100)
+    assert (store.get(1)["left_g"], store.get(2)["left_g"]) == (20, 780)
+
+
+def test_what_a_person_takes_out_is_not_put_back_by_the_app():
+    petg(), see(WHITE)
+    store.take_out(1, "Shelf")
+    assert see(WHITE) == ["Slot 1"] and store.get(1)["location"] == "Shelf" and store.get(1)["out_at"] is None
+    see(None)
+    assert see(WHITE) == [] and slot_of()["spool"] == 1
+
+
+def test_stock_counts_each_filament_and_state():
+    petg(count=5, location="Closet"), petg("#000080")
+    see(WHITE)
+    a, b = store.overview()["stock"]
+    assert (a["in_printer"], a["open"], a["sealed"], a["left_g"], len(a["spools"])) == (1, 0, 4, 5000, 5) and b["sealed"] == 1
+    store.weigh(3, left_g=400)
+    assert store.count(1, 6)["sealed"][:3] == [2, 4, 5]
+    a = store.overview()["stock"][0]
+    assert (a["in_printer"], a["open"], a["sealed"]) == (1, 1, 6) and store.get(a["spools"][-1])["location"] == "Closet"
+    assert store.count(1, 1, "Garage")["sealed"] == [2] and store.get(2)["location"] == "Garage" and store.get(3)["location"] == "Closet"
+    for bad in (-1, 201, "x"):
+        with pytest.raises(ValueError):
+            store.count(1, bad)
+
+
+def test_changing_one_or_all_identical_spools():
+    petg(count=3)
+    store.update(2, {"left_g": 640, "location": "Shelf", "spot": "top row"})
+    s = store.get(2)
+    assert (s["left_g"], s["sealed"], s["location"], s["spot"]) == (640, False, "Shelf", "top row")
+    store.update(1, {"name": "Snow", "color": "#FEFEFE", "net_g": 750, "location": "Drawer", "all": True})
+    assert [(store.get(i)["name"], store.get(i)["left_g"], store.get(i)["location"]) for i in (1, 2, 3)] == [("Snow", 750, "Drawer"), ("Snow", 640, "Shelf"), ("Snow", 750, None)]
+    assert store.update(2, {"location": "Drawer"})["spot"] is None
+    store.remove(3)
+    assert len(store.overview()["spools"]) == 2
+    with pytest.raises(ValueError, match="no spool 3"):
+        store.get(3)
 
 
 def test_wrong_material_warns_and_tagged_slots_cannot_be_overruled():
@@ -240,6 +367,7 @@ def test_our_own_print_is_counted_once_when_it_ends():
     assert store.get(s)["left_g"] == 1000
     run("FINISH", pct=100), run("FINISH", pct=100)
     assert store.get(s)["left_g"] == 960 and track.questions() == []
+    assert (store.get(s)["history"][0]["kind"], store.get(s)["history"][0]["note"]) == ("used", "hook")
 
 
 def test_a_stopped_print_counts_only_what_was_printed():

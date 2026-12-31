@@ -69,9 +69,11 @@ def _t_done(call: Call, job: str | None = None, file: str | None = None, run: st
 
 FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spools}, start=track.watch, tools=[
     Tool("spools_list", "The person's filament: every spool, grams left, where it is, and what is in each printer slot. need_g finds "
-         "spools with enough for a print. refresh asks the printers first. A slot with `spool: null` holds a spool nobody has "
-         "named; ask which one it is (`maybe` lists likely ones), never guess. `questions` are finished prints whose use nobody has "
-         "counted: ask the person, then spools_answer.", _t_list,
+         "spools with enough for a print. refresh asks the printers first. `stock` counts each filament: in_printer, open and sealed (unopened) spools, and grams. The app "
+         "follows swaps by itself: `guess` true means it worked out which spool is in, so confirm with spools_place when it matters. A slot with "
+         "`spool: null` holds a spool nobody has named; ask which one it is (`maybe` lists likely ones), never guess. `owed` are grams that come off "
+         "once it has a name, `unclaimed` prints whose spool had already left (spools_claim), and `out_at` a spool that just came out, so ask where it is kept. "
+         "`questions` are finished prints whose use nobody has counted: ask the person, then spools_answer.", _t_list,
          {"material": text(), "need_g": number(), "refresh": yes(), "archived": yes("the finished ones instead")}, kind="read"),
     Tool("filament_advice", know.ADVICE, lambda call, **d: know.filament_advice(**d),
          {"use": one_of(know.USES), "mix": know.MIX, "printer": text("a saved printer's name, to know what is loaded in it"),
@@ -84,7 +86,7 @@ FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spool
          "leaves its spools without a place, so only when they ask. Put a spool in one with spools_save `location`.",
          lambda call, name=None, new=None: api.run("place-names", {"name": name, "new": new}), {"name": text(), "new": text()}, needs="prints"),
     Tool("spools_get", "One spool with its history.", lambda call, spool: api.run("get", {"spool": spool}), {"spool": SPOOL}, ("spool",), "read"),
-    Tool("spools_save", "Add spools (no `spool`) or change one. `count` adds several identical ones. To add the spool already sitting in "
+    Tool("spools_save", "Add spools (no `spool`) or change one. all: true changes every identical spool too, except its amount, place and notes. `count` adds several identical ones. To add the spool already sitting in "
          "a slot, pass printer and slot; material and color come from the printer. Leave brand out if unknown. With brand, line and name as "
          "filament_catalog gives them, or a code from the box, the rest is filled in; an unknown code is remembered for this filament.", _t_save,
          {"spool": {**SPOOL, "description": "to change an existing one"}, "material": text(), "color": text("#RRGGBB"),
@@ -94,7 +96,7 @@ FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spool
           "code": text("barcode or product number on the box"),
           "label": {"type": "object", "description": "printing advice on the box, which beats the catalog: {nozzle: [{speed: [50, 100] mm/s or null, "
                     "c: [230, 240]}], bed_c: [60, 70], dry: {temp_c, hours}}. Leave out what it does not say."}, "net_g": number("filament on a full spool, default 1000"),
-          "left_g": number("filament left when adding"), "empty_g": number("weight of the bare spool"), "location": text(),
+          "left_g": number("filament left when adding"), "empty_g": number("weight of the bare spool"), "location": text(), "spot": text("exact spot in that place, only if they want one"), "all": yes(),
           "notes": text(), "count": whole(), "printer": text(), "slot": text("as spools_list names it, like 0:1")}, needs="prints"),
     Tool("spools_place", "Record which spool is in a printer slot, or that it was taken out (no slot). A note only: it changes nothing "
          "on the printer. Pass on any `warning`.", _t_place,
@@ -112,6 +114,10 @@ FEATURE = Feature("spools", {"* /api/spools": _spools, "* /api/spools/*": _spool
     Tool("spools_answer", "Answer one of the `questions` from spools_list with the grams the person says each spool used. Without grams it is skipped.",
          lambda call, **d: api.run("print-used", d),
          {"print": whole(), "grams": {"type": "object", "additionalProperties": number(), "description": '{"spool number": grams}'}}, ("print",), needs="prints"),
+    Tool("spools_count", "How many unopened spools there are of the same filament as `spool`. The app adds or takes away spools to match, so \"I have five more\" is one call. "
+         "location moves all the unopened ones there.", lambda call, **d: api.run("count", d), {"spool": SPOOL, "sealed": whole("unopened ones there are now, in all"), "location": text()}, ("spool",), needs="prints"),
+    Tool("spools_claim", "Which spool a print in `unclaimed` used, as the person says. Without spool it is forgotten.", lambda call, **d: api.run("claim", d),
+         {"owed": whole("its id"), "spool": SPOOL}, ("owed",), needs="prints"),
     Tool("spools_tag", "What to write on an NFC sticker for a spool, so a phone opens its page.", lambda call, spool: api.run("tag", {"spool": spool}),
          {"spool": SPOOL}, ("spool",), "read"),
 ])

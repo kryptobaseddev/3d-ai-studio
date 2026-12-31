@@ -169,6 +169,19 @@ tickets with their approval (`tickets.rs`) are there too; `easy/printer.py` call
 - "Save a report" on the Printers screen gives a real report with everything personal left out (`report.rs`). Text from a field we don't know
   is left out too, so add a new field's name there only when it can't tell who or where someone is.
 
+### Filament follows itself
+
+`spools/store.py` and its twin `rust/spools/src/store.rs`. A person should only have to say what the printer can't.
+
+- **Coming out and going in:** `sync` compares each report with the last one. A spool that left keeps its grams, its place and the slot it was in (`out_of`), and
+  gets `out_at`, so the screen can ask where it went. What went in is worked out by `recognize`: the one that was last in this slot, or the only filament on the list
+  with that material and nearly that color, opened ones first. More than one answer: ask. Such a spool is a `guess` until a person says yes. When it was
+  another one, `was_wrong` moves what was printed since. After a person takes a spool out by hand, nothing is worked out until the slot has been empty.
+- **Prints before a slot had a name:** the grams wait in `owed` and come off once it has one (`settle`), unless the amount left was set after that print. If the
+  spool left first, they are `unclaimed`. A spool swapped halfway pays its part (`part`, `prints.charged`).
+- **Stock:** spools with the same brand, type, material and color name are one filament (`kin`). `opened` empty means unopened. `overview` gives `stock`.
+- An older version can still use the file: new columns only on `spools` and `prints`, which are always written by column name.
+
 ## The Rust part
 
 `harness/native` is an optional Rust package for the slow number work. `bin/build-native` builds it for this computer; the Docker
