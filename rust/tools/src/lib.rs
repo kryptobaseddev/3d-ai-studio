@@ -6,6 +6,7 @@ mod cases;
 mod change;
 pub mod files;
 mod fixings;
+pub mod forms;
 mod home;
 mod inside;
 mod kit;

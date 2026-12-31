@@ -198,6 +198,8 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tools::answer_ids, m)?)?;
     m.add_function(wrap_pyfunction!(tools::answer, m)?)?;
     m.add_function(wrap_pyfunction!(tools::tool, m)?)?;
+    m.add_function(wrap_pyfunction!(tools::read_params, m)?)?;
+    m.add_function(wrap_pyfunction!(tools::read_item, m)?)?;
     m.add_function(wrap_pyfunction!(tools::look_onto, m)?)?;
     m.add_function(wrap_pyfunction!(files::lay_out, m)?)?;
     m.add_function(wrap_pyfunction!(files::design_files, m)?)?;

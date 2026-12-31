@@ -37,6 +37,25 @@ pub fn answer_ids() -> Vec<&'static str> {
     tools::answers()
 }
 
+/// What was filled in, checked: every setting in `params` with its value. `name` is what the design is called.
+#[pyfunction]
+pub fn read_params(name: &str, params: &str, given: &str) -> PyResult<String> {
+    let bad = |e: serde_json::Error| PyValueError::new_err(e.to_string());
+    let params: Vec<_> = serde_json::from_str(params).map_err(bad)?;
+    let given = serde_json::from_str(given).map_err(bad)?;
+    let read = tools::forms::read_all(name, &params, &given).map_err(PyValueError::new_err)?;
+    Ok(serde_json::Value::from(read).to_string())
+}
+
+/// One of the things to put on a model, checked.
+#[pyfunction]
+pub fn read_item(item: &str, name: &str) -> PyResult<String> {
+    let item = serde_json::from_str(item).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    tools::forms::item(&item, name)
+        .map(|v| v.to_string())
+        .map_err(PyValueError::new_err)
+}
+
 /// What such a tool says, as JSON, and its picture as a JPEG file when it makes one.
 #[pyfunction]
 pub fn answer<'py>(py: Python<'py>, id: &str, given: &str) -> PyResult<(String, Option<Bound<'py, PyBytes>>)> {
