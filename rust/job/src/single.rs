@@ -56,7 +56,6 @@ pub fn pose(s: &Solid) -> String {
 }
 
 /// Fins a person placed: pairs of points on the underside, in mm, with the part as it lies on the plate.
-/// Fins a person placed: pairs of points on the underside, in mm, with the part as it lies on the plate.
 pub fn lines_of(given: &Value) -> Res<Vec<Line>> {
     let Some(all) = given.as_array().filter(|a| a.len() <= MOST_OWN) else {
         return no(format!("place up to {MOST_OWN} fins"));
