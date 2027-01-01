@@ -34,7 +34,11 @@ impl Val {
             Val::Num(x) => {
                 let digits = (5 - x.abs().log10().floor() as i32).clamp(0, 12) as usize;
                 let s = format!("{x:.digits$}");
-                if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').into() } else { s }
+                if s.contains('.') {
+                    s.trim_end_matches('0').trim_end_matches('.').into()
+                } else {
+                    s
+                }
             }
         }
     }
@@ -48,7 +52,9 @@ enum Tok {
     Sign(&'static str),
 }
 
-const SIGNS: [&str; 14] = ["<=", ">=", "==", "!=", "+", "-", "*", "/", "%", "<", ">", "(", ")", ","];
+const SIGNS: [&str; 14] = [
+    "<=", ">=", "==", "!=", "+", "-", "*", "/", "%", "<", ">", "(", ")", ",",
+];
 
 fn cut_up(s: &str) -> R<Vec<Tok>> {
     let (c, mut i, mut out) = (s.chars().collect::<Vec<_>>(), 0, vec![]);
@@ -61,7 +67,9 @@ fn cut_up(s: &str) -> R<Vec<Tok>> {
                 i += 1;
             }
             let t: String = c[start..i].iter().collect();
-            out.push(Tok::Num(t.parse().map_err(|_| format!("{t:?} is not a number"))?));
+            out.push(Tok::Num(
+                t.parse().map_err(|_| format!("{t:?} is not a number"))?,
+            ));
         } else if c[i].is_ascii_alphabetic() || c[i] == '_' {
             while i < c.len() && (c[i].is_ascii_alphanumeric() || c[i] == '_') {
                 i += 1;
@@ -79,7 +87,10 @@ fn cut_up(s: &str) -> R<Vec<Tok>> {
             i += 1;
         } else {
             let rest: String = c[i..(i + 2).min(c.len())].iter().collect();
-            let sign = SIGNS.iter().find(|x| rest.starts_with(**x)).ok_or(format!("a template can't use this in a sum: {s:?}"))?;
+            let sign = SIGNS
+                .iter()
+                .find(|x| rest.starts_with(**x))
+                .ok_or(format!("a template can't use this in a sum: {s:?}"))?;
             out.push(Tok::Sign(sign));
             i += sign.len();
         }
@@ -100,20 +111,32 @@ pub fn work_out(text: &str, names: &Names) -> R<Val> {
     if text.len() > 200 {
         return Err("a sum in this template is too long".into());
     }
-    let mut r = Reader { toks: cut_up(text)?, at: 0, depth: 0, names, live: true };
+    let mut r = Reader {
+        toks: cut_up(text)?,
+        at: 0,
+        depth: 0,
+        names,
+        live: true,
+    };
     let v = r.choice()?;
     if r.at < r.toks.len() {
-        return Err(format!("this template has a sum that makes no sense: {text:?}"));
+        return Err(format!(
+            "this template has a sum that makes no sense: {text:?}"
+        ));
     }
     match v {
-        Val::Num(x) if !x.is_finite() => Err(format!("these settings break a sum in this template: {text:?}")),
+        Val::Num(x) if !x.is_finite() => Err(format!(
+            "these settings break a sum in this template: {text:?}"
+        )),
         v => Ok(v),
     }
 }
 
 impl Reader<'_> {
     fn sign(&mut self, any: &[&'static str]) -> Option<&'static str> {
-        let Some(Tok::Sign(s)) = self.toks.get(self.at) else { return None };
+        let Some(Tok::Sign(s)) = self.toks.get(self.at) else {
+            return None;
+        };
         let s = any.contains(s).then_some(*s)?;
         self.at += 1;
         Some(s)
@@ -124,7 +147,9 @@ impl Reader<'_> {
         yes
     }
     fn need(&mut self, s: &'static str) -> R<()> {
-        self.sign(&[s]).map(|_| ()).ok_or(format!("a sum is missing {s:?}"))
+        self.sign(&[s])
+            .map(|_| ())
+            .ok_or(format!("a sum is missing {s:?}"))
     }
     /// a if test else b. The test comes second, so the first side is passed over once to find it.
     fn choice(&mut self) -> R<Val> {
@@ -190,11 +215,17 @@ impl Reader<'_> {
         Ok(v)
     }
     fn not(&mut self) -> R<Val> {
-        if self.word("not") { Ok(Val::Bool(!self.not()?.yes())) } else { self.compare() }
+        if self.word("not") {
+            Ok(Val::Bool(!self.not()?.yes()))
+        } else {
+            self.compare()
+        }
     }
     fn compare(&mut self) -> R<Val> {
         let a = self.add()?;
-        let Some(s) = self.sign(&["<=", ">=", "==", "!=", "<", ">"]) else { return Ok(a) };
+        let Some(s) = self.sign(&["<=", ">=", "==", "!=", "<", ">"]) else {
+            return Ok(a);
+        };
         let b = self.add()?;
         if !self.live {
             return Ok(Val::Bool(false));
@@ -214,7 +245,11 @@ impl Reader<'_> {
         }))
     }
     fn two(&self, a: Val, b: Val, f: impl Fn(f64, f64) -> f64) -> R<Val> {
-        if self.live { Ok(Val::Num(f(a.num()?, b.num()?))) } else { Ok(Val::Num(0.0)) }
+        if self.live {
+            Ok(Val::Num(f(a.num()?, b.num()?)))
+        } else {
+            Ok(Val::Num(0.0))
+        }
     }
     fn add(&mut self) -> R<Val> {
         let mut a = self.times()?;
@@ -251,7 +286,11 @@ impl Reader<'_> {
         }
     }
     fn one(&mut self) -> R<Val> {
-        let t = self.toks.get(self.at).cloned().ok_or("a sum stops too early")?;
+        let t = self
+            .toks
+            .get(self.at)
+            .cloned()
+            .ok_or("a sum stops too early")?;
         self.at += 1;
         match t {
             Tok::Num(x) => Ok(Val::Num(x)),
@@ -267,10 +306,16 @@ impl Reader<'_> {
                     a.push(self.choice()?);
                 }
                 self.need(")")?;
-                if self.live { call(&w, &a) } else { Ok(Val::Num(0.0)) }
+                if self.live {
+                    call(&w, &a)
+                } else {
+                    Ok(Val::Num(0.0))
+                }
             }
             Tok::Word(w) if w == "True" || w == "False" => Ok(Val::Bool(w == "True")),
-            Tok::Word(w) => self.names.get(&w).cloned().ok_or(format!("this template uses {w:?}, which is not one of its settings")),
+            Tok::Word(w) => self.names.get(&w).cloned().ok_or(format!(
+                "this template uses {w:?}, which is not one of its settings"
+            )),
             Tok::Sign(s) => Err(format!("a sum has {s:?} where a number should be")),
         }
     }
@@ -297,9 +342,16 @@ fn call(name: &str, args: &[Val]) -> R<Val> {
 pub fn fill_in(text: &str, names: &Names) -> R<String> {
     let (mut out, mut rest) = (String::new(), text);
     while let Some((before, after)) = rest.split_once('{') {
-        let (name, tail) = after.split_once('}').ok_or("a { has no } in this template")?;
+        let (name, tail) = after
+            .split_once('}')
+            .ok_or("a { has no } in this template")?;
         out += before;
-        out += &names.get(name).ok_or(format!("this template uses {name:?}, which is not one of its settings"))?.show();
+        out += &names
+            .get(name)
+            .ok_or(format!(
+                "this template uses {name:?}, which is not one of its settings"
+            ))?
+            .show();
         rest = tail;
     }
     Ok((out + rest).chars().take(300).collect())
@@ -316,13 +368,31 @@ mod tests {
         n.insert("closed".into(), Val::Bool(true));
         n.insert("leg".into(), Val::Text("round".into()));
         for (s, want) in [
-            ("a + 2 * 3", 13.0), ("-a % 4", 1.0), ("(a*3.4+1) if closed else (1/0)", 24.8), ("1 if leg=='square' else 2", 2.0),
-            ("min(200, max(40, a*5))", 40.0), ("round(2.5)", 2.0), ("sin(90)", 1.0), ("not closed or a > 6", 1.0), ("2 - -3 - 1", 4.0),
+            ("a + 2 * 3", 13.0),
+            ("-a % 4", 1.0),
+            ("(a*3.4+1) if closed else (1/0)", 24.8),
+            ("1 if leg=='square' else 2", 2.0),
+            ("min(200, max(40, a*5))", 40.0),
+            ("round(2.5)", 2.0),
+            ("sin(90)", 1.0),
+            ("not closed or a > 6", 1.0),
+            ("2 - -3 - 1", 4.0),
         ] {
             let got = work_out(s, &n).unwrap().num().unwrap();
             assert!((got - want).abs() < 1e-9, "{s}: {got}");
         }
-        for bad in ["__import__('os')", "a.b", "a**2", "open('x')", "1/0", "nope", "a if closed", "(1", "'x'+1", ""] {
+        for bad in [
+            "__import__('os')",
+            "a.b",
+            "a**2",
+            "open('x')",
+            "1/0",
+            "nope",
+            "a if closed",
+            "(1",
+            "'x'+1",
+            "",
+        ] {
             assert!(work_out(bad, &n).is_err(), "{bad} was allowed");
         }
         assert!(work_out(&"(".repeat(199), &n).is_err());

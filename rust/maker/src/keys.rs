@@ -65,7 +65,7 @@ pub fn status(ctx: &Ctx) -> Res {
         "claude": {"connected": get(ctx, "claude")?.is_some(), "needs": "a Claude API key from platform.claude.com (paid per use)"},
         "meshy": {"connected": get(ctx, "meshy")?.is_some(), "optional": true,
                   "needs": "a Meshy API key, which needs their Pro plan. Best for faces, animals and characters"},
-        "blender": {"connected": on && blender::command(ctx).is_some_and(|c| !c.is_empty()), "optional": true,
+        "blender": {"connected": on, "optional": true,
                     "needs": "the person's own Blender, open, and its switch on in Settings", "engine": engines::status(ctx),
                     "app": blender::app().is_some() || !blender::here()},
     }))

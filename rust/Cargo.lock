@@ -4058,6 +4058,7 @@ dependencies = [
  "tar",
  "ureq",
  "uuid",
+ "zip 9.10.1",
 ]
 
 [[package]]

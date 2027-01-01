@@ -17,6 +17,7 @@ studio3d-spools = { path = "../spools" }
 tar = { version = "0.4", default-features = false }
 ureq = { version = "3.6.1", default-features = false, features = ["rustls", "platform-verifier"] }
 uuid = { version = "1.18", features = ["v4"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [lints]
 workspace = true

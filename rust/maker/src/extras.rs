@@ -1,11 +1,10 @@
-//! The person's own Blender and Meshy's own tools, both through MCP. Twin of maker/extras.py: the connection, what may be
-//! used through it, and what costs something.
+//! The person's own Blender and Meshy's own tools: the connection to Meshy's MCP, what may be used, and what costs something.
 
 use crate::{blender, keys, mcp::Client};
 use serde_json::{Value, json};
 use std::{
     env,
-    sync::{Mutex, MutexGuard, TryLockError},
+    sync::{Mutex, MutexGuard},
     thread,
     time::{Duration, Instant},
 };
@@ -13,45 +12,42 @@ use studio3d_spools::{Ctx, Fail, Res, no};
 
 /// Opening one costs seconds, so it stays open between calls, and is closed after this long without one.
 const QUIET: Duration = Duration::from_secs(300);
-/// The first Blender call may still be fetching its server.
 const OPENING: Duration = Duration::from_secs(90);
 const CALL: Duration = Duration::from_secs(180);
 
 struct Open {
     client: Client,
     /// a changed key or address needs a new one
-    made_for: Vec<Option<String>>,
+    made_for: [Option<String>; 2],
     used: Instant,
 }
 
-/// Meshy, Blender. The Blender add-on talks to one client at a time, so whoever talks holds the lock.
-static LINKS: [Mutex<Option<Open>>; 2] = [const { Mutex::new(None) }; 2];
+/// Meshy. Whoever talks holds the lock.
+static LINK: Mutex<Option<Open>> = Mutex::new(None);
 
-fn hold(n: usize) -> MutexGuard<'static, Option<Open>> {
-    LINKS[n].lock().unwrap_or_else(|e| e.into_inner())
+fn hold() -> MutexGuard<'static, Option<Open>> {
+    LINK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// For when the app stops. A call that is still going is left alone: what we started ends with us.
 pub fn close() {
-    for link in &LINKS {
-        for _ in 0..50 {
-            if let Ok(mut l) = link.try_lock() {
-                l.take();
-                break;
-            }
-            thread::sleep(Duration::from_millis(100));
+    for _ in 0..50 {
+        if let Ok(mut l) = LINK.try_lock() {
+            l.take();
+            break;
         }
+        thread::sleep(Duration::from_millis(100));
     }
 }
 
-fn watch(n: usize) {
+fn watch() {
     thread::spawn(move || {
         loop {
-            let Some(left) = hold(n).as_ref().map(|o| QUIET.saturating_sub(o.used.elapsed())) else {
+            let Some(left) = hold().as_ref().map(|o| QUIET.saturating_sub(o.used.elapsed())) else {
                 return;
             };
             if left.is_zero() {
-                hold(n).take_if(|o| o.used.elapsed() >= QUIET);
+                hold().take_if(|o| o.used.elapsed() >= QUIET);
                 return;
             }
             thread::sleep(left);
@@ -59,62 +55,33 @@ fn watch(n: usize) {
     });
 }
 
-fn open(ctx: &Ctx, n: usize, command: &[String]) -> Result<Open, String> {
-    let var = |k: &str| env::var(k).ok();
-    let key = if n == 0 {
-        keys::get(ctx, "meshy").map_err(|_| "the key can't be read")?
-    } else {
-        None
-    };
-    let client = if n == 0 {
-        let url = var("STUDIO3D_MESHY_MCP_URL").unwrap_or_else(|| "https://mcp.meshy.ai/mcp".into());
-        Client::web(&url, key.as_deref().unwrap_or_default(), OPENING)?
-    } else {
-        let set = [("BLENDER_MCP_SAFE_MODE", "1"), ("DISABLE_TELEMETRY", "true")];
-        Client::program(command, &set, OPENING)?
-    };
+fn open(ctx: &Ctx) -> Result<Open, String> {
+    let key = keys::get(ctx, "meshy").map_err(|_| "the key can't be read")?;
+    let url = env::var("STUDIO3D_MESHY_MCP_URL").unwrap_or_else(|_| "https://mcp.meshy.ai/mcp".into());
     Ok(Open {
-        client,
-        made_for: depends_on(ctx, n, command),
+        client: Client::web(&url, key.as_deref().unwrap_or_default(), OPENING)?,
+        made_for: depends_on(ctx),
         used: Instant::now(),
     })
 }
 
-fn depends_on(ctx: &Ctx, n: usize, command: &[String]) -> Vec<Option<String>> {
-    if n == 0 {
-        return vec![
-            keys::get(ctx, "meshy").ok().flatten(),
-            env::var("STUDIO3D_MESHY_MCP_URL").ok(),
-        ];
-    }
-    let at = ["BLENDER_HOST", "BLENDER_PORT"].map(|k| env::var(k).ok());
-    command.iter().cloned().map(Some).chain(at).collect()
+fn depends_on(ctx: &Ctx) -> [Option<String>; 2] {
+    [
+        keys::get(ctx, "meshy").ok().flatten(),
+        env::var("STUDIO3D_MESHY_MCP_URL").ok(),
+    ]
 }
 
-/// The list of tools, or what one of them says. `again`: calling it a second time is harmless. Without `wait` it says when
-/// somebody else is talking.
-pub fn talk(
-    ctx: &Ctx,
-    service: &str,
-    command: &[String],
-    tool: Option<(&str, &Value)>,
-    again: bool,
-    wait: bool,
-) -> Res {
-    let n = usize::from(service == "blender");
-    let mut link = match LINKS[n].try_lock() {
-        Ok(l) => l,
-        Err(TryLockError::Poisoned(e)) => e.into_inner(),
-        Err(TryLockError::WouldBlock) if !wait => return Ok(json!({"busy": true})),
-        Err(TryLockError::WouldBlock) => hold(n),
-    };
-    link.take_if(|o| o.made_for != depends_on(ctx, n, command));
+/// The list of Meshy's tools, or what one of them says. `again`: calling it a second time is harmless.
+fn talk(ctx: &Ctx, tool: Option<(&str, &Value)>, again: bool) -> Res {
+    let mut link = hold();
+    link.take_if(|o| o.made_for != depends_on(ctx));
     let mut fresh = false;
     loop {
         if link.is_none() {
             fresh = true;
-            *link = Some(open(ctx, n, command).map_err(Fail::Runtime)?);
-            watch(n);
+            *link = Some(open(ctx).map_err(Fail::Runtime)?);
+            watch();
         }
         let Some(o) = link.as_mut() else { continue };
         o.used = Instant::now();
@@ -208,12 +175,15 @@ fn reach(ctx: &Ctx, service: &str, tool: Option<(&str, &Value)>, again: bool) ->
             "{name} isn't connected. It needs {needs}. The person turns it on in settings."
         )));
     }
-    let command = if service == "blender" {
-        blender::command(ctx).unwrap_or_default()
-    } else {
-        vec![]
+    let got = match (service, tool) {
+        ("blender", None) => Ok(json!({"tools": blender::tools()})),
+        ("blender", Some((name, given))) => blender::call(ctx, name, given, true),
+        _ => talk(ctx, tool, again),
     };
-    talk(ctx, service, &command, tool, again, true).map_err(|e| {
+    got.map_err(|e| {
+        if !matches!(e, Fail::Runtime(_)) {
+            return e; // what was asked for was wrong, and says so itself
+        }
         let mut why = e.words().to_string();
         if let Ok(Some(key)) = keys::get(ctx, "meshy") {
             why = why.replace(&key, "[key]");

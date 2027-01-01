@@ -5,15 +5,16 @@
 use crate::web;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha512};
+use sha2::{Digest, Sha256, Sha512};
 use std::{
     env, fs,
     io::{Read, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt},
+    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     path::{Component, Path, PathBuf},
     process::Command,
     sync::{Condvar, Mutex, MutexGuard, PoisonError},
     thread,
+    time::Duration,
 };
 use studio3d_ready::program::{self, tail};
 use studio3d_spools::{Ctx, Fail, Res, journal, no};
@@ -75,12 +76,15 @@ fn stop<T>(why: impl Into<String>) -> Res<T> {
     Err(Fail::Runtime(why.into()))
 }
 
-/// Which Blender this computer can have.
+/// Which Blender this computer can have: its name in blender.json, and its version.
 struct Kind {
+    computer: &'static str,
     version: &'static str,
-    python: &'static str,
-    wants: &'static str,
 }
+
+const NOW: &str = "5.3.1";
+/// the last line for Intel Macs and macOS 12 or older
+const OLD: &str = "4.5.18";
 
 fn kind() -> Option<Kind> {
     let arm = cfg!(target_arch = "aarch64");
@@ -91,19 +95,14 @@ fn kind() -> Option<Kind> {
             .unwrap_or_default();
         said.trim().split('.').next().and_then(|n| n.parse().ok()).unwrap_or(13) < 13
     };
-    if cfg!(target_os = "macos") && (!arm || old()) {
-        // the last line for Intel Macs and older macOS
-        return Some(Kind {
-            version: "4.5.18",
-            python: "3.11",
-            wants: "blender-4.5.txt",
-        });
-    }
-    (!(cfg!(target_os = "linux") && arm)).then_some(Kind {
-        version: "5.3.1",
-        python: "3.13",
-        wants: "blender-5.3.txt",
-    })
+    let (computer, version) = match (cfg!(target_os = "macos"), arm) {
+        (true, true) if old() => ("mac-old-arm", OLD),
+        (true, true) => ("mac", NOW),
+        (true, false) => ("mac-intel", OLD),
+        (false, true) => return None,
+        (false, false) => ("linux", NOW),
+    };
+    Some(Kind { computer, version })
 }
 
 fn home(ctx: &Ctx) -> PathBuf {
@@ -118,7 +117,7 @@ fn blender_dir(ctx: &Ctx) -> PathBuf {
 }
 
 fn python(ctx: &Ctx) -> PathBuf {
-    blender_dir(ctx).join("bin/python")
+    blender_dir(ctx).join("bin/python3")
 }
 
 fn sculta_dir(ctx: &Ctx) -> PathBuf {
@@ -126,7 +125,7 @@ fn sculta_dir(ctx: &Ctx) -> PathBuf {
 }
 
 /// Our own files that go with them.
-fn ours(ctx: &Ctx) -> PathBuf {
+pub(crate) fn ours(ctx: &Ctx) -> PathBuf {
     ctx.data.join("maker/engines")
 }
 
@@ -158,19 +157,6 @@ fn size(dir: &Path) -> f64 {
 }
 
 // ---- fetching them
-
-/// The installer, which comes with the app.
-pub(crate) fn uv(ctx: &Ctx) -> Option<PathBuf> {
-    let beside = ctx.python.as_ref().and_then(|p| Some(p.parent()?.join("uv")));
-    let own = env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/bin/uv"));
-    [ctx.data.join("../../.venv/bin/uv")]
-        .into_iter()
-        .chain(beside)
-        .chain(find("uv"))
-        .chain(own)
-        .chain([PathBuf::from("/opt/homebrew/bin/uv")])
-        .find(|p| p.is_file())
-}
 
 /// A program by its name, as a terminal would find it.
 pub fn find(name: &str) -> Option<PathBuf> {
@@ -220,9 +206,6 @@ fn fetch_blender(ctx: &Ctx) -> Res<&'static str> {
     let Some(kind) = kind() else {
         return stop("There is no Blender for this kind of computer. Sculta works here instead");
     };
-    let Some(tool) = uv(ctx) else {
-        return stop("The installer that comes with the app is missing. Update the app and try again");
-    };
     let (home, place) = (home(ctx), blender_dir(ctx));
     let new = home.join(".new");
     fs::create_dir_all(&home)?;
@@ -236,41 +219,27 @@ fn fetch_blender(ctx: &Ctx) -> Res<&'static str> {
     }
     fs::remove_dir_all(&place).ok();
     say("Downloading Blender", State::Working);
-    let list = ours(ctx).join(kind.wants);
-    let run = |set: &dyn Fn(&mut Command)| {
-        let mut c = clean(&tool);
-        // everything it fetches stays in one folder, and nothing of the person's own Python setup is read
-        c.env("UV_CACHE_DIR", new.join("cache"))
-            .env("UV_PYTHON_INSTALL_DIR", home.join("python"))
-            .envs([
-                ("UV_PYTHON_PREFERENCE", "only-managed"),
-                ("UV_NO_CONFIG", "1"),
-                ("UV_NO_PROGRESS", "1"),
-                ("UV_HTTP_TIMEOUT", "120"),
-            ]);
-        set(&mut c);
-        let Some(r) = program::ask(&mut c, None, 3600.0)? else {
-            return stop("The download took too long. Try again");
-        };
-        if r.code != 0 {
-            let said = String::from_utf8_lossy(&r.err);
-            eprintln!("{}", tail(&said, 3000));
-            let e = Fail::Runtime(why(&said));
-            journal::line(
-                "models.blender",
-                &serde_json::json!({"exit": r.code, "error": journal::kind(&e)}),
-            );
-            return Err(e);
-        }
-        Ok(())
-    };
-    run(&|c| {
-        c.args(["venv", "--python", kind.python]).arg(&place);
-    })?;
-    run(&|c| {
-        c.args(["pip", "install", "--python"]).arg(python(ctx));
-        c.args(["--require-hashes", "--only-binary", ":all:", "-r"]).arg(&list);
-    })?;
+    let list: Value = serde_json::from_slice(&fs::read(ours(ctx).join("blender.json"))?)
+        .map_err(|_| Fail::Runtime("A file of the app is damaged. Update the app and try again".into()))?;
+    let list = &list[kind.computer];
+    fs::create_dir_all(&new)?;
+    let word = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_string();
+    let got = new.join("download");
+    let (made, inside) = (new.join("python"), |v: &str| format!("lib/python{v}/site-packages"));
+    fetch(&word(&list["python"], "url"), &word(&list["python"], "sha256"), &got)?;
+    // holds one folder, `python`, which becomes Blender's folder
+    tar::Archive::new(flate2::read::GzDecoder::new(fs::File::open(&got)?)).unpack(&new)?;
+    let packages = ["3.13", "3.11"]
+        .iter()
+        .map(|v| made.join(inside(v)))
+        .find(|p| p.is_dir());
+    let packages = packages.ok_or_else(|| Fail::Runtime("Blender's download was incomplete. Try again".into()))?;
+    for wheel in list["wheels"].as_array().into_iter().flatten() {
+        fetch(&word(wheel, "url"), &word(wheel, "sha256"), &got)?;
+        put_in(&got, &packages)?;
+    }
+    fs::remove_file(&got).ok();
+    fs::rename(&made, &place)?;
     say("Trying it out", State::Working);
     let job = Job {
         script: "bpy.ops.mesh.primitive_cube_add(size=10)",
@@ -289,29 +258,78 @@ fn fetch_blender(ctx: &Ctx) -> Res<&'static str> {
     Ok(kind.version)
 }
 
-fn why(said: &str) -> String {
-    let low = said.to_lowercase();
-    if low.contains("no space") {
-        return "This computer ran out of space".into();
+/// One file, which must be exactly the one named in our list. A broken download starts again, twice.
+pub(crate) fn fetch(url: &str, sha: &str, to: &Path) -> Res<()> {
+    let once = || -> Result<String, Box<dyn std::error::Error>> {
+        let mut r = web::open(url).map_err(|_| "no connection")?;
+        if !r.status().is_success() {
+            return Err(r.status().to_string().into());
+        }
+        let (mut from, mut file, mut sum) = (r.body_mut().as_reader(), fs::File::create(to)?, Sha256::new());
+        let mut some = vec![0; 1 << 16];
+        loop {
+            let n = from.read(&mut some)?;
+            if n == 0 {
+                break;
+            }
+            sum.update(&some[..n]);
+            file.write_all(&some[..n])?;
+        }
+        Ok(sum.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    };
+    let mut last = String::new();
+    for wait in [0, 2, 8] {
+        thread::sleep(Duration::from_secs(wait));
+        match once() {
+            Ok(got) if got == sha => return Ok(()),
+            Ok(_) => return stop("The download was not the file it should be, so it was thrown away"),
+            Err(e) => {
+                last = e.to_string();
+                if e.downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() == std::io::ErrorKind::StorageFull)
+                {
+                    return stop("This computer ran out of space");
+                }
+            }
+        }
     }
-    if low.contains("hash") && low.contains("mismatch") {
-        return "The download was not the file it should be, so it was thrown away".into();
+    let name = url.rsplit('/').next().unwrap_or_default();
+    eprintln!("{name}: {last}");
+    let e = Fail::Runtime("Couldn't download Blender. Check the internet connection and try again".into());
+    journal::line("models.blender", &json!({"error": journal::kind(&e)}));
+    Err(e)
+}
+
+/// Unpacks a Python package the way its format says: everything beside the others, except what belongs to other places.
+fn put_in(wheel: &Path, packages: &Path) -> Res<()> {
+    let broken = |_| Fail::Runtime("Blender's download can't be unpacked".into());
+    let mut all = zip::ZipArchive::new(fs::File::open(wheel)?).map_err(broken)?;
+    for i in 0..all.len() {
+        let mut part = all.by_index(i).map_err(broken)?;
+        let Some(name) = part.enclosed_name() else { continue };
+        let mut steps = name.components();
+        let first = steps.next().map(|c| c.as_os_str().to_string_lossy().into_owned());
+        let name = if first.is_some_and(|f| f.ends_with(".data")) {
+            let kind = steps.next().map(|c| c.as_os_str().to_owned());
+            if !kind.is_some_and(|k| k == "purelib" || k == "platlib") {
+                continue; // programs and headers, which nothing here uses
+            }
+            steps.as_path().to_path_buf()
+        } else {
+            name
+        };
+        let to = packages.join(name);
+        if part.is_dir() {
+            fs::create_dir_all(to)?;
+            continue;
+        }
+        fs::create_dir_all(to.parent().unwrap_or(packages))?;
+        std::io::copy(&mut part, &mut fs::File::create(&to)?)?;
+        if let Some(mode) = part.unix_mode().filter(|m| m & 0o111 != 0) {
+            fs::set_permissions(&to, fs::Permissions::from_mode(mode & 0o777))?;
+        }
     }
-    if ["dns", "connect", "timed out", "network", "failed to fetch"]
-        .iter()
-        .any(|w| low.contains(w))
-    {
-        return "Couldn't download Blender. Check the internet connection and try again".into();
-    }
-    let last: String = said
-        .trim()
-        .lines()
-        .last()
-        .unwrap_or("no reason given")
-        .chars()
-        .take(200)
-        .collect();
-    format!("Blender couldn't be set up: {last}")
+    Ok(())
 }
 
 pub fn remove(ctx: &Ctx) -> Res {
@@ -382,7 +400,7 @@ impl Folder {
         Self::within(&env::temp_dir())
     }
 
-    fn within(dir: &Path) -> Res<Self> {
+    pub(crate) fn within(dir: &Path) -> Res<Self> {
         let d = dir.join(format!("studio3d_{}", uuid::Uuid::new_v4().simple()));
         fs::DirBuilder::new().mode(0o700).create(&d)?;
         Ok(Self(d))
@@ -541,5 +559,75 @@ mod tests {
         let e = unpack(&d.0, &d.0.join("sculta"), b"not it").unwrap_err();
         assert!(e.words().contains("not the file"));
         assert_eq!(fs::read_dir(&d.0).unwrap().count(), 0);
+    }
+
+    /// With the real Blender, where STUDIO3D_ENGINES says it is.
+    fn real() -> Option<Ctx> {
+        env::var_os("STUDIO3D_ENGINES")?;
+        let ctx = Ctx {
+            data: PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/studio3d")),
+            config: env::temp_dir(),
+            db: PathBuf::new(),
+            bambu: None,
+            python: None,
+        };
+        ready(&ctx, "blender").then_some(ctx)
+    }
+
+    #[test]
+    fn blender_builds_and_says_what_went_wrong() {
+        let Some(ctx) = real() else { return };
+        let try_it = |script: &str, seconds| {
+            let d = Folder::new().unwrap();
+            let params = json!({"size": 2, "on": true});
+            run(&ctx, "blender", Job::new(script, &params, None, seconds), &d.0)
+        };
+        let made = try_it(
+            "print('é', P['size'], P['on'])\nbpy.ops.mesh.primitive_cube_add(size=P['size'])",
+            60.0,
+        )
+        .unwrap();
+        assert_eq!(
+            (made["files"][0].as_str(), made["said"].as_str()),
+            (Some("part0.stl"), Some("é 2 True\n"))
+        );
+        for (script, says) in [
+            ("x = nothing(1)", "nothing"),
+            ("import os", "os isn't available"),
+            ("a = (", "line 1"),
+        ] {
+            let e = try_it(script, 60.0).unwrap_err();
+            assert!(e.words().contains(says), "{}", e.words());
+        }
+        let e = try_it("while True: pass", 4.0).unwrap_err();
+        assert!(e.words().contains("still going after 4 seconds"), "{}", e.words());
+    }
+
+    #[test]
+    fn a_running_script_still_cannot_touch_files() {
+        let Some(mut ctx) = real() else { return };
+        // as if a script had slipped past the first check
+        let d = Folder::new().unwrap();
+        let (from, to) = (ours(&ctx), d.0.join("maker/engines"));
+        fs::create_dir_all(&to).unwrap();
+        fs::copy(from.join("blender_job.py"), to.join("blender_job.py")).unwrap();
+        let rules = fs::read_to_string(from.join("allowed.py")).unwrap() + "\n\ndef refuse(script):\n    pass\n";
+        fs::write(to.join("allowed.py"), rules).unwrap();
+        ctx.data.clone_from(&d.0);
+        for script in [
+            "np.save('x', np.zeros(3))",
+            "np.fromfile('/etc/hostname')",
+            "import subprocess\nsubprocess.run(['true'])",
+            "import os\nos.remove('job.json')",
+            "import socket\nsocket.create_connection(('127.0.0.1', 1))",
+        ] {
+            let d = Folder::new().unwrap();
+            let e = run(&ctx, "blender", Job::new(script, &json!({}), None, 60.0), &d.0).unwrap_err();
+            assert!(
+                e.words().contains("aren't available") || e.words().contains("SystemError"),
+                "{}",
+                e.words()
+            );
+        }
     }
 }
