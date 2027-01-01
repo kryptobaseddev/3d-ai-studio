@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { api, call } from "../../lib/api";
+import { plain } from "../../lib/checks";
 import { useAction, useMay } from "../../lib/hooks";
 import { useSeen } from "../../lib/notify";
 import { home, jobs, type Job, type Saved, type Slot } from "../../lib/schemas";
@@ -57,7 +58,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
     before.current = j.waiting?.ticket;
   }, [j.waiting?.ticket]);
   const changed = j.changes ? count(j.changes) : 0;
-  const look = [...new Set([...j.issues, ...j.warnings])];
+  const look = plain([...j.issues, ...j.warnings]);
   const chosen: [string, ReactNode][] = [
     ["Kind", <Kind adjustable={j.adjustable} />], ["Printer", j.printer], ...(j.colors ? [["Colors", <span className="hues">{j.colors.map((c) => <span key={c.filament} className="with-swatch"><i className="swatch" style={{ background: c.color }} />{c.grams != null ? `${c.grams < 1 ? c.grams.toFixed(1) : Math.round(c.grams)} g` : ""}</span>)}</span>] as [string, ReactNode]] : []),
     ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal],

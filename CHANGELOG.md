@@ -2,6 +2,10 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-01 16:40 Clearer words before you print
+- Better: What the check finds on a model, like thin walls or loose pieces, is said in plain words on the print's page.
+- Fixed: Bambuly could take half a minute to stop, which held up an update.
+
 ## 2026-12-31 23:55 The whole app server runs in Rust
 - Better: **Bambuly's own server runs in Rust now**, with everything your agents use. It works the same as before.
 - Better: Models the chat shapes itself come out sooner, and when one fails, Claude sees which line went wrong and can fix it.
