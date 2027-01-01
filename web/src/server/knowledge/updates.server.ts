@@ -82,7 +82,7 @@ export async function updates({ request }: { request: Request }): Promise<Respon
   if (!who.may.includes("admin")) return refusal("admin");
   if (request.method !== "GET") {
     if (request.headers.get("x-app") !== "1") return Response.json({ error: "not allowed" }, { status: 403 });
-    const d = (await request.json()) as { auto?: unknown; check?: unknown };
+    const d = (await request.json().catch(() => ({}))) as { auto?: unknown; check?: unknown };
     if (typeof d.auto === "boolean") set({ auto: d.auto });
     if (d.check === true) await check();
   }

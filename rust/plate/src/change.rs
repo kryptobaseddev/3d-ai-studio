@@ -1,22 +1,22 @@
 //! What a person or an agent changes on a plate. All of the changes happen, or none.
 
 use crate::{
-    add::{add, arrange, color, hex, loaded},
+    add::{add, arrange, color, for_one, hex, loaded},
     files::{self, tidy_name},
     place::{self, V},
     shape::{self, Cut, New},
-    store::{Color, Desk, GAP, MOST, MOST_COLORS, Object, Part, Plate, hold, new_id},
+    store::{Color, Desk, GAP, MARKS, MOST, MOST_COLORS, Object, Part, Plate, hold, new_id},
 };
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use studio3d_spools::{
     Fail, Res, no,
     py::{Obj, or_text, repr, text, truthy},
 };
 
-const ALL: [&str; 17] = [
+const ALL: [&str; 20] = [
     "add", "move", "turn", "lay", "size", "mirror", "copy", "fill", "remove", "rename", "arrange", "color", "paint",
-    "cut", "split", "join", "swap",
+    "supports", "seam", "settings", "cut", "split", "join", "swap",
 ];
 const SIDES: [(&str, V); 6] = [
     ("top", [0.0, 0.0, 1.0]),
@@ -248,7 +248,32 @@ fn run(desk: &Desk, p: &mut Plate, what: &str, op: &mut Op, have: &[Value]) -> R
                 (q.color, q.paint) = (number, None);
             }
         }
-        "paint" => brush(desk, p, i, op, have)?,
+        "paint" => {
+            let number = match op.need("color")? {
+                Value::Null => 0,
+                c if c == "none" => 0,
+                c => color(p, &c, have, false)?,
+            } as u8;
+            brush(desk, p, i, op, None, number)?;
+        }
+        "supports" | "seam" => {
+            let here = op.need("mark")?;
+            let Some(n) = ["none", "here", "avoid"].iter().position(|m| here == *m) else {
+                return no("mark is here, avoid or none");
+            };
+            brush(desk, p, i, op, MARKS.iter().position(|m| *m == what), n as u8)?;
+        }
+        "settings" => {
+            let Value::Object(new) = op.need("process")? else {
+                return wrong_form();
+            };
+            let o = &p.objects[i];
+            let (off, new): (Vec<_>, Vec<_>) = new.into_iter().partition(|(_, v)| v.is_null());
+            let new = for_one(desk, p, o.parts.first().map_or(1, |q| q.color), &new.into_iter().collect())?;
+            let own = &mut p.objects[i].settings;
+            own.retain(|k, _| !off.iter().any(|(o, _)| o == k));
+            own.extend(new);
+        }
         "cut" => cut(desk, p, i, op)?,
         "split" => {
             let new = shape::split(desk, &p.objects[i])?;
@@ -317,16 +342,12 @@ fn size(desk: &Desk, o: &mut Object, op: &mut Op) -> Res<()> {
     Ok(())
 }
 
-fn brush(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op, have: &[Value]) -> Res<()> {
+/// Paints colors, or with `mark` where supports or the seam go.
+fn brush(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op, mark: Option<usize>, number: u8) -> Res<()> {
     let parts = op.parts(&p.objects[i])?;
     let Value::Object(w) = op.need("where")? else {
         return wrong_form();
     };
-    let number = match op.need("color")? {
-        Value::Null => 0,
-        c if c == "none" => 0,
-        c => color(p, &c, have, false)?,
-    } as u8;
     let o = &p.objects[i];
     let (back, up) = (place::back(&o.turned()), desk.matrix(o)?[2][3]);
     let small = |v: V| v.map(|x| x as f32);
@@ -367,14 +388,19 @@ fn brush(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op, have: &[Value]) -> R
     };
     for k in parts {
         let q = &p.objects[i].parts[k];
-        let mut b = desk.mesh(q)?.painter(p.objects[i].size, &desk.paint(q)?)?;
+        let was = mark.map_or(&q.paint, |k| q.marks()[k]);
+        let mut b = desk.mesh(q)?.painter(p.objects[i].size, &desk.paint_in(was)?)?;
         match step {
             Step::All => b.all(number),
             Step::Facing(way, degrees) => b.facing(way, degrees, number),
             Step::Band(way, from, to) => b.band(way, from, to, number),
             Step::Dab(at, r) => b.dab(0, at, r, number, true),
         }
-        p.objects[i].parts[k].paint = desk.keep_paint(&b.save())?;
+        let (new, q) = (desk.keep_paint(&b.save())?, &mut p.objects[i].parts[k]);
+        match mark {
+            Some(m) => *q.mark(m) = new,
+            None => q.paint = new,
+        }
     }
     Ok(())
 }
@@ -421,7 +447,9 @@ fn join(desk: &Desk, p: &mut Plate, op: &mut Op) -> Res<()> {
         }
     }
     let first = chosen[0];
+    let own = p.objects[first].settings.clone();
     p.objects[first] = shape::object(desk, &p.objects[first].name.clone(), &parts)?;
+    p.objects[first].settings = own;
     let mut at = 0;
     p.objects.retain(|_| {
         at += 1;
@@ -455,6 +483,7 @@ fn swap(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op, have: &[Value]) -> Re
             f: q.f,
             color: number,
             paint: String::new(),
+            marks: Default::default(),
         });
     }
     let mut o = shape::swap(desk, &p.objects[i], new)?;
@@ -526,7 +555,10 @@ pub fn put(desk: &Desk, id: &str, rev: &Value, new: &Value) -> Res<Plate> {
         let mut parts = vec![];
         for x in given {
             let there = |k: &str, end: &str| Ok::<_, Fail>(desk.file_of(&or_text(&x[k]), end)?.is_file());
-            if !there("shape", "mesh")? || truthy(&x["paint"]) && !there("paint", "paint")? {
+            let paints = ["paint", MARKS[0], MARKS[1]];
+            let lost = |k: &&str| Ok::<_, Fail>(truthy(&x[*k]) && !there(k, "paint")?);
+            let lost = paints.iter().map(lost).collect::<Res<Vec<_>>>()?;
+            if !there("shape", "mesh")? || lost.contains(&true) {
                 return no("unknown shape");
             }
             let number = x["color"].as_u64().unwrap_or(0) as usize;
@@ -538,6 +570,8 @@ pub fn put(desk: &Desk, id: &str, rev: &Value, new: &Value) -> Res<Plate> {
                 shape: or_text(&x["shape"]),
                 color: number,
                 paint: some(&x["paint"]),
+                supports: some(&x["supports"]),
+                seam: some(&x["seam"]),
             });
         }
         let called = cut(or_text(&o["name"]), 60);
@@ -550,9 +584,17 @@ pub fn put(desk: &Desk, id: &str, rev: &Value, new: &Value) -> Res<Plate> {
             parts,
             upload: some(&o["upload"]).map(|u| u.rsplit('/').next().unwrap_or_default().into()),
             locked: truthy(&o["locked"]),
+            settings: o["settings"].as_object().cloned().unwrap_or_default(),
         });
     }
-    (p.colors, p.objects) = (colors, objects);
+    let was: HashMap<String, Obj> = p.objects.drain(..).map(|o| (o.id, o.settings)).collect();
+    p.colors = colors;
+    for o in &mut objects {
+        if was.get(&o.id) != Some(&o.settings) {
+            o.settings = for_one(desk, &p, o.parts.first().map_or(1, |q| q.color), &o.settings)?;
+        }
+    }
+    p.objects = objects;
     let name = tidy_name(&or_text(&new["name"]));
     if !name.is_empty() {
         p.name = name;

@@ -245,6 +245,30 @@ fn objects(desk: &Desk, source: &str) -> Res<(Vec<files::Thing>, String)> {
     Ok((got, name))
 }
 
+/// The settings of its own a model came with, without the ones that don't fit this printer or are not known here.
+fn known(desk: &Desk, p: &Plate, color: usize, own: &Obj) -> Obj {
+    let fits = |(k, v): (&String, &Value)| {
+        let one = Obj::from_iter([(k.clone(), v.clone())]);
+        for_one(desk, p, color, &one).ok()
+    };
+    own.iter().filter_map(fits).flatten().collect()
+}
+
+/// Settings for one model, checked for this plate's printer and the model's filament.
+pub fn for_one(desk: &Desk, p: &Plate, color: usize, own: &Obj) -> Res<Obj> {
+    if own.is_empty() {
+        return Ok(Obj::new());
+    }
+    let c = p.colors.get(color.saturating_sub(1));
+    let setup = json!({"printer": p.printer.model.to_lowercase(), "material": c.map_or("PLA", |c| &c.material), "goal": "everyday",
+                       "brand": c.and_then(|c| c.filament.as_ref())});
+    let ask = Obj::from_iter([("s".into(), setup), ("process".into(), own.clone().into())]);
+    match studio3d_settings::call(desk.ctx, "options.for_one", &ask)? {
+        Value::Object(o) => Ok(o),
+        _ => Err(broken("no settings")),
+    }
+}
+
 /// Puts a model on the plate. Returns nothing: the new objects are the last ones.
 pub fn add(desk: &Desk, p: &mut Plate, source: &str, have: &[Value]) -> Res<()> {
     let (got, name) = objects(desk, source)?;
@@ -299,6 +323,7 @@ pub fn add(desk: &Desk, p: &mut Plate, source: &str, have: &[Value]) -> Res<()> 
                 f: q.f,
                 color: number,
                 paint,
+                marks: q.marks,
             });
         }
         let mut n = [&g.name, &name]
@@ -311,7 +336,9 @@ pub fn add(desk: &Desk, p: &mut Plate, source: &str, have: &[Value]) -> Res<()> 
         } else {
             format!("{n} {}", i + 1)
         };
-        new.push(object(desk, &n, &parts)?);
+        let mut o = object(desk, &n, &parts)?;
+        o.settings = known(desk, p, o.parts.first().map_or(1, |q| q.color), &g.settings);
+        new.push(o);
     }
     let mut ends = place::ends([]);
     for o in &new {

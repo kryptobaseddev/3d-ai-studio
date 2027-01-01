@@ -20,6 +20,8 @@ export async function gate<R extends { response: Response }>(request: Request, n
   h.set("Referrer-Policy", "same-origin");
   if (!h.has("Cache-Control")) h.set("Cache-Control", "no-store");
   if (!h.get("content-type")?.startsWith("text/html")) return r;
+  // an address of the API asked in a way it doesn't know would get the app's page
+  if (new URL(request.url).pathname.match(/^\/api\/(?!auth\/)/)) return Response.json({ error: "this address doesn't take that kind of request" }, { status: 405, headers: { "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } });
   const html = await r.response.text();
   h.set("Content-Security-Policy", pageCsp(html));
   h.delete("content-length");

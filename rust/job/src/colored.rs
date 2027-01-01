@@ -106,6 +106,28 @@ fn notes_by_color(used: &[usize], presets: &[Obj]) -> Vec<String> {
     out
 }
 
+/// What goes to the slicer for each thing on the plate: its own settings, and supports where a person painted them.
+fn settings_of_each(ask: &Ask, own: &Value, count: usize, everywhere: bool, filament: &Value) -> Res<Vec<Obj>> {
+    let Some(own) = own.as_array().filter(|o| o.len() == count) else {
+        return Ok(vec![]); // it is another file now
+    };
+    let setup = json!({"printer": ask.get("printer"), "material": filament["material"], "goal": ask.get("goal"), "brand": filament["filament"]});
+    let one = |o: &Value| {
+        let mut all = Obj::new();
+        if truthy(&o["process"]) {
+            all = object(ask.settings("options.for_one", json!({"s": setup, "process": o["process"]}))?);
+        }
+        if truthy(&o["supports"]) && !all.contains_key("enable_support") {
+            all.insert("enable_support".into(), "1".into());
+            if !everywhere && !all.contains_key("support_type") {
+                all.insert("support_type".into(), "tree(manual)".into());
+            }
+        }
+        Ok(all)
+    };
+    own.iter().map(one).collect()
+}
+
 pub fn prepare(ask: &mut Ask) -> Res<Obj> {
     ask.designed_for();
     ready(ask)
@@ -114,7 +136,7 @@ pub fn prepare(ask: &mut Ask) -> Res<Obj> {
 /// The same, with the changes as they are.
 pub fn ready(ask: &mut Ask) -> Res<Obj> {
     let (tag, bed) = ask.printer()?;
-    let plate = Plate::read(&ask.path)?;
+    let mut plate = Plate::read(&ask.path)?;
     if plate.plates > 1 {
         return no("that file has more than one plate. Save the one you want on its own first");
     }
@@ -182,8 +204,32 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
         }
     }
     dir.start(&ask.path, &["print.gcode.3mf", "ticket.json", "fins.stl", "part.stl"])?;
-    plate.write(&dir.file("plate.3mf"), by, false)?;
+    let main = used[0] - 1;
+    // a letter standing on its tag hangs over nothing
     let mesh = moved(&together(&parts).points, &together(&parts).faces, by);
+    let need = fins::overhang(fins::joined(&mesh).as_ref().unwrap_or(&mesh));
+    let mut notes = vec![];
+    let everywhere = or_text(&presets[main]["process"]["enable_support"]) == "1";
+    if need > 20.0 && !bare && !ask.supports_chosen(&presets[main]) {
+        presets[main]["process"]["enable_support"] = "1".into();
+        notes.push("Some of it hangs in the air, so Bambu's own supports are on. Snap-off fins don't work with several colors yet.".to_string());
+    }
+    let own = match ask.get("objects") {
+        Value::Null => at(&dir.was, "asked")["objects"].clone(),
+        own => own.clone(),
+    };
+    plate.settings = settings_of_each(ask, &own, plate.groups.len(), everywhere, &kept[main])?;
+    if plate.settings.iter().any(|o| o.get("support_type").is_some_and(|t| t == "tree(manual)")) {
+        notes.push("Where you painted supports on a model, it gets them only there.".to_string());
+    }
+    if used.len() > 1 {
+        let height = |o: &Obj| o.get("layer_height").map(text);
+        let usual = presets[main]["layer_mm"].as_f64().map(studio3d_spools::py::short);
+        if plate.settings.iter().filter_map(height).any(|h| Some(h) != usual) {
+            return no("with several colors, every model needs the same layer height. Put it back to usual for each model");
+        }
+    }
+    plate.write(&dir.file("plate.3mf"), by, false)?;
     dir.stl("print.stl", &mesh)?;
     let split = by_color(&plate, [0.0; 3]);
     let hue = |n: usize| text(&kept[n - 1]["color"]);
@@ -195,16 +241,8 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     let mut made = object(
         json!({"model": "print.stl", "colored": "print.glb", "plate": "plate.3mf", "settings": "bambu-settings.zip"}),
     );
-    let mut notes = vec![];
     if !arrange {
-        notes.push("Kept the way you laid it out.".to_string());
-    }
-    let main = used[0] - 1;
-    // a letter standing on its tag hangs over nothing
-    let need = fins::overhang(fins::joined(&mesh).as_ref().unwrap_or(&mesh));
-    if need > 20.0 && !bare && !ask.supports_chosen(&presets[main]) {
-        presets[main]["process"]["enable_support"] = "1".into();
-        notes.push("Some of it hangs in the air, so Bambu's own supports are on. Snap-off fins don't work with several colors yet.".into());
+        notes.insert(0, "Kept the way you laid it out.".to_string());
     }
     let brand = &kept[main]["filament"];
     let advice = tune(
@@ -244,6 +282,7 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
                 hues: &hues,
                 boxes,
                 spot,
+                own: &plate.settings,
             },
         )
     })?;
@@ -256,6 +295,9 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     let mut wanted = object(
         json!({"brand": brand, "fins": false, "pull": null, "orient": false, "filaments": kept, "arrange": arrange}),
     );
+    if truthy(&own) {
+        wanted.insert("objects".into(), own);
+    }
     if bare {
         wanted.insert("no_supports".into(), true.into());
     }

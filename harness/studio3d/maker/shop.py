@@ -30,7 +30,7 @@ CHANGES = {"type": "object", "additionalProperties": False, "properties": {"proc
                           "Keys and ranges come from print_settings"}
 SETUP = {"printer": {"type": "string", "enum": sorted(settings.PRINTERS)}, "material": {"type": "string", "enum": sorted(settings.MATERIALS)},
          "goal": {"type": "string", "enum": list(settings.GOALS)}, "brand": STR}
-ACTIONS = ["status", "camera", "pause", "resume", "cancel", "speed", "light", "dry"]
+ACTIONS = ["status", "camera", "pause", "resume", "cancel", "skip", "speed", "light", "dry"]
 EVENTS = {"weighed": "weigh", "used": "use", "dried": "dried", "finished": "archive", "back": "restore",
           "placed": "place", "taken_out": "take-out"}
 
@@ -71,9 +71,9 @@ TOOLS = [
     _t("my_printers", "Every saved printer: what it is doing, problems, and the filament in each slot. "
        "If there are none, the person adds one on the Printers screen; they type its access code there, never here.", {}),
     _t("printer", "Look at or control one printer. camera shows you the print, to check on it or see what went wrong. Pause at "
-       "once if a print is clearly failing. The rest only when asked; resume, cancel and dry also wait for the person's yes.",
+       "once if a print is clearly failing. The rest only when asked; resume, cancel, skip and dry also wait for the person's yes.",
        {"name": STR, "action": {"type": "string", "enum": ACTIONS},
-        "value": {**STR, "description": "speed: silent, standard, sport, ludicrous. light: on, off. dry: PETG, stop"}},
+        "value": {**STR, "description": "speed: silent, standard, sport, ludicrous. light: on, off. dry: PETG, stop. skip: the numbers of the models in status to stop printing for good, such as 26,40"}},
        ["name", "action"]),
     _t("set_slot", "Tell a printer what filament is in a slot. Only when the person said what it is.",
        {"printer": STR, "unit": {"type": "integer"}, "slot": {"type": "integer"},

@@ -2,6 +2,14 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-01 17:10 More of Bambu Studio on the build plate
+- New: **Settings for one model.** Give one model on a plate its own walls, infill, supports and more, while the rest keep the usual ones.
+- New: **Paint supports and seams.** Show where supports should go, where they never should, and where the seam belongs.
+- New: **Leave one out.** When one model fails during a print, stop only that one and let the rest finish. Agents can do it too, and the chat asks you first.
+- New: Pick several models at once to move, copy, set or remove them. See inside a model, measure between two points, and paint through thin walls.
+- Better: Print settings are at hand when you get a plate ready.
+- Fixed: Programs that ask the app in a wrong way get a clear answer instead of a web page.
+
 ## 2026-12-31 23:55 The whole app server runs in Rust
 - Better: **Bambuly's own server runs in Rust now**, with everything your agents use. It works the same as before.
 - Better: Models the chat shapes itself come out sooner, and when one fails, Claude sees which line went wrong and can fix it.

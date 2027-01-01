@@ -33,6 +33,8 @@ pub struct Part {
     /// "#rrggbb", or nothing when the file doesn't say
     pub color: Option<String>,
     pub paint: String,
+    /// where supports and the seam go
+    pub marks: [String; 2],
     /// one color for each triangle, the way other programs write it
     pub shown: Arc<Vec<Option<String>>>,
 }
@@ -43,6 +45,8 @@ pub struct Thing {
     pub parts: Vec<Part>,
     /// the colors the numbers in paint stand for
     pub palette: Vec<String>,
+    /// print settings of its own, as the file has them
+    pub settings: Obj,
 }
 
 pub fn read(path: &Path) -> Res<Vec<Thing>> {
@@ -167,6 +171,7 @@ struct Shape {
     v: Vec<V>,
     f: Vec<[u32; 3]>,
     paint: String,
+    marks: [String; 2],
     shown: Arc<Vec<Option<String>>>,
 }
 
@@ -176,6 +181,7 @@ struct Reader<'a> {
     palette: Vec<String>,
     filament: HashMap<Key, usize>,
     called: HashMap<Key, String>,
+    settings: HashMap<String, Obj>,
     /// not printed themselves: they change how other parts print
     modifiers: HashSet<Key>,
     /// each shape is read once, however often it is used
@@ -202,6 +208,7 @@ impl Reader<'_> {
         }
         let own = ob.attribute("pid");
         let (mut f, mut codes, mut shown) = (vec![], vec![], vec![]);
+        let mut marks = [vec![], vec![]];
         for t in inside("triangles")?.children().filter(Node::is_element) {
             f.push([
                 number(&t, "v1")? as u32,
@@ -211,6 +218,9 @@ impl Reader<'_> {
             let paint = |a: &roxmltree::Attribute| matches!(a.name(), "paint_color" | "mmu_segmentation");
             let code = t.attributes().filter(paint).map(|a| a.value()).find(|c| !c.is_empty());
             codes.push(code.unwrap_or_default().to_uppercase());
+            for (m, name) in marks.iter_mut().zip(["paint_supports", "paint_seam"]) {
+                m.push(t.attribute(name).unwrap_or_default().to_uppercase());
+            }
             let group = t.attribute("pid").or(own).and_then(|g| self.groups.get(g));
             shown.push(match group.filter(|_| t.has_attribute("p1")) {
                 Some(g) => Some(g.get(number(&t, "p1")?).ok_or_else(bad)?.clone()),
@@ -228,6 +238,7 @@ impl Reader<'_> {
             v,
             f,
             paint: short(codes),
+            marks: marks.map(short),
             shown: Arc::new(shown),
         });
         self.shapes.insert(key, made.clone());
@@ -282,6 +293,12 @@ impl Reader<'_> {
                 return too_large();
             }
             let v: Vec<V> = s.v.iter().map(|p| crate::place::put(place, p)).collect();
+            let mut marks = s.marks.clone();
+            if det(place) < 0.0 {
+                for m in &mut marks {
+                    *m = turned_over(&v, &s.f, std::mem::take(m))?.1;
+                }
+            }
             let (f, paint) = if det(place) < 0.0 {
                 turned_over(&v, &s.f, s.paint.clone())?
             } else {
@@ -293,6 +310,7 @@ impl Reader<'_> {
                 f,
                 color,
                 paint,
+                marks,
                 shown: s.shown.clone(),
             });
             return Ok(());
@@ -384,6 +402,7 @@ pub fn read_3mf(path: &Path, palette: Option<Vec<String>>) -> Res<Vec<Thing>> {
         palette,
         filament: HashMap::new(),
         called: HashMap::new(),
+        settings: HashMap::new(),
         modifiers: HashSet::new(),
         shapes: HashMap::new(),
         uses: 0,
@@ -410,6 +429,10 @@ pub fn read_3mf(path: &Path, palette: Option<Vec<String>>) -> Res<Vec<Thing>> {
                         r.filament.insert(key.clone(), n);
                     }
                     Some("name") => drop(r.called.insert(key.clone(), value.into())),
+                    Some(k) if el == ob => {
+                        let own = r.settings.entry(id.clone()).or_default();
+                        own.insert(k.into(), value.into());
+                    }
                     _ => {}
                 }
             }
@@ -449,6 +472,7 @@ pub fn read_3mf(path: &Path, palette: Option<Vec<String>>) -> Res<Vec<Thing>> {
             name: called.unwrap_or_else(|| own().unwrap_or_default().into()),
             parts,
             palette: r.palette.clone(),
+            settings: r.settings.get(id).cloned().unwrap_or_default(),
         });
     }
     if out.is_empty() {

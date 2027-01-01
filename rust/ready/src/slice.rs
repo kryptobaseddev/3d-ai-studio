@@ -9,10 +9,11 @@ use regex::Regex;
 use serde_json::{Value, json};
 use std::{
     cell::Cell,
+    collections::HashMap,
     env,
     f64::consts::PI,
     fs::{self, File},
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf, absolute},
     process::Command,
     sync::LazyLock,
@@ -165,6 +166,85 @@ pub fn usage(path: &Path, plate: i64) -> Res<Vec<Value>> {
     no(format!("that file has no sliced plate {plate}"))
 }
 
+fn inside(path: &Path, name: &str) -> Option<String> {
+    let mut z = ZipArchive::new(File::open(path).ok()?).ok()?;
+    let f = z.by_name(name).ok().filter(|f| f.size() <= MOST_INFO)?;
+    let mut out = String::new();
+    f.take(MOST_INFO).read_to_string(&mut out).ok()?;
+    Some(out)
+}
+
+/// What stands on the plate of a sliced file, by the numbers the printer knows each model by, so one can be left out while it
+/// prints: `[{id, name, box}]`. Nothing when the print has one model, or too many for the printer to tell apart.
+/// The printer goes by the labels in the G-code. The box list beside it has the names but numbers of its own, so the two are
+/// matched by where each model is printed.
+pub fn objects(path: &Path) -> Vec<Value> {
+    labels(path).unwrap_or_default()
+}
+
+fn labels(path: &Path) -> Option<Vec<Value>> {
+    let flat: Value = serde_json::from_str(&inside(path, "Metadata/plate_1.json")?).ok()?;
+    let mut z = ZipArchive::new(File::open(path).ok()?).ok()?;
+    let mut lines = BufReader::new(z.by_name("Metadata/plate_1.gcode").ok()?).lines().map_while(Result::ok);
+    let ids: Vec<i64> = lines
+        .by_ref()
+        .take(200)
+        .find_map(|l| l.strip_prefix("; model label id:").map(str::to_string))?
+        .split(',')
+        .filter_map(|x| x.trim().parse().ok())
+        .collect();
+    if ids.len() < 2 {
+        return None;
+    }
+    // where each one is first laid down: [left, front, right, back]
+    let mut at: HashMap<i64, [f64; 4]> = HashMap::new();
+    let (mut now, mut x, mut y, mut layers) = (None, 0.0, 0.0, 0);
+    for l in lines {
+        if let Some(id) = l.strip_prefix("; start printing object, unique label id:") {
+            now = id.trim().parse::<i64>().ok();
+        } else if l.starts_with("; stop printing object") {
+            now = None;
+        } else if l.starts_with("; CHANGE_LAYER") {
+            layers += 1;
+            if layers > 1 && at.len() == ids.len() {
+                break;
+            }
+        } else if ["G0 ", "G1 ", "G2 ", "G3 "].iter().any(|g| l.starts_with(g)) {
+            let mut lays = false;
+            for w in l.split(';').next().unwrap_or_default().split_whitespace().skip(1) {
+                let n = w.get(1..).and_then(|n| n.parse::<f64>().ok());
+                match (w.as_bytes()[0], n) {
+                    (b'X', Some(n)) => x = n,
+                    (b'Y', Some(n)) => y = n,
+                    (b'E', Some(n)) => lays = n > 0.0,
+                    _ => {}
+                }
+            }
+            if let (Some(id), true) = (now, lays) {
+                let b = at.entry(id).or_insert([x, y, x, y]);
+                *b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+            }
+        }
+    }
+    let boxes = flat["bbox_objects"].as_array()?;
+    let middle = |b: &[f64]| ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+    let mut out = vec![];
+    for id in ids {
+        let Some(b) = at.get(&id) else { continue };
+        let (mx, my) = middle(b);
+        let near = boxes
+            .iter()
+            .filter_map(|o| {
+                let v: Vec<f64> = o["bbox"].as_array()?.iter().filter_map(Value::as_f64).collect();
+                let (ox, oy) = (v.len() == 4).then(|| middle(&v))?;
+                Some(((ox - mx).hypot(oy - my), o))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))?;
+        out.push(json!({"id": id, "name": near.1["name"], "box": near.1["bbox"]}));
+    }
+    Some(out)
+}
+
 /// Bambu Studio's command line leaves the printer model blank in the file; its window fills it in. So do we.
 pub fn name_printer(path: &Path, code: &str) -> Res<()> {
     let blank = r#"key="printer_model_id" value=""#;
@@ -307,6 +387,8 @@ pub struct Colored<'a> {
     pub hues: &'a Value,
     pub boxes: Vec<Vec<f64>>,
     pub spot: Option<[f64; 2]>,
+    /// the settings of each thing on the plate, where it has its own
+    pub own: &'a [Obj],
 }
 
 /// Slices the job's plate in several colors, exactly as laid out. Then once more in one color, to say what the colors cost.
@@ -378,7 +460,7 @@ pub fn colored(job: &Job, c: &Colored) -> Res {
         let mut cost = Obj::new();
         cost.insert("changes".into(), json!(text.matches("\n; CP TOOLCHANGE START").count()));
         // without it the print is ready all the same; only the comparison is missing
-        if let Some((minutes, grams)) = plain(&slicer, &plate, &each, material).and_then(|p| more(&made, &p)) {
+        if let Some((minutes, grams)) = plain(&slicer, &plate, c.own, &each, material).and_then(|p| more(&made, &p)) {
             cost.insert("minutes".into(), json!(minutes));
             cost.insert("grams".into(), json!(grams));
         }
@@ -391,9 +473,12 @@ pub fn colored(job: &Job, c: &Colored) -> Res {
 }
 
 /// The same plate in the first filament only.
-fn plain(slicer: &Slicer, plate: &Path, each: &[String], material: &str) -> Option<Obj> {
+fn plain(slicer: &Slicer, plate: &Path, own: &[Obj], each: &[String], material: &str) -> Option<Obj> {
     let (one, to) = (slicer.dir.join("one-color.3mf"), slicer.dir.join("one-color.gcode.3mf"));
-    let wrote = Plate::read(plate).and_then(|p| p.write(&one, [0.0; 3], true));
+    let wrote = Plate::read(plate).and_then(|mut p| {
+        p.settings = own.to_vec();
+        p.write(&one, [0.0; 3], true)
+    });
     let text = wrote
         .ok()
         .and_then(|()| slicer.go(&one, &each[..1], &to, "0", 120.0).ok());
@@ -451,6 +536,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         "pipeline.slice_plate" => {
             let spot = get("spot");
             let c = Colored {
+                own: &[],
                 main: get("main"),
                 presets: get("presets"),
                 hues: get("hues"),
@@ -466,4 +552,38 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         "api.usage_in_file" => usage(&path("path"), int(get("plate")).unwrap_or(1)).map(Value::from),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn models_are_known_by_the_labels_in_the_gcode() {
+        let path = env::temp_dir().join(format!("labels-{}.3mf", std::process::id()));
+        let mut z = ZipWriter::new(File::create(&path).unwrap());
+        for (name, body) in [
+            (
+                "Metadata/plate_1.json",
+                r#"{"bbox_objects":[{"id":37,"name":"Left","bbox":[0,0,10,10]},{"id":38,"name":"Right","bbox":[50,0,60,10]}]}"#,
+            ),
+            (
+                "Metadata/plate_1.gcode",
+                "; model label id: 8,12\n; CHANGE_LAYER\n\
+                 ; start printing object, unique label id: 8\nG1 X51 Y1 F9\nG1 X59 Y9 E.2\n; stop printing object, unique label id: 8\n\
+                 G1 X0 Y0 E1\n\
+                 ; start printing object, unique label id: 12\nG1 X1 Y1\nG1 X9 Y9 E.2\n; stop printing object, unique label id: 12\n",
+            ),
+        ] {
+            z.start_file(name, SimpleFileOptions::default()).unwrap();
+            z.write_all(body.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+        let found = objects(&path);
+        fs::remove_file(&path).unwrap();
+        assert_eq!(found[0]["id"], 8);
+        assert_eq!(found[0]["name"], "Right");
+        assert_eq!(found[1]["id"], 12);
+        assert_eq!(found[1]["box"], json!([0, 0, 10, 10]));
+    }
 }

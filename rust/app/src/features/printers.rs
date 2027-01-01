@@ -205,6 +205,7 @@ pub fn route(r: &Request, asked: &str, private: bool) -> Said {
                 json!({"name": need(d, "name")?, "action": action, "value": null}),
             )
         }),
+        "GET /api/printer/models" => desk.ask("printer.models", json!({"name": r.q("name")})),
         "POST /api/printer/control" => sent(&|d| {
             desk.ask(
                 "printer.control",
@@ -286,6 +287,10 @@ fn status(desk: &Desk, name: &str, wait: f64) -> Res {
     ]);
     out.extend(all.summary(name)?.as_object().cloned().unwrap_or_default());
     out.shift_remove("rtsp");
+    let models = desk.ask("printer.models", json!({"name": name}))?;
+    if truthy(&models["objects"]) {
+        out.insert("models".into(), models["objects"].clone());
+    }
     Ok(out.into())
 }
 

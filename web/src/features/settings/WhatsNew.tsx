@@ -44,7 +44,7 @@ export function WhatsNew() {
   );
 }
 
-const Items = ({ r }: { r: Release }) => <ul>{r.items.map((i, n) => <li key={n}><span className={`change ${i.kind}`}>{WORD[i.kind]}</span><p>{i.name && <b>{i.name} </b>}{i.text}</p></li>)}</ul>;
+const Items = ({ r }: { r: Release }) => <ul>{r.items.map((i, n) => <li key={n}><span className={`change ${i.kind}`}>{WORD[i.kind]}</span><p>{i.name && <b>{i.name}</b>}{i.name && !/^[,.:;!?)]/.test(i.text) && " "}{i.text}</p></li>)}</ul>;
 
 function One({ group, open }: { group: Release[]; open: boolean }) {
   const r = group[0]!, more = group.length - 1;

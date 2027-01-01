@@ -16,3 +16,4 @@
 .running .p-head { align-items: center; } .running .p-head .btn { margin: -6px -10px -6px 0; }
 .mine-list { display: grid; gap: 10px; }
 @media (min-width: 900px) { .running.watch:has(.eye) { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; align-items: center; } .mine-list { grid-template-columns: repeat(2, 1fr); } }
+.leave-out { width: 100%; max-height: 260px; } .leave-out > :first-child { fill: light-dark(#dfe2e7, #1f2327); } .leave-out .on { fill: light-dark(#9aa2ae, #69717c); cursor: pointer; } .leave-out .out { fill: var(--accent); cursor: pointer; } .leave-out .gone { fill: none; stroke: light-dark(#9aa2ae, #69717c); stroke-dasharray: 4 3; }

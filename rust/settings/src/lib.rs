@@ -38,9 +38,11 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
                 every: truthy(v("every")),
                 search: &or_text(v("search")),
                 kind: kind.as_deref(),
+                each: truthy(v("each")),
             };
             options::listing(&Setup::new(ctx, &t, here)?, v("changes"), want).map(Value::from)
         }
+        "options.for_one" => options::for_one(&Setup::new(ctx, &t, here)?, v("process")).map(Value::from),
         "options.saved" => options::saved(ctx).map(Value::from),
         "options.save" => {
             let ask = Ask {
@@ -148,9 +150,14 @@ fn answer(ctx: &Ctx, path: &str, d: &Obj) -> Option<Res> {
                 every: truthy(at(d, "every")),
                 search: &or_text(at(d, "search")),
                 kind: kind.as_deref(),
+                each: truthy(at(d, "each")),
             };
             let rows = options::listing(&s, changes, want)?;
             Ok(json!({"settings": rows, "said": got["said"], "warnings": got["warnings"]}))
+        }),
+        "/api/print-settings/check" if truthy(at(d, "each")) => tables(ctx).and_then(|t| {
+            let own = options::for_one(&Setup::new(ctx, &t, ask)?, &changes["process"])?;
+            Ok(json!({"changes": {"process": own, "filament": {}, "fins": {}}, "said": [], "warnings": []}))
         }),
         "/api/print-settings/check" => tables(ctx).and_then(|t| options::check(&Setup::new(ctx, &t, ask)?, changes)),
         "/api/print-settings/saved" => saved(ctx),

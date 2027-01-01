@@ -17,7 +17,7 @@ use std::{
 };
 use studio3d_designs::Me;
 use studio3d_prints::json_file;
-use studio3d_spools::{Ctx, Fail, Res, keep, no, py::round};
+use studio3d_spools::{Ctx, Fail, Res, keep, no, py::{Obj, round}};
 use uuid::Uuid;
 
 /// mm between objects when the app places them
@@ -43,6 +43,25 @@ pub struct Part {
     pub color: usize,
     #[serde(default)]
     pub paint: Option<String>,
+    /// where supports go (1) and where they never do (2), as paint
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supports: Option<String>,
+    /// the same for the seam, the line where each layer starts
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seam: Option<String>,
+}
+
+/// What can be painted on a part beside its colors.
+pub const MARKS: [&str; 2] = ["supports", "seam"];
+
+impl Part {
+    pub fn marks(&self) -> [&Option<String>; 2] {
+        [&self.supports, &self.seam]
+    }
+
+    pub fn mark(&mut self, k: usize) -> &mut Option<String> {
+        [&mut self.supports, &mut self.seam][k.min(1)]
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -58,6 +77,9 @@ pub struct Object {
     pub upload: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// print settings of its own, by Bambu's names
+    #[serde(default, skip_serializing_if = "Obj::is_empty")]
+    pub settings: Obj,
 }
 
 impl Object {
@@ -213,7 +235,11 @@ impl Desk<'_> {
     }
 
     pub fn paint(&self, q: &Part) -> Res<String> {
-        match q.paint.as_deref().filter(|k| !k.is_empty()) {
+        self.paint_in(&q.paint)
+    }
+
+    pub fn paint_in(&self, key: &Option<String>) -> Res<String> {
+        match key.as_deref().filter(|k| !k.is_empty()) {
             Some(k) => fs::read_to_string(self.file_of(k, "paint")?).map_err(broken),
             None => Ok(String::new()),
         }
@@ -347,12 +373,22 @@ impl Desk<'_> {
         let mut objects = vec![];
         for o in &p.objects {
             let (lo, hi) = self.around(o)?;
-            let parts = o.parts.iter().map(
-                |q| json!({"name": q.name, "color": q.color, "painted": q.paint.as_ref().is_some_and(|k| !k.is_empty())}),
-            );
-            objects.push(json!({"id": o.id, "name": o.name, "middle": o.at.map(|x| round(x, 1)),
+            let parts = o.parts.iter().map(|q| {
+                let mut p = json!({"name": q.name, "color": q.color, "painted": q.paint.as_ref().is_some_and(|k| !k.is_empty())});
+                for (name, key) in MARKS.iter().zip(q.marks()) {
+                    if key.is_some() {
+                        p[name] = "painted".into();
+                    }
+                }
+                p
+            });
+            let mut one = json!({"id": o.id, "name": o.name, "middle": o.at.map(|x| round(x, 1)),
                 "size_mm": tidy(&[0, 1, 2].map(|k| hi[k] - lo[k])), "from_mm": tidy(&lo), "to_mm": tidy(&hi),
-                "parts": parts.collect::<Vec<_>>()}));
+                "parts": parts.collect::<Vec<_>>()});
+            if !o.settings.is_empty() {
+                one["settings"] = o.settings.clone().into();
+            }
+            objects.push(one);
         }
         let color = |(i, c): (usize, &Color)| json!({"number": i + 1, "color": c.color, "material": c.material, "filament": c.filament, "slot": c.slot, "label": c.label});
         Ok(

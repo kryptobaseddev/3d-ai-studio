@@ -145,6 +145,13 @@ files that never change, so every change is one small save and undo is free. `pl
 agents' `plate_change` and the chat; the page does the quick ones itself and saves the result, which `plate.put` checks. `plate.ready(app, id)`
 slices it with `prepare_plate`; it needs no page or person, and never prints.
 
+A model on the plate may have `settings` of its own (`options.for_one` refuses the ones that only work for a whole print), and its parts may have
+`supports` and `seam` paint (mark 1: here, mark 2: never). They are kept and written the way colors are: `paint_supports`, `paint_seam`, and
+metadata on the object in the 3MF. Painted "here" means supports only there.
+
+Leaving one model out: when a print starts, its models and their numbers are noted (`models.json` beside it). `GET /api/printer/models` and
+`printer_status` show them, and the control `skip` stops them for good. It works with 2 to 64 models on a plate.
+
 Painting, finding places and spotting overlaps are Rust in `harness/plate-core`, built once to `studio3d/plate/core.wasm` by `bin/build-plate` and
 used by the browser (as WebAssembly) and by the rest of the plate, which is Rust too (`rust/plate`, `tests/test_plate_match.py`). Its Python twin runs `core.wasm` through Node. After changing it, run that script and commit the new `core.wasm`. The page's security
 rule allows `'wasm-unsafe-eval'` for it, which permits WebAssembly but still no `eval`. Paint is written the way Bambu Studio reads it.

@@ -44,9 +44,10 @@ export const paintText = async (key: string | null) => {
 };
 /** The plate with every stroke sent and named by the server. */
 export async function sendPaint(p: Plate, send: (text: string) => Promise<string | null>): Promise<Plate> {
-  const need = new Set(p.objects.flatMap((o) => o.parts.map((q) => q.paint)).filter((k): k is string => !!k?.startsWith("here-") && !sent.has(k)));
+  const need = new Set(p.objects.flatMap((o) => o.parts.flatMap((q) => [q.paint, q.supports, q.seam])).filter((k): k is string => !!k?.startsWith("here-") && !sent.has(k)));
   await Promise.all([...need].map(async (k) => { const key = await send(texts.get(k)!); if (key) { sent.set(k, key); texts.set(key, texts.get(k)!); } }));
-  return { ...p, objects: p.objects.map((o) => ({ ...o, parts: o.parts.map((q) => ({ ...q, paint: q.paint && (sent.get(q.paint) ?? q.paint) })) })) };
+  const named = (k: string | null | undefined) => (k ? sent.get(k) ?? k : null);
+  return { ...p, objects: p.objects.map((o) => ({ ...o, parts: o.parts.map((q) => ({ ...q, paint: named(q.paint), supports: named(q.supports), seam: named(q.seam) })) })) };
 }
 
 /* ---- where an object is */
@@ -163,5 +164,7 @@ export class Skin {
   close() { this.painter?.close(); this.painter = null; this.base.boundsTree = undefined; this.base.dispose(); this.over.dispose(); }
 }
 
+/** Plain gray, green for here, red for never. */
+export const MARKED = ["#c3c8d0", "#1fa463", "#e5484d"];
 export const partColors = (p: Plate, q: Part) => [p.colors[q.color - 1]?.color ?? "#ff6b35", ...p.colors.map((c) => c.color)];
 declare module "three" { interface BufferGeometry { boundsTree?: MeshBVH } }

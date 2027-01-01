@@ -14,7 +14,10 @@ use std::{
     ops::Range,
     path::Path,
 };
-use studio3d_spools::{Fail, Res, no};
+use studio3d_spools::{
+    Fail, Res, no,
+    py::{Obj, or_text},
+};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const CORE: &str = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02";
@@ -169,6 +172,8 @@ pub struct Plate {
     items: Vec<Item>,
     /// what stands on the plate in the file but is not printed
     gone: Vec<Range<usize>>,
+    /// print settings for each thing on the plate, by their place in it; none are taken from a file
+    pub settings: Vec<Obj>,
 }
 
 struct Thing {
@@ -399,6 +404,7 @@ impl Plate {
             own,
             items,
             gone,
+            settings: vec![],
         })
     }
 
@@ -446,7 +452,10 @@ impl Plate {
         let pick = |n: i64| if one { 1 } else { n };
         let mut out = format!("{HEAD}<config>");
         let mut done = BTreeSet::new();
-        for id in self.items.iter().map(|i| &i.id).filter(|id| done.insert(*id)) {
+        for (at, id) in self.items.iter().map(|i| &i.id).enumerate() {
+            if !done.insert(id) {
+                continue;
+            }
             let t = self.own.get(id);
             let name = t
                 .and_then(|t| t.name.as_deref())
@@ -458,6 +467,9 @@ impl Plate {
                 safe(id),
                 safe(name)
             );
+            for (k, v) in self.settings.get(at).into_iter().flatten() {
+                out += &format!(r#"<metadata key="{}" value="{}"/>"#, safe(k), safe(&or_text(v)));
+            }
             for (p, n) in t.into_iter().flat_map(|t| &t.parts) {
                 let (p, n) = (safe(p), pick(*n));
                 out +=
