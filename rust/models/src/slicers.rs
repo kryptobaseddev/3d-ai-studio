@@ -249,7 +249,7 @@ pub fn install(ctx: &Ctx, name: &str, go: bool) -> Res {
     if *kind == "orcaslicer" && (own["ready"] == true || own["possible"] == true) {
         let now = if go { engine::set_up(ctx, true)? } else { own };
         let mut out = json!({"slicer": kind, "program": app, "steps": ["the app downloads it from its makers' release page, unpacks it and tries it out"],
-                             "executed": go, "ok": now["ready"], "state": now});
+                             "executed": go, "ok": !go || now["ready"] == true, "state": now});
         if !go {
             out["hint"] = "add --yes to have it done".into();
         }
