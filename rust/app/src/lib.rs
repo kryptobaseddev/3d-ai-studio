@@ -1,12 +1,12 @@
 //! The app behind the web server. Every address the screens ask is one line in a module of `features`, and so is every tool of an outside
-//! agent. What they do is in the other parts, which `studio3d_chat::call` knows by name; this says who may do it and in what words.
-//!
-//! The Python version in harness/studio3d/app is the reference the tests compare against. How it all fits: docs/APP.md.
+//! agent. What they do is in the other parts, which `studio3d_chat::call` knows by name; this says who may do it and in what words. How it
+//! all fits: docs/APP.md.
 
 pub mod agents;
 mod auth;
 mod changelog;
 mod features;
+pub mod local;
 pub mod log;
 mod prepared;
 #[doc(hidden)]
@@ -183,6 +183,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// what the web server shows with every call
     pub secret: String,
+    /// what a terminal on this computer shows to use the tools
+    terminal: String,
     /// the newest known rights of each person, also for work they started earlier
     people: Mutex<HashMap<String, Known>>,
     agents: agents::Agents,
@@ -220,6 +222,7 @@ impl App {
             out: std::path::absolute(out)?,
             downloads,
             secret: secret.unwrap_or_else(|| token(32)),
+            terminal: token(32),
             people: Mutex::default(),
             ctx,
         });

@@ -1,6 +1,4 @@
 //! Print settings: plain goals to Bambu Studio presets, single settings with their limits, and saved sets.
-//!
-//! The Python version in harness/studio3d/easy (settings.py, options.py, brands.py) is the reference the tests compare against.
 
 mod brands;
 mod build;
@@ -17,7 +15,7 @@ use studio3d_spools::{
     py::{Obj, at, or_text, truthy},
 };
 
-/// The Python functions by name, with their arguments by name. A name that isn't here belongs to the filament records.
+/// The functions of this part by name, with their arguments by name. A name that isn't here belongs to the filament records.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
     if !["options.", "settings.", "brands."].iter().any(|p| name.starts_with(p)) {
         return studio3d_spools::call(ctx, name, a);

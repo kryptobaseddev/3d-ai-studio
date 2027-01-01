@@ -1,5 +1,5 @@
-//! Snap-off support fins: everything around the engine that draws them (easy/fins.py, easy/vendor/support-fins.mjs).
-//! The engine is another maker's JavaScript and is run by Node, as it is.
+//! Snap-off support fins: everything around the engine that draws them (easy/vendor/support-fins.mjs). The engine is another maker's
+//! JavaScript and is run by Node, as it is.
 
 use crate::{Said, extents, kernel::Body, near, only, shells, sound, split, together};
 use parry3d_f64::{math::Vector, query::PointQuery, shape::TriMesh};

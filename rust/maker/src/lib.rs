@@ -1,4 +1,4 @@
-//! What the chat works with (docs/MAKER.md). The Python version in harness/studio3d/maker is the reference the tests compare against.
+//! What the chat works with (docs/MAKER.md).
 
 pub mod asks;
 pub mod blender;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 use studio3d_spools::{Ctx, Res, must, py::Obj};
 
-/// The Python function of this name, for the parts of the app that are still Python.
+/// Runs one function of this part by its name.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let word = |k: &str| a.get(k).and_then(Value::as_str);
     let needs = |k: &str| must(a, k).map(|v| v.as_str().unwrap_or_default());
@@ -47,24 +47,6 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
             );
             needs("into").and_then(|d| engines::run(ctx, word("engine").unwrap_or_default(), job, d.as_ref()))
         }
-        "extras._talk" => {
-            let command = a.get("command").and_then(Value::as_array).into_iter().flatten();
-            let command: Vec<String> = command.filter_map(|v| v.as_str().map(String::from)).collect();
-            let args = a
-                .get("args")
-                .filter(|v| v.is_object())
-                .cloned()
-                .unwrap_or_else(|| json!({}));
-            let tool = word("tool").map(|t| (t, &args));
-            extras::talk(
-                ctx,
-                word("service").unwrap_or_default(),
-                &command,
-                tool,
-                yes("again"),
-                yes("wait"),
-            )
-        }
         "extras._hang_up" => {
             extras::close();
             Ok(Value::Null)
@@ -77,7 +59,6 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         "extras.test_blender" => Ok(blender::test(ctx)),
         "keys.status" => keys::status(ctx),
         "keys.set_blender" => blender::switch(ctx, yes("on")),
-        "keys.blender_command" => Ok(json!(blender::command(ctx))),
         "keys.get" => needs("service").and_then(|s| Ok(keys::get(ctx, s)?.into())),
         "keys._keep" => needs("service").and_then(|s| keys::keep(ctx, s, word("key").unwrap_or_default())),
         "keys.model" => needs("key").map(keys::model),

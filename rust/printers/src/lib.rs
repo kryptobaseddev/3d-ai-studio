@@ -24,7 +24,7 @@ use studio3d_spools::{
     py::{self, Obj},
 };
 
-/// Runs one function by its Python name (`harness/studio3d/bambu`). None when it is not one of these.
+/// Runs one function by its name. None when it is not one of these.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     if let Some(name) = name.strip_prefix("printer.") {
         return saved::Printers::of(ctx).call(name, a);

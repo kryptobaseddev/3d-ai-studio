@@ -1,5 +1,10 @@
-//! Templates: ready-made designs that ship with the app, and the ones people keep. Twin of templates/__init__.py, which
-//! explains them. A template is data: saved choices for a built-in tool, or a recipe of shapes.
+//! Templates: ready-made designs that ship with the app, and the ones people keep. A template is data: saved choices for a built-in tool
+//! (`base` and `values`), or a `recipe` of shapes. None of it is ever run as code.
+//!
+//! The shipped ones are folders in templates/shipped. People's own are items in the library, and their id is random; the name they were
+//! once saved under still finds them. The one exception stays on this computer: a model built in the chat here may be kept with its
+//! `script`, which runs without files or internet, as it did in the chat. Such a template is never put in a shared file and never accepted
+//! from one.
 
 use crate::{
     Draft, Me, broken,
@@ -170,7 +175,7 @@ pub fn is_file(name: &str) -> bool {
     })
 }
 
-/// How long Python would write it, which the limit was made for.
+/// How long it is written with a space after every comma and colon, which the limit was made for.
 fn long(v: &Value) -> usize {
     fn gaps(v: &Value) -> usize {
         match v {

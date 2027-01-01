@@ -1,5 +1,5 @@
-//! What a printer's reports mean for the people who want to hear about it: twin of `step`, `news` and `more` in
-//! harness/studio3d/notices.py. Each takes what was known before and gives back what is known now, and what to tell.
+//! What a printer's reports mean for the people who want to hear about it. Each takes what was known before and gives back what is known
+//! now, and what to tell.
 
 use serde_json::{Value, json};
 use studio3d_spools::py::{Obj, at, float, or_text, round, text, truthy};

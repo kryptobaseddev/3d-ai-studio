@@ -1,8 +1,8 @@
 # Finding models
 
 The Find screen (`/find`) searches model sites, takes a pasted link to a model's page or to a file, and picks up downloads. Agents get
-the same through `find_models` and `find_import`, and the chat's Claude also has `search_model_sites`. Code: `rust/find`, with its Python twin in
-`harness/studio3d/find/` (change both, see docs/APP.md), `app/features/find.py`, `web/src/features/find/`.
+the same through `find_models` and `find_import`, and the chat's Claude also has `search_model_sites`. Code: `rust/find`,
+`rust/app/src/features/find.rs`, `web/src/features/find/`.
 
 ## What each site allows (checked 2026-12-30)
 
@@ -15,7 +15,7 @@ the same through `find_models` and `find_import`, and the chat's Claude also has
 | MyMiniFactory | The same | [Official API](https://github.com/MyMiniFactory/api-documentation). Downloads need each person to sign in there through an app registered with them. Not built |
 | STLBuddy | Opens the site, takes the file | No API found. It is a set of generators, not a library, and some downloads are paid |
 
-Rules for this code: never fetch a page or file from MakerWorld, Printables, Cults, MyMiniFactory or STLBuddy (`link.py` refuses their file servers too), never use a site's private endpoints, never reuse
+Rules for this code: never fetch a page or file from MakerWorld, Printables, Cults, MyMiniFactory or STLBuddy (`link.rs` refuses their file servers too), never use a site's private endpoints, never reuse
 the person's sign-in there. The Thingiverse API terms page could not be read when this was written (it sits
 behind a robot check); read it before publishing the
 app to other people (Thingiverse limits an unapproved app to 10 users).
@@ -33,13 +33,13 @@ Opening a result gives two steps: open the page and download, then choose the fi
 
 ## A file's own address
 
-`link.py` (Rust: `rust/find/src/link.rs`, tested by `cargo test -p studio3d-find`) fetches an STL, 3MF, OBJ, PLY, GLB or zip from any https address, up to 200 MB; GitHub's file pages work. The app
+`rust/find/src/link.rs` fetches an STL, 3MF, OBJ, PLY, GLB or zip from any https address, up to 200 MB; GitHub's file pages work. The app
 sits in a home network, so names that lead to a private address are refused and each redirect is checked again. It connects
 directly, so a server that reaches the internet only through a proxy can't use it.
 
 ## Unused files
 
-`tidy.py`. Zips and files that came in but were never picked are deleted after `STUDIO3D_KEEP_DAYS` days (`KEEP_DAYS` in Docker, 30, 0 for
+`rust/find/src/tidy.rs`. Zips and files that came in but were never picked are deleted after `STUDIO3D_KEEP_DAYS` days (`KEEP_DAYS` in Docker, 30, 0 for
 never). Models that were picked stay until a person presses Clear under Settings, System, Unused files, or an agent calls `find_clear`;
 that deletes only what no print, plate, design or chat note names, and nothing from the last day. The Library keeps its own copies.
 

@@ -1,5 +1,5 @@
 /**
- * What a role can let a person do. An admin may do all of it. The Python side is harness/studio3d/app/people.py.
+ * What a role can let a person do. An admin may do all of it. The engine's side is rust/app/src/auth.rs.
  * Which roles there are, and who has which, is in roles.server.ts. A new right goes here, there, and in ABOUT in features/settings/People.tsx.
  */
 export const RIGHTS = ["prints", "filament", "settings", "share", "agents", "chat", "credits"] as const;
@@ -16,8 +16,7 @@ const NO: Record<Right, string> = {
 export const refusal = (r: Right) => Response.json({ error: NO[r] }, { status: 403 });
 
 /**
- * The engine's routes that need more than being signed in. This is the one list, because parts of the engine are Python and
- * parts are Rust. A path ending in * takes everything below it, and the first match counts. tests/test_people.py fails when a
+ * The engine's routes that need more than being signed in. This is the one list. A path ending in * takes everything below it, and the first match counts. tests/people.test.mjs fails when a
  * new changing route is in neither this list nor its own.
  */
 const RULES: [method: "GET" | "POST" | "*", path: string, right: Right | null][] = [

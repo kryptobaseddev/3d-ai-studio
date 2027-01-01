@@ -1,5 +1,4 @@
-//! Following the printers while the app runs: twin of the lower half of harness/studio3d/spools/track.py. One thread for each
-//! saved printer, on the connection that the rest of the app shares.
+//! Following the printers while the app runs. One thread for each saved printer, on the connection that the rest of the app shares.
 
 use crate::{now, told};
 use serde_json::{Value, json};
@@ -40,7 +39,7 @@ fn word<'a>(v: &'a Value, k: &str) -> &'a str {
 
 // ---- the activity log
 
-/// Lines for the activity log, which is written by harness/studio3d/journal.py: [code, fields]. An error is only its kind, never its
+/// Lines for the activity log: [code, fields]. An error is only its kind, never its
 /// words, which could name someone.
 #[derive(Default)]
 pub struct Lines(Vec<Value>);

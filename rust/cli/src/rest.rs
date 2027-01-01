@@ -14,7 +14,7 @@ use studio3d_app::{sync, use_file};
 use studio3d_chat::{call, shop};
 use studio3d_designs::{Draft, list::GROUPS};
 use studio3d_find::Place;
-use studio3d_models::place::{program, read, words};
+use studio3d_models::place::{opener, program, read, words};
 use studio3d_spools::{
     Ctx, Fail, Res, keep, no,
     py::{Obj, or_text, truthy},
@@ -205,6 +205,10 @@ pub struct Easy {
 
 /// Calls one of the app's functions with these arguments.
 fn ask(ctx: &Ctx, name: &str, a: Value) -> Res {
+    // a printer has one connection, and the running app holds it
+    if let Some(r) = studio3d_app::local::printer(ctx, name, &a) {
+        return r;
+    }
     match a {
         Value::Object(a) => call(ctx, name, &a),
         _ => call(ctx, name, &Obj::new()),
@@ -278,7 +282,11 @@ fn spools(ctx: &Ctx, action: &str, values: &[String], more: Option<&str>) -> Res
         }
         "use-file" => use_file(ctx, &d),
         _ => studio3d_spools::web(ctx, action, &d)
-            .unwrap_or_else(|| no(format!("unknown action {action:?}; --help lists them"))),
+            .unwrap_or_else(|| no(format!("unknown action {action:?}; --help lists them")))
+            .map_err(|e| match e {
+                Fail::Missing(k) => Fail::Value(format!("`spools {action}` needs {k}=…")),
+                e => e,
+            }),
     }
 }
 
@@ -534,12 +542,12 @@ fn easy(ctx: &Ctx, e: &Easy) -> Res {
         ask(
             ctx,
             "printer.read",
-            json!({"name": target()?, "what": what, "save_path": e.save}),
+            json!({"name": target()?, "what": what, "save_path": e.save.as_ref().map(std::path::absolute).transpose()?}),
         )
     };
     match e.action {
         EasyDo::Prepare => {
-            let mut a = json!({"path": absolute(target()?)?, "printer": e.printer, "material": e.material, "goal": e.goal, "pull": e.pull, "fins": !e.no_fins,
+            let mut a = json!({"path": absolute(studio3d_models::check::there(Path::new(target()?))?)?, "printer": e.printer, "material": e.material, "goal": e.goal, "pull": e.pull, "fins": !e.no_fins,
                                "orient": !e.no_orient, "name": e.name, "do_slice": !e.no_slice, "brand": e.brand, "changes": changes(ctx, &e.set)?, "saved": e.saved, "slicer": e.slicer});
             for k in ["into", "own_fins", "skip"] {
                 a[k] = Value::Null;
@@ -612,7 +620,7 @@ fn open(dir: &Path) -> Res {
     else {
         return no("prepare the model first");
     };
-    let Some(open) = program(&["open"]) else {
+    let Some(open) = opener() else {
         return Ok(json!({"opened": false, "path": path, "reason": "open this file in Bambu Studio yourself"}));
     };
     let r = Command::new(open).args(["-a", "BambuStudio"]).arg(&path).output()?;

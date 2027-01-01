@@ -7,7 +7,7 @@ A Docker container can't be changed from inside: it is replaced by a new one mad
 ## Version numbers
 
 `2026.12.79` is the 79th change to `main` in December 2026 (UTC). The count starts again each month, and a number is never used twice.
-`bin/version.py` works it out from git while the image and the website are built, so nobody picks one, and the same commit always has the same number.
+`bin/version.mjs` works it out from git while the image and the website are built, so nobody picks one, and the same commit always has the same number.
 Not every number becomes an image: changes to the documentation alone build none, and when two changes come close together only the last is built, with both in it.
 **Change `main` only by merging pull requests on GitHub, and never rewrite its history.** Otherwise numbers can change or come twice. Each image is also on GHCR under its number, to stay on or go back to.
 
@@ -35,8 +35,8 @@ It is read when an admin opens Settings or that page, and shown as plain text. W
 
 The time is UTC and only tells the entries apart, so never change it after the merge. People see the number and time of the merge that brought the entry, and the entries of one merge together. Don't write a number yourself.
 
-The website shows the same list. It is made by `docs/site/build.py` and put on GitHub Pages by `.github/workflows/site.yml` when something it shows changes in `main`.
-It needs the whole git history for the numbers. To look at it first: `python3 docs/site/build.py /tmp/site`, then `python3 -m http.server -d /tmp/site`. Tests: `tests/test_site.py`.
+The website shows the same list. It is made by `docs/site/build.mjs` and put on GitHub Pages by `.github/workflows/site.yml` when something it shows changes in `main`.
+It needs the whole git history for the numbers. To look at it first: `node docs/site/build.mjs /tmp/site`, then `npx --yes serve /tmp/site`. Tests: `tests/site.test.mjs`.
 
 ## The Update button
 
@@ -115,8 +115,8 @@ What was made after that copy is lost.
 **Two promises keep updating a single button.** A new version must run with the compose file of an old one: give every new setting a default in the image or put it in
 Settings, and never require a new volume, right or port. And `/app/rust/target/release/studio3d-updater` stays where it is, because everyone's compose file names it.
 
-The helper is `rust/updater`, in the same image. The app's side is `harness/studio3d/app/features/updates.py`. Something new that must not be cut off by an
+The helper is `rust/updater`, in the same image. The app's side is `rust/app/src/features/updates.rs`. Something new that must not be cut off by an
 update belongs in `waiting_for` there. There is no private route and no tool for installing, only for asking which version runs.
 
-`tests/test_updates.py` and `tests/test_backups.py` have the app's side. `tests/test_updater.py` runs the helper against real containers and needs Docker. `UPDATE_CONTAINER`, `UPDATE_KEEP`,
+`tests/updates.test.mjs` has the app's side. `tests/updater.test.mjs` runs the helper against real containers and needs Docker. `UPDATE_CONTAINER`, `UPDATE_KEEP`,
 `UPDATE_WAIT` (seconds) and `DOCKER_SOCKET` change what their names say.

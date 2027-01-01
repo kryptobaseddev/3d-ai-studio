@@ -1,8 +1,8 @@
 # Chat and photos to a printable model
 
-The conversation runs on TanStack AI in the web server: `web/src/server/ai/`. Its tools run in the Python engine:
-`harness/studio3d/maker/`, reached through `harness/studio3d/app/features/maker.py`. Tests: `tests/test_chat.py` (the whole
-path, with a stand-in for Claude; build the screens first) and `tests/test_maker.py` (the tools).
+The conversation runs on TanStack AI in the web server: `web/src/server/ai/`. Its tools run in the engine:
+`rust/chat` and `rust/maker`, reached through `rust/app/src/features/maker.rs`. What they are called and take is in `harness/studio3d/maker/chat.json`. Tests: `tests/chat.test.mjs` (the whole
+path, with a stand-in for Claude; build the screens first), `tests/paid.test.mjs` and the chat's tapes.
 
 | File in `web/src/server/ai/` | What it does |
 |---|---|
@@ -35,7 +35,7 @@ from its hosted MCP server, `https://mcp.meshy.ai/mcp`; its npm server stops on 
 **Your open Blender, from Docker:** set `BLENDER_HOST=host.docker.internal`, and set `STUDIO3D_BLENDER_SHARED` to the path, on the computer
 running Blender, of the folder that holds the chats (`<output>/_maker`).
 
-**Which Claude:** always the newest Opus. The engine reads Claude's model list once an hour (`keys.model`) and picks the
+**Which Claude:** always the newest Opus. The engine reads Claude's model list once an hour (`rust/maker/src/keys.rs`) and picks the
 newest active model in the Opus line. If the list can't be read, or a new model refuses the request, Opus 5.6 answers. The
 chat and Settings show which one is in use. Costs are only added up for models whose price is in `chat.server.ts`.
 
@@ -44,19 +44,19 @@ credit balance, and the Blender add-on's status. A key the service refuses is no
 
 ## Sculta and Blender without a window
 
-`maker/engines/` runs both as separate programs, one job at a time: a script and maybe an STL go in, STLs come out. The chat and
+`rust/maker/src/engines.rs` runs both as separate programs, one job at a time: a script and maybe an STL go in, STLs come out. The chat and
 outside agents use them through `shape_model`, and read `modelling_guide` first. Settings on such a model work like any other's.
 
 - **Which one:** Sculta (0.6.0, WebAssembly on Node) starts in a tenth of a second and does blends, bends, noise and remeshing. It refuses
   meshes over 200,000 faces and some broken ones. Blender (`bpy` from PyPI) does everything else and takes about a second and 300 MB of memory.
   Straight-sided parts stay with `build_model`: our own kernel is as quick, and its scripts can become templates.
 - **Why not MCP for Blender for this:** its add-on refuses to run without a window (`blender -b`). It is only used for the person's open Blender.
-- **Setting up:** `uv`, one of the app's own Python packages, fetches a Python and Blender into `engines/` in the settings folder. Versions and
-  hashes are pinned in `engines/*.txt`; to update, change `blender_kind()` and remake the file with `uv pip compile --universal --generate-hashes`.
+- **Setting up:** the app fetches Blender's own package and the Python it runs on into `engines/` in the settings folder, and unpacks them itself. Addresses and
+  hashes are pinned in `maker/engines/blender.json`; to update, change `NOW` or `OLD` in `engines.rs` and run `node scripts/blender_files.mjs`.
   Intel Macs and macOS 12 or older get Blender 4.5. There is none for ARM Linux.
 - **Safety:** a Blender script is checked before it runs (`refuse` in `engines/allowed.py`, by the same Python that runs it) and watched while it runs (an audit hook in `blender_job.py`): no files,
   programs, network, add-ons or preferences. Sculta scripts have no way to ask for any of that. Keys are never in their environment.
-- `tests/test_engines.py` runs the real programs when `STUDIO3D_ENGINES` names a folder that has them.
+- `tests/models.test.mjs` and the tapes run the real programs when `STUDIO3D_ENGINES` names a folder that has them.
 
 **Meshy and Blender together:** don't put the Meshy key in the Blender add-on, because agents could then spend credits there
 without a yes. The app makes the Meshy shape and hands Blender the file, `current-model.stl` in the chat's exchange folder.
@@ -65,11 +65,11 @@ without a yes. The app makes the Meshy shape and hands Blender the file, `curren
 
 Besides making and changing models, the chat can see the printers and filament, set what is loaded, pause, resume and cancel,
 start from one of the ready-made designs, get a model ready to print, and find, explain, change, save and undo
-any print or filament setting (`easy/options.py` keeps each one in a safe range; it needs Bambu Studio on the machine). It can ask to print, but the print starts only when the person presses the
-button. Those tools are in `maker/shop.py` and are not offered to outside agents.
+any print or filament setting (`rust/settings` keeps each one in a safe range; it needs Bambu Studio on the machine). It can ask to print, but the print starts only when the person presses the
+button. Those tools are in `rust/chat/src/shop.rs` and are not offered to outside agents.
 
 **From any page:** `web/src/features/chat/Dock.tsx` is the button and side panel on every page except Home and a chat's own page.
-`dock.ts` turns the page's address into a short reference such as `print:JOB`, which goes along with each message; `maker/screen.py`
+`dock.ts` turns the page's address into a short reference such as `print:JOB`, which goes along with each message; `rust/chat/src/views.rs`
 looks it up and tells Claude in a line. A new kind of page needs a line in both. To open the panel from a page, call
 `openDock("first words")`. `change_print` renames a print, or remakes it in place with other settings or the chat's model, and the page follows.
 
@@ -78,7 +78,7 @@ then shows that picture beside its own question, so nothing becomes 3D without t
 
 **Opening what is already there.** `open_model` takes `print:JOB`, `design:NAME`, `template:ID`, `file:UPLOAD` or `version:N` and makes it the
 chat's current model; pages do the same with `POST /api/maker/open`. How a model was made is kept beside every file the app makes
-(`harness/studio3d/origin.py`: a `.origin` file by an upload, `origin.json` in a print's folder), so a print opens with its settings or script. A plain
+(`rust/designs/src/origin.rs`: a `.origin` file by an upload, `origin.json` in a print's folder), so a print opens with its settings or script. A plain
 STL has none, and the app says so. `measure_model` reads faces, holes and posts off it and `compare_model` gives the overlap in percent, so Claude
 can build an adjustable copy and say how close it is.
 
@@ -87,23 +87,23 @@ can build an adjustable copy and say how close it is.
 
 Adding other MCP servers in Settings is not built.
 
-**Who it is:** `maker/prompt.py` says it is the app itself (the name comes from `brand.json`), what it can do here, and never to send people to
+**Who it is:** `system` in `maker/chat.json` says it is the app itself (the name comes from `brand.json`), what it can do here, and never to send people to
 another slicer. Keep the "What you can do here" part true when a feature lands. This text is cached, so it must not change from message to message;
-what changes goes in `facts()`, which travels with the message.
+what changes goes in `facts` (`rust/chat/src/views.rs`), which travels with the message.
 
 **Controls in an answer:** the `show` tool (`web/src/features/chat/show.ts`, drawn by `ShowCard.tsx`) lets it put together buttons, colors, sizes, facts,
 a before-and-after or a live printer. It picks from our parts and never sends code. A press sends its words as the person's next message; `live` fields
 change the model directly. `show` ends the turn. It can't start a print or spend credits: those keep their own cards.
 
 **Files people add:** `web/src/lib/files.ts` looks at a picked file's first bytes and gives it the right name. No file button for models may have an
-`accept`: iPhones gray out STL and 3MF when it is there. `maker/incoming.py` keeps a model in `_uploads` with its creator and license, like every other
+`accept`: iPhones gray out STL and 3MF when it is there. `rust/find/src/attach.rs` keeps a model in `_uploads` with its creator and license, like every other
 model, and `_maker/_attached/ID.json` only points to it, so clearing uploads is safe: a chat keeps its own copy of what it opened. A zip with several
 models waits until one is chosen. Turning a 3MF into the chat's model drops its colors and separate objects; `use_file` says so and the plate keeps them.
 
-**Finding models:** the chat's `find_models` and `get_model` call `studio3d.find` and follow its rules, see [FIND.md](FIND.md). Results show as a card
+**Finding models:** the chat's `find_models` and `get_model` use `rust/find` and follow its rules, see [FIND.md](FIND.md). Results show as a card
 (`FoundCard.tsx`); sites that only let people download open beside the app.
 
-**The plate:** the chat's `plate` and `plate_ready` tools use the same actions as the plate page and the outside agents (`plate.OPS`). "current" is the chat's
+**The plate:** the chat's `plate` and `plate_ready` tools use the same actions as the plate page and the outside agents. "current" is the chat's
 own model. The page picks up changes by itself, and the person can undo them. Opening a plate from a chat takes the talk along.
 
 **Memory:** `web/src/server/ai/memory.server.ts` has the tools `remember`, `keep_note`, `keep_setting`, `forget` and `past_chats`. What they keep is in AKB ([KNOW.md](KNOW.md)). It is
@@ -120,8 +120,8 @@ and its approvals (ours are checked in the engine, where a changed browser can't
 
 - Paid steps wait for a yes from the person. A yes covers one attempt at exactly what was shown and lasts 30 minutes. No tool
   can answer. An outside agent skips the question only if the person switched that on for it in Settings.
-- Meshy tools that aren't in the price list in `extras.py` are refused, so a new paid tool can't slip through.
-- The connections to Meshy's MCP and to an open Blender stay open for five quiet minutes (`_Link` in `extras.py`). A paid call is never
+- Meshy tools that aren't in the price list in `rust/maker/src/extras.rs` are refused, so a new paid tool can't slip through.
+- The connections to Meshy's MCP and to an open Blender stay open for five quiet minutes (`rust/maker/src/mcp.rs`). A paid call is never
   sent twice without Meshy's `request_id`.
 - The person's open Blender runs in the add-on's safe mode with usage reporting off. Its paid cloud tools are hidden.
 - A model must pass the print check before it goes to slicing. If it fails, only the person can choose to carry on.

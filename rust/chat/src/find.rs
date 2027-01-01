@@ -1,4 +1,4 @@
-//! Models on other sites, for the chat. Twin of the last part of maker/incoming.py; the sites themselves are in rust/find.
+//! Models on other sites, for the chat. The sites themselves are in rust/find.
 
 use crate::work::Work;
 use serde_json::{Value, json};

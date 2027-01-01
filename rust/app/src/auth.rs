@@ -1,7 +1,7 @@
-//! The agents' keys, and what each may do. Twin of app/auth.py.
+//! The agents' keys, and what each may do.
 //!
-//! People sign in at the web server. An agent outside the app has a key that opens /mcp only. Starting prints, spending Meshy credits
-//! and preparing a report need the person's yes each time, unless they turned on that switch for that agent. Only a key's hash is stored.
+//! People sign in at the web server. An agent outside the app has a key that opens /mcp only. Starting prints, spending Meshy credits and
+//! preparing a report need the person's yes each time, unless they turned on that switch for that agent. Only a key's hash is stored.
 
 use crate::{MAIN, hex, hold, now, some, token};
 use serde_json::{Value, json};

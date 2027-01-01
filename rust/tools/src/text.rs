@@ -1,5 +1,5 @@
-//! Lettering as flat shapes, from the fonts that ship with the app. Laid out and rounded as FreeType and matplotlib do it in the
-//! Python version, so that a design made there keeps its shape.
+//! Lettering as flat shapes, from the fonts that ship with the app. Laid out and rounded as FreeType and matplotlib do it, so that designs
+//! made with earlier versions keep their shape.
 
 use crate::{
     Said,

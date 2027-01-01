@@ -1,5 +1,5 @@
-//! Opening a model file: STL, 3MF, OBJ, PLY or GLB, to one shape of triangles in the file's own numbers (3MF: in mm).
-//! Twin of `opened.py`. Files come from strangers: sizes are checked before anything is set aside for them.
+//! Opening a model file: STL, 3MF, OBJ, PLY or GLB, to one shape of triangles in the file's own numbers (3MF: in mm). Files come from
+//! strangers: sizes are checked before anything is set aside for them.
 
 use crate::solid::{Face, Solid};
 use base64::Engine;

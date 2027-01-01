@@ -1,5 +1,5 @@
-//! Mesh work every model in a chat goes through: load, make solid, check, draw and keep. Twin of maker/shape.py; the mending and
-//! drawing themselves are in rust/shape.
+//! Mesh work every model in a chat goes through: load, make solid, check, draw and keep. The mending and drawing themselves are in
+//! rust/shape.
 
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
 use serde_json::{Value, json};

@@ -1,4 +1,4 @@
-/** What the model check found (validate.py), in plain words. It speaks to agents: "D1: 392 non-manifold edges detected". The rest passes as it is. */
+/** What the model check found (rust/ready/src/solid.rs), in plain words. It speaks to agents: "D1: 392 non-manifold edges detected". The rest passes as it is. */
 const SAY: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^D1: (?:mesh is not watertight|inconsistent face winding|\d+ non-manifold)/, () => "The shape has small gaps in it. The slicer closes them, but look the print over."],
   [/^D1: model is in (\d+) disconnected pieces/, (m) => `It is in ${m[1]} separate pieces. Some may come off the plate loose.`],

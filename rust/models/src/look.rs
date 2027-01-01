@@ -106,8 +106,10 @@ pub fn examples(show: Option<&str>) -> Res {
     names.sort();
     match show {
         None => Ok(json!({"examples_dir": dir, "examples": names})),
-        Some(n) if names.iter().any(|x| x == n) => Ok(json!({"name": n, "source": fs::read_to_string(dir.join(n))?})),
-        Some(n) => no(format!("no example {n:?}; there are {}", names.join(", "))),
+        Some(n) => match names.iter().find(|x| *x == n || x.strip_suffix(".py") == Some(n)) {
+            Some(n) => Ok(json!({"name": n, "source": fs::read_to_string(dir.join(n))?})),
+            None => no(format!("no example {n:?}; there are {}", names.join(", "))),
+        },
     }
 }
 

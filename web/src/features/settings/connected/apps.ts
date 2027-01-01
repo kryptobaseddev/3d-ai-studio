@@ -1,6 +1,6 @@
 import { brand } from "../../../lib/api";
 
-/** What this server is called wherever a person names it. The same as in app/agents.py. */
+/** What this server is called wherever a person names it. The same as in rust/app/src/agents.rs. */
 export const NAME = `${brand.name} MCP`;
 const id = NAME.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 const json = (o: unknown) => JSON.stringify(o, null, 2);

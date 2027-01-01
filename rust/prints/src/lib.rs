@@ -1,8 +1,4 @@
-//! My Prints: the list, a print's files, its name and note, and hiding. Each print is a folder with a plan.json.
-//!
-//! The web server's calls reach this through the Rust engine (`web`), the rest of the app through Python (`call`). The Python
-//! in app/features/printing.py, app/features/designs.py and easy/about.py is the reference the tests compare against.
-//! Getting a model ready, deleting (it waits for that) and printing are still Python.
+//! My Prints: the list, its name and note, and hiding. Each print is a folder with a plan.json.
 
 pub mod about;
 pub mod designs;
@@ -11,7 +7,6 @@ pub mod origin;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::{
-    collections::HashMap,
     fs, io,
     path::{Path, PathBuf},
     sync::LazyLock,
@@ -26,19 +21,6 @@ use studio3d_spools::{
 pub const EXTS: [&str; 5] = [".stl", ".3mf", ".obj", ".ply", ".glb"];
 /// How long a person has to answer a request to print, in seconds.
 const TICKET_TTL: f64 = 30.0 * 60.0;
-/// What a print's folder may hand out.
-const JOB_FILES: [&str; 9] = [
-    "print.stl",
-    "part.stl",
-    "fins.stl",
-    "print.glb",
-    "plate.3mf",
-    "print.gcode.3mf",
-    "bambu-settings.zip",
-    "preview.png",
-    "camera.jpg",
-];
-
 /// One person's prints.
 #[derive(Clone, Debug)]
 pub struct Desk {
@@ -47,15 +29,6 @@ pub struct Desk {
     pub data: PathBuf,
     /// whether it is the first account's, who also sees what was made outside the app
     pub main: bool,
-}
-
-pub enum Answer {
-    Json(Value),
-    /// a file, what kind it is, and the name to save it under
-    File(PathBuf, &'static str, Option<String>),
-    NotFound,
-    /// it needs something that is still Python, so ask there
-    Python,
 }
 
 fn broken(e: io::Error) -> Fail {
@@ -95,16 +68,6 @@ impl Desk {
         }
         let d = self.out.join(name);
         if d.is_dir() { Ok(d) } else { gone("unknown job") }
-    }
-
-    /// The only way a name sent by a browser becomes a path.
-    fn upload(&self, name: &str) -> Res<PathBuf> {
-        let name = plain_name(name);
-        let p = self.out.join("_uploads").join(name);
-        if !name.is_empty() && !name.contains('\0') && p.is_file() {
-            return Ok(p);
-        }
-        gone("upload that file again")
     }
 }
 
@@ -146,16 +109,11 @@ fn newest_first(all: &mut [Value]) {
     all.sort_by(|a, b| made(b).total_cmp(&made(a)));
 }
 
-/// Every print, newest first. None: one was made with something only Python knows.
-fn jobs(desk: &Desk) -> Res<Option<Vec<Value>>> {
-    listed(desk, &|made| Ok(origin::custom(desk, made)))
-}
-
-/// The same, where `custom` says whether a print's model has settings to change.
-pub fn listed(desk: &Desk, custom: &dyn Fn(Option<Obj>) -> Res<Option<bool>>) -> Res<Option<Vec<Value>>> {
+/// Every print, newest first. `custom` says whether a print's model has settings to change.
+pub fn listed(desk: &Desk, custom: &dyn Fn(Option<Obj>) -> Res<bool>) -> Res<Vec<Value>> {
     let mut all = Vec::new();
     let folders = match fs::read_dir(&desk.out) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Some(all)), // someone new, with nothing yet
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(all), // someone new, with nothing yet
         found => found.map_err(broken)?,
     };
     for e in folders.flatten() {
@@ -165,9 +123,7 @@ pub fn listed(desk: &Desk, custom: &dyn Fn(Option<Obj>) -> Res<Option<bool>>) ->
             continue;
         };
         let said = about::read(&folder, &p);
-        let Some(custom) = custom(json_file(&folder.join("origin.json")))? else {
-            return Ok(None);
-        };
+        let custom = custom(json_file(&folder.join("origin.json")))?;
         p.shift_remove("dir");
         p.extend(said);
         p.insert("waiting".into(), waiting(&folder));
@@ -177,7 +133,7 @@ pub fn listed(desk: &Desk, custom: &dyn Fn(Option<Obj>) -> Res<Option<bool>>) ->
         all.push(Value::Object(p));
     }
     newest_first(&mut all);
-    Ok(Some(all))
+    Ok(all)
 }
 
 /// The folders a person picked: prints, and designs made by agents. All must exist, or nothing is touched.
@@ -224,59 +180,8 @@ pub fn edit(desk: &Desk, d: &Obj) -> Res {
     Ok(Value::Object(out))
 }
 
-fn kind(name: &str) -> &'static str {
-    match name.rsplit('.').next().unwrap_or("") {
-        "stl" => "model/stl",
-        "glb" => "model/gltf-binary",
-        "3mf" => "model/3mf",
-        "zip" => "application/zip",
-        "png" => "image/png",
-        "jpg" => "image/jpeg",
-        _ => "application/octet-stream",
-    }
-}
-
-fn file(desk: &Desk, path: &str, view: bool) -> Answer {
-    let Some((job, name)) = path.split_once('/').filter(|(_, n)| JOB_FILES.contains(n)) else {
-        return Answer::NotFound;
-    };
-    match desk.job(job).map(|d| d.join(name)) {
-        Ok(p) if p.is_file() => {
-            let show = view || matches!(kind(name), "image/png" | "image/jpeg");
-            Answer::File(p, kind(name), (!show).then(|| format!("{job}-{name}")))
-        }
-        _ => Answer::NotFound,
-    }
-}
-
-/// What the screens ask. None: not one of ours.
-pub fn web(desk: &Desk, method: &str, path: &str, query: &HashMap<String, String>, d: &Obj) -> Option<Res<Answer>> {
-    let q = |k: &str| query.get(k).map_or("", String::as_str);
-    let listed = |name: &str, all: Option<Vec<Value>>| all.map_or(Answer::Python, |v| Answer::Json(json!({name: v})));
-    if let Some(rest) = path.strip_prefix("/files/").filter(|_| method == "GET") {
-        return Some(Ok(file(desk, rest, !q("view").is_empty())));
-    }
-    let answer = match (method, path) {
-        ("GET", "/api/jobs") => jobs(desk).map(|all| listed("jobs", all)),
-        ("GET", "/api/designs") => Ok(listed("designs", Some(designs::all(desk)))),
-        ("GET", "/api/designs/picture") => designs::find(desk, q("id"))
-            .and_then(|d| designs::picture(&d))
-            .map(|p| Answer::File(p, "image/png", None)),
-        ("GET", "/api/upload") => desk
-            .upload(q("name"))
-            .map(|p| Answer::File(p, "application/octet-stream", None)),
-        ("POST", "/api/jobs/hide") => hide(desk, d).map(Answer::Json),
-        ("POST", "/api/job/edit") => edit(desk, d).map(Answer::Json),
-        _ => return None,
-    };
-    Some(answer.map_err(|e| match e {
-        Fail::Missing(what) => Fail::Value(format!("missing '{what}'")),
-        e => e,
-    }))
-}
-
-/// The Python functions by name, with their arguments by name. None: not one of ours.
-pub fn call(data: &Path, name: &str, a: &Obj) -> Option<Res> {
+/// The functions of this part by name, with their arguments by name. None: not one of ours.
+pub fn call(name: &str, a: &Obj) -> Option<Res> {
     let folder = |k: &str| PathBuf::from(at(a, k).as_str().unwrap_or(""));
     Some(match name {
         "about.read" => {
@@ -288,15 +193,6 @@ pub fn call(data: &Path, name: &str, a: &Obj) -> Option<Res> {
             }
         }
         "about.write" => about::write(&folder("job_dir"), at(a, "name"), at(a, "note")).map(Value::Object),
-        // null: ask Python
-        "printing.listed" => {
-            let desk = Desk {
-                out: folder("out"),
-                data: data.into(),
-                main: false,
-            };
-            jobs(&desk).map(|all| json!(all))
-        }
         _ => return None,
     })
 }

@@ -1,13 +1,15 @@
-//! The MCP server: everything outside agents can do here. Twin of app/agents.py.
+//! The MCP server: everything outside agents can do here.
 //!
-//! What the tools are called, say and take is in app/tools.json, which scripts/print_tables.py writes; what they do is in `features`.
-//! The app serves them at /mcp to agents with a key; `studio3d mcp` serves the same list to an agent on this computer. The 2026-07-28
-//! protocol and the older ones with a handshake both work.
+//! What the tools are called, say and take is in app/tools.json; what they do is in `features`. The app serves them at /mcp to agents with
+//! a key; `studio3d mcp` serves the same list to an agent on this computer. The 2026-07-28 protocol and the older ones with a handshake
+//! both work.
 
 use crate::{
     App, Desk, Heads, Reply,
     auth::{Auth, Saw, plain},
-    features, file_name, gone, hex, hold, json_file, kind_of, now, plain_file, some, token,
+    features, file_name, gone, hex, hold, json_file, kind_of,
+    local::Way,
+    now, plain_file, some, token,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use regex::Regex;
@@ -218,7 +220,7 @@ struct Ticket {
 
 /// Work that went on after its call was answered.
 struct Work {
-    done: Mutex<Option<Result<Blocks, String>>>,
+    done: Mutex<Option<Reading>>,
     ring: Condvar,
     /// whose it is
     key: String,
@@ -405,7 +407,7 @@ impl Agents {
 
     // ---- running a tool
 
-    fn call(&self, name: &str, inputs: &Value, call: &Call) -> Result<Result<Blocks, String>, Rejected> {
+    fn call(&self, name: &str, inputs: &Value, call: &Call) -> Result<Reading, Rejected> {
         let (mut name, mut inputs) = (name, inputs.clone());
         let inner = inputs["name"].as_str().map(String::from);
         let only = |o: &Obj| o.keys().all(|k| k == "name" || k == "inputs");
@@ -482,7 +484,7 @@ impl Agents {
         hold(&self.work).values().any(|w| hold(&w.done).is_none())
     }
 
-    fn wait(&self, call: &Call, id: &str) -> Result<Blocks, String> {
+    fn wait(&self, call: &Call, id: &str) -> Reading {
         let w = hold(&self.work).get(id).cloned();
         let Some(w) = w.filter(|w| w.key == call.id()) else {
             return Err("there is no such work, or it finished over an hour ago".into());
@@ -665,55 +667,167 @@ impl Agents {
     }
 }
 
+/// What a tool gives back, or what it says went wrong.
+pub type Reading = Result<Blocks, String>;
+
+impl Call {
+    /// An agent on this computer: the first account's desk, with files by their path.
+    pub fn here(app: &Arc<App>) -> Res<Self> {
+        Ok(Self {
+            desk: app.own_desk()?,
+            who: "this computer".into(),
+            key: Value::Null,
+            base: String::new(),
+            local: true,
+            every: false,
+        })
+    }
+
+    /// The reply to one message, also when it broke something.
+    pub fn reply(&self, msg: &Value, every: bool) -> Option<Value> {
+        let call = Self { every, ..self.clone() };
+        match catch_unwind(AssertUnwindSafe(|| self.desk.app.agents.answer(msg, &call))) {
+            Ok(Ok(r)) => r,
+            Ok(Err(e)) => Some(refusal(&msg["id"], &e)),
+            Err(_) => {
+                journal::line("agents.failed", &json!({"error": "runtime"}));
+                let wrong = Rejected {
+                    code: -32603,
+                    why: "something went wrong".into(),
+                    status: 500,
+                    data: Value::Null,
+                };
+                Some(refusal(&msg["id"], &wrong))
+            }
+        }
+    }
+}
+
 /// Messages one per line, answered as they finish. Nothing else may be written to the output.
-pub fn stdio(app: &Arc<App>, every: bool) -> Res<()> {
+pub fn stdio(way: &Arc<Way>, every: bool) -> Res<()> {
     let out = Arc::new(Mutex::new(std::io::stdout()));
-    let call = Call {
-        desk: app.own_desk()?,
-        who: "this computer".into(),
-        key: Value::Null,
-        base: String::new(),
-        local: true,
-        every,
-    };
     let mut running = vec![];
     for line in std::io::stdin().lock().lines() {
         let line = line?;
         if line.trim().is_empty() {
             continue;
         }
-        let (app, call, out) = (app.clone(), call.clone(), out.clone());
+        let (way, out) = (way.clone(), out.clone());
         running.retain(|t: &thread::JoinHandle<()>| !t.is_finished());
         running.push(thread::spawn(move || {
-            let msg = serde_json::from_str::<Value>(&line);
-            let id = msg.as_ref().map(|m| m["id"].clone()).unwrap_or_default();
-            let go = || match &msg {
-                Ok(msg) => app.agents.answer(msg, &call),
-                Err(_) => reject(-32700, "that is not JSON", 400),
+            let reply = match serde_json::from_str::<Value>(&line) {
+                Ok(msg) => way.ask(&msg, every),
+                Err(_) => Some(
+                    json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "that is not JSON"}}),
+                ),
             };
-            let reply = match catch_unwind(AssertUnwindSafe(go)) {
-                Ok(Ok(None)) => return,
-                Ok(Ok(Some(r))) => r,
-                Ok(Err(e)) => refusal(&id, &e),
-                Err(_) => {
-                    journal::line("agents.failed", &json!({"error": "runtime"}));
-                    let wrong = Rejected {
-                        code: -32603,
-                        why: "something went wrong".into(),
-                        status: 500,
-                        data: Value::Null,
-                    };
-                    refusal(&id, &wrong)
-                }
-            };
-            let mut out = hold(&out);
-            writeln!(out, "{reply}").and_then(|()| out.flush()).ok(); // whoever asked is gone
+            if let Some(reply) = reply {
+                let mut out = hold(&out);
+                writeln!(out, "{reply}").and_then(|()| out.flush()).ok(); // whoever asked is gone
+            }
         }));
     }
     for t in running {
         t.join().ok();
     }
     Ok(())
+}
+
+impl Agents {
+    /// The same tools as plain web calls, for scripts and home automation: a list, a description others can read by machine, and one
+    /// address for each tool.
+    pub fn web(&self, call: &Call, method: &str, path: &str, body: &[u8]) -> (u16, Value) {
+        let wrong = |status: u16, why: &str| (status, json!({"error": why}));
+        let path = path.trim_matches('/');
+        match (method, path) {
+            ("GET", "") => (200, self.openapi(&call.base)),
+            ("GET", "tools") => {
+                let all = self
+                    .tools
+                    .iter()
+                    .filter(|t| !["find_tools", "use_tool"].contains(&t.name.as_str()));
+                let one = |t: &Arc<Tool>| json!({"name": t.name, "description": t.about, "inputs": t.inputs, "required": t.required, "kind": t.kind, "needs": t.needs});
+                (200, json!({"tools": all.map(one).collect::<Vec<_>>()}))
+            }
+            (_, p) => {
+                let Some(name) = p
+                    .strip_prefix("tools/")
+                    .filter(|n| *n != "use_tool" && self.tool(n).is_some())
+                else {
+                    return wrong(404, "there is no such address. GET /api/v1/tools names them all");
+                };
+                if method != "POST" {
+                    return wrong(405, "use POST, with the inputs as JSON");
+                }
+                let given = if body.trim_ascii().is_empty() {
+                    Ok(json!({}))
+                } else {
+                    serde_json::from_slice::<Value>(body)
+                };
+                let Some(given) = given.ok().filter(Value::is_object) else {
+                    return wrong(400, "send a JSON object with the inputs");
+                };
+                let got = self.call(name, &given, call);
+                let ok = matches!(got, Ok(Ok(_)));
+                let what = Saw {
+                    tool: Some(name.into()),
+                    ok,
+                    app: Some("web".into()),
+                    ..Saw::default()
+                };
+                self.auth.saw(call.id(), &what);
+                match got {
+                    Ok(Ok(blocks)) => sorted(&blocks),
+                    Ok(Err(why)) => wrong(400, &why),
+                    Err(e) => wrong(e.status, &e.why),
+                }
+            }
+        }
+    }
+
+    /// What the web calls are, in the form other programs read (OpenAPI 3.1).
+    fn openapi(&self, base: &str) -> Value {
+        let mut paths = Obj::new();
+        let say =
+            |what: &str| json!({"description": what, "content": {"application/json": {"schema": {"type": "object"}}}});
+        for t in self
+            .tools
+            .iter()
+            .filter(|t| !["find_tools", "use_tool"].contains(&t.name.as_str()))
+        {
+            let mut takes = json!({"type": "object", "properties": t.inputs, "additionalProperties": false});
+            if !t.required.is_empty() {
+                takes["required"] = json!(t.required);
+            }
+            paths.insert(format!("/api/v1/tools/{}", t.name), json!({"post": {
+                "operationId": t.name, "description": t.about, "x-kind": t.kind,
+                "requestBody": {"required": !t.required.is_empty(), "content": {"application/json": {"schema": takes}}},
+                "responses": {"200": say("`result`, and `pictures` where there are some"),
+                              "202": say("still going: POST its `working` as `id` to work_wait"), "400": say("`error` says what was wrong"),
+                              "401": say("the key is missing or wrong"), "403": say("this key's owner may not do that")}}}));
+        }
+        json!({"openapi": "3.1.0", "info": {"title": self.brand, "version": self.version}, "servers": [{"url": base}],
+               "security": [{"key": []}], "components": {"securitySchemes": {"key": {"type": "http", "scheme": "bearer"}}}, "paths": paths})
+    }
+}
+
+/// A tool's answer as plain data: its words, and its pictures beside them.
+pub fn sorted(blocks: &[Value]) -> (u16, Value) {
+    let (mut said, mut pictures) = (vec![], vec![]);
+    for b in blocks {
+        match b["text"].as_str() {
+            Some(t) => said.push(serde_json::from_str::<Value>(t).unwrap_or_else(|_| t.into())),
+            None => pictures.push(json!({"type": b["mimeType"], "base64": b["data"]})),
+        }
+    }
+    if let Some(id) = said.first().and_then(|d| d["working"].as_str()) {
+        return (202, json!({"working": id}));
+    }
+    let mut out = json!({"result": if said.len() == 1 { said.remove(0) } else { said.into() }});
+    if !pictures.is_empty() {
+        out["pictures"] = pictures.into();
+    }
+    (200, out)
 }
 
 /// A call from outside, with its owner's desk.
@@ -729,7 +843,7 @@ pub fn outside(desk: Desk, key: Value, base: &str, every: bool) -> Call {
 }
 
 impl Work {
-    fn result(&self) -> Option<Result<Blocks, String>> {
+    fn result(&self) -> Option<Reading> {
         let end = Instant::now() + Duration::from_millis(HOLD.load(Ordering::Relaxed));
         let mut done = hold(&self.done);
         while done.is_none() {
@@ -821,4 +935,89 @@ fn check(t: &Tool, inputs: &Value) -> Res<()> {
         return no(format!("{} needs {}", t.name, missing.join(", ")));
     }
     studio3d_chat::fits::fits(inputs, &json!({"type": "object", "properties": t.inputs}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    /// An app in a folder of its own, and the desk of someone with these rights, with an agent's key.
+    fn app(may: &str) -> (studio3d_designs::Draft, Call) {
+        let dir = studio3d_designs::Draft::new().unwrap();
+        let ctx = Ctx {
+            db: dir.0.join("spools.db"),
+            config: dir.0.join("config"),
+            data: PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/studio3d")),
+            bambu: None,
+        };
+        fs::create_dir_all(&ctx.config).unwrap();
+        let app = App::new(ctx, &dir.0.join("out"), None, None).unwrap();
+        app.agents.auth.new_agent("Home", crate::MAIN).unwrap();
+        let key = app.agents.auth.agents(crate::MAIN).unwrap().remove(0);
+        let desk = app.desk(crate::MAIN, may, "", "").unwrap();
+        (dir, outside(desk, key, "http://here", false))
+    }
+
+    fn ask(c: &Call, method: &str, path: &str, body: &str) -> (u16, Value) {
+        c.desk.app.agents.web(c, method, path, body.as_bytes())
+    }
+
+    #[test]
+    fn every_tool_answers_as_a_plain_web_call_too() {
+        let (_dir, c) = app("agents,prints");
+        let (ok, all) = ask(&c, "GET", "/tools", "");
+        let (_, doc) = ask(&c, "GET", "", "");
+        let names: BTreeSet<&str> = crate::each(&all["tools"]).filter_map(|t| t["name"].as_str()).collect();
+        assert!(ok == 200 && names.len() > 100 && !names.contains("use_tool"));
+        assert_eq!(doc["paths"].as_object().unwrap().len(), names.len());
+        let (ok, r) = ask(&c, "POST", "/tools/printers_known", "{\"search\": \"bambu a1\"}");
+        assert_eq!((ok, r["result"]["count"].as_i64()), (200, Some(2)));
+        assert_eq!(ask(&c, "POST", "/tools/printers_known", "").0, 200); // nothing to give is fine
+        for (method, path, body, status) in [
+            ("GET", "/tools/printers_known", "", 405),
+            ("POST", "/tools/printers_known", "[1]", 400),
+            ("POST", "/tools/printers_known", "{\"no\": 1}", 400),
+            ("POST", "/tools/nothing", "{}", 404),
+            ("POST", "/tools/use_tool", "{\"name\": \"overview\"}", 404),
+            ("POST", "/approve", "{}", 404),
+            ("POST", "/tools/app_checkup", "{}", 400), // not an admin
+        ] {
+            let (got, r) = ask(&c, method, path, body);
+            assert!(
+                got == status && r["error"].is_string(),
+                "{method} {path} {body}: {got} {r}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tool_in_the_list_is_one_that_runs() {
+        let (_dir, c) = app("admin,agents,prints,filament,settings,share,chat,credits");
+        let ours = ["find_tools", "use_tool", "work_wait"];
+        for t in &c.desk.app.agents.tools {
+            let works = t.required.is_empty() && (t.kind != "read" || t.name == "printers_find");
+            if ours.contains(&t.name.as_str()) || works {
+                continue; // without anything that it needs, it would really do its work
+            }
+            let r = features::tool(&c, &t.name, &Obj::new());
+            assert!(r.is_some(), "{} is in the list, but nothing runs it", t.name);
+        }
+    }
+
+    #[test]
+    fn a_picture_is_kept_apart_from_the_words() {
+        let (status, r) = sorted(&[
+            words(&json!({"a": 1})),
+            json!({"type": "image", "mimeType": "image/png", "data": "eA=="}),
+        ]);
+        assert_eq!(
+            (status, r),
+            (
+                200,
+                json!({"result": {"a": 1}, "pictures": [{"type": "image/png", "base64": "eA=="}]})
+            )
+        );
+        assert_eq!(sorted(&[still("x1")]), (202, json!({"working": "x1"})));
+    }
 }

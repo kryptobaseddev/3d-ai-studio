@@ -1,4 +1,4 @@
-//! Models into the Library and out of it. Twin of shelf/__init__.py.
+//! Models into the Library and out of it.
 
 use crate::{Draft, Me, broken, json_of, list, origin, picture, spaced};
 use serde_json::{Value, json};

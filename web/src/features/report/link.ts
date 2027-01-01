@@ -1,4 +1,4 @@
-/** The address that opens GitHub's own form with its boxes filled in. The names are the ids in .github/ISSUE_TEMPLATE, checked by tests/test_report.py. */
+/** The address that opens GitHub's own form with its boxes filled in. The names are the ids in .github/ISSUE_TEMPLATE, checked by tests/reports.test.mjs. */
 export type Kind = "problem" | "idea";
 export type Values = Record<string, string>;
 

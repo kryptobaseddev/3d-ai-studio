@@ -7,7 +7,7 @@ export const FINISH: Record<Finish, string> = { standard: "Standard", matte: "Ma
   clear: "See-through", split: "Colors side by side", gradient: "Color changes along it" };
 
 const Span = z.tuple([z.number(), z.number()]);
-/** Printing advice. From easy/brands.py for a type, or as typed off the box for a spool. */
+/** Printing advice. From our tables (rust/settings) for a type, or as typed off the box for a spool. */
 export const Print = z.object({ nozzle: z.array(z.object({ c: Span, speed: Span.nullish() })).nullish(), bed_c: Span.nullish(), dry: z.object({ temp_c: z.number(), hours: z.number().nullish() }).nullish() });
 export type Print = z.infer<typeof Print>;
 

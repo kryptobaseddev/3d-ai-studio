@@ -1,8 +1,8 @@
-//! The build plate: what stands on it, where, how big and in which colors. Twin of harness/studio3d/plate/__init__.py.
+//! The build plate: what stands on it, where, how big and in which colors.
 //!
-//! A plate is plain data in <out>/_plates/<id>/plate.json. Shapes and paint are separate files that never change, named in
-//! it. Plate coordinates are mm from the front left corner. Every object stands on the plate; how high that lifts it is
-//! worked out. Nothing here ever prints.
+//! A plate is plain data in <out>/_plates/<id>/plate.json. Shapes and paint are separate files that never change, named in it. Plate
+//! coordinates are mm from the front left corner. Every object stands on the plate; how high that lifts it is worked out. Nothing here ever
+//! prints.
 
 mod add;
 mod change;
@@ -29,7 +29,7 @@ fn broken(e: impl std::fmt::Display) -> Fail {
     Fail::Broken(format!("the build plate: {e}"))
 }
 
-/// Runs one function by its Python name. None when it is not one of these.
+/// Runs one function by its name. None when it is not one of these.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let name = name.strip_prefix("plate.")?;
     let v = |k: &str| at(a, k);

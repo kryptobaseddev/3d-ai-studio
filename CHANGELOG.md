@@ -2,6 +2,15 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-01 21:30 Bambuly runs without Python
+- Better: **Bambuly's engine is now all Rust.** The older Python code is gone, and the download is smaller. Your prints, models, filament and settings stay as they are.
+- New: **The terminal can do everything an agent can.** `studio3d use` lists every tool, explains it and runs it. Prints and paid steps still wait for your yes.
+- New: **Plain web calls for scripts and home automation**, with an agent's key: see `/api/v1`. They follow the same rules as agents.
+- New: Agents can also find the best side to lay a model file on, draw it from any side, write it as STEP, go back to an earlier version of a design, and check whether the app is missing anything.
+- Better: Setting up Blender no longer needs anything else on the computer.
+- Better: When a file you name isn't there, every command says which one.
+- Better: If you run Bambuly without Docker, you now build it with Rust (see the README). An agent that started `mcp/server.py` starts `bin/studio3d mcp` instead.
+
 ## 2027-01-01 17:10 More of Bambu Studio on the build plate
 - New: **Settings for one model.** Give one model on a plate its own walls, infill, supports and more, while the rest keep the usual ones.
 - New: **Paint supports and seams.** Show where supports should go, where they never should, and where the seam belongs.

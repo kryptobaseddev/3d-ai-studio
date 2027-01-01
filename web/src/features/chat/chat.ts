@@ -30,7 +30,7 @@ type Body =
   | { type: "learned"; text: string }
   | { type: "error"; text: string };
 export type Item = Body & { key: string };
-/** What a tool did, from the engine: see harness/studio3d/maker/room.py. `call` is the tool call it belongs to. */
+/** What a tool did, from the engine: see rust/chat/src/room.rs. `call` is the tool call it belongs to. */
 type News = { type: string; at: number; call: string | null } & Record<string, any>;
 
 /** A model carries its name after the #, for the card in the talk. */

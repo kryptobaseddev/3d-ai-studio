@@ -1,4 +1,4 @@
-# python
+# left over from versions that ran on Python
 .venv/
 __pycache__/
 *.pyc

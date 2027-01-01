@@ -1,5 +1,5 @@
-//! The printers there are, and the person's own saved under a name. Twin of harness/studio3d/profiles.py. A profile is a YAML file;
-//! it is written as JSON, which every YAML reader takes.
+//! The printers there are, and the person's own saved under a name. A profile is a YAML file; it is written as JSON, which every YAML
+//! reader takes.
 
 use crate::place::{read, words};
 use serde_json::{Value, json};

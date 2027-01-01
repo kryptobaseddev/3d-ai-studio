@@ -23,6 +23,7 @@ pub mod spools;
 mod templates;
 mod tools;
 pub mod updates;
+mod workshop;
 
 use crate::{
     App, Desk, Reply, Request, Said,
@@ -77,7 +78,7 @@ fn alive(_: &Request, asked: &str, private: bool) -> Said {
 /// Runs a tool. None: there is none by that name.
 pub fn tool(c: &Call, name: &str, a: &Obj) -> Option<Res<Out>> {
     type Run = fn(&Call, &str, &Obj) -> Option<Res<Out>>;
-    const ALL: [Run; 18] = [
+    const ALL: [Run; 19] = [
         add::tool,
         backups::tool,
         designs::tool,
@@ -96,6 +97,7 @@ pub fn tool(c: &Call, name: &str, a: &Obj) -> Option<Res<Out>> {
         spools::tool,
         templates::tool,
         tools::tool,
+        workshop::tool,
     ];
     ALL.iter()
         .find_map(|run| run(c, name, a))

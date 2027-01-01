@@ -1,5 +1,5 @@
-//! What Rust has to say to the activity log (`harness/studio3d/journal.py`). The log is written there; this only holds the lines until they
-//! are fetched, right after each call.
+//! Lines for the activity log, from the parts that don't keep it. The log is written in rust/app/src/log.rs; this only holds the lines
+//! until they are fetched.
 
 use crate::Fail;
 use serde_json::Value;
@@ -69,7 +69,7 @@ pub fn take() -> Vec<Line> {
     std::mem::take(&mut LINES.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// The names `harness/studio3d/rust.py` knows the errors by.
+/// The names of the errors.
 pub fn kind(why: &Fail) -> &'static str {
     match why {
         Fail::Value(_) => "value",

@@ -1,4 +1,4 @@
-//! Sums that numpy does in the Python version, with the same answers.
+//! Sums as numpy does them, with the same answers.
 
 /// Numbers from `from`, `step` apart, up to but not `to`.
 pub fn along(from: f64, to: f64, step: f64) -> impl Iterator<Item = f64> {

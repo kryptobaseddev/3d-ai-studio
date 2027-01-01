@@ -1,5 +1,4 @@
-//! What the tools are called, what they take and what Claude is told, kept as data in maker/chat.json. Written by scripts/print_tables.py
-//! while the Python definitions are still there.
+//! What the tools are called, what they take and what Claude is told, kept as data in maker/chat.json.
 
 use crate::shape::broken;
 use serde_json::Value;

@@ -1,4 +1,4 @@
-//! Tools at work. Whoever starts one gets a number, and asks for what happens until the end. Twin of `Chat` in maker/room.py.
+//! Tools at work. Whoever starts one gets a number, and asks for what happens until the end.
 //!
 //! In a chat, everything about a call is kept in its folder, so a restart never makes a tool run twice.
 

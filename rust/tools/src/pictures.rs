@@ -1,4 +1,4 @@
-//! Things made from a picture. Most of them also work with words when there is no picture. Twin of `tools/picture_tools.py`.
+//! Things made from a picture. Most of them also work with words when there is no picture.
 
 use crate::{
     Build, P, Part, Said,

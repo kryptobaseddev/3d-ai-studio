@@ -1,4 +1,4 @@
-//! Runs another program (the slicer) so that it never outlives us (`harness/studio3d/helper.py`).
+//! Runs another program (the slicer) so that it never outlives us.
 
 use std::{
     io::{Read, Write},

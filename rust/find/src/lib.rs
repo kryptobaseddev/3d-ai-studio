@@ -1,7 +1,4 @@
 //! Finding a model on another site and bringing it in, with its creator and license. docs/FIND.md says what each site allows.
-//!
-//! The web server's calls reach this through the Rust engine (`web`, `add`), the rest of the app through Python (`call`).
-//! The Python version in harness/studio3d/find is the reference the tests compare against.
 
 pub mod attach;
 pub mod inbox;
@@ -239,7 +236,7 @@ fn bring(ctx: &Ctx, place: &Place, address: &str) -> Res {
     }
 }
 
-/// For agents: `search`, `show` and `import`, as `run` in find/api.py. It has no way to save a token.
+/// For agents: `search`, `show` and `import`. It has no way to save a token.
 pub fn run(ctx: &Ctx, place: &Place, action: &str, d: &Value) -> Res {
     let word = |k: &str| or_text(&d[k]);
     match action {
@@ -342,7 +339,7 @@ fn picture(place: &Place, address: &str, from: &str, file: &str) -> Res<Answer> 
     Ok(Answer::Picture(body, kind))
 }
 
-/// The Python functions by name, with their arguments by name. None: not one of ours.
+/// The functions of this part by name, with their arguments by name. None: not one of ours.
 pub fn call(ctx: &Ctx, name: &str, a: &Map<String, Value>) -> Option<Res> {
     let v = |k: &str| at(a, k);
     let word = |k: &str| or_text(v(k));

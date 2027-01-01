@@ -14,7 +14,7 @@ export const openDock = (say = "") => setDock({ open: true, say });
 export interface Seen { at: string; label: string; ideas: string[] }
 const ANY = ["Make something new", "Draw me a picture of an idea"];
 
-/** What the page shows, from its address. The engine checks `at` and looks up the rest: see harness/studio3d/maker/screen.py. */
+/** What the page shows, from its address. The engine checks `at` and looks up the rest: see rust/chat/src/views.rs. */
 export function onScreen(path: string, search: Record<string, unknown>): Seen | null {
   const [, area, ref] = path.split("/").map(decodeURIComponent);
   const text = (k: string) => (typeof search[k] === "string" ? search[k] : undefined);

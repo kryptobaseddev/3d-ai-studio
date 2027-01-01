@@ -1,8 +1,8 @@
-//! Fetch a model file from an address someone pasted (find/link.py).
+//! Fetch a model file from an address someone pasted.
 //!
-//! The app often sits inside a home network, so an address may never lead it to another machine there: every name is looked
-//! up first, only public addresses are used, and the connection goes to exactly the address that was checked. Each redirect
-//! is checked again. Sites that only let people download are refused, their file servers included.
+//! The app often sits inside a home network, so an address may never lead it to another machine there: every name is looked up first, only
+//! public addresses are used, and the connection goes to exactly the address that was checked. Each redirect is checked again. Sites that
+//! only let people download are refused, their file servers included.
 
 use crate::{
     inbox::{self, Part},

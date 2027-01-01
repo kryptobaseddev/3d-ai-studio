@@ -1,4 +1,4 @@
-//! Reading loose JSON the way the Python version did, so both accept and refuse the same things.
+//! Reading loose JSON as the app always has (the names are from its first version, in Python), so that what was accepted before still is.
 
 use serde_json::{Map, Value};
 
@@ -146,7 +146,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn numbers_read_as_python_writes_them() {
+    fn numbers_read_as_they_are_written() {
         for (v, s) in [
             (230.0, "230"),
             (0.95, "0.95"),

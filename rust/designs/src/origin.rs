@@ -1,5 +1,8 @@
-//! How a model file was made, kept beside it, so that it can be opened again with its settings. Twin of origin.py, which
-//! explains the kinds.
+//! How a model file was made, kept beside it, so that it can be opened again with its settings.
+//!
+//! A finished STL is only a shape. What it came from is one of: `{"design": {"tool", "params"}}`, a ready-made design or template with its
+//! settings, or `{"script", "sliders", "pieces"}`, a script from the chat with its settings. With "engine" it is a Sculta or Blender
+//! script, and "start" is the shape it worked on. Anything else is a plain file, and `why_not` says what that means for the person.
 
 use crate::{Me, broken, list, spaced, templates};
 use serde_json::{Value, json};

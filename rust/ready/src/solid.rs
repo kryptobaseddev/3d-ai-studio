@@ -1,4 +1,4 @@
-//! Is it a solid that can be printed? Mends what is easy to mend, then measures (`harness/studio3d/validate.py`).
+//! Is it a solid that can be printed? Mends what is easy to mend, then measures.
 
 use crate::hull::{V, cross, dot, face, less};
 use parry3d_f64::{

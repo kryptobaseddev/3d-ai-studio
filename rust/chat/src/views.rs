@@ -1,6 +1,5 @@
-//! What Claude is told besides the person's own words: what is connected, the model now, and what is on their screen. Twin of
-//! maker/screen.py and of `facts` in maker/prompt.py. What the page names only ever becomes words here; the tools look things up again
-//! for themselves.
+//! What Claude is told besides the person's own words: what is connected, the model now, and what is on their screen. What the page names
+//! only ever becomes words here; the tools look things up again for themselves.
 
 use crate::work::{Desk, Work};
 use serde_json::{Value, json};

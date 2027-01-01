@@ -41,7 +41,7 @@ const SILENT: Duration = Duration::from_secs(90);
 const KINDS: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, \
                      application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
 const LABEL: &str = "org.opencontainers.image.";
-/// Which version brought which entry of the changelog. bin/version.py writes it.
+/// Which version brought which entry of the changelog. bin/version.mjs writes it.
 const NOTES: &str = "bambuly.notes";
 const RAW: &str = "https://raw.githubusercontent.com";
 

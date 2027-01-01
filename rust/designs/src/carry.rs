@@ -1,4 +1,4 @@
-//! Knows the first account, and carries what people saved before there was a library into it. Twin of shelf/carry.py.
+//! Knows the first account, and carries what people saved before there was a library into it.
 
 use crate::{Draft, Me, broken, spaced, templates};
 use serde_json::{Value, json};

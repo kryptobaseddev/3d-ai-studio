@@ -1,5 +1,4 @@
-//! Making and changing the model of a chat: scripts, settings, files, sculptures and pictures. Twin of the second half of
-//! maker/tools.py.
+//! Making and changing the model of a chat: scripts, settings, files, sculptures and pictures.
 
 use crate::{
     attach, data, fits, shape, shop,

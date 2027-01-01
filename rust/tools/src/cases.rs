@@ -1,4 +1,4 @@
-//! Cases with a lid, a catch and a lift-out tray. Twin of `tools/cases.py`, where every size is explained.
+//! Cases with a lid, a catch and a lift-out tray.
 
 use crate::{
     Build, P, Part, Said,
@@ -8,23 +8,33 @@ use crate::{
     short, svg,
 };
 
+// Walls are 4 or 2 lines thick, and floors a whole number of 0.24 mm layers on a 0.2 mm first one: nothing to fill, so quick to print.
 const WALL: f64 = 1.7;
 const THIN: f64 = 0.88;
+/// under the case, then the lid, then the tray
 const FLOOR: f64 = 1.4;
 const TOP: f64 = 1.64;
 const TRAY: f64 = 0.92;
+/// lettering goes 3 layers into the lid
 const INK: f64 = 0.68;
+/// hinge barrel, and how far its middle stands off the wall
 const R: f64 = 6.0;
 const OFF: f64 = 6.5;
+/// an M5 screw or a printed pin, and the hole for it
 const PIN: f64 = 5.0;
 const HOLE: f64 = 5.5;
+/// deep enough for an M5 x 40 socket head screw and its lock nut
 const HEAD: f64 = 5.2;
 const NUT: f64 = 5.0;
 const SPAN: f64 = 45.5;
+/// between knuckles
 const GAP: f64 = 0.35;
+/// width of the latch
 const LATCH: f64 = 25.1;
+/// how deep a foot sits in the bottom, and what is left over it and over its dimple
 const SEAT: f64 = 1.4;
 const LIP: f64 = 0.96;
+/// from the rim down to the bar that the latch grabs
 const DROP: f64 = 12.0;
 
 /// A box that starts at `z`.

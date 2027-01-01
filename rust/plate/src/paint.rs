@@ -1,4 +1,4 @@
-//! Painting and arranging, with the very code the browser runs (harness/plate-core). Twin of plate/core.py.
+//! Painting and arranging, with the very code the browser runs (harness/plate-core).
 
 use crate::place::{Place, V};
 use plate_core::{

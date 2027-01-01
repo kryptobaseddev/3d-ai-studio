@@ -1,8 +1,8 @@
 //! One lasting list of what went wrong and what happened, for people and agents who look into a problem. docs/APP.md, "The activity log".
 //!
 //! An entry is a code and the few fields that code may carry, each a number, one of a few fixed words, or a short pattern. The table is
-//! app/log.json, written from harness/studio3d/journal.py. There is no place for free text, so a key, a name, an address or an error's own
-//! message can't end up here, whatever a caller passes.
+//! app/log.json. There is no place for free text, so a key, a name, an address or an error's own message can't end up here, whatever a
+//! caller passes.
 //!
 //! A note only checks and queues. One thread writes. Only the running app starts it (`begin`), never the command line or an agent's own
 //! process.

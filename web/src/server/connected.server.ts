@@ -8,7 +8,7 @@ import { engine } from "./engine.server";
 import type { Person } from "./rights";
 import { mine as guarded } from "./rows.server";
 
-/** Settings, Connections: everything that can use this app as this person. Agents are the engine's (harness/studio3d/app/auth.py), logins are Better Auth's.
+/** Settings, Connections: everything that can use this app as this person. Agents are the engine's (rust/app/src/auth.rs), logins are Better Auth's.
  * A person sees and changes their own only. */
 const Name = z.string().trim().min(1).max(40);
 const Ask = z.discriminatedUnion("do", [

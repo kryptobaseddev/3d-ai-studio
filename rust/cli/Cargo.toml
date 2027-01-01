@@ -11,6 +11,7 @@ name = "studio3d"
 path = "src/main.rs"
 
 [dependencies]
+base64 = "0.22"
 clap = { version = "4.6", features = ["derive"] }
 rustix = { version = "1", features = ["process"] }
 serde-saphyr = "3.2"
