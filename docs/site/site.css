@@ -45,7 +45,7 @@ main > * { min-width: 0; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: inherit; font-weight: 550; text-decoration: none; white-space: nowrap; cursor: pointer; transition: transform .15s; }
 .btn:hover { border-color: var(--soft); } .btn:active { transform: scale(.98); }
 .btn.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.hero img, .tour img { border: 1px solid var(--line); border-radius: var(--R); }
+.hero img, .tour img, .more img { border: 1px solid var(--line); border-radius: var(--R); }
 
 .hero { display: grid; grid-template-columns: 5fr 7fr; align-items: center; gap: 56px; }
 .hero > div { display: grid; gap: 24px; } .hero p { font-size: 1.25rem; color: var(--soft); }
@@ -57,6 +57,9 @@ main > * { min-width: 0; }
 .tour [role=tabpanel] { display: grid; gap: 20px; }
 
 .phone { display: grid; gap: 16px; justify-items: center; text-align: center; } .slide { min-width: 0; max-width: 100%; margin-top: 24px; } .phone p { color: var(--soft); }
+
+.more { display: grid; gap: clamp(56px, 8vw, 96px); } .pair { display: grid; grid-template-columns: 5fr 7fr; align-items: center; gap: 56px; } .pair > div { display: grid; gap: 16px; } .pair p { color: var(--soft); }
+.pair:nth-child(even) { grid-template-columns: 7fr 5fr; } .pair:nth-child(even) > div { order: 1; }
 
 .yours { display: grid; gap: 32px; }
 .yours dl { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
@@ -93,7 +96,7 @@ small { font-size: 1rem; color: var(--soft); } small b { margin-right: 8px; colo
 
 .foot { padding: 32px max(24px, 50vw - 640px) 48px; border-top: 1px solid var(--line); color: var(--soft); font-size: 1rem; } .foot p + p { margin-top: 12px; }
 
-@media (max-width: 1023px) { .hero, .install { grid-template-columns: 1fr; gap: 40px; } }
+@media (max-width: 1023px) { .hero, .install, .pair, .pair:nth-child(even) { grid-template-columns: 1fr; gap: 40px; } .pair, .pair:nth-child(even) { gap: 28px; } .pair:nth-child(even) > div { order: 0; } }
 @media (max-width: 767px) {
   main { padding: 32px 16px 72px; } .top { padding: 0 8px 0 16px; gap: 4px; } .top nav { gap: 0; } .top nav a { padding: 0 8px; font-size: 1rem; } .top .more { display: none; }
   .brand picture { display: block; width: 32px; overflow: hidden; } .brand img { max-width: none; }

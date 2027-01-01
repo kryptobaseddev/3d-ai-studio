@@ -10,7 +10,7 @@ and on your phone. [Website](https://kryptobaseddev.github.io/bambuly/), [what's
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/chat.webp">
-  <img src="docs/pictures/tour.webp" alt="A slideshow of Bambuly: the chat, the templates, changing a template, the Library, the build plate, a running print and the filament page">
+  <img src="docs/pictures/tour.webp" alt="A slideshow of Bambuly: the chat, the templates, changing a template, the Library, the build plate, a running print, the filament and the connected agents">
 </picture>
 
 ## A look around
@@ -21,11 +21,13 @@ Select a picture to see it in full.
 |:---:|:---:|:---:|
 | [<img src="docs/pictures/chat.webp" width="270" alt="The chat with a headphone hook Claude made, sliders for its size and a choice of filament">](docs/pictures/chat.webp) | [<img src="docs/pictures/templates.webp" width="270" alt="The templates in the Library, such as signs, keychains and cake toppers">](docs/pictures/templates.webp) | [<img src="docs/pictures/library.webp" width="270" alt="The models in the Library, with your own and those shared with you">](docs/pictures/library.webp) |
 | **Change words, sizes and colors** | **Arrange, paint and cut** | **Know your filament** |
-| [<img src="docs/pictures/template.webp" width="270" alt="A name keychain template with its lettering choices and a live preview">](docs/pictures/template.webp) | [<img src="docs/pictures/plate.webp" width="270" alt="A build plate with name tags, a turtle and a die in several colors">](docs/pictures/plate.webp) | [<img src="docs/pictures/filament.webp" width="270" alt="The filament in each slot of the printer, with what is left">](docs/pictures/filament.webp) |
+| [<img src="docs/pictures/template.webp" width="270" alt="A name keychain template with its lettering choices and a live preview">](docs/pictures/template.webp) | [<img src="docs/pictures/plate.webp" width="270" alt="A build plate with name tags, a turtle and a fish in several colors">](docs/pictures/plate.webp) | [<img src="docs/pictures/filament.webp" width="270" alt="The filament in each slot of the printer, with what is left">](docs/pictures/filament.webp) |
+| **Follow the print** | **Settings that suit the model** | **Bring your own agents** |
+| [<img src="docs/pictures/printer.webp" width="270" alt="A printer at 62%, with its temperatures and the filament in each slot">](docs/pictures/printer.webp) | [<img src="docs/pictures/guide.webp" width="270" alt="The print guide, opened at PETG">](docs/pictures/guide.webp) | [<img src="docs/pictures/agents.webp" width="270" alt="The agents and devices connected to Bambuly">](docs/pictures/agents.webp) |
 
 It works the same on a phone, in light and dark.
 
-<img src="docs/pictures/phone.webp" alt="Five phone screens: the chat, the Library, a template, a running print and the build plate">
+<img src="docs/pictures/phone.webp" alt="Five phone screens: the chat, a template, a running print, the filament and the build plate">
 
 ## What it does
 
@@ -35,10 +37,17 @@ It works the same on a phone, in light and dark.
   once. Everything you add is private until you share it with the others on your Bambuly.
 - **Make it ready.** It turns the part to its strongest low-support direction, adds thin snap-off fins under overhangs, and slices with
   Bambu Studio's own slicer. All print settings are there with search, and you can arrange, paint and cut on the build plate.
-- **Print and watch.** Live status, camera, light, speed, pause and cancel, in several colors. Every print waits for your yes.
-- **Know your filament.** What is in each slot, what every spool has left, barcodes, labels and NFC tags.
+- **Get settings that suit the model.** Bambuly looks at the shape, the filament and the printer, and says why it picks what it picks. What it
+  knows comes with its sources and grows without an update ([how](docs/KNOW.md)). Your own setting always wins.
+- **Print and watch.** Live status, camera, light, speed, pause and cancel, in several colors. Every print waits for your yes. Your phone can
+  tell you when it is done or needs you.
+- **Know your filament.** Bambuly takes what each print used off the right spool, adds up your stock and says what runs low. Barcodes, labels
+  and NFC tags are there if you want them.
 - **Let agents help.** Claude Code and other MCP apps get the same tools, each with a key of its own. What costs money or starts a print
   needs you, unless you switch that on.
+- **Share it at home.** Everyone has their own account, and roles say who may use the printers, the filament or your Claude key.
+- **Find out what went wrong.** A log keeps errors and events without names or keys. Under Settings, Help, you can report a problem with the
+  useful part of it filled in, and you see every word before you send it.
 
 It works with the H3C and A1. It is young: the first prints on a real H3C have worked, and the A1 has so far only been simulated.
 Print something small first.
