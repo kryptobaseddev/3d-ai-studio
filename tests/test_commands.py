@@ -181,6 +181,8 @@ def test_groups_answer_as_python(ask):
             pytest.skip("needs Bambu Studio's profiles")
     a, b = python(*ask), run(*ask)
     a.pop("extras", 0), b.pop("extras", 0)                     # which engines are here is asked in another way
+    if ask == ["maker", "tools"]:                              # only Rust can slice with OrcaSlicer
+        assert sum(t["input_schema"]["properties"].pop("slicer", None) is not None for t in b["tools"]) == 1
     assert a == b
 
 
