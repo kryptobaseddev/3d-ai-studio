@@ -41,11 +41,14 @@ export class Asker {
     this.p = spawn(programs()[0], [], { env: { ...this.home.env, ENGINE_ASK: '1', ENGINE_OUT: join(this.home.tmp, 'nothing-here') }, stdio: ['pipe', 'pipe', 'inherit'] })
     this.lines = createInterface({ input: this.p.stdout })[Symbol.asyncIterator]()
   }
-  async ask(call, given = {}) {
-    this.p.stdin.write(`${JSON.stringify({ call, given, places: this.home.places })}\n`)
+  async say(what) {
+    this.p.stdin.write(`${JSON.stringify(what)}\n`)
     const { value, done } = await this.lines.next()
     if (done) throw new Error('it stopped')
-    const a = JSON.parse(value)
+    return JSON.parse(value)
+  }
+  async ask(call, given = {}) {
+    const a = await this.say({ call, given, places: this.home.places })
     if (a.wrong) throw Object.assign(new Error(a.wrong[1]), { kind: a.wrong[0] })
     return a.said
   }

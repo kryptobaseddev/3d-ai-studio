@@ -44,6 +44,10 @@ fn questions(open: impl FnOnce() -> Result<Opened, String>) -> Result<(), Box<dy
             println!("{}", called(name, &q));
             continue;
         }
+        if let Some(what) = q["shape"].as_str() {
+            println!("{}", shape(what, &q).unwrap_or_else(|why| serde_json::json!({"wrong": why})));
+            continue;
+        }
         if let (Some(name), Some(at)) = (q["note"].as_str(), q["at"].as_str()) {
             // where a browser writes down which page a download came from
             let is: Vec<u8> = serde_json::from_value(q["is"].clone())?;
@@ -84,4 +88,64 @@ fn called(name: &str, q: &serde_json::Value) -> serde_json::Value {
         Err(Fail::Broken(why)) => ("broken", why),
     };
     serde_json::json!({"wrong": [kind, why]})
+}
+
+/// One thing the app does with shapes, on the model files in `files`. What comes out is told by its sizes, so that it can be compared.
+fn shape(what: &str, q: &serde_json::Value) -> Result<serde_json::Value, String> {
+    use serde_json::json;
+    use studio3d_ready::{open::open, solid::Solid, strength};
+    use studio3d_shape::{compare, fins, join, make_solid, one_piece, sizes, together};
+    let given = &q["given"];
+    let number = |k: &str| given[k].as_f64();
+    let at = |k: &str| {
+        let v: Vec<f64> = given[k].as_array()?.iter().filter_map(serde_json::Value::as_f64).collect();
+        v.try_into().ok()
+    };
+    let word = |k: &str| given[k].as_str().unwrap_or_default();
+    let all = q["files"].as_array().into_iter().flatten().filter_map(|f| f.as_str());
+    let all = all.map(|f| open(Path::new(f))).collect::<Result<Vec<Solid>, String>>()?;
+    let told = |s: &Solid| {
+        let (low, high) = s.size();
+        json!({"points": s.points.len(), "faces": s.faces.len(), "low": low, "high": high, "volume": s.volume(), "closed": s.closed().0, "pieces": s.pieces()})
+    };
+    let one = |s: Option<Solid>| s.map_or(serde_json::Value::Null, |s| told(&s));
+    let s = all.first().ok_or("no file")?;
+    Ok(match what {
+        "open" => told(s),
+        "sizes" => sizes(s, number("at"))?,
+        "compare" => compare(s, all.get(1).ok_or("one file")?)?,
+        "mend" => make_solid(s)?.map_or(serde_json::Value::Null, |(s, why)| json!([told(&s), why])),
+        "one piece" => one_piece(&together(&all))?.map_or(serde_json::Value::Null, |(s, why)| json!([told(&s), why])),
+        "join" => join(all).map(|(s, why)| json!([told(&s), why]))?,
+        "one body" => one(fins::joined(&together(&all))),
+        "heal" => {
+            let mut s = s.clone();
+            fins::heal(&mut s);
+            told(&s)
+        }
+        "overhang" => json!(fins::overhang(s)),
+        "lay" => {
+            let c = strength::choose(&s.points, &s.faces, at("bed").ok_or("no bed")?, at("pull"), word("goal"), 50.0);
+            let c = c.map_err(|e| e.words().to_string())?;
+            let best = &c.rows[c.best];
+            json!({"score": best.score, "pull": c.pull, "source": c.source, "tried": c.rows.len()})
+        }
+        "fins" => {
+            let choices = serde_json::from_value(given["choices"].clone()).map_err(|e| e.to_string())?;
+            let (node, script, names) = (word("node"), word("script"), word("names"));
+            let engine = fins::Engine {
+                node: Path::new(node),
+                script: Path::new(script),
+                names: Path::new(names),
+                layer: 0.2,
+                material: word("material"),
+                choices: &choices,
+            };
+            match fins::best(s, &engine) {
+                Ok(m) => json!({"facts": m.facts, "part": one(m.part), "walls": one(m.walls)}),
+                Err(fins::Fail::No(why) | fins::Fail::Engine(why)) => return Err(why),
+            }
+        }
+        _ => return Err(format!("nothing is called {what}")),
+    })
 }

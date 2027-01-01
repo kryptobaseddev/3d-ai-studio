@@ -20,3 +20,22 @@ export function ball(r, n) {
   for (let i = 0; i < n; i++) faces = faces.flatMap(([a, b, c]) => { const [d, e, f] = [mid(a, b), mid(b, c), mid(c, a)]; return [[a, d, f], [d, b, e], [f, e, c], [d, e, f]] })
   return stl(faces)
 }
+
+/** An STL file as its sizes: volume, skin, pieces, and whether it is closed (every edge has a face on both sides). */
+export function measure(b) {
+  const n = b.readUInt32LE(80), ids = new Map(), at = [], edges = new Map(), low = [1e9, 1e9, 1e9], high = [-1e9, -1e9, -1e9], up = []
+  const top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i }
+  let volume = 0, area = 0
+  for (let f = 0; f < n; f++) {
+    const t = [0, 1, 2].map((c) => {
+      const o = 84 + f * 50 + 12 + c * 12, p = [b.readFloatLE(o), b.readFloatLE(o + 4), b.readFloatLE(o + 8)], k = p.join()
+      if (!ids.has(k)) { ids.set(k, at.length); up.push(at.length); at.push(p); p.forEach((v, i) => { low[i] = Math.min(low[i], v); high[i] = Math.max(high[i], v) }) }
+      return ids.get(k)
+    })
+    const [p, q, r] = t.map((i) => at[i]), d = q.map((v, i) => v - p[i]), e = r.map((v, i) => v - p[i]), c = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]]
+    volume += (c[0] * p[0] + c[1] * p[1] + c[2] * p[2]) / 6
+    area += Math.hypot(...c) / 2
+    t.forEach((a, i) => { const z = t[(i + 1) % 3]; if (a !== z) { const k = a < z ? `${a} ${z}` : `${z} ${a}`; edges.set(k, (edges.get(k) ?? 0) + (a < z ? 1 : -1)); up[top(a)] = top(z) } })
+  }
+  return { volume, area, low, high, pieces: up.filter((v, i) => v === i).length, closed: [...edges.values()].every((v) => v === 0) }
+}

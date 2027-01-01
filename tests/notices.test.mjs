@@ -344,7 +344,7 @@ it('a chat answer is told unless it is on screen', async (t) => {
   assert.equal((await me.go('/api/notify', { do: 'seen', what: `chat:${chat}` })).status, 200)
   assert.deepEqual((await waiting()).map((s) => s.chat), [other])
   const root = join(home.tmp, 'out/_maker')
-  await app.ask('asks.ask', { root, chat, text: 'Spend 5 credits?', what: 'x', cost: '5 credits' })
+  await app.ask('asks._claim', { root, chat, text: 'Spend 5 credits?', what: 'x', cost: '5 credits', once: false })
   await me.say(chat, 'print it', { run: 'r3' })
   assert.deepEqual(plain((await waiting()).at(-1)), { kind: 'ready', chat, failed: false, asking: true, after: 25_000 })
 })
