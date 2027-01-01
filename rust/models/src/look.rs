@@ -153,13 +153,13 @@ pub fn doctor(ctx: &Ctx) -> Value {
     let own = profiles::active(ctx).map_or("none".into(), |p| {
         format!("{} ({} {})", words(&p["name"]), words(&p["make"]), words(&p["model"]))
     });
-    let python = ctx.python.as_ref().is_some_and(|p| p.is_file()) || program(&["python3"]).is_some();
+    let script = studio3d_designs::script::run(ctx, "result = cube(1)", &json!({}), 20.0, 10);
     let checks = json!({
         "engine": env!("CARGO_PKG_VERSION"),
         "cutting": there(cuts, "BROKEN"),
         "slicer": slicer,
         "node": there(program(&["node"]).is_some(), "missing, so snap-off supports can't be drawn"),
-        "scripts": there(python, "missing: a script needs Python for now"),
+        "scripts": script.map_or_else(|e| e.words().to_string(), |_| "ok".into()),
         "settings": ctx.config,
         "active_profile": own,
         "printers": profiles::find(ctx, "").map_or(0, |p| p.len()),

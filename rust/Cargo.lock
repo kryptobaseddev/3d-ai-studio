@@ -3928,6 +3928,7 @@ name = "studio3d-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "rustix",
  "serde-saphyr",
  "serde_json",
  "studio3d-app",
@@ -3943,6 +3944,7 @@ dependencies = [
  "studio3d-shape",
  "studio3d-spools",
  "studio3d-tools",
+ "ureq",
 ]
 
 [[package]]

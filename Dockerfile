@@ -87,6 +87,6 @@ ENV HOME=/home/ubuntu \
     STUDIO3D_BBL_PROFILES=/opt/bambustudio/resources/profiles/BBL
 VOLUME /data
 EXPOSE 8765
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD ["/app/.venv/bin/python", "/app/docker/health.py"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD ["/app/rust/target/release/studio3d", "health"]
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["studio3d", "app", "serve", "--host", "0.0.0.0", "--out", "/data/work"]

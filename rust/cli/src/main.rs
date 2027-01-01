@@ -1,6 +1,7 @@
 //! The command line, for people and for agents on this computer. Every command prints one JSON object, so an agent can read the answer;
 //! words for people go to stderr.
 
+mod health;
 mod rest;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -33,6 +34,12 @@ enum Do {
         out: PathBuf,
         #[arg(long, default_value_t = 60.0)]
         timeout: f64,
+    },
+    /// Whether the app here is well; Docker asks
+    #[command(hide = true)]
+    Health {
+        #[arg(long, default_value = "/tmp/health")]
+        count: PathBuf,
     },
     /// Does the work in this folder; the app starts it for every script
     #[command(hide = true)]
@@ -443,6 +450,7 @@ fn open_app(port: u16, host: &str, out: &Path) -> Res {
 /// Err: it wrote its own answer.
 fn answer(ctx: &Ctx, command: &Do) -> Result<Res, ExitCode> {
     Ok(match command {
+        Do::Health { count } => return Err(health::ask(count)),
         Do::ScriptJob { folder } => studio3d_script::job(folder).map(|()| json!({})).map_err(Into::into),
         Do::GenScript(g) => gen_script(ctx, g),
         Do::RunScript { script, out, timeout } => script.read().and_then(|s| check::run_script(ctx, &s, out, *timeout)),

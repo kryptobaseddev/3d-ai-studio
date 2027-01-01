@@ -326,7 +326,7 @@ same id twice is done once.
 **Chat.** `chats.db` has the messages up to the last whole step and a `doing` mark while an answer is written. The page asks `POST
 /api/chat/continue`. A message sent again with `Last-Event-ID` is a dropped connection, never a new message.
 
-**The server watches itself.** `app serve` starts the web server again when it stops or no longer answers; `docker/health.py` stops an app that has
+**The server watches itself.** `app serve` starts the web server again when it stops or no longer answers; `studio3d health` (`rust/cli/src/health.rs`) stops an app that has
 not answered for three minutes, so that Docker starts it afresh.
 
 **Programs we start** (the slicer, Blender, Sculta, a design's script) go through `helper.run` or `helper.start`, never `subprocess` directly. A small
