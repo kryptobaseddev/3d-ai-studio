@@ -21,15 +21,15 @@ function differs(was, is, off, at = '') {
   }
   return was === is ? null : `${at}: ${JSON.stringify(was)}, now ${JSON.stringify(is)}`
 }
-const sizes = (dir, r) => (r.files?.stl ? { stl: measure(readFileSync(join(dir, r.files.stl))) } : {})
+const sizes = (dir, made) => (made?.stl ? { stl: measure(readFileSync(join(dir, made.stl))) } : {})
 const wrong = (e) => { if (!e.kind) throw e; return { wrong: e.message.replace(/\/tmp\/\S+/g, 'FILE').replace(/(SVG could not be read).*/, '$1') } }
 const given = (v, files) => (typeof v === 'string' && v.startsWith('@') ? join(files, v.slice(1)) : Array.isArray(v) ? v.map((x) => given(x, files)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, given(x, files)])) : v)
 
 const DO = {
   async tool(s, a, files, out) {
     try {
-      const { dir, params, name, ...r } = await a.ask('core.make', { tool_id: s.tool, params: given(s.given, files), out })
-      return { ...r, ...(dir ? sizes(dir, r) : {}) }
+      const { dir, params, name, files: made, ...r } = await a.ask('core.make', { tool_id: s.tool, params: given(s.given, files), out })
+      return { ...r, made, ...(dir ? sizes(dir, made) : {}) }
     } catch (e) { return wrong(e) }
   },
   async recipe(s, a, files, out) {
@@ -37,7 +37,7 @@ const DO = {
       const got = await a.ask('templates.save', { name: 'Mine', blurb: '', keywords: '', source: '', recipe: s.recipe, params: PARAMS, group: 'home' }), id = got.id ?? got
       const { dir, notes, warnings, parts, files: f } = await a.ask('core.make', { tool_id: id, params: {}, out })
       await a.ask('templates.delete', { tid: id })
-      return { notes, warnings, parts, step: Boolean(f.step), ...sizes(dir, { files: f }) }
+      return { notes, warnings, parts, step: Boolean(f.step), ...sizes(dir, f) }
     } catch (e) { return wrong(e) }
   },
   async shape(s, a, files) {
