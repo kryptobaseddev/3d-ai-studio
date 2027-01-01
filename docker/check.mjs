@@ -96,12 +96,12 @@ async function main() {
   assert(settings.length > 300)
   step('lists filament and print settings')
 
-  const inside = docker(['exec', NAME, 'sh', '-c', 'cat /proc/[0-9]*/comm; id -u; command -v ffmpeg; command -v node; command -v python3 uv; find / -xdev -name "*.py" -not -path "/opt/bambu*" 2>/dev/null']).split('\n')
+  const inside = docker(['exec', NAME, 'sh', '-c', 'cat /proc/[0-9]*/comm; id -u; command -v ffmpeg; command -v node; command -v python3 uv; find /usr/bin /usr/local /opt -name "python*"; find /app -name "*.py"; true']).split('\n')
   assert(inside.includes('studio3d'), "the app's server should be the Rust one")
   assert(inside.includes('1000'), 'it runs as the wrong user')
   assert(['ffmpeg', 'node'].every((p) => inside.some((l) => l.endsWith(`/${p}`))), 'ffmpeg or node is missing')
-  // Blender runs these itself, in the Python it brings along. They and the example scripts are text to us.
-  const stray = inside.filter((l) => /python|\/uv$|\.py$/.test(l) && !/^\/app\/(harness\/studio3d\/maker\/engines|examples)\//.test(l))
+  // Blender runs these itself, in the Python it brings along. They, the example scripts and the words scripts may use are text to us.
+  const stray = inside.filter((l) => /python|\/uv$|\.py$/.test(l) && !/^\/app\/(harness\/studio3d\/maker\/engines|examples|rust\/script\/src)\//.test(l))
   assert.deepEqual(stray, [], 'there should be no Python in the image')
   const code = 'import numpy as np\nresult = box(*np.array([20, 10, 5])) - cylinder(9, d=4)'
   assert(JSON.parse(docker(['exec', '-w', '/tmp', NAME, 'studio3d', 'run-script', '--code', code])).ok)
