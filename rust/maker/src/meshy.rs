@@ -1,7 +1,8 @@
-//! Meshy's v2 API: a photo or words become a shape. Starting one spends the person's credits, so Python calls that only inside
-//! `meshy.paying`, after a yes. <https://docs.meshy.ai/en/api/v2/image-to-3d>
+//! Meshy's v2 API: a photo or words become a shape. Starting one spends the person's credits, so that happens only while
+//! a `Paying` is held, after a yes. <https://docs.meshy.ai/en/api/v2/image-to-3d>
 
 use crate::{
+    engines::Folder,
     keys,
     web::{self, Lost},
 };
@@ -12,6 +13,9 @@ use std::{
     fs::{self, File},
     io::{self, Read},
     path::Path,
+    sync::{Mutex, MutexGuard, PoisonError},
+    thread,
+    time::{Duration, Instant},
 };
 use studio3d_spools::{Ctx, Fail, Res, no};
 
@@ -154,4 +158,106 @@ pub fn download(url: Option<&str>, what: &str, to: &Path, most: u64) -> Res {
         fs::remove_file(part).ok();
     }
     done.map(|()| Value::Null)
+}
+
+// ---- the moment between paying and having the task's number written down. An update must not fall into it
+
+struct Till {
+    held: bool,
+    paying: usize,
+    paid: Option<Instant>,
+}
+
+static TILL: Mutex<Till> = Mutex::new(Till {
+    held: false,
+    paying: 0,
+    paid: None,
+});
+
+fn till() -> MutexGuard<'static, Till> {
+    TILL.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// While on, nothing new is paid for: the app is about to be replaced by a newer one.
+pub fn hold(on: bool) {
+    till().held = on;
+}
+
+pub fn unfinished() -> bool {
+    let t = till();
+    t.paying > 0 || t.paid.is_some_and(|at| at.elapsed() < Duration::from_secs(3)) // the answer is on its way to the chat's own files
+}
+
+/// Held around everything that spends credits, until what it gave back is kept.
+pub struct Paying(());
+
+impl Paying {
+    pub fn start() -> Res<Self> {
+        let mut t = till();
+        if t.held {
+            return sorry("The app is being updated, so nothing was sent to Meshy or charged. Try again in a minute.");
+        }
+        t.paying += 1;
+        Ok(Self(()))
+    }
+}
+
+impl Drop for Paying {
+    fn drop(&mut self) {
+        let mut t = till();
+        t.paying -= 1;
+        t.paid = Some(Instant::now());
+    }
+}
+
+/// Waits for a task. Free, and safe to do again.
+fn finished(ctx: &Ctx, task: &str, progress: &dyn Fn(i64), stopped: &dyn Fn() -> bool, most: u64, every: f64) -> Res {
+    let end = Instant::now() + Duration::from_secs(most);
+    let every = env::var("STUDIO3D_MESHY_EVERY")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(every); // for the tests
+    let mut misses = 0;
+    loop {
+        let t = look(ctx, task)?;
+        misses = if t.is_null() { misses + 1 } else { 0 };
+        if misses > 5 {
+            return sorry("Meshy stopped answering. Nothing is lost: continue the same task later.");
+        }
+        match t["status"].as_str() {
+            Some("SUCCEEDED") => return Ok(t),
+            Some(bad @ ("FAILED" | "CANCELED" | "EXPIRED")) => {
+                let why = t["task_error"]["message"].as_str().filter(|w| !w.is_empty());
+                return sorry(format!(
+                    "Meshy couldn't make it: {}",
+                    why.map_or(bad.to_lowercase(), String::from)
+                ));
+            }
+            _ => {}
+        }
+        if stopped() {
+            return sorry("Stopped. The Meshy task carries on and can be picked up later.");
+        }
+        if Instant::now() > end {
+            return sorry("Meshy is taking unusually long. Continue the same task later; it won't be charged twice.");
+        }
+        progress(t["progress"].as_f64().unwrap_or_default() as i64);
+        thread::sleep(Duration::from_secs_f64(every));
+    }
+}
+
+/// Waits for a shape and downloads it.
+pub fn wait(ctx: &Ctx, task: &str, to: &Path, progress: &dyn Fn(i64), stopped: &dyn Fn() -> bool) -> Res<()> {
+    let t = finished(ctx, task, progress, stopped, 900, 5.0)?;
+    download(t["output"]["model_urls"]["glb"].as_str(), "model file", to, 400 << 20)?;
+    Ok(())
+}
+
+/// Waits for a picture.
+pub fn wait_picture(ctx: &Ctx, task: &str, stopped: &dyn Fn() -> bool) -> Res<Vec<u8>> {
+    let t = finished(ctx, task, &|_| (), stopped, 300, 3.0)?;
+    let d = Folder::new()?;
+    let to = d.0.join("picture");
+    download(t["output"]["image_urls"][0].as_str(), "picture", &to, 30 << 20)?;
+    Ok(fs::read(to)?)
 }

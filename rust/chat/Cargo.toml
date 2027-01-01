@@ -1,0 +1,33 @@
+[package]
+name = "studio3d-chat"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "What Claude and other agents can do in a chat: build, change, look up and prepare models, one step at a time."
+
+[dependencies]
+base64 = "0.23"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+regex = "1.13.2"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+studio3d-designs = { path = "../designs" }
+studio3d-find = { path = "../find" }
+studio3d-follow = { path = "../follow" }
+studio3d-job = { path = "../job" }
+studio3d-know = { path = "../know" }
+studio3d-maker = { path = "../maker" }
+studio3d-plate = { path = "../plate" }
+studio3d-printers = { path = "../printers" }
+studio3d-prints = { path = "../prints" }
+studio3d-ready = { path = "../ready" }
+studio3d-settings = { path = "../settings" }
+studio3d-shape = { path = "../shape" }
+studio3d-shelf = { path = "../shelf" }
+studio3d-spools = { path = "../spools" }
+studio3d-tools = { path = "../tools" }
+uuid = { version = "1.18", features = ["v4"] }
+
+[lints]
+workspace = true

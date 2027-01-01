@@ -202,6 +202,7 @@ fn studio3d_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(shape::join_up, m)?)?;
     m.add_function(wrap_pyfunction!(shape::rebuild, m)?)?;
     m.add_function(wrap_pyfunction!(shape::picture, m)?)?;
+    m.add_function(wrap_pyfunction!(tools::open_for_tools, m)?)?;
     m.add_function(wrap_pyfunction!(tools::tool_ids, m)?)?;
     m.add_function(wrap_pyfunction!(tools::answer_ids, m)?)?;
     m.add_function(wrap_pyfunction!(tools::answer, m)?)?;

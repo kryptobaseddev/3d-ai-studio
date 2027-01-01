@@ -1,7 +1,7 @@
 //! What people keep: who owns each model and template, who may see it, and where its files are. Twin of
 //! harness/studio3d/shelf/store.py, which explains the rules. Only this opens library.db and the folder beside it.
 
-mod files;
+pub mod files;
 
 use rusqlite::{Connection, functions::FunctionFlags};
 use serde_json::{Value, json};
@@ -145,7 +145,7 @@ fn item(mut d: Obj, who: &str) -> Res<Value> {
 }
 
 /// Everything this person may see, newest first.
-fn listing(ctx: &Ctx, who: &str) -> Res {
+pub fn listing(ctx: &Ctx, who: &str) -> Res {
     let q =
         format!("{SELECT} where not i.gone and (i.owner = ?1 or i.visibility = 'shared') order by i.made desc, i.id");
     let rows = with(ctx, One(who), |db| db.rows(&q, &[who.into()]))?;
@@ -153,7 +153,7 @@ fn listing(ctx: &Ctx, who: &str) -> Res {
 }
 
 /// One item. Somebody else's private one doesn't exist, as far as anyone can tell.
-fn get(ctx: &Ctx, who: &str, id: &str, change: bool) -> Res {
+pub fn get(ctx: &Ctx, who: &str, id: &str, change: bool) -> Res {
     let q = format!("{SELECT} where i.id = ?2 and not i.gone and (i.owner = ?1 or i.visibility = 'shared')");
     let row = match is_id(id) {
         true => with(ctx, One(who), |db| db.row(&q, &[who.into(), id.into()]))?,
@@ -171,7 +171,7 @@ fn denied<T>(why: &str) -> Res<T> {
 }
 
 /// Where an item's files are. A shared template that was deleted still answers, for the prints made with it.
-fn folder(ctx: &Ctx, who: &str, id: &str, version: &Value) -> Res<Option<PathBuf>> {
+pub fn folder(ctx: &Ctx, who: &str, id: &str, version: &Value) -> Res<Option<PathBuf>> {
     if !is_id(id) {
         return Ok(None);
     }
@@ -194,7 +194,7 @@ fn folder(ctx: &Ctx, who: &str, id: &str, version: &Value) -> Res<Option<PathBuf
     Ok(Some(files::version(ctx, id, version)).filter(|d| d.is_dir()))
 }
 
-fn path(ctx: &Ctx, who: &str, id: &str) -> Res<PathBuf> {
+pub fn path(ctx: &Ctx, who: &str, id: &str) -> Res<PathBuf> {
     let (d, dir) = (get(ctx, who, id, false)?, folder(ctx, who, id, &Value::Null)?);
     let file = d["file"].as_str().filter(|f| !f.is_empty());
     let p = dir.zip(file).map(|(dir, file)| dir.join(file));
@@ -202,12 +202,21 @@ fn path(ctx: &Ctx, who: &str, id: &str) -> Res<PathBuf> {
         .ok_or_else(|| Fail::NoFile("the file of that model is missing".into()))
 }
 
-fn is_id(id: &str) -> bool {
+/// The item of theirs that already holds this very file, or null.
+pub fn same(ctx: &Ctx, who: &str, sha: &Value) -> Res {
+    with(ctx, One(who), |db| {
+        let q = "select id from items where owner = ? and sha = ? and sha != '' and not gone order by made, id";
+        let r = db.row(q, &[who.into(), sha.clone()])?;
+        Ok(r.map_or(Value::Null, |r| at(&r, "id").clone()))
+    })
+}
+
+pub fn is_id(id: &str) -> bool {
     let b = id.as_bytes();
     b.len() == 12 && matches!(b[0], b'm' | b't') && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
 
-fn new_id(kind: &str) -> String {
+pub fn new_id(kind: &str) -> String {
     const LETTERS: &[u8] = b"23456789abcdefghjkmnpqrstuvwxyz";
     let r = uuid::Uuid::new_v4().into_bytes(); // bytes 6 and 8 hold its kind, so they aren't random
     let r = r[..6].iter().chain(&r[9..14]);
@@ -220,7 +229,7 @@ fn new_id(kind: &str) -> String {
 // ---- changing
 
 /// Takes a folder of finished files in as a new item. Gives back its id.
-fn add(ctx: &Ctx, who: &str, a: &Obj) -> Res {
+pub fn add(ctx: &Ctx, who: &str, a: &Obj) -> Res {
     let get = |k| at(a, k);
     if who.is_empty() {
         return Err(sign_in());
@@ -295,7 +304,7 @@ fn merged(old: &Value, new: &Value) -> String {
 }
 
 /// A new version of an item of theirs. The older ones stay for what was made with them.
-fn renew(ctx: &Ctx, who: &str, id: &str, a: &Obj) -> Res {
+pub fn renew(ctx: &Ctx, who: &str, id: &str, a: &Obj) -> Res {
     let _one = hold(&CHANGE);
     let d = get(ctx, who, id, true)?;
     let n = py::int(&d["version"]).unwrap_or(0) + 1;
@@ -322,7 +331,7 @@ fn renew(ctx: &Ctx, who: &str, id: &str, a: &Obj) -> Res {
     Ok(n.into())
 }
 
-fn edit(ctx: &Ctx, who: &str, id: &str, new: &Value) -> Res {
+pub fn edit(ctx: &Ctx, who: &str, id: &str, new: &Value) -> Res {
     {
         let _one = hold(&CHANGE);
         let d = get(ctx, who, id, true)?;
@@ -378,7 +387,7 @@ fn share(ctx: &Ctx, who: &str, id: &str, on: bool, admin: bool) -> Res {
     Ok(d)
 }
 
-fn delete(ctx: &Ctx, who: &str, id: &str, admin: bool) -> Res<()> {
+pub fn delete(ctx: &Ctx, who: &str, id: &str, admin: bool) -> Res<()> {
     let d = get(ctx, who, id, false)?;
     if d["mine"] != true && !admin {
         return denied("only the person who made this can delete it; hide it instead");
@@ -413,7 +422,7 @@ fn remove(ctx: &Ctx, items: &[Obj]) -> Res<()> {
 // ---- each person's own marks
 
 /// A person's own star or hidden mark, also on Bambuly's templates, whose ids are not in the store.
-fn mark(ctx: &Ctx, who: &str, id: &Value, star: &Value, hide: &Value) -> Res<()> {
+pub fn mark(ctx: &Ctx, who: &str, id: &Value, star: &Value, hide: &Value) -> Res<()> {
     with(ctx, One(who), |db| {
         db.run(
             "insert or ignore into main.marks (person, item) values (?, ?)",
@@ -434,7 +443,7 @@ fn mark(ctx: &Ctx, who: &str, id: &Value, star: &Value, hide: &Value) -> Res<()>
     })
 }
 
-fn marks(ctx: &Ctx, who: &str) -> Res {
+pub fn marks(ctx: &Ctx, who: &str) -> Res {
     let rows = with(ctx, One(who), |db| {
         db.rows(
             "select item, star, hide from marks where person = ? order by item",
@@ -453,7 +462,7 @@ fn marks(ctx: &Ctx, who: &str) -> Res {
 // ---- across people
 
 /// The id now of a template that was saved under a name, before there were ids.
-fn was(ctx: &Ctx, who: &str, old: &Value) -> Res {
+pub fn was(ctx: &Ctx, who: &str, old: &Value) -> Res {
     let r = with(ctx, Everyone, |db| {
         db.row(
             "select id from items where was = ?1 and (owner = ?2 or was_shared) order by owner = ?2 desc, made, id limit 1",
@@ -489,7 +498,7 @@ fn leave(ctx: &Ctx, who: &str, heir: &str) -> Res<()> {
 }
 
 /// A small thing the library must remember about itself. With a value, it is set.
-fn fact(ctx: &Ctx, what: &Value, value: &Value) -> Res {
+pub fn fact(ctx: &Ctx, what: &Value, value: &Value) -> Res {
     let r = with(ctx, Everyone, |db| {
         if !value.is_null() {
             db.run(
@@ -503,7 +512,7 @@ fn fact(ctx: &Ctx, what: &Value, value: &Value) -> Res {
 }
 
 /// The same person under a new account.
-fn rename(ctx: &Ctx, old: &str, new: &str) -> Res<()> {
+pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Res<()> {
     let both = [new.into(), old.into()];
     with(ctx, Everyone, |db| {
         db.run("update main.items set owner = ? where owner = ?", &both)?;
@@ -528,11 +537,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         "get" => get(ctx, &who, id, yes("change")),
         "folder" => folder(ctx, &who, id, get_("version")).map(|d| json!(d)),
         "path" => path(ctx, &who, id).map(|p| json!(p)),
-        "same" => with(ctx, One(&who), |db| {
-            let q = "select id from items where owner = ? and sha = ? and sha != '' and not gone order by made, id";
-            let r = db.row(q, &[who.as_str().into(), get_("sha").clone()])?;
-            Ok(r.map_or(Value::Null, |r| at(&r, "id").clone()))
-        }),
+        "same" => same(ctx, &who, get_("sha")),
         "versions" => Ok(json!(if is_id(id) { files::versions(ctx, id) } else { vec![] })),
         "add" => add(ctx, &who, a),
         "renew" => renew(ctx, &who, id, a),
@@ -562,6 +567,7 @@ mod tests {
             config: config.clone(),
             data: config.clone(),
             bambu: None,
+            python: None,
         };
         let put = "insert into main.items (id, kind, owner, maker, name, made, changed, visibility) values (?, 'model', ?, ?, 'x', 1, 1, ?)";
         for (id, who, seen) in [("a", "ann", "private"), ("b", "ben", "private"), ("c", "ben", "shared")] {

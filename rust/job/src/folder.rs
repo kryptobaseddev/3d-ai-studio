@@ -26,7 +26,7 @@ pub struct Folder {
     pub said: String,
 }
 
-fn slugify(name: &str) -> String {
+pub fn slugify(name: &str) -> String {
     let mut out = String::new();
     for c in name.to_lowercase().chars() {
         match c {
@@ -49,6 +49,11 @@ fn marker(path: &Path) -> PathBuf {
 /// A model that is already laid out for printing. A new file under the old name is not.
 pub fn laid_out(path: &Path) -> bool {
     fs::read_to_string(marker(path)).is_ok_and(|was| origin::digest(path).is_ok_and(|now| now == was))
+}
+
+/// Mark a model that is already laid out for printing. Turning a hinge or a plate of loose pieces would spoil it.
+pub fn keep_laid(path: &Path) -> std::io::Result<()> {
+    fs::write(marker(path), origin::digest(path)?)
 }
 
 /// The copies of a model that a print keeps.

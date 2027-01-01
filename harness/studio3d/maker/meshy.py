@@ -60,6 +60,7 @@ def balance() -> int | None:
 _lock, _held, _paying, _paid = threading.Lock(), False, 0, float("-inf")
 
 
+@either
 def hold(on: bool) -> None:
     """While on, nothing new is paid for: the app is about to be replaced by a newer one."""
     global _held
@@ -67,6 +68,7 @@ def hold(on: bool) -> None:
         _held = on
 
 
+@either
 def unfinished() -> bool:
     with _lock:
         return _paying > 0 or time.monotonic() - _paid < 3        # the answer is on its way to the chat's own files

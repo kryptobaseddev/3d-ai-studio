@@ -54,7 +54,7 @@ outside agents use them through `shape_model`, and read `modelling_guide` first.
 - **Setting up:** `uv`, one of the app's own Python packages, fetches a Python and Blender into `engines/` in the settings folder. Versions and
   hashes are pinned in `engines/*.txt`; to update, change `blender_kind()` and remake the file with `uv pip compile --universal --generate-hashes`.
   Intel Macs and macOS 12 or older get Blender 4.5. There is none for ARM Linux.
-- **Safety:** a Blender script is checked before it runs (`refuse`) and watched while it runs (an audit hook in `blender_job.py`): no files,
+- **Safety:** a Blender script is checked before it runs (`refuse` in `engines/allowed.py`, by the same Python that runs it) and watched while it runs (an audit hook in `blender_job.py`): no files,
   programs, network, add-ons or preferences. Sculta scripts have no way to ask for any of that. Keys are never in their environment.
 - `tests/test_engines.py` runs the real programs when `STUDIO3D_ENGINES` names a folder that has them.
 

@@ -15,7 +15,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     extrude/revolve/**twist_extrude**/**loft**/text/hull + booleans + transforms +
     **load_mesh** (import existing STL/3MF/GLB to modify). twist_extrude/loft cap with
     a centroid fan (`_centroid_cap`) so lobed profiles stay watertight.
-  - `sandbox.py` — runs authored scripts in an isolated subprocess (restricted
+  - `sandbox.py` — runs authored scripts in an isolated subprocess, which Rust starts (`rust/designs/src/script.rs`) (restricted
     builtins, rlimits, timeout). Mesh handed back as **PLY** (preserves topology).
   - `validate.py` — D1–D4 validator. Wall thickness uses `proximity.thickness(method="ray")` (NOT max_sphere — that's edge-polluted). Overhang excludes bed-contact faces.
   - `render.py` + `_blender_render.py` — multi-view renders for the **visual-critique
@@ -27,18 +27,21 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   - `maker/` — the chat: words, photos and sliders to a printable model, with optional Meshy and Blender. Read
     `docs/MAKER.md` first. Paid steps need the person's yes; never give an agent a way to answer. The conversation itself is
     TanStack AI in `web/src/server/ai/`. `maker/engines/` runs Sculta and Blender with no window; the app fetches both.
-    `keys`, `meshy`, `asks` and the connection in `extras` have a Rust twin (`rust/maker`), `incoming` too (`rust/find/src/attach.rs`), `measure` and most of `shape` too (`rust/shape`): change both.
-    Tests: `tests/test_maker.py`, `tests/test_maker_match.py`, `tests/test_find_match.py`, `tests/test_shape_match.py`, `tests/test_engines.py`, `tests/test_chat.py` (needs the built screens).
+    `keys`, `meshy`, `asks`, `engines` and the connection in `extras` have a Rust twin (`rust/maker`), `incoming` too (`rust/find/src/attach.rs`), `measure` and most of `shape` too (`rust/shape`): change both.
+    The tools (`tools.py`, `shop.py`) and the chat's room run in Rust (`rust/chat`): change both. What the tools are called and take is `maker/chat.json`: run `scripts/print_tables.py` after changing one.
+    Tests: `tests/test_maker.py`, `tests/test_maker_match.py`, `tests/test_find_match.py`, `tests/test_shape_match.py`, `tests/test_engines.py`, `tests/test_chat_match.py`, `tests/test_chat.py` (needs the built screens).
   - `tools/` — 96 ready-made design tools (signs, charms, boxes, threads, toys, model changes, shop sums). One `@tool`
     definition feeds the app's form, `studio3d tools` and the MCP `design_*` tools. Read `docs/TOOLS.md`. Tests: `tests/test_tools.py`.
     All of them, with `shapes.py`, `pictures.py` and `onto.py`, have a Rust twin (`rust/tools`), which is what runs: change both. Tests: `tests/test_tools_match.py`.
+    The list of tools with their settings is `tools/tools.json`: run `scripts/print_tables.py` after changing one. Finding, reading and
+    making designs is Rust too (`rust/designs`, twin of `core.py`): change both. Tests: `tests/test_designs_match.py`.
     `tools/onto.py` puts words and pictures on any finished model; its screen is `/add` (docs/APP.md). Tests: `tests/test_onto.py`.
-  - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Tests: `tests/test_templates.py`.
+  - `templates/` — designs kept as data (shipped, saved, brought in). Template files are untrusted: never run anything from one. Format: `templates/GUIDE.md`. Rust twin, which is what runs: `rust/designs`, change both. Tests: `tests/test_templates.py`, `tests/test_designs_match.py`.
   - `../engine/`: the exact Rust engine that builds template recipes and STEP files. Read `docs/ENGINE.md`. Tests: `tests/test_exact.py`.
-  - `shelf/` — the Library: whose models and templates are whose, private until shared. `store.py` alone opens `library.db` (Rust twin `rust/shelf`, which is what runs: change both). Read docs/APP.md, "The Library". Tests: `tests/test_shelf.py`.
+  - `shelf/` — the Library: whose models and templates are whose, private until shared. `store.py` alone opens `library.db` (Rust twin `rust/shelf`, which is what runs: change both). `__init__.py` and `carry.py` have theirs in `rust/designs`. Read docs/APP.md, "The Library". Tests: `tests/test_shelf.py`.
   - `opened.py`: opens every model file (STL, 3MF, OBJ, PLY, GLB). Rust twin: `rust/ready/src/open.rs`, change both. Never call `trimesh.load` on a person's file. Tests: `tests/test_opened_match.py`.
     The fins (`easy/fins.py`) have a Rust twin too (`rust/shape/src/fins.rs`), except the engine that draws them, which is another maker's JavaScript, and `add_fins`, for a computer without Node. Tests: `tests/test_fins_match.py`.
-  - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed. Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
+  - `origin.py` — how each model file was made (design + settings, or script + settings), kept beside it, so prints can be reopened and changed (Rust twin: `rust/designs/src/origin.rs`). Any new way of making a file must call `origin.note`. Tests: `tests/test_adjust.py`.
   - `easy/` — one-button Bambu printing (H3C, A1): `settings` (tuned presets), `strength` (print direction),
     `fins` (snap-off supports), `pipeline` (the job; Rust twin `rust/job`, which is what runs: change both, tests `tests/test_job_match.py`), `colors` (prints in several colors), `sources`, `printer` (saved printers, controls,
     print tickets). Screens and API are in `app/`. `settings`, `options` and `brands` have a Rust twin (`rust/settings`), and
@@ -51,8 +54,8 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     connection. Has a Rust twin that is used when it is there (`rust/printers`): change both. Bambuddy, bambu-printer-mcp and Bambu Studio are GPL/AGPL: use facts, never code.
     Tests: `tests/test_bambu.py` (simulated printer), `tests/test_printers_match.py`.
   - `plate/` — the build plate editor's engine: arrange, cut, paint, and slice what's on it. `plate.change(out, id, ops)` does every change. Painting
-    and packing are Rust in `harness/plate-core`, built to `plate/core.wasm` by `bin/build-plate`; the browser runs the same file. Screen:
-    `web/src/features/plate`. See docs/APP.md. Tests: `tests/test_plate.py`.
+    and packing are Rust in `harness/plate-core`, built to `plate/core.wasm` by `bin/build-plate`; the browser runs the same file. The rest has a Rust twin, which is what runs (`rust/plate`): change both. Screen:
+    `web/src/features/plate`. See docs/APP.md. Tests: `tests/test_plate.py`, `tests/test_plate_match.py`.
   - `know.py` + `docs/knowledge/` + `rust/know` + `web/src/server/knowledge/`: what the app knows about printing (rules, filaments, makers' numbers, each with its source) and what each person and their agent learned. Kept in AKB (`knowledge.db`), opened only by the web server. New knowledge reaches installed apps without a new version: change the JSON, add to `about.json`, run `node web/knowledge.ts`.
     Read `docs/KNOW.md` before adding a rule. A person's own setting always wins. Tests: `tests/test_know.py`, `tests/test_akb.py`.
   - `find/`: search model sites and bring a model in with its creator and license (docs/FIND.md). Has a Rust twin (`rust/find`): change both

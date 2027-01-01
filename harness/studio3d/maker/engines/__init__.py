@@ -5,10 +5,12 @@ Blender  the full program as a Python package, in a Python of its own. Fetched w
 
 Both run as separate programs, one short job at a time: the script goes in, an STL comes out. A script can't reach
 files, the network or the person's own Blender documents. Versions are pinned and checked against known hashes.
+What a Blender script may say is in allowed.py, checked by blender_job.py before it runs.
+
+This has a Rust twin, which is what runs (rust/maker/src/engines.rs): change both.
 """
 from __future__ import annotations
 
-import ast
 import base64
 import hashlib
 import io
@@ -24,7 +26,7 @@ import threading
 import urllib.request
 
 from ...profiles import config_dir
-from ... import helper, journal, sandbox
+from ... import helper, journal, rust
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCULTA = "0.6.0"
@@ -59,12 +61,14 @@ def _python() -> str:
     return os.path.join(d, "Scripts", "python.exe") if os.name == "nt" else os.path.join(d, "bin", "python")
 
 
+@rust.either
 def ready(engine: str) -> bool:
     if engine == "blender":
         return os.path.isfile(os.path.join(home(), "blender.ok")) and os.path.exists(_python())
     return os.path.isfile(home(f"sculta-{SCULTA}", "lib", "index.mjs"))
 
 
+@rust.either
 def status() -> dict:
     kind = blender_kind()
     with _guard:
@@ -103,6 +107,7 @@ def _clean_env(**more) -> dict:
     return {**{k: v for k, v in os.environ.items() if k.upper() in keep}, **more}
 
 
+@rust.either
 def set_up_blender(wait: bool = False) -> dict:
     """Start fetching Blender, unless it is here or on its way. Only after a person said yes."""
     with _guard:
@@ -149,8 +154,9 @@ def _fetch_blender() -> None:
                 print(r.stderr[-3000:], file=sys.stderr)
                 raise RuntimeError(_why(r.stderr))
         _say("Trying it out")
-        got = _blender("bpy.ops.mesh.primitive_cube_add(size=10)", {}, None, 180)
-        if not got[0]:
+        with tempfile.TemporaryDirectory(prefix="studio3d_") as d:
+            made = _blender("bpy.ops.mesh.primitive_cube_add(size=10)", {}, None, 180, d)["files"]
+        if not made:
             raise RuntimeError("Blender was downloaded but made nothing")
         with open(home("blender.ok"), "w") as f:
             f.write(version)
@@ -174,6 +180,7 @@ def _why(err: str) -> str:
     return "Blender couldn't be set up: " + (err.strip().splitlines() or ["no reason given"])[-1][:200]
 
 
+@rust.either
 def remove_blender() -> dict:
     with _busy["blender"]:
         if status()["state"] == "working":
@@ -215,6 +222,20 @@ def _fetch_sculta() -> None:
 
 def run(engine: str, script: str, params: dict | None = None, start: str | None = None, timeout: float = 240) -> tuple[list, str]:
     """-> (the meshes it made, what it printed). `start` is an STL: `current` in Blender, load("current.stl") in Sculta."""
+    import trimesh
+    with tempfile.TemporaryDirectory(prefix="studio3d_") as d:
+        said, made = _run(engine, script, params or {}, start, timeout, d), []
+        for n in said["files"]:
+            m = trimesh.load(os.path.join(d, n), force="mesh")
+            if len(m.faces):
+                m.merge_vertices()
+                made.append(m)
+    return made, said["said"]
+
+
+@rust.either
+def _run(engine: str, script: str, params: dict, start: str | None, timeout: float, into: str) -> dict:
+    """Runs it in the folder `into` -> the names of the files it made there, and what it printed."""
     if engine not in NAMES:
         raise ValueError("choose sculta or blender")
     if len(script) > 200_000:
@@ -224,111 +245,55 @@ def run(engine: str, script: str, params: dict | None = None, start: str | None 
             raise RuntimeError("Blender isn't set up here. " + ("The person can press Set up in Settings, and the app does the rest"
                                if blender_kind() else "There is none for this kind of computer. Use Sculta"))
         with _busy["blender"]:
-            return _blender(script, params or {}, start, timeout)
+            return _blender(script, params, start, timeout, into)
     with _busy["sculta"]:
         _fetch_sculta()
-        return _sculta(script, params or {}, start, min(timeout, 120))
+        return _sculta(script, params, start, min(timeout, 120), into)
 
 
-def _job(cmd, script: str, params: dict, start: str | None, timeout: float, env: dict, **more) -> tuple[list, str]:
-    import trimesh
-    with tempfile.TemporaryDirectory(prefix="studio3d_") as d:
-        d = os.path.realpath(d)
-        with open(os.path.join(d, "job.json"), "w", encoding="utf-8") as f:
-            json.dump({"script": script, "params": params, "start": bool(start), **more}, f)
-        if start:
-            shutil.copyfile(start, os.path.join(d, "current.stl"))
-        with open(os.path.join(d, "log"), "w+b") as log:
-            p = helper.start(cmd(d), cwd=d, env={**env, "HOME": d, "TMPDIR": d}, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
-            try:
-                p.wait(timeout)
-            except subprocess.TimeoutExpired:
-                raise RuntimeError(f"the script was still going after {timeout:g} seconds, so it was stopped. Use fewer faces or a bigger voxel size") from None
-            finally:
-                helper.stop(p)
-            log.seek(0)
-            raw = log.read().decode(errors="replace")
-        try:
-            with open(os.path.join(d, "out.json"), encoding="utf-8") as f:
-                out = json.load(f)
-        except (OSError, ValueError):
-            lib = next((x for x in raw.splitlines() if "cannot open shared object" in x), "")
-            raise RuntimeError(f"it stopped without an answer. {lib or raw.strip()[-600:]}") from None
-        if out.get("error"):
-            raise RuntimeError(out["error"][-2500:] + (f"\nIt printed: {out['said'][-800:]}" if out.get("said") else ""))
-        made = []
-        for n in out["files"]:
-            m = trimesh.load(os.path.join(d, os.path.basename(n)), force="mesh")
-            if len(m.faces):
-                m.merge_vertices()
-                made.append(m)
-        return made, out.get("said", "")[:20_000]
+def _job(cmd, script: str, params: dict, start: str | None, timeout: float, env: dict, d: str, **more) -> dict:
+    with open(os.path.join(d, "job.json"), "w", encoding="utf-8") as f:
+        json.dump({"script": script, "params": params, "start": bool(start), **more}, f)
+    if start:
+        shutil.copyfile(start, os.path.join(d, "current.stl"))
+    try:
+        r = helper.run(cmd, cwd=d, env={**env, "HOME": d, "TMPDIR": d}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"the script was still going after {timeout:g} seconds, so it was stopped. Use fewer faces or a bigger voxel size") from None
+    raw = r.stdout.decode(errors="replace")
+    try:
+        with open(os.path.join(d, "out.json"), encoding="utf-8") as f:
+            out = json.load(f)
+    except (OSError, ValueError):
+        lib = next((x for x in raw.splitlines() if "cannot open shared object" in x), "")
+        raise RuntimeError(f"it stopped without an answer. {lib or raw.strip()[-600:]}") from None
+    if out.get("refused"):
+        raise ValueError(out["refused"])
+    if out.get("error"):
+        raise RuntimeError(out["error"][-2500:] + (f"\nIt printed: {out['said'][-800:]}" if out.get("said") else ""))
+    return {"files": [os.path.basename(n) for n in out["files"]], "said": out.get("said", "")[:20_000]}
 
 
-def _sculta(script, params, start, timeout, **more):
+def _sculta(script, params, start, timeout, d, **more):
+    d = os.path.realpath(d)
     node = shutil.which("node")
     if not node:
         raise RuntimeError("Sculta needs Node.js, which the app itself runs on. Start the app from a computer that has it")
     lib = os.path.realpath(home(f"sculta-{SCULTA}"))
     # its engine is WebAssembly, which can't touch the computer; Node itself may only read it and write the job's folder
-    return _job(lambda d: [node, "--permission", *(f"--allow-fs-read={x}" for x in (lib, HERE, d)), f"--allow-fs-write={d}",
-                           os.path.join(HERE, "sculta_job.mjs"), lib, d],
-                script, params, start, timeout, _clean_env(), **more)
+    return _job([node, "--permission", *(f"--allow-fs-read={x}" for x in (lib, HERE, d)), f"--allow-fs-write={d}", os.path.join(HERE, "sculta_job.mjs"), lib, d],
+                script, params, start, timeout, _clean_env(), d, **more)
 
 
-def _blender(script, params, start, timeout):
-    refuse(script)
-    return _job(lambda d: [_python(), "-I", os.path.join(HERE, "blender_job.py"), d], script, params, start, timeout,
-                _clean_env(OMP_NUM_THREADS="4"), builtins=sorted(sandbox._SAFE_BUILTIN_NAMES - {"getattr", "hasattr"}))
+def _blender(script, params, start, timeout, d):
+    d = os.path.realpath(d)
+    return _job([_python(), "-I", os.path.join(HERE, "blender_job.py"), d], script, params, start, timeout, _clean_env(OMP_NUM_THREADS="4"), d)
 
 
+@rust.either
 def sculta_guide(topic: str = "short") -> str:
     """Sculta's own short reference for its language, or one of its topics."""
     with _busy["sculta"]:
         _fetch_sculta()
-        return _sculta("", {}, None, 30, guide=topic)[1]
-
-
-# ---------------------------------------------------------------- what a Blender script may say
-
-OPS = {"object", "mesh", "curve", "curves", "surface", "mball", "transform", "sculpt", "geometry", "lattice", "armature", "pose", "particle",
-       "cloth", "node", "collection", "uv", "rigidbody", "paint"}
-IMPORTS = {"bpy", "bmesh", "mathutils", "mathutils.noise", "mathutils.geometry", "mathutils.kdtree", "mathutils.bvhtree", "math", "numpy", "random",
-           "itertools", "functools"}
-_NO = {"app", "utils", "wm", "libraries", "texts", "handlers", "timers", "msgbus", "driver_add", "drivers", "preferences", "expression", "types",
-       "path_resolve", "driver_namespace", "script", "extensions"}
-_PART = ("filepath", "filename", "directory", "cache_file", "cache_path", "save", "driver", "export", "import_")
-
-
-def refuse(script: str) -> None:
-    """Stop a script that reaches past modeling, before it runs. The job also refuses files and programs while it runs."""
-    try:
-        tree = ast.parse(script, "<script>")
-    except SyntaxError as e:
-        raise ValueError(f"line {e.lineno}: {e.msg}") from None
-
-    def no(what, node):
-        raise ValueError(f"line {node.lineno}: {what} isn't available to modeling scripts")
-    for n in ast.walk(tree):
-        if isinstance(n, (ast.Import, ast.ImportFrom)):
-            if isinstance(n, ast.ImportFrom) and (n.level or n.module == "bpy"):
-                no("importing parts of bpy", n)
-            for name in [n.module] if isinstance(n, ast.ImportFrom) else [a.name for a in n.names]:
-                if name not in IMPORTS:
-                    no(name, n)
-        names = [n.attr] if isinstance(n, ast.Attribute) else [a.name for a in n.names] if isinstance(n, ast.ImportFrom) else \
-            [n.arg] if isinstance(n, ast.keyword) and n.arg else [n.id] if isinstance(n, ast.Name) else []
-        for name in names:
-            if name.startswith("__") or (not isinstance(n, ast.Name) and (sandbox._blocked(name) or name in _NO)) or any(p in name.lower() for p in _PART):
-                no(name, n)
-        if isinstance(n, ast.Call) and any(k.arg is None for k in n.keywords):
-            no("** in a call", n)
-    # bpy.ops only as bpy.ops.<area>.<tool>
-    fine = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute)
-            and n.value.attr == "ops" and n.attr in OPS}
-    # bmesh.ops.<tool>(...) only when called on the spot, which does nothing if `bmesh` was made to mean bpy
-    fine |= {id(n.func.value) for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-             and isinstance(n.func.value, ast.Attribute) and isinstance(n.func.value.value, ast.Name) and n.func.value.value.id == "bmesh"}
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Attribute) and n.attr == "ops" and id(n) not in fine:
-            no("that part of bpy.ops", n)
+        with tempfile.TemporaryDirectory(prefix="studio3d_") as d:
+            return _sculta("", {}, None, 30, d, guide=topic)["said"]

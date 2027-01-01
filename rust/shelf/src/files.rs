@@ -47,7 +47,7 @@ pub fn size(dir: &Path) -> io::Result<u64> {
     Ok(all)
 }
 
-fn copy(from: &Path, to: &Path) -> io::Result<()> {
+pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir(to)?;
     for e in fs::read_dir(from)? {
         let (a, b) = (e?.path(), to);

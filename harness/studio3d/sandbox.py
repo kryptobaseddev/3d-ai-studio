@@ -25,7 +25,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import textwrap
 
 from . import helper
 
@@ -143,44 +142,29 @@ def execute_in_process(code: str, params: dict | None = None):
 # Subprocess runner — applies rlimits + timeout, exports the mesh to disk.
 # --------------------------------------------------------------------------
 
-_RUNNER_TEMPLATE = textwrap.dedent(
-    '''
-    import sys, resource
-    # CPU-time hard limit (seconds). NOTE: we deliberately do NOT set RLIMIT_AS
-    # because numpy/OpenBLAS reserve large *virtual* arenas and an address-space
-    # cap causes spurious hangs/aborts. Wall-clock timeout + CPU cap are the
-    # meaningful guards for a local, trusted-agent tool.
+def job(folder: str, cpu: int) -> None:
+    """What the program does, in Rust's version too (rust/designs/src/script.rs): model.py and params.json in, PLY files out."""
+    import json
+    import resource
+    # CPU-time hard limit (seconds). NOTE: we deliberately do NOT set RLIMIT_AS because numpy/OpenBLAS reserve large *virtual* arenas and an
+    # address-space cap causes spurious hangs/aborts. Wall-clock timeout + CPU cap are the meaningful guards for a local, trusted-agent tool.
     try:
-        resource.setrlimit(resource.RLIMIT_CPU, ({cpu}, {cpu}))
-    except Exception:
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+    except (ValueError, OSError):
         pass
-    sys.path.insert(0, {harness!r})
-    import json as _json
-    from studio3d.sandbox import execute_in_process
-    code = open({code_path!r}, "r", encoding="utf-8").read()
-    try:
-        _params = _json.load(open({params_path!r}, "r", encoding="utf-8"))
-    except Exception:
-        _params = {{}}
-    solid = execute_in_process(code, _params)
-    # PLY preserves shared vertices (unlike STL's triangle soup), so watertight
-    # topology survives the cross-process handoff.
-    solid.mesh.export({out_path!r})
-    # AMS multicolor: serialize the separate colored parts as sidecar PLYs so the
-    # 3MF exporter can write them as distinct objects (per-object filament color).
-    _parts = getattr(solid, "_parts", None)
-    if _parts:
-        import os as _os
-        _pd = _os.path.dirname({out_path!r})
-        _meta = []
-        for _i, (_pm, _col, _nm) in enumerate(_parts):
-            _pp = _os.path.join(_pd, "part_%d.ply" % _i)
-            _pm.export(_pp)
-            _meta.append({{"i": _i, "color": _col, "name": _nm, "file": _pp}})
-        _json.dump(_meta, open(_os.path.join(_pd, "parts.json"), "w"))
+    with open(os.path.join(folder, "model.py"), encoding="utf-8") as f:
+        code = f.read()
+    with open(os.path.join(folder, "params.json"), encoding="utf-8") as f:
+        solid = execute_in_process(code, json.load(f))
+    # PLY preserves shared vertices (unlike STL's triangle soup), so watertight topology survives the handoff.
+    solid.mesh.export(os.path.join(folder, "model.ply"))
+    # the separate colored parts, so the 3MF exporter can write them as distinct objects (per-object filament color)
+    if parts := getattr(solid, "_parts", None):
+        for i, (m, _, _) in enumerate(parts):
+            m.export(os.path.join(folder, f"part_{i}.ply"))
+        with open(os.path.join(folder, "parts.json"), "w", encoding="utf-8") as f:
+            json.dump([{"color": c, "name": n} for _, c, n in parts], f)
     print("STUDIO3D_OK", len(solid.mesh.faces))
-    '''
-)
 
 
 def run_script_text(code: str, timeout: float = 30.0, cpu_seconds: int = 25,
@@ -202,10 +186,6 @@ def run_script_text(code: str, timeout: float = 30.0, cpu_seconds: int = 25,
             f.write(code)
         with open(params_path, "w", encoding="utf-8") as f:
             json.dump(params or {}, f)
-        runner = _RUNNER_TEMPLATE.format(
-            cpu=cpu_seconds, harness=harness_root,
-            code_path=code_path, out_path=out_path, params_path=params_path,
-        )
         # Inherit the parent env (so library/locale discovery works) but pin
         # thread pools to 1 (avoids OpenBLAS deadlocks under subprocess) and
         # point caches/HOME at the throwaway tempdir.
@@ -223,7 +203,7 @@ def run_script_text(code: str, timeout: float = 30.0, cpu_seconds: int = 25,
         })
         try:
             proc = helper.run(
-                [sys.executable, "-c", runner],
+                [sys.executable, "-c", "import sys; from studio3d.sandbox import job; job(sys.argv[1], int(sys.argv[2]))", td, str(cpu_seconds)],
                 capture_output=True, text=True, timeout=timeout,
                 env=env, cwd=td,
             )
@@ -246,8 +226,8 @@ def run_script_text(code: str, timeout: float = 30.0, cpu_seconds: int = 25,
             try:
                 meta = json.load(open(parts_json))
                 parts = []
-                for p in meta:
-                    pm = trimesh.load(p["file"], process=False)
+                for i, p in enumerate(meta):
+                    pm = trimesh.load(os.path.join(td, f"part_{i}.ply"), process=False)
                     pm.merge_vertices()
                     parts.append((pm, p["color"], p["name"]))
                 mesh.metadata["studio3d_parts"] = parts

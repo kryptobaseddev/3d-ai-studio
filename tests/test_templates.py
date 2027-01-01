@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 
 from conftest import HOME
-from studio3d import templates as X, tools as T  # noqa: E402
+from studio3d import rust, templates as X, tools as T  # noqa: E402
 from studio3d.app.agents import Call  # noqa: E402
 from studio3d.app.server import App, Workspace  # noqa: E402
 from studio3d.easy import settings  # noqa: E402
@@ -29,8 +29,12 @@ CUP = {"parts": [{"name": "cup", "color": "{color}", "shape": {"op": "cut", "fro
 CUP_PARAMS = [{"name": "width", "type": "number", "default": 40, "min": 10, "max": 100}, {"name": "color", "type": "color", "default": "#3a86ff"}]
 
 
-@pytest.fixture(autouse=True)
-def home(tmp_path, monkeypatch):
+@pytest.fixture(autouse=True, params=["rust", "python"])
+def home(request, tmp_path, monkeypatch):
+    if request.param == "python":
+        monkeypatch.setenv("STUDIO3D_RUST", "0")
+    elif not rust.on():
+        pytest.skip("the Rust part is not built")
     monkeypatch.setenv("STUDIO3D_CONFIG", str(tmp_path / "cfg"))
     return tmp_path
 

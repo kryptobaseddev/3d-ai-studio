@@ -104,7 +104,9 @@ finished shape is under Models.
 | A person's | `<config>/library/<id>/v<n>/`, listed in `library.db` | its owner, and everyone once the owner shares it |
 
 - `shelf/store.py` is the only module that opens `library.db`, tests included. Its Rust twin `rust/shelf` is what runs: change both (`tests/test_shelf_match.py`). `shelf/__init__.py` checks and draws what comes in,
-  `shelf/carry.py` moved the templates from before there was a library, and `app/features/shelf.py` has the routes and tools.
+  `shelf/carry.py` moved the templates from before there was a library, and `app/features/shelf.py` has the routes and tools. Both of these and
+  `templates/__init__.py` run in Rust (`rust/designs`): change both (`tests/test_designs_match.py`). Only a template with a chat's script still needs Python:
+  Rust says null to it, and the Python function runs after all.
 - An id is random and for good. Names may repeat and change, and nothing on disk is named by a person or a file. `owner` may pass to
   someone else, `maker` and the `creator` name never do, and `copy_of` says what a copy came from.
 - Someone else's private item answers "not in the library", for an admin too. An admin can stop sharing or delete what is shared.
@@ -144,7 +146,7 @@ agents' `plate_change` and the chat; the page does the quick ones itself and sav
 slices it with `prepare_plate`; it needs no page or person, and never prints.
 
 Painting, finding places and spotting overlaps are Rust in `harness/plate-core`, built once to `studio3d/plate/core.wasm` by `bin/build-plate` and
-used by both the browser and the engine (through Node). After changing it, run that script and commit the new `core.wasm`. The page's security
+used by the browser (as WebAssembly) and by the rest of the plate, which is Rust too (`rust/plate`, `tests/test_plate_match.py`). Its Python twin runs `core.wasm` through Node. After changing it, run that script and commit the new `core.wasm`. The page's security
 rule allows `'wasm-unsafe-eval'` for it, which permits WebAssembly but still no `eval`. Paint is written the way Bambu Studio reads it.
 
 ## The Rust engine
@@ -187,6 +189,15 @@ tickets with their approval (`tickets.rs`) are there too; `easy/printer.py` call
   `DEED_SEEDS` for more).
 - "Save a report" on the Printers screen gives a real report with everything personal left out (`report.rs`). Text from a field we don't know
   is left out too, so add a new field's name there only when it can't tell who or where someone is.
+
+**The chat's tools** (`rust/chat`) stand on all the other parts, so this is also where every function is found by its name (`call` in `lib.rs`).
+
+- A tool runs in Rust from start to end. `chat.start` gives its number, `chat.next` what happened next, and with each question Python says what the person may do now, so a
+  right that is taken away counts at once. `maker/tools.py` and `room.py` do only that when Rust is on.
+- Two turns are shared by both languages, through `rust.Turn`: one for slicing and making designs in the whole app, and one for each chat. Take them only through it.
+- `maker/chat.json` holds the tools' names, texts and inputs. `scripts/print_tables.py` writes it from the Python definitions.
+- Still Python: opening a HEIC photo, the scripts the chat writes itself (`sandbox.py`, started by Rust), what Claude is told at the start (`prompt.py`) and the web addresses (`api.py`).
+- `tests/test_chat_match.py` takes the same steps in both and compares answers, cards and files.
 
 **Getting a model ready to print** (`rust/ready`) moves over one part at a time. There now: reading, moving and writing a 3MF in several colors
 (`plate.rs`, for `easy/colors.py`), colors and the tower's free spot (`colors.rs`), recent downloads (`sources.rs`), the print direction (`strength.rs`, with the

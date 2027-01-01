@@ -8,8 +8,16 @@ import numpy as np
 import pytest
 import trimesh
 
-from studio3d import plate
+from studio3d import plate, rust
 from studio3d.easy import colors
+
+
+@pytest.fixture(autouse=True, params=["rust", "python"])
+def language(request, monkeypatch):
+    if request.param == "python":
+        monkeypatch.setenv("STUDIO3D_RUST", "0")
+    elif not rust.on():
+        pytest.skip("the Rust part is not built")
 
 
 @pytest.fixture

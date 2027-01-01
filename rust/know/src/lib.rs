@@ -6,13 +6,14 @@
 mod advise;
 mod choose;
 mod facts;
+mod find;
 mod guide;
 
 use serde_json::Value;
 use studio3d_spools::{
     Ctx, Res,
     known::known,
-    py::{Obj, at},
+    py::{Obj, at, int, or_text},
 };
 
 /// The functions of know.py by name, with their arguments by name.
@@ -23,6 +24,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         "know.advise" => advise::advise(ctx, a),
         "know.choose" => choose::choose(ctx, v("use"), v("printer"), v("need_g"), v("material"), v("model")),
         "know.pair" => guide::pair(ctx, v("a"), v("b")),
+        "kb.search" => find::search(ctx, &or_text(v("query")), int(v("k")).map_or(4, |k| k.max(0) as usize)),
         "know.guide" => guide::guide(ctx),
         _ => return None,
     })

@@ -9,9 +9,10 @@ import os
 import re
 import secrets
 import shutil
+import tempfile
 import time
 
-from .. import kb, keep, know, origin
+from .. import journal, kb, keep, know, origin, rust
 from ..app import people
 from ..easy import about, colors, pipeline, settings
 from ..sandbox import run_script_text
@@ -181,6 +182,11 @@ def _fits(given, schema: dict) -> None:
 
 def attach(root: str, name: str, data: bytes) -> dict:
     """Store a photo (shrunk, turned upright, location data removed) or a 3D file."""
+    if rust.on() and not name.lower().endswith((".heic", ".heif")):           # no free reader of these for Rust yet
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(data)
+            f.flush()
+            return rust.ask("chat.attach", {"root": root, "name": name, "path": f.name})
     ext = os.path.splitext(name.lower())[1]
     d = os.path.join(root, "_attached")
     os.makedirs(d, exist_ok=True)
@@ -199,6 +205,8 @@ def attach(root: str, name: str, data: bytes) -> dict:
             im = Image.open(io.BytesIO(data))
             im.draft("RGB", (1568, 1568))
             im = ImageOps.exif_transpose(im).convert("RGBA")
+        except Image.DecompressionBombError:
+            raise ValueError("that picture is too large; save a smaller copy first") from None
         except Exception:
             raise ValueError("that picture couldn't be opened") from None
         im.thumbnail((1568, 1568))
@@ -241,7 +249,8 @@ def picture(path: str) -> dict:
 
 
 class Work:
-    """One chat's folder of versions, and the tools that act on it."""
+    """One chat's folder of versions, and the tools that act on it. In Rust (rust/chat) when that is there: then this only starts a
+    tool, passes on what happens, and says what the person may do meanwhile."""
 
     def __init__(self, root: str, chat: str, out: str, emit=lambda **e: None, stopped=lambda: False,
                  lock=None, wait_for_yes: bool = True, may_spend=lambda: False,
@@ -256,6 +265,34 @@ class Work:
         self.may_spend, self.spent = may_spend, []       # an agent the person lets spend credits without asking each time
         self._hand: int | None = None                    # while a person moves a setting: the version they started from
         os.makedirs(self.dir, exist_ok=True)
+
+    # ---- in Rust
+
+    def desk(self) -> dict:
+        from ..easy import fins
+        node, script, names = fins.places()
+        return {"root": self.root, "chat": self.chat, "out": os.path.abspath(self.out), "me": people.person.get(), "home": journal.home.get() or "main",
+                "fins": {"node": node, "script": script, "names": names}}
+
+    def go(self, **what):
+        """Starts it, and gives back its result once everything that happened on the way was passed on."""
+        may = lambda: {"may": sorted(self.may()), "spend": bool(self.may_spend())}      # noqa: E731
+        run = rust.ask("chat.start", {"desk": self.desk(), "wait": self.wait, **what, **may()})
+        while True:
+            e = rust.ask("chat.next", {"id": run, "seconds": 0.5, "stopped": bool(self.stopped()), **may()})
+            if e and e["type"] == "result":
+                return e
+            if e:
+                self.emit(**e)
+
+    def _step(self, tool: str, inputs: dict):
+        r = self.go(tool=tool, inputs=inputs)
+        self.spent += r["spent"]
+        if r.get("ask"):
+            raise asks.NeedsYes(r["ask"])
+        if "kind" in r:
+            raise rust.error(r["kind"], r["why"])
+        return r["value"]
 
     # ---- versions
 
@@ -300,6 +337,8 @@ class Work:
 
     def card(self, info: dict) -> dict:
         """A version as the page shows it. `upload` is only there once it has passed the print check."""
+        if rust.on():
+            return rust.ask("chat.card", {"desk": self.desk(), "info": info})
         c, f = info["check"], f"/api/maker/file?chat={self.chat}&name=v{info['version']}/"
         checks = [p.split(": ", 1)[-1] for p in c["problems"] + c["warnings"]] + info["notes"]
         return {"version": info["version"], "name": info["name"], "preview": f + "preview.png", "stl": f + "model.stl",
@@ -313,6 +352,8 @@ class Work:
 
     def params(self, info: dict) -> list[dict]:
         """Every setting a person can change on this version, with its value now."""
+        if rust.on():
+            return rust.ask("chat.params", {"desk": self.desk(), "info": info})
         if d := info.get("design"):
             from ..tools import core
             t = core.every().get(d["tool"])
@@ -321,6 +362,8 @@ class Work:
 
     def _upload(self, info: dict) -> str:
         """Hand the model to the app's shared print screen, with its colors if it has several."""
+        if rust.on():
+            return rust.ask("chat.upload", {"desk": self.desk(), "info": info})
         d = os.path.join(self.out, "_uploads")
         os.makedirs(d, exist_ok=True)
         name = f"{slugify(info['name']) or 'model'}-{self.chat[:6]}-v{info['version']}.stl"
@@ -344,6 +387,8 @@ class Work:
     # ---- tools
 
     def run(self, name: str, args: dict) -> list[dict]:
+        if rust.on():
+            return self._step(name, args)
         t = next((t for t in TOOLS if t["name"] == name), None)
         if not t:
             raise ValueError(f"no tool called {name}")
@@ -428,6 +473,8 @@ class Work:
         return self._show(self.adjust(values))
 
     def adjust(self, values: dict) -> dict:
+        if rust.on():
+            return self._step("=adjust", {"values": values})
         now = self.info()
         known = {p["name"] for p in self.params(now)}
         if not known:
@@ -458,6 +505,8 @@ class Work:
     def by_hand(self, values: dict) -> dict:
         """The person moved a setting. While they keep moving, only the newest two of these versions are kept.
         ``by_hand`` is the version they started from."""
+        if rust.on():
+            return self._step("=by_hand", {"values": values})
         before = self.info()
         self._hand = before.get("by_hand") or before["version"]
         try:
@@ -472,6 +521,8 @@ class Work:
 
     def open(self, source: str, params: dict | None = None) -> dict:
         """Bring in something the person already has. Its settings or script come along if it has them."""
+        if rust.on():
+            return self._step("=open", {"source": source, "params": params or {}})
         opened = {"from": source}
         kind, _, name = source.partition(":")
         if kind == "version":
@@ -547,6 +598,8 @@ class Work:
 
     def use_upload(self, name: str, longest_mm=None) -> list[dict]:
         """A model that was added or found, as the current one, with whose it is."""
+        if rust.on():
+            return self._step("=use_upload", {"name": name, "longest_mm": longest_mm})
         path = os.path.join(self.out, "_uploads", name)
         r = self._import(path, os.path.splitext(name)[0], "file", longest_mm)
         more = {"source": f"file:{name}", "credit": incoming.credit(self.out, name), "original": incoming.about_3mf(path)}

@@ -143,6 +143,7 @@ def _keep(service: str, key: str) -> None:
     _save(cfg)
 
 
+@either
 def set_blender(on: bool) -> dict:
     """Work in the person's open Blender window too. Switching it on puts the add-on in by itself. -> status, with `said`"""
     from . import extras
@@ -163,6 +164,7 @@ def get(service: str) -> str | None:
     return _load().get(service) or os.environ.get(SERVICES[service]) or None
 
 
+@either
 def blender_command() -> list[str] | None:
     raw = os.environ.get("STUDIO3D_BLENDER_MCP")
     if raw:
@@ -174,6 +176,7 @@ def blender_command() -> list[str] | None:
     return [tool, "tool", "run", BLENDER_MCP] if tool else None
 
 
+@either
 def status() -> dict:
     from . import engines, extras
     return {

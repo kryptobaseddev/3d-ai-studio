@@ -39,7 +39,7 @@ const LOOKS: [&str; 3] = ["dark", "shape", "relief"];
 const MOST_ITEMS: usize = 24;
 
 /// The files each kind of upload takes.
-fn endings(kind: &str) -> Option<&'static [&'static str]> {
+pub fn endings(kind: &str) -> Option<&'static [&'static str]> {
     Some(match kind {
         "image" => &[".png", ".jpg", ".jpeg", ".webp", ".bmp"],
         "svg" => &[".svg"],

@@ -1,9 +1,7 @@
-//! Filament records (rust/spools), print settings (rust/settings), finding models (rust/find),
-//! what it knows about printing (rust/know), keys and Meshy (rust/maker), My Prints (rust/prints) and finding and reading printers (rust/printers) for the parts of the app that are still Python.
+//! Every part of the app that is in Rust, by the name of its Python function, for the parts that are still Python.
 
 use pyo3::{exceptions::PyValueError, prelude::*};
 use serde_json::Value;
-use studio3d_settings::call;
 use studio3d_spools::{Ctx, Fail};
 
 /// What it has to say to the activity log since the last time: (code, printer, kind of error).
@@ -20,27 +18,14 @@ pub fn run(py: Python<'_>, places: &str, name: &str, args: &str) -> PyResult<(&'
     let (Some(ctx), Some(args)) = (Ctx::from_json(&read(places)?), args.as_object()) else {
         return Err(PyValueError::new_err("bad request"));
     };
-    Ok(
-        match py.detach(|| {
-            studio3d_find::call(&ctx, name, args)
-                .or_else(|| studio3d_follow::call(&ctx, name, args))
-                .or_else(|| studio3d_job::call(&ctx, name, args))
-                .or_else(|| studio3d_know::call(&ctx, name, args))
-                .or_else(|| studio3d_maker::call(&ctx, name, args))
-                .or_else(|| studio3d_printers::call(&ctx, name, args))
-                .or_else(|| studio3d_prints::call(&ctx.data, name, args))
-                .or_else(|| studio3d_ready::call(&ctx, name, args))
-                .or_else(|| studio3d_shelf::call(&ctx, name, args))
-                .unwrap_or_else(|| call(&ctx, name, args))
-        }) {
-            Ok(v) => ("", v.to_string()),
-            Err(Fail::Value(why)) => ("value", why),
-            Err(Fail::Missing(what)) => ("missing", what),
-            Err(Fail::NoFile(why)) => ("no file", why),
-            Err(Fail::Runtime(why)) => ("runtime", why),
-            Err(Fail::Printer(why)) => ("printer", why),
-            Err(Fail::Denied(why)) => ("denied", why),
-            Err(Fail::Broken(why)) => ("broken", why),
-        },
-    )
+    Ok(match py.detach(|| studio3d_chat::call(&ctx, name, args)) {
+        Ok(v) => ("", v.to_string()),
+        Err(Fail::Value(why)) => ("value", why),
+        Err(Fail::Missing(what)) => ("missing", what),
+        Err(Fail::NoFile(why)) => ("no file", why),
+        Err(Fail::Runtime(why)) => ("runtime", why),
+        Err(Fail::Printer(why)) => ("printer", why),
+        Err(Fail::Denied(why)) => ("denied", why),
+        Err(Fail::Broken(why)) => ("broken", why),
+    })
 }

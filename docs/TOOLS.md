@@ -22,13 +22,13 @@ same on every computer. To add one, put `<id>.ttf` there with its license and ad
 **In Rust:** every tool is built by `rust/tools`. `core.build` asks it
 first and uses the Python function only when the Rust part is off (`STUDIO3D_RUST=0`) or doesn't have the tool; `studio3d_native.tool_ids()` lists
 what it has. Reading what people fill in (`forms.rs`), the layout on the plate (`rows.rs`) and writing the files (`files.rs`) are there too,
-compared by `tests/test_forms_match.py` and `tests/test_files_match.py`. The lists of tools and settings the form is drawn from are still Python. A changed tool must be changed in both:
+compared by `tests/test_forms_match.py` and `tests/test_files_match.py`. The list of tools and settings is `tools/tools.json`, written from the
+Python ones by `scripts/print_tables.py`; run it after changing one. `rust/designs` lists, finds and makes designs from it (`tests/test_designs_match.py`). A changed tool must be changed in both:
 `tests/test_tools_match.py` builds each one with random settings on both sides and compares names, notes, errors, sizes and where every part lies
 (`TOOL_SEEDS=60` tries more). In `rust/tools`, `kit.rs` is the twin of `shapes.py`, `text.rs` draws the lettering exactly as FreeType and matplotlib do,
 and `sums.rs` rolls numpy's dice, so a snowflake or maze keeps its number.
 `photo.rs`, `areas.rs` and `panes.rs` read and sort pictures step by step as Pillow, scipy and scikit-image do, so a picture gives the same outlines and
-colors; `svg.rs` reads drawings. A tool that changes a model gets it opened from Python (`shapes.for_rust`), since reading model files is still
-Python; Split colors reads its painted 3MF itself (`painted.rs`). `inside.rs` finds the room in a model on a grid, `onto.rs` and `lay.rs` place words and
+colors; `svg.rs` reads drawings. A tool that changes a model gets it opened by `rust/designs/src/build.rs`, which keeps the last three; Split colors reads its painted 3MF itself (`painted.rs`). `inside.rs` finds the room in a model on a grid, `onto.rs` and `lay.rs` place words and
 pictures and also draw what their editor shows (`onto.look`).
 
 ## Fixed and Custom
