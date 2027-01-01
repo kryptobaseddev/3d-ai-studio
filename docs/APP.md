@@ -463,7 +463,7 @@ node --test --test-name-pattern "fins" tests/tapes.test.mjs
   gave the same answers, so they hold what was true of both. `tests/tapes.test.mjs` plays them again. When you change something on purpose, run that one with `TAPES_ACCEPT=1`, look at what
   changed, and commit it. Names and times that differ every time are marked and not compared.
 - `tests/models.br` has shapes with their sizes for the design tools and scripts, used by `models.test.mjs`.
-- Many need Bambu Studio's settings: `/opt/bambustudio` or `STUDIO3D_BBL_PROFILES=…/profiles/BBL`. Without it, or without Docker, Sculta or Blender, those are skipped.
+- Many need Bambu Studio's settings files, not the program: `STUDIO3D_BBL_PROFILES=…/resources/profiles/BBL`, or they are looked for in `/opt/bambustudio`. Tests bring their own stand-in for the slicer. Without the files, or without Docker, Sculta or Blender, those are skipped.
 - `node docker/check.mjs IMAGE` uses a finished image the way a person does.
 
 ## The two slicers

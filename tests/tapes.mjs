@@ -206,9 +206,17 @@ class Play {
     for (const g of e.gone ?? []) rmSync(this.now(g), { recursive: true, force: true })
   }
 
+  /** A Blender that does nothing, because there was one on the computer the tapes were made on. */
+  helpers() {
+    const d = join(this.tmp, '_t', 'bin'), p = join(d, 'blender')
+    if (!existsSync(p)) { mkdirSync(d, { recursive: true }); writeFileSync(p, '#!/bin/sh\n'); chmodSync(p, 0o755) }
+    return d
+  }
+
   environment(more = {}) {
     const none = 'http://127.0.0.1:9' // nothing may be fetched from the internet
-    const env = { ...process.env, HTTPS_PROXY: none, https_proxy: none, ALL_PROXY: none, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', HOME: join(this.tmp, '_t'), STUDIO3D_HOME: ROOT, STUDIO3D_BBL_PROFILES: BAMBU, TMPDIR: join(this.tmp, '_t') }
+    const env = { ...process.env, HTTPS_PROXY: none, https_proxy: none, ALL_PROXY: none, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', HOME: join(this.tmp, '_t'), STUDIO3D_HOME: ROOT, STUDIO3D_BBL_PROFILES: BAMBU, TMPDIR: join(this.tmp, '_t'), PATH: `${process.env.PATH}:${this.helpers()}` }
+    delete env.STUDIO3D_BAMBU // the tapes bring their own slicer
     for (const [k, v] of Object.entries({ ...this.env, ...more })) { if (v === null) delete env[k]; else env[k] = this.now(v) }
     return env
   }
@@ -376,7 +384,11 @@ export async function play(tape, each = () => {}, done = () => {}) {
       for (const k of RESULT) if (k in e || is[k] !== undefined) p.compare(e[k], is[k], `${at}.${k}`, e, k)
       each(e, is, p.wrong.slice(n), p)
     }
-    if (tape.events.some((e) => e.call?.startsWith('chat.'))) await new Promise((d) => setTimeout(d, 400)) // it writes down the last result beside its work
+    if (tape.events.some((e) => e.call?.startsWith('chat.'))) { // it writes down the last result beside its work
+      const calls = Object.entries(tape.last).filter(([k, v]) => k.includes('/calls/') && v.json?.result).map(([k]) => p.now(k))
+      const written = () => { const now = p.tree(); return calls.every((k) => !now[k] || now[k].json?.result) }
+      for (const end = Date.now() + 10_000; ;) { await new Promise((d) => setTimeout(d, 400)); if (Date.now() > end || written()) break }
+    }
     for (const a of p.apps.values()) await p.end(a)
     if (p.ask) await p.end(p.ask)
     p.apps.clear()

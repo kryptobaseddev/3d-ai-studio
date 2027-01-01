@@ -1,7 +1,7 @@
 // What the app knows and remembers (AKB), through the running app: what ships, newer knowledge without a new app, and what each person keeps. Needs a build of web/.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -65,7 +65,7 @@ it('newer knowledge comes without a new app, and only when it is good', async (t
   // nothing of these is taken, and what was there goes on
   const changes = {
     'a script': (f) => { f.rules[0].set.process.post_process = 'rm -rf /' }, 'too hot': (f) => { f.lines[0].nozzle[0].c = [250, 340] }, 'the plate': (f) => { f.lines[0].bed_c = [60, 125] }, empty: (f) => { f.lines = [] },
-    ...(BAMBU ? { nonsense: (f) => { f.rules[0].set.process = { wall_loops: '9000' } } } : {}),
+    ...(existsSync(BAMBU) ? { nonsense: (f) => { f.rules[0].set.process = { wall_loops: '9000' } } } : {}),
   }
   const bad = Object.fromEntries(Object.entries(changes).map(([n, change]) => { const f = copy(next); change(f); return [n, pack(f, '2090.2.1')] })), good = pack(next, '2090.2.1')
   bad.altered = copy(good)
@@ -156,7 +156,7 @@ it('people are apart, and gone when removed', async (t) => {
   await h.again(() => h.gone('likes orange', /^knowledge\.db/))
 })
 
-if (BAMBU) it('the agent learns a setting, and prints get it', async (t) => {
+if (existsSync(BAMBU)) it('the agent learns a setting, and prints get it', async (t) => {
   const fake = await start()
   t.after(() => fake.close())
   const h = await install(t, { ANTHROPIC_BASE_URL: fake.url }), { me } = h, app = new Asker(t, h.home)

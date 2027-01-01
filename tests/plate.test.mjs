@@ -1,6 +1,6 @@
 // The build plate: settings and layers for one model, painted supports and seams, several plates, and fins. What else it does is in the recorded tests.
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { box, stl } from './fakes/solids.mjs'
@@ -8,7 +8,7 @@ import { unzip, zip } from './fakes/zip.mjs'
 import { Asker, ROOT, folder, says } from './kit.mjs'
 import { BAMBU } from './tapes.mjs'
 
-const it = (name, go) => test(name, { concurrency: true, skip: BAMBU ? false : "needs Bambu Studio's settings" }, go)
+const it = (name, go) => test(name, { concurrency: true, skip: existsSync(BAMBU) ? false : "needs Bambu Studio's settings" }, go)
 const no = (did, words) => assert.rejects(did, says('value', words))
 
 async function plate(t, { file = 'tower.stl', body = stl(box(20, 20, 40, [-10, -10, -20])) } = {}) {
