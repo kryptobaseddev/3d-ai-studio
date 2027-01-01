@@ -72,7 +72,7 @@ pub fn hex(b: &[u8]) -> String {
 }
 
 /// `json.dumps(v, sort_keys=True)`
-fn dumps(v: &Value) -> String {
+pub fn dumps(v: &Value) -> String {
     match v {
         Value::Array(all) => format!("[{}]", all.iter().map(dumps).collect::<Vec<_>>().join(", ")),
         Value::Object(o) => {
@@ -124,7 +124,17 @@ impl Desk {
 }
 
 impl Work {
+    /// For what is no chat: its folder isn't made.
+    pub fn with(desk: &Desk) -> Res<Self> {
+        Self::at(desk, Arc::default())
+    }
+
     pub fn new(desk: &Desk, line: Arc<Line>) -> Res<Self> {
+        fs::create_dir_all(desk.dir())?;
+        Self::at(desk, line)
+    }
+
+    fn at(desk: &Desk, line: Arc<Line>) -> Res<Self> {
         let me = match desk.said["me"].as_array().map(Vec::as_slice) {
             Some([id, name]) => Me {
                 id: or_text(id),
@@ -133,7 +143,6 @@ impl Work {
             _ => studio3d_designs::first(&desk.ctx)?,
         };
         let dir = desk.dir();
-        fs::create_dir_all(&dir)?;
         Ok(Self {
             ctx: desk.ctx.clone(),
             desk: desk.clone(),
@@ -449,8 +458,13 @@ impl Work {
     // ---- getting it ready
 
     /// Runs the job that makes a print ready, as `prepare` or `prepare_plate` in easy/pipeline.py. Never prints.
-    pub fn job(&self, name: &str, mut a: Value) -> Res {
+    pub fn job(&self, name: &str, a: Value) -> Res {
         let _turn = Turn::of(WORK);
+        self.job_now(name, a)
+    }
+
+    /// The same, for whoever has the turn already.
+    pub fn job_now(&self, name: &str, mut a: Value) -> Res {
         let path = PathBuf::from(or_text(&a["path"]));
         a["out"] = json!(self.out());
         for (k, v) in [

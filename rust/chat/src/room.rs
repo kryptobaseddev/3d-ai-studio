@@ -203,7 +203,9 @@ pub fn start(desk: Desk, a: &Value) -> Res {
     };
     let going = again && hold(&RUNS).values().any(same);
     hold(&RUNS).insert(id, run);
+    let home = journal::home();
     thread::spawn(move || {
+        journal::work_for(home);
         let end = match call {
             Some(call) if again => {
                 // whoever asked lost the line, but the tool is at work or waits its turn

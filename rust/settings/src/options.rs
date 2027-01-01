@@ -214,7 +214,7 @@ fn find<'a>(t: &'a Tables, kind: &str, key: &str) -> Res<&'a Value> {
     })
 }
 
-fn name_of(t: &Tables, kind: &str, key: &str) -> String {
+pub fn name_of(t: &Tables, kind: &str, key: &str) -> String {
     or_text(given(&t.print["easy"][kind][key][0]).unwrap_or(&t.all[kind][key]["label"]))
 }
 

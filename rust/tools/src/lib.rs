@@ -9,7 +9,7 @@ mod fixings;
 pub mod forms;
 mod home;
 mod inside;
-mod kit;
+pub mod kit;
 mod land;
 pub mod lay;
 mod names;
@@ -27,7 +27,7 @@ mod sound;
 mod space;
 mod sums;
 mod svg;
-mod text;
+pub mod text;
 mod wear;
 
 pub use change::{Halves, halves, loose_peg};
@@ -36,7 +36,7 @@ pub use kit::{M, join};
 use serde_json::{Map, Value};
 use std::{path::Path, sync::OnceLock};
 
-pub use onto::look;
+pub use onto::{centered, look};
 
 /// The outlines of plain words `tall` high, around the middle, for a label on a picture.
 pub fn label(fonts: &Path, words: &str, tall: f64) -> Result<Vec<Vec<[f64; 2]>>, String> {

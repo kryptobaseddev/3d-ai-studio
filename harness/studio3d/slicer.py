@@ -231,10 +231,42 @@ def _read_gcode_from_3mf(path: str) -> str:
     return ""
 
 
-def slice_model(model_path: str, material: str = "PLA", timeout: float = 240.0) -> dict:
+def usual_printer() -> str:
+    """The printer to check a model for when nobody named one: the one in the active profile, else the first one saved in the app."""
+    from .easy import printer, settings
+    from .profiles import active_profile
+    try:
+        prof = active_profile()
+    except Exception:                                  # a damaged profile must not stop a check
+        prof = None
+    if prof and (k := next((k for k, p in settings.PRINTERS.items() if p["slug"] == prof.printer_slug), None)):
+        return k
+    return next((p["model"] for p in printer.list_printers() if p["model"] in settings.PRINTERS), "h3c")
+
+
+def _bambu(model_path: str, material: str, timeout: float, printer: str | None) -> dict:
+    """The same way the app gets a print ready, so the answer is what that print would get."""
+    from . import opened
+    from .easy import pipeline, settings
+    printer = printer or usual_printer()
+    preset = settings.build(printer, material, "everyday")
+    with tempfile.TemporaryDirectory(prefix="studio3d_slice_") as td:
+        opened.read(model_path).export(os.path.join(td, "print.stl"))
+        got = pipeline.slice_job(td, printer, preset, timeout)
+        r = {"available": True, "method": "slice", "sliced": got["sliced"], "slicer": "bambustudio", "printer": settings.printer(printer)["tag"]}
+        if not got["sliced"]:
+            return {**r, "error": got["reason"][:600]}
+        lines = _read_gcode_from_3mf(os.path.join(td, "print.gcode.3mf")).count("\n")
+        return {**r, "gcode_lines": lines, **{k: got[k] for k in ("print_time", "filament_g") if k in got}}
+
+
+def slice_model(model_path: str, material: str = "PLA", timeout: float = 240.0, printer: str | None = None) -> dict:
     """Slice ``model_path`` (STL/3MF) to G-code with the detected slicer, using the
     CORRECT per-slicer CLI. Returns {available, method, sliced, slicer, print_time,
     filament_g, gcode_lines, error}. ``available=False`` => no slicer (use proxy)."""
+    from .easy.pipeline import bambu_exe
+    if bambu_exe() and not os.environ.get("STUDIO3D_SLICER"):
+        return _bambu(model_path, material, timeout, printer)
     slicer = detect_slicer()
     if not slicer:
         return {"available": False, "method": "proxy",

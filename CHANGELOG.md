@@ -6,6 +6,21 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - Better: What the check finds on a model, like thin walls or loose pieces, is said in plain words on the print's page.
 - Fixed: Bambuly could take half a minute to stop, which held up an update.
 
+## 2026-12-31 23:55 The whole app server runs in Rust
+- Better: **Bambuly's own server runs in Rust now**, with everything your agents use. It works the same as before.
+- Better: Models the chat shapes itself come out sooner, and when one fails, Claude sees which line went wrong and can fix it.
+- Fixed: In those models, letters like O and A keep their holes, and a shape turned only part of the way has proper ends.
+- Better: iPhone photos (HEIC) open without extra software.
+
+## 2026-12-31 21:40 The terminal commands run in Rust
+- Better: **Every `studio3d` command starts at once.** They all moved to Rust, and none was dropped.
+- New: `studio3d history` shows the earlier versions of a design you made in the terminal, and `--back 2` goes back to one.
+- Better: When an agent lists your designs, it gets the tool, settings, size, colors, grams and print time of each. So it can answer "which of these fits in 10 cm?" by itself.
+
+## 2026-12-31 21:20 Checking a model really slices it
+- Fixed: When an agent checked a model and asked for a real slice, the slice always failed and a good model was called not ready. It now slices with Bambu Studio and gives the print time and the grams.
+- Fixed: Those checks measured every model against a 256 mm plate. They now use the plate of your own printer, or of the one the agent names.
+
 ## 2026-12-31 19:17 The build plate and designs run in Rust
 - Better: **The build plate answers faster.** When the chat or an agent works on a plate, painting, arranging and its picture take a third of the time or less.
 - Better: Making designs, saving and sharing templates and adding models to the Library run in Rust now. They work the same as before.

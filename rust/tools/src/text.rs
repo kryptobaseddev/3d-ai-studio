@@ -241,3 +241,9 @@ pub fn text(fonts: &Path, words: &str, tall: f64, font: &str, wide: f64, high: f
     let f = (wide / w).min(high / h).min(1.0);
     Ok(if f < 1.0 { c.scale(f, f) } else { c }.simplify(0.01))
 }
+
+/// One line of lettering as a font has it: `size` for its whole height, starting at zero. For model scripts.
+pub fn plain(font: &[u8], words: &str, size: f64) -> Said<C> {
+    let face = Face::from_slice(font, 0).ok_or("that lettering can't be read")?;
+    Ok(line(&face, "plain", words)?.scale(size / SIZE, size / SIZE))
+}

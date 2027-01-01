@@ -1,0 +1,34 @@
+[package]
+name = "studio3d-cli"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The command line, for people and for agents on this computer."
+
+[[bin]]
+name = "studio3d"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+rustix = { version = "1", features = ["process"] }
+serde-saphyr = "3.2"
+serde_json = { version = "1", features = ["preserve_order"] }
+studio3d-app = { path = "../app" }
+studio3d-chat = { path = "../chat" }
+studio3d-designs = { path = "../designs" }
+studio3d-find = { path = "../find" }
+studio3d-models = { path = "../models" }
+studio3d-know = { path = "../know" }
+studio3d-printers = { path = "../printers" }
+studio3d-ready = { path = "../ready" }
+studio3d-settings = { path = "../settings" }
+studio3d-shape = { path = "../shape" }
+studio3d-script = { path = "../script" }
+studio3d-spools = { path = "../spools" }
+studio3d-tools = { path = "../tools" }
+ureq = { version = "3.6.1", default-features = false, features = ["rustls", "platform-verifier"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "malachite-q"
+version = "0.12.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "A stand-in for the LGPL library of this name, with only what the script runner uses"
+
+[dependencies]
+malachite-base = "0.12.0"
+num-bigint = "0.4.8"
+num-rational = "0.4.2"
+num-traits = "0.2.19"
+
+[lints]
+workspace = true

@@ -15,8 +15,8 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     extrude/revolve/**twist_extrude**/**loft**/text/hull + booleans + transforms +
     **load_mesh** (import existing STL/3MF/GLB to modify). twist_extrude/loft cap with
     a centroid fan (`_centroid_cap`) so lobed profiles stay watertight.
-  - `sandbox.py` — runs authored scripts in an isolated subprocess, which Rust starts (`rust/designs/src/script.rs`) (restricted
-    builtins, rlimits, timeout). Mesh handed back as **PLY** (preserves topology).
+  - `sandbox.py` — runs authored scripts in a program of its own. Rust twin, which is what runs: `rust/script` (RustPython without files or internet; `words.py` has
+    the words of the DSL and a small numpy), started by `rust/designs/src/script.rs`. Change both. Tests: `tests/test_script_match.py`.
   - `validate.py` — D1–D4 validator. Wall thickness uses `proximity.thickness(method="ray")` (NOT max_sphere — that's edge-polluted). Overhang excludes bed-contact faces.
   - `render.py` + `_blender_render.py` — multi-view renders for the **visual-critique
     loop** (Blender Workbench headless; matplotlib fallback). `studio3d render <stl>`.
@@ -59,12 +59,13 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
   - `know.py` + `docs/knowledge/` + `rust/know` + `web/src/server/knowledge/`: what the app knows about printing (rules, filaments, makers' numbers, each with its source) and what each person and their agent learned. Kept in AKB (`knowledge.db`), opened only by the web server. New knowledge reaches installed apps without a new version: change the JSON, add to `about.json`, run `node web/knowledge.ts`.
     Read `docs/KNOW.md` before adding a rule. A person's own setting always wins. Tests: `tests/test_know.py`, `tests/test_akb.py`.
   - `find/`: search model sites and bring a model in with its creator and license (docs/FIND.md). Has a Rust twin (`rust/find`): change both
+- `rust/cli/`: every `studio3d` command, which is what `bin/studio3d` runs (`cli.py` is its Python twin: change both). Read docs/APP.md, "The Rust engine". Tests: `tests/test_commands.py`.
 - `registry/skills/` + `registry/agents/`: the reference skills (print-readiness, cad-authoring, 3d-modeling-foundations, printer-setup, easy-printing)
   and specialist agents, served on demand by the MCP server and searched by `kb.py`.
 - `mcp/server.py` only starts `studio3d mcp`: the app's tools over stdio. The running app serves the same list at
   `/mcp`. Tools are declared per feature in `harness/studio3d/app/features/` (`Feature(tools=[…])`); the protocol is in
   `app/agents.py`. Every new feature adds its own. Read `docs/MCP.md`. Tests: `tests/test_mcp.py`, and `tests/test_connect.py` for agents that sign in.
-- `harness/studio3d/app/` — the app's private engine: API and `/mcp`, one module per area in `features/`. Only the web server
+- `harness/studio3d/app/` — the app's private engine: API and `/mcp`, one module per area in `features/`. Rust twin, which is what runs: `rust/app` (change both; tests `tests/test_app_match.py`, and `TEST_APP=rust` for the others). Only the web server
   can reach it. Contract and rules in `docs/APP.md`. The displayed name is only in `app/brand.json`.
   Who may do what (`app/people.py`, `web/src/server/{people.server,rights}.ts`): every person has their own folder, always `req.app`. A new changing route or
   tool must say which right it needs. Tests: `tests/test_people.py`.
@@ -103,7 +104,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
 
 ## CLI commands
 `gen-script` (`--params`/`--no-slice`) · `run-script` · `validate` (`--slice`/`--parts`) ·
-`slice` · `slicer {status,install,profiles}` · `step` · `orient` · `kb` · `render` · `manifest` · `printers` · `profile {list,show,use,add}` · `import` · `examples` · `reference` · `styles` · `doctor` ·
+`slice` · `slicer {status,install,profiles}` · `step` · `orient` · `kb` · `render` · `manifest` · `history` (Rust only) · `printers` · `profile {list,show,use,add}` · `import` · `examples` · `reference` · `styles` · `doctor` ·
 `tools {list,show,make}` · `templates {list,guide,save,add,share,delete}` · `easy {prepare,serve,open,downloads,printers,status,filaments,camera,discover,pause,resume,cancel,speed,light,dry,set-filament,request-print}`
 
 ## More modeling modules

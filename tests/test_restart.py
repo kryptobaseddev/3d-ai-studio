@@ -14,6 +14,7 @@ from pathlib import Path
 import urllib.request
 
 import pytest
+import rust_app
 import trimesh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,7 +43,7 @@ class Home:
 
     def start(self):
         self.log = open(self.tmp / "log", "a")
-        self.p = subprocess.Popen([sys.executable, "-m", "studio3d.cli", "app", "serve", "--port", str(self.port), "--out", str(self.tmp / "out")],
+        self.p = subprocess.Popen([*rust_app.command(), "app", "serve", "--port", str(self.port), "--out", str(self.tmp / "out")],
                                   env=self.env, stdout=self.log, stderr=self.log)
         until(self.up, 30, self.said)
 
@@ -343,7 +344,7 @@ def test_a_script_at_work_ends_with_the_app(home):
     me, chat = home.me, home.me.new()
     home.fake.script = [[tool("t1", "build_model", name="Slow", script=SLOW)]]
     begin(me, chat, "a box", lambda e: e["type"] == "CUSTOM" and e["name"] == "working")
-    until(lambda: any("setrlimit" in c or "studio3d.sandbox" in c for c in family(home.p.pid).values()))
+    until(lambda: any("setrlimit" in c or "studio3d.sandbox" in c or "script-job" in c for c in family(home.p.pid).values()))
     home.kill()                                                      # looks for itself that nothing is left
     home.start()
 

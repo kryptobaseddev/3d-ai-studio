@@ -1,5 +1,6 @@
 """Write harness/studio3d/data/print_tables.json: the goals, materials, limits and plain words the Rust print settings read, and tool_names.json
-tools/tools.json, the built-in design tools and their settings, and maker/chat.json, what Claude can do in the chat.
+tools/tools.json, the built-in design tools and their settings, maker/chat.json, what Claude can do in the chat, app/tools.json, what outside
+agents can do, and app/log.json, what the activity log can say.
 
 The tables are still written in easy/settings.py, easy/options.py and easy/brands.py. Run this after changing one, or adding a tool:
     .venv/bin/python scripts/print_tables.py
@@ -7,6 +8,7 @@ Once that Python is gone, the JSON file itself is where they are kept."""
 import json
 import os
 import sys
+import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
@@ -15,6 +17,7 @@ PATH, NAMES = os.path.join(DATA, "print_tables.json"), os.path.join(DATA, "tool_
 TOOLS = os.path.join(ROOT, "harness", "studio3d", "tools", "tools.json")
 
 CHAT = os.path.join(ROOT, "harness", "studio3d", "maker", "chat.json")
+AGENTS, LOG = (os.path.join(ROOT, "harness", "studio3d", "app", n) for n in ("tools.json", "log.json"))
 
 
 def tables() -> str:
@@ -42,13 +45,36 @@ def tools() -> str:
 
 def chat() -> str:
     """What Claude can do in the chat, one tool on a line, and the texts that go with it."""
-    from studio3d.maker import look, meshy, tools
+    from studio3d.app.features import maker
+    from studio3d.maker import look, meshy, prompt, tools
     tools_ = ",\n".join(json.dumps(t, ensure_ascii=False) for t in tools.TOOLS)
-    more = {"guides": {"sculta": tools.SCULTA_GUIDE, "blender": tools.BLENDER_GUIDE}, "look": look.ASK, "cost": {"sculpt": meshy.CREDITS, "picture": meshy.PICTURE}}
+    agents_ = [t["name"] for t in tools.TOOLS if t["name"] not in maker.ELSEWHERE]
+    more = {"system": prompt.SYSTEM.replace(prompt.NAME, "{app}"), "agents": agents_, "guides": {"sculta": tools.SCULTA_GUIDE, "blender": tools.BLENDER_GUIDE}, "look": look.ASK, "cost": {"sculpt": meshy.CREDITS, "picture": meshy.PICTURE}}
     return f'{{"tools": [\n{tools_}\n],\n' + json.dumps(more, indent=1, ensure_ascii=False)[2:] + "\n"
 
 
+def agents() -> str:
+    """The tools of outside agents, one on a line, in the order they are listed."""
+    from studio3d import __version__
+    from studio3d.app import agents as a
+    from studio3d.app.features import files
+    from studio3d.app.server import load_features
+    all_ = a.Agents(types.SimpleNamespace(features=load_features())).tools.values()
+    one = lambda t: {"name": t.name, "description": t.description, "inputs": t.inputs, "required": t.required, "kind": t.kind, "needs": t.needs}
+    more = {"guide": a.GUIDE, "daily": a.DAILY, "version": __version__, "files": files.KINDS}
+    return json.dumps(more, indent=1, ensure_ascii=False)[:-2] + ',\n "tools": [\n' + ",\n".join(json.dumps(one(t), ensure_ascii=False) for t in all_) + "\n]}\n"
+
+
+def log() -> str:
+    from studio3d import journal
+    one = lambda c: {"kind": c.kind, "says": c.says, "fields": {k: f.what for k, f in c.fields.items()}, "whose": c.whose, "each": c.each}
+    return "{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(one(c))}" for k, c in journal.CODES.items()) + "\n}\n"
+
+
 if __name__ == "__main__":
+    for path, text in ((AGENTS, agents), (LOG, log)):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text())
     with open(CHAT, "w", encoding="utf-8") as f:
         f.write(chat())
     with open(PATH, "w", encoding="utf-8") as f:

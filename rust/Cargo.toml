@@ -1,5 +1,5 @@
 [workspace]
-members = ["chat", "designs", "engine", "find", "follow", "job", "know", "maker", "plate", "printers", "prints", "ready", "settings", "shape", "shelf", "spools", "tools", "updater"]
+members = ["app", "chat", "cli", "designs", "engine", "find", "follow", "job", "know", "maker", "models", "plate", "printers", "prints", "ready", "script", "script/numbers/base", "script/numbers/bigint", "script/numbers/q", "settings", "shape", "shelf", "spools", "tools", "updater"]
 resolver = "3"
 
 [workspace.package]
@@ -14,3 +14,9 @@ unsafe_code = "forbid"
 lto = true
 codegen-units = 1
 strip = true
+
+# The script runner's own number library is under the LGPL. These three do the few things it is asked for with num-bigint (MIT).
+[patch.crates-io]
+malachite-base = { path = "script/numbers/base" }
+malachite-bigint = { path = "script/numbers/bigint" }
+malachite-q = { path = "script/numbers/q" }

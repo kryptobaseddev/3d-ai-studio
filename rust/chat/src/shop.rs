@@ -21,6 +21,30 @@ use studio3d_spools::{
     py::{Obj, at, or_text, repr, text, truthy},
 };
 
+/// Every one of them, for those who list the others.
+pub const NAMES: [&str; 20] = [
+    "plate",
+    "plate_ready",
+    "print_settings",
+    "saved_settings",
+    "find_design",
+    "use_design",
+    "save_template",
+    "my_library",
+    "find_models",
+    "get_model",
+    "my_printers",
+    "printer",
+    "set_slot",
+    "my_filament",
+    "filament_advice",
+    "save_spool",
+    "log_spool",
+    "my_prints",
+    "change_print",
+    "ask_to_print",
+];
+
 /// What a tool needs its person to be allowed. Looking is always fine; the camera shows someone's home, so it isn't only looking.
 pub fn needs(name: &str, a: &Value) -> Option<&'static str> {
     match name {
@@ -308,7 +332,7 @@ fn my_library(w: &Work, a: &Value) -> Res {
 
 // ---- printers
 
-fn my_printers(w: &Work) -> Res {
+pub fn my_printers(w: &Work) -> Res {
     let saved = w.ask("printer.list_printers", json!({}))?;
     if !truthy(&saved) {
         return Ok(
@@ -434,7 +458,7 @@ fn my_prints(w: &Work, a: &Value) -> Res<Blocks> {
 }
 
 /// The model a print was made from. Older ones kept no copy: then the upload, or the shape that was made to print.
-fn source_of(job: &Path, uploads: &Path) -> Res<PathBuf> {
+pub fn source_of(job: &Path, uploads: &Path) -> Res<PathBuf> {
     let model = |p: &Path| {
         let p = p.to_string_lossy().to_lowercase();
         studio3d_prints::EXTS.iter().any(|e| p.ends_with(e))
@@ -635,7 +659,7 @@ fn plate_ready(w: &Work, a: &Value) -> Res {
 
 // ---- filament
 
-fn advice(w: &Work, a: &Value) -> Res {
+pub fn advice(w: &Work, a: &Value) -> Res {
     if let Some(mix) = a["mix"].as_array().filter(|m| !m.is_empty()) {
         let [one, two] = mix.as_slice() else {
             return no("mix takes two filaments");

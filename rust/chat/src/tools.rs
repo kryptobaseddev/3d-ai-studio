@@ -893,28 +893,8 @@ impl Work {
                 out.insert(k.into(), plan[k].clone());
             }
         }
-        let advice = &plan["advice"];
-        if truthy(advice) {
-            let few = |k: &str, more: &[&str]| -> Vec<Value> {
-                let keys: Vec<&str> = ["id", "name", "say", "why", "set"]
-                    .iter()
-                    .chain(more)
-                    .copied()
-                    .collect();
-                let one = |x: &Value| Value::Object(keys.iter().map(|k| ((*k).into(), x[*k].clone())).collect());
-                advice[k].as_array().into_iter().flatten().map(one).collect()
-            };
-            let off: Vec<&Value> = advice["off"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|x| &x["id"])
-                .collect();
-            let mut d = object(
-                json!({"picked_for_this_model": few("used", &[]), "turned_off": off, "ideas_to_offer": few("ideas", &["sure"])}),
-            );
-            d.retain(|_, v| truthy(v));
-            out.insert("advice".into(), d.into());
+        if let Some(d) = brief(&plan["advice"]) {
+            out.insert("advice".into(), d);
         }
         if let Some(c) = check {
             out.insert("check".into(), c);
@@ -950,6 +930,29 @@ impl Work {
         }
         Ok(c)
     }
+}
+
+/// What an agent needs of a plan's advice.
+pub fn brief(advice: &Value) -> Option<Value> {
+    if !truthy(advice) {
+        return None;
+    }
+    let few = |k: &str, more: &[&str]| -> Vec<Value> {
+        let keys: Vec<&str> = ["id", "name", "say", "why", "set"]
+            .iter()
+            .chain(more)
+            .copied()
+            .collect();
+        let one = |x: &Value| Value::Object(keys.iter().map(|k| ((*k).into(), x[*k].clone())).collect());
+        advice[k].as_array().into_iter().flatten().map(one).collect()
+    };
+    let off = advice["off"].as_array().into_iter().flatten();
+    let off: Vec<&Value> = off.map(|x| &x["id"]).collect();
+    let mut d = object(
+        json!({"picked_for_this_model": few("used", &[]), "turned_off": off, "ideas_to_offer": few("ideas", &["sure"])}),
+    );
+    d.retain(|_, v| truthy(v));
+    Some(d.into())
 }
 
 fn with_task(e: Fail, task: &str) -> Fail {

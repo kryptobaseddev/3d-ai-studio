@@ -9,6 +9,7 @@ mod facts;
 mod find;
 mod guide;
 
+pub use find::search;
 use serde_json::Value;
 use studio3d_spools::{
     Ctx, Res,

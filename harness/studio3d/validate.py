@@ -251,20 +251,21 @@ class Report:
         }
 
 
-def _slice(mesh: trimesh.Trimesh, model_path: str | None, material: str) -> dict:
+def _slice(mesh: trimesh.Trimesh, model_path: str | None, material: str, printer: str | None = None) -> dict:
     """What a real slicer says, or why it wasn't asked."""
     try:
         import os
         import tempfile
 
+        from .easy.pipeline import bambu_exe
         from .slicer import detect_slicer, slice_model
-        if not detect_slicer():
+        if not bambu_exe() and not detect_slicer():
             return {"slice_note": "no slicer installed — using labeled proxy (set $STUDIO3D_SLICER or install OrcaSlicer/PrusaSlicer for a real slice)"}
         with tempfile.TemporaryDirectory() as tmp:
             if not model_path:
                 model_path = os.path.join(tmp, "model.stl")
                 mesh.export(model_path)
-            sl = slice_model(model_path, material=material)
+            sl = slice_model(model_path, material=material, printer=printer)
         return {"pass": bool(sl.get("sliced")), "method": "slice", **{k: sl.get(k) for k in ("slicer", "print_time", "filament_g", "gcode_lines", "error")},
                 "rationale": "real headless slice to G-code"}
     except Exception as e:
@@ -275,7 +276,7 @@ def validate(mesh: trimesh.Trimesh, printer_profile: str = DEFAULT_PROFILE,
              material: str = "PLA", multicolor: bool = False,
              bed_mm: tuple[float, float, float] = (256, 256, 256),
              do_repair: bool = True, do_slice: bool = False,
-             model_path: str | None = None, expected_components: int = 1) -> Report:
+             model_path: str | None = None, expected_components: int = 1, printer: str | None = None) -> Report:
     """Validate ``mesh`` against the print-readiness benchmark for a profile.
 
     When ``do_slice`` is set and a slicer is installed, D2 is a REAL slice-to-G-code
@@ -293,7 +294,7 @@ def validate(mesh: trimesh.Trimesh, printer_profile: str = DEFAULT_PROFILE,
     if rust.on() and native.has("check") and len(mesh.faces):
         ask = {"profile": printer_profile, "min_wall": prof["min_wall"], "overhang": prof["overhang_deg"], "material": material, "multicolor": multicolor,
                "bed": [float(x) if isinstance(x, float) else int(x) for x in bed_mm], "repair": do_repair, "pieces": int(expected_components),
-               "sliced": _slice(mesh, model_path, material) if do_slice else None}
+               "sliced": _slice(mesh, model_path, material, printer) if do_slice else None}
         if got := native.call("check", native.points(mesh.vertices), native.faces(mesh.faces), json.dumps(ask)):
             if got[1] and mesh.visual.defined:
                 repair(mesh)                               # its colors have to follow
@@ -406,7 +407,7 @@ def validate(mesh: trimesh.Trimesh, printer_profile: str = DEFAULT_PROFILE,
         "rationale": "watertight + manifold + valid volume opens cleanly in Bambu Studio/PrusaSlicer",
     }
     if do_slice:
-        d2.update(_slice(mesh, model_path, material))
+        d2.update(_slice(mesh, model_path, material, printer))
         if d2["method"] == "slice":
             if d2["filament_g"] is not None:
                 rep.metrics["filament_g_sliced"] = d2["filament_g"]

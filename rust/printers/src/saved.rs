@@ -144,7 +144,8 @@ impl Printers {
         }
     }
 
-    fn all(&self) -> Res<Obj> {
+    /// Everything saved, access codes too: never for a screen or an agent.
+    pub fn all(&self) -> Res<Obj> {
         Ok(self
             .load()?
             .get("printers")

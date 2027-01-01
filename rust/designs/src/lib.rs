@@ -12,8 +12,8 @@ pub mod make;
 pub mod origin;
 mod picture;
 pub mod script;
-mod share;
-mod taken;
+pub mod share;
+pub mod taken;
 pub mod templates;
 
 pub use build::{Built, Said as Made, build, open};
@@ -40,16 +40,16 @@ fn broken(e: impl std::fmt::Display) -> Fail {
 }
 
 /// A folder for work in progress. It is gone afterwards, whatever happens.
-struct Draft(PathBuf);
+pub struct Draft(pub PathBuf);
 
 impl Draft {
-    fn new() -> Res<Self> {
+    pub fn new() -> Res<Self> {
         let d = std::env::temp_dir().join(format!("design-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&d).map_err(broken)?;
         Ok(Self(d))
     }
 
-    fn join(&self, name: &str) -> PathBuf {
+    pub fn join(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
 }
@@ -157,7 +157,9 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
             let seconds = v("seconds").as_f64().unwrap_or(90.0);
             script::run(ctx, &word("script"), v("params"), seconds, 80).map(|m| {
                 let parts: Vec<_> = m.parts.iter().map(|(_, color, name)| [color, name]).collect();
-                json!({"faces": m.shape.faces.len(), "volume": m.shape.volume(), "parts": parts})
+                let (closed, wound) = m.shape.closed();
+                json!({"faces": m.shape.faces.len(), "volume": m.shape.volume(), "parts": parts, "size": m.shape.size(),
+                       "closed": closed && wound})
             })
         }
         "origin.of" => Ok(studio3d_prints::origin::of(&file("path")).map_or(Value::Null, Value::from)),

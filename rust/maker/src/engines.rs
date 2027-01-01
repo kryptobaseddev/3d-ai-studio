@@ -256,7 +256,10 @@ fn fetch_blender(ctx: &Ctx) -> Res<&'static str> {
             let said = String::from_utf8_lossy(&r.err);
             eprintln!("{}", tail(&said, 3000));
             let e = Fail::Runtime(why(&said));
-            journal::note("models.blender", "", &e);
+            journal::line(
+                "models.blender",
+                &serde_json::json!({"exit": r.code, "error": journal::kind(&e)}),
+            );
             return Err(e);
         }
         Ok(())

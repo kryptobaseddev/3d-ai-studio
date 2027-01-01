@@ -53,7 +53,8 @@ fn ending(name: &str) -> Option<&'static str> {
     known.filter(|_| !low.ends_with(".gcode.3mf"))
 }
 
-fn title(path: &Path) -> String {
+/// A file's name as words.
+pub fn title(path: &Path) -> String {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let words: Vec<String> = stem
         .replace(['_', '-', '+'], " ")
@@ -65,7 +66,7 @@ fn title(path: &Path) -> String {
 }
 
 /// The folder a file was in, as words: "Hooks/Small" stays, "../" and hidden folders don't.
-fn collection(folder: &str) -> String {
+pub fn collection(folder: &str) -> String {
     let folder = folder.replace('\\', "/");
     let parts: Vec<&str> = folder
         .split('/')

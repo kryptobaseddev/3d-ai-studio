@@ -3,18 +3,18 @@
 //!
 //! The Python version in harness/studio3d/maker is the reference the tests compare against.
 
-mod attach;
+pub mod attach;
 mod data;
 mod find;
-mod fits;
-mod line;
+pub mod fits;
+pub mod line;
 mod look;
-mod room;
-mod shape;
-mod shop;
-mod tools;
-mod views;
-mod work;
+pub mod room;
+pub mod shape;
+pub mod shop;
+pub mod tools;
+pub mod views;
+pub mod work;
 
 use line::Line;
 use serde_json::{Value, json};
@@ -72,6 +72,7 @@ fn own(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         "card" => work().and_then(|w| w.card(v("info"))),
         "params" => work().and_then(|w| w.params(v("info"))).map(Value::from),
         "upload" => work().and_then(|w| w.upload(v("info"))).map(Value::from),
+        "prepare" => work().and_then(|w| w.job("pipeline.prepare", v("ask").clone())),
         "guide" => work()
             .and_then(|w| tools::guide(&w, &word("engine"), v("topic").as_str()))
             .map(Value::from),

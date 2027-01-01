@@ -114,10 +114,12 @@ def main():
     step("lists filament and print settings")
 
     inside = docker("exec", NAME, "sh", "-c", "cat /proc/[0-9]*/comm; id -u; command -v ffmpeg uv node")
-    assert "studio3d-engine" in inside or "studio3d-engin" in inside, "the Rust engine is not running"
+    assert "studio3d\n" in inside and "python" not in inside, "the app's server should be the Rust one, and no Python"
     assert "\n1000\n" in inside, "it runs as the wrong user"
     docker("exec", NAME, "/app/.venv/bin/python", "-c", "import sys; sys.path.insert(0, '/app/harness'); import studio3d_native; studio3d_native.recipe; from uv import find_uv_bin; find_uv_bin()")
-    step("runs the Rust engine, as an ordinary user, with its helpers")
+    made = docker("exec", "-w", "/tmp", NAME, "studio3d", "run-script", "--code", "import numpy as np\nresult = box(*np.array([20, 10, 5])) - cylinder(9, d=4)")
+    assert json.loads(made)["ok"], made
+    step("runs the Rust server as an ordinary user, with its helpers, and runs a model script")
 
     docker("rm", "-f", NAME)
     start()

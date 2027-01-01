@@ -45,6 +45,12 @@ def _bundle_dir(output_root: str, slug: str, variant: bool = False) -> str:
 # core pipeline
 # ----------------------------------------------------------------------
 
+def _bed(printer: str | None = None) -> tuple:
+    from .easy import settings
+    from .slicer import usual_printer
+    return settings.printer(printer or usual_printer())["bed"]
+
+
 def _apply_profile(spec):
     """If a user printer profile is active, target it: bed volume, process profile
     (nozzle → wall minimums), and multicolor capability. Returns bed_mm tuple."""
@@ -54,7 +60,7 @@ def _apply_profile(spec):
     except Exception:
         prof = None
     if not prof:
-        return (256, 256, 256), None
+        return _bed(), None
     # the active profile overrides the spec's defaults unless the spec was explicit
     spec.printer_profile = prof.process_profile
     spec.material = spec.material or prof.material
@@ -180,16 +186,14 @@ def cmd_run_script(args) -> int:
 
 
 def cmd_validate(args) -> int:
-    import trimesh
+    from . import opened
     from .validate import validate
     try:
-        mesh = trimesh.load(args.mesh, force="mesh")
-        if isinstance(mesh, trimesh.Scene):
-            mesh = trimesh.util.concatenate([g for g in mesh.geometry.values()])
+        mesh = opened.read(args.mesh)
         report = validate(mesh, printer_profile=args.profile, material=args.material,
                           multicolor=args.multicolor, do_repair=not args.no_repair,
                           do_slice=getattr(args, "slice", False), model_path=args.mesh,
-                          expected_components=getattr(args, "parts", 1))
+                          bed_mm=_bed(args.printer), printer=args.printer, expected_components=getattr(args, "parts", 1))
     except Exception as e:
         return _emit({"error": f"{type(e).__name__}: {e}"}, ok=False)
     return _emit(report.to_dict())
@@ -197,12 +201,14 @@ def cmd_validate(args) -> int:
 
 def cmd_slice(args) -> int:
     """Real headless slice-to-G-code (D2 ground truth): print time + filament."""
-    from .slicer import slice_model, detect_slicer
-    sl = detect_slicer()
-    if not sl:
+    from .slicer import slice_model
+    try:
+        res = slice_model(args.mesh, material=args.material, timeout=args.timeout, printer=args.printer)
+    except Exception as e:
+        return _emit({"error": f"{type(e).__name__}: {e}"}, ok=False)
+    if not res["available"]:
         return _emit({"available": False,
                       "hint": "install OrcaSlicer/PrusaSlicer or set $STUDIO3D_SLICER to the CLI"}, ok=False)
-    res = slice_model(args.mesh, material=args.material, timeout=args.timeout)
     return _emit(res, ok=bool(res.get("sliced")))
 
 
@@ -740,6 +746,7 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("mesh", help="path to STL/3MF/GLB/OBJ/PLY")
     v.add_argument("--profile", default="fdm_0.4")
     v.add_argument("--material", default="PLA")
+    v.add_argument("--printer", choices=["a1", "h3c"], help="check it for this printer (default: yours)")
     v.add_argument("--multicolor", action="store_true")
     v.add_argument("--no-repair", action="store_true")
     v.add_argument("--slice", action="store_true", help="run a REAL headless slice for D2 (needs a slicer installed)")
@@ -749,6 +756,7 @@ def build_parser() -> argparse.ArgumentParser:
     sl = sub.add_parser("slice", help="real headless slice-to-G-code (D2 ground truth)")
     sl.add_argument("mesh", help="path to STL/3MF to slice")
     sl.add_argument("--material", default="PLA")
+    sl.add_argument("--printer", choices=["a1", "h3c"], help="check it for this printer (default: yours)")
     sl.add_argument("--timeout", type=float, default=120.0)
     sl.set_defaults(func=cmd_slice)
 

@@ -3,7 +3,10 @@
 
 use crate::Fail;
 use serde_json::Value;
-use std::sync::{Mutex, PoisonError};
+use std::{
+    cell::RefCell,
+    sync::{Mutex, OnceLock, PoisonError},
+};
 
 /// More than this at once is a flood; the log would drop them too.
 const MOST: usize = 200;
@@ -14,8 +17,36 @@ pub type Line = (String, String, &'static str, String);
 
 static LINES: Mutex<Vec<Line>> = Mutex::new(vec![]);
 
+/// Where lines go in the app's own program, with whose folder the work is for.
+type Sink = fn(Line, Option<String>);
+static SINK: OnceLock<Sink> = OnceLock::new();
+
+/// From now on each line goes there at once.
+pub fn sink(to: Sink) {
+    SINK.set(to).ok();
+}
+
+thread_local! {
+    static HOME: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Whose folder this thread works for.
+pub fn home() -> Option<String> {
+    HOME.with_borrow(Clone::clone)
+}
+
+/// A thread that carries on with somebody's work has to be told for whom.
+pub fn work_for(home: Option<String>) {
+    HOME.set(home);
+}
+
 pub fn note(code: &str, printer: &str, why: &Fail) {
     put((code.into(), printer.into(), kind(why), "{}".into()));
+}
+
+/// About a printer, with facts.
+pub fn of_printer(code: &str, printer: &str, facts: &Value) {
+    put((code.into(), printer.into(), "", facts.to_string()));
 }
 
 /// One with facts, such as how long it took. `error` in them is the name of its kind.
@@ -24,6 +55,9 @@ pub fn line(code: &str, facts: &Value) {
 }
 
 fn put(line: Line) {
+    if let Some(sink) = SINK.get() {
+        return sink(line, home());
+    }
     let mut lines = LINES.lock().unwrap_or_else(PoisonError::into_inner);
     if lines.len() < MOST {
         lines.push(line);

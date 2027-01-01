@@ -71,6 +71,23 @@ def _report(d: str) -> dict:
         return json.load(f)
 
 
+def _facts(d: str) -> dict:
+    """What helps to pick one: how big and heavy it is, how long it prints, its colors and settings. Only what is known."""
+    def read(name: str) -> dict:
+        try:
+            with open(os.path.join(d, name), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+    made, rep, spec, info = (read(n + ".json") for n in ("design", "report", "spec", "info"))
+    m, cut = rep.get("metrics") or {}, (rep.get("dimensions") or {}).get("D2_slicer_pass") or {}
+    params = {k: v for k, v in (made.get("params") or spec.get("parameters") or {}).items() if not (isinstance(v, str) and os.path.isabs(v))}
+    out = {"name": made.get("name") or spec.get("name") or info.get("name"), "tool": made.get("tool"), "settings": params,
+           "size_mm": made.get("size_mm") or m.get("bbox_mm") or (info.get("check") or {}).get("size_mm"), "colors": list(dict.fromkeys(p["color"] for p in made.get("parts") or ())) or spec.get("palette") or [c for c in [spec.get("color")] if c],
+           "grams": cut.get("filament_g") or m.get("est_mass_g_solid"), "print_time": cut.get("print_time")}
+    return {k: v for k, v in out.items() if v}
+
+
 def _thumb(d: str) -> str:
     return next((p for p in (os.path.join(d, "thumb.png"), os.path.join(d, "preview.png")) if os.path.isfile(p)), "")
 
@@ -79,7 +96,7 @@ def _list(req: Request) -> dict:
     return {"designs": _all(req.app)}
 
 
-def _all(app) -> list[dict]:
+def _all(app, facts: bool = False) -> list[dict]:
     out = {}
     for name, d in _folders(app):
         try:
@@ -89,7 +106,7 @@ def _all(app) -> list[dict]:
             continue
         out.setdefault(name, {"hidden": is_hidden(d, made), "removable": removable(app, d),
                               "id": name, "ready": bool(rep.get("print_ready")), "issues": rep.get("issues", []),
-                              "made": made, "picture": bool(_thumb(d))})
+                              "made": made, "picture": bool(_thumb(d)), **(_facts(d) if facts else {})})
     return sorted(out.values(), key=lambda x: -x["made"])
 
 
@@ -130,8 +147,9 @@ def _t_get(call: Call, design: str) -> list:
 
 
 FEATURE = Feature("designs", {"GET /api/designs": _list, "GET /api/designs/picture": _picture, "POST /api/designs/use": _use}, tools=[
-    Tool("designs_list", "Models made with the design tools or by an agent's script, newest first. Chat and build_model models are in projects_list.",
-         lambda call: {"designs": _all(call.app)}, kind="read"),
+    Tool("designs_list", "Models made with the design tools or by an agent's script, newest first, with size, grams, print time, colors and settings where they are known. "
+         "Chat and build_model models are in projects_list.",
+         lambda call: {"designs": _all(call.app, facts=True)}, kind="read"),
     Tool("design_get", "One design from designs_list: its picture, settings, links to its files, and the `file` name for print_prepare.",
          _t_get, {"design": text()}, ("design",), "read"),
 ])

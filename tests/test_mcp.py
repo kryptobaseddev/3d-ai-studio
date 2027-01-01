@@ -243,6 +243,7 @@ def test_an_agent_spends_credits_only_while_a_person_allows_it(engine, monkeypat
     meshy.meshy, meshy.polls, meshy.glb = [], 1, broken_figure()
     threading.Thread(target=meshy.serve_forever, daemon=True).start()
     monkeypatch.setenv("STUDIO3D_MESHY_URL", f"http://127.0.0.1:{meshy.server_address[1]}")
+    getattr(engine.app, "again", bool)()                    # the Rust server reads the address when it starts
     keys.save("meshy", MESHY_KEY)
     cat = lambda c: c.call_tool("sculpt", {"project": "cat", "words": "a cat", "longest_mm": 40})
     auth.allow(engine.id, "prints", True)
