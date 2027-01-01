@@ -86,6 +86,7 @@ pub struct Look<'a> {
     pub repair: bool,
     pub slice: bool,
     pub pieces: i64,
+    pub with: Option<&'a str>,
 }
 
 /// The report on a shape. With `slice` it is really sliced, which says how long the print takes and what it weighs.
@@ -110,18 +111,36 @@ fn report(ctx: &Ctx, s: &mut Solid, l: &Look) -> Res<Obj> {
         _ => (0.8, 50.0),
     };
     let sliced = if l.slice {
-        Some(match slicers::slice(ctx, s, l.material, &printer, 240.0) {
-            Ok(Some(got)) => {
-                let mut d =
-                    json!({"pass": got["sliced"], "method": "slice", "rationale": "really sliced, to a print file"});
-                for k in ["slicer", "printer", "print_time", "filament_g", "gcode_lines", "error"] {
-                    d[k] = got[k].clone();
+        Some(
+            match slicers::slice(
+                ctx,
+                s,
+                &slicers::Ask {
+                    material: l.material,
+                    printer: &printer,
+                    seconds: 240.0,
+                    with: l.with,
+                },
+            ) {
+                Ok(Some(got)) => {
+                    let mut d = json!({"pass": got["sliced"], "method": "slice", "rationale": "really sliced, to a print file"});
+                    for k in [
+                        "slicer",
+                        "version",
+                        "printer",
+                        "print_time",
+                        "filament_g",
+                        "gcode_lines",
+                        "error",
+                    ] {
+                        d[k] = got[k].clone();
+                    }
+                    d
                 }
-                d
-            }
-            Ok(None) => json!({"slice_note": "there is no slicer here, so this was not sliced"}),
-            Err(e) => json!({"slice_error": e.words()}),
-        })
+                Ok(None) => json!({"slice_note": "there is no slicer here, so this was not sliced"}),
+                Err(e) => json!({"slice_error": e.words()}),
+            },
+        )
     } else {
         None
     };
@@ -143,9 +162,15 @@ pub fn validate(ctx: &Ctx, path: &Path, l: &Look) -> Res {
     report(ctx, &mut load(path)?, l).map(Value::from)
 }
 
-pub fn slice(ctx: &Ctx, path: &Path, material: &str, printer: Option<&str>, seconds: f64) -> Res {
+pub fn slice(ctx: &Ctx, path: &Path, material: &str, printer: Option<&str>, seconds: f64, with: Option<&str>) -> Res {
     let printer = printer.map_or_else(|| usual(ctx), |p| Ok(p.into()))?;
-    match slicers::slice(ctx, &load(path)?, material, &printer, seconds)? {
+    let ask = slicers::Ask {
+        material,
+        printer: &printer,
+        seconds,
+        with,
+    };
+    match slicers::slice(ctx, &load(path)?, &ask)? {
         Some(got) => Ok(got),
         None => no("there is no slicer here: install Bambu Studio, or name another slicer in STUDIO3D_SLICER"),
     }

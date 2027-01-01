@@ -2,6 +2,13 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-01 16:45 A second slicer, and where the time goes
+- New: **OrcaSlicer can slice your A1 prints.** Press Set up under Settings, AI and tools, and Bambuly downloads it and tries it out. Then pick it for a print under More options, or for a whole build plate. Bambu Studio stays the usual one. The H3C follows when a finished OrcaSlicer version works with it.
+- New: **A print shows where its time goes**: walls, infill, color changes, moving and more. Agents get it too. Only Bambu Studio tells it, so prints sliced with OrcaSlicer don't show it.
+- New: The setting "Flushing between colors". On the A1, half the usual amount made a small test tag in two colors 7 minutes shorter and used 4 g less. Light colors may keep a tint.
+- Better: When a model can't be sliced, Bambuly says why in plain words, for example that it lies outside the plate.
+- New: Each print says which slicer and version made it.
+
 ## 2026-12-31 23:55 The whole app server runs in Rust
 - Better: **Bambuly's own server runs in Rust now**, with everything your agents use. It works the same as before.
 - Better: Models the chat shapes itself come out sooner, and when one fails, Claude sees which line went wrong and can fix it.

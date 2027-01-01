@@ -2,20 +2,25 @@
 //! Twin of harness/studio3d/maker/engines/__init__.py. What runs inside them (`sculta_job.mjs`, `blender_job.py`, and `allowed.py`,
 //! which says what a Blender script may do) is there too.
 
-use crate::web;
+use crate::{
+    setup::{self, Setup, State},
+    web,
+};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha512};
 use std::{
     env, fs,
     io::{Read, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt},
+    os::unix::fs::DirBuilderExt,
     path::{Component, Path, PathBuf},
     process::Command,
-    sync::{Condvar, Mutex, MutexGuard, PoisonError},
-    thread,
+    sync::{Mutex, MutexGuard, PoisonError},
 };
-use studio3d_ready::program::{self, tail};
+use studio3d_ready::{
+    orca::home,
+    program::{self, tail},
+};
 use studio3d_spools::{Ctx, Fail, Res, journal, no};
 
 const SCULTA: &str = "0.6.0";
@@ -45,27 +50,7 @@ const ENV: [&str; 15] = [
 /// One job at a time: Blender takes a core and 300 MB or more.
 static SCULTA_BUSY: Mutex<()> = Mutex::new(());
 static BLENDER_BUSY: Mutex<()> = Mutex::new(());
-static SETUP: Mutex<(State, String)> = Mutex::new((State::Idle, String::new()));
-static NEWS: Condvar = Condvar::new();
-
-#[derive(Clone, Copy, PartialEq)]
-enum State {
-    Idle,
-    Working,
-    Done,
-    Failed,
-}
-
-impl State {
-    fn word(self) -> &'static str {
-        match self {
-            Self::Idle => "idle",
-            Self::Working => "working",
-            Self::Done => "done",
-            Self::Failed => "failed",
-        }
-    }
-}
+static SETUP: Setup = Setup::new("Blender");
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -106,12 +91,6 @@ fn kind() -> Option<Kind> {
     })
 }
 
-fn home(ctx: &Ctx) -> PathBuf {
-    env::var_os("STUDIO3D_ENGINES")
-        .filter(|d| !d.is_empty())
-        .map_or_else(|| ctx.config.join("engines"), PathBuf::from)
-}
-
 /// Where Blender and its Python are.
 fn blender_dir(ctx: &Ctx) -> PathBuf {
     home(ctx).join(kind().map_or_else(|| "blender".into(), |k| format!("blender-{}", k.version)))
@@ -139,22 +118,9 @@ pub fn ready(ctx: &Ctx, engine: &str) -> bool {
 }
 
 pub fn status(ctx: &Ctx) -> Value {
-    let (state, mut text) = lock(&SETUP).clone();
-    if state == State::Working && text.starts_with("Downloading") {
-        text += &format!(", {} MB so far", size(&home(ctx).join(".new")) as u64 / 1_000_000);
-    }
+    let (state, text) = SETUP.now(&home(ctx).join(".new"));
     let k = kind();
     json!({"ready": ready(ctx, "blender"), "possible": k.is_some(), "version": k.map(|k| k.version), "state": state.word(), "text": text})
-}
-
-fn size(dir: &Path) -> f64 {
-    let each = fs::read_dir(dir).into_iter().flatten().flatten();
-    each.map(|e| match e.metadata() {
-        Ok(m) if m.is_dir() => size(&e.path()),
-        Ok(m) => m.len() as f64 / m.nlink().max(1) as f64,
-        Err(_) => 0.0,
-    })
-    .sum()
 }
 
 // ---- fetching them
@@ -186,37 +152,23 @@ pub(crate) fn clean(cmd: impl AsRef<std::ffi::OsStr>) -> Command {
     c
 }
 
-fn say(text: impl Into<String>, state: State) {
-    *lock(&SETUP) = (state, text.into());
-    NEWS.notify_all();
-}
-
 /// Start fetching Blender, unless it is here or on its way. Only after a person said yes.
 pub fn set_up(ctx: &Ctx, wait: bool) -> Value {
-    let mut now = lock(&SETUP);
-    if now.0 != State::Working && !ready(ctx, "blender") {
-        *now = (State::Working, "Checking this computer".into());
-        let ctx = ctx.clone();
-        thread::spawn(move || {
-            let got = std::panic::catch_unwind(|| fetch_blender(&ctx));
-            fs::remove_dir_all(home(&ctx).join(".new")).ok();
-            match got {
-                Ok(Ok(version)) => say(format!("Blender {version} is ready"), State::Done),
-                Ok(Err(e)) => say(e.words().chars().take(400).collect::<String>(), State::Failed),
-                Err(_) => say("Blender couldn't be set up", State::Failed),
-            }
+    if !ready(ctx, "blender") {
+        let c = ctx.clone();
+        SETUP.start(move || {
+            let got = fetch_blender(&c);
+            fs::remove_dir_all(home(&c).join(".new")).ok();
+            got
         });
     }
     if wait {
-        now = NEWS
-            .wait_while(now, |s| s.0 == State::Working)
-            .unwrap_or_else(PoisonError::into_inner);
+        SETUP.wait();
     }
-    drop(now);
     status(ctx)
 }
 
-fn fetch_blender(ctx: &Ctx) -> Res<&'static str> {
+fn fetch_blender(ctx: &Ctx) -> Res<String> {
     let Some(kind) = kind() else {
         return stop("There is no Blender for this kind of computer. Sculta works here instead");
     };
@@ -227,15 +179,9 @@ fn fetch_blender(ctx: &Ctx) -> Res<&'static str> {
     let new = home.join(".new");
     fs::create_dir_all(&home)?;
     fs::remove_dir_all(&new).ok();
-    let disk = rustix::fs::statvfs(&home).map_err(std::io::Error::from)?;
-    if disk.f_bavail * disk.f_frsize < ROOM {
-        return stop(format!(
-            "Blender needs {} GB free on this computer while it is set up",
-            ROOM / 1_000_000_000
-        ));
-    }
+    setup::room(&home, "Blender", ROOM)?;
     fs::remove_dir_all(&place).ok();
-    say("Downloading Blender", State::Working);
+    SETUP.say("Downloading Blender", State::Working);
     let list = ours(ctx).join(kind.wants);
     let run = |set: &dyn Fn(&mut Command)| {
         let mut c = clean(&tool);
@@ -271,7 +217,7 @@ fn fetch_blender(ctx: &Ctx) -> Res<&'static str> {
         c.args(["pip", "install", "--python"]).arg(python(ctx));
         c.args(["--require-hashes", "--only-binary", ":all:", "-r"]).arg(&list);
     })?;
-    say("Trying it out", State::Working);
+    SETUP.say("Trying it out", State::Working);
     let job = Job {
         script: "bpy.ops.mesh.primitive_cube_add(size=10)",
         params: &json!({}),
@@ -286,7 +232,7 @@ fn fetch_blender(ctx: &Ctx) -> Res<&'static str> {
         return stop("Blender was downloaded but made nothing");
     }
     fs::write(home.join("blender.ok"), kind.version)?;
-    Ok(kind.version)
+    Ok(kind.version.into())
 }
 
 fn why(said: &str) -> String {
@@ -316,7 +262,7 @@ fn why(said: &str) -> String {
 
 pub fn remove(ctx: &Ctx) -> Res {
     let _one = lock(&BLENDER_BUSY);
-    if lock(&SETUP).0 == State::Working {
+    if SETUP.working() {
         return no("Blender is still being set up");
     }
     match fs::remove_file(home(ctx).join("blender.ok")) {
@@ -325,7 +271,7 @@ pub fn remove(ctx: &Ctx) -> Res {
     }
     fs::remove_dir_all(blender_dir(ctx)).ok();
     fs::remove_dir_all(home(ctx).join("python")).ok();
-    say("", State::Idle);
+    SETUP.say("", State::Idle);
     Ok(status(ctx))
 }
 

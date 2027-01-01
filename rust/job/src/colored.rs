@@ -161,6 +161,7 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     }
 
     let dir = Folder::of(ask)?;
+    let (with, said) = ask.slicer(&dir.was, &changed(&presets[used[0] - 1]))?;
     let bare = ask.no_supports(&dir.was);
     let boxes: Vec<Vec<f64>> = (plate.groups.iter())
         .map(|g| {
@@ -195,7 +196,7 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     let mut made = object(
         json!({"model": "print.stl", "colored": "print.glb", "plate": "plate.3mf", "settings": "bambu-settings.zip"}),
     );
-    let mut notes = vec![];
+    let mut notes = said;
     if !arrange {
         notes.push("Kept the way you laid it out.".to_string());
     }
@@ -229,12 +230,13 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     }
     let (first, all) = (Value::from(presets[main].clone()), json!(presets));
     let hues: Value = kept.iter().map(|f| f["color"].clone()).collect();
-    let mut sliced = ask.sliced(|a| {
+    let mut sliced = ask.sliced(with, |a| {
         let job = Job {
             ctx: a.ctx,
             dir: &dir.dir,
             printer: a.get("printer"),
             seconds: 300.0,
+            with,
         };
         slice::colored(
             &job,
@@ -256,6 +258,9 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     let mut wanted = object(
         json!({"brand": brand, "fins": false, "pull": null, "orient": false, "filaments": kept, "arrange": arrange}),
     );
+    if with == slice::Kind::Orca {
+        wanted.insert("slicer".into(), with.key().into());
+    }
     if bare {
         wanted.insert("no_supports".into(), true.into());
     }

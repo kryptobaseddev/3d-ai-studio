@@ -1,9 +1,10 @@
 import { ArrowSquareOut, CheckCircle, CircleNotch, WarningCircle } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { z } from "zod";
 import { api, load } from "../../lib/api";
 import { useAction, useMay } from "../../lib/hooks";
+import { home, slicer } from "../../lib/schemas";
 import { Button, ErrorNote, Field, Switch } from "../../ui";
 
 const SERVICES = {
@@ -57,18 +58,42 @@ export function Connect({ only, done }: { only?: Service; done?: () => void }) {
 
 /** Blender without its window. The app fetches it and sets it up. */
 function Modeller({ engine, reload }: { engine: z.infer<typeof Engine>; reload: () => Promise<void> }) {
-  const going = engine.state === "working";
-  const set = useAction(async (on: boolean) => { await api("/api/maker/engine", { on }); await reload(); });
-  useQuery({ ...status, refetchInterval: 1500, enabled: going });
+  useQuery({ ...status, refetchInterval: 1500, enabled: engine.state === "working" });
   if (!engine.possible) return null;
+  return <Fetched name="Blender" engine={engine} facts="Free, uses about 1 GB" turn={async (on) => { await api("/api/maker/engine", { on }); await reload(); }} />;
+}
+
+/** What makes the final print file. Bambu Studio comes with the app; OrcaSlicer is set up by a person's press. */
+export function Slicers() {
+  const qc = useQueryClient();
+  const { data } = useQuery(slicer);
+  const o = data?.orcaslicer;
+  useQuery({ ...slicer, refetchInterval: 1500, enabled: o?.state === "working" });
+  if (!data || !o || (!data.ready && !o.ready && !o.possible)) return null;
+  return (
+    <section className="card">
+      <h2>Slicers</h2>
+      {data.ready && <div className="switch"><span><b>Bambu Studio</b><Ready>{`Ready${data.version ? `, version ${data.version}` : ""}`}</Ready></span></div>}
+      {(o.ready || o.possible) && <Fetched name="OrcaSlicer" engine={o} facts={`Free, uses about 650 MB, for the ${o.printers.join(" and ")}`} keep={o.ready && !o.ours}
+        turn={async (on) => { await api("/api/slicer/orcaslicer", { on }); await Promise.all([slicer, home].map((q) => qc.invalidateQueries({ queryKey: q.queryKey }))); }} />}
+    </section>
+  );
+}
+
+const Ready = ({ children }: { children: ReactNode }) => <small className="health good" role="status"><CheckCircle size={18} weight="fill" aria-hidden />{children}</small>;
+
+/** A program the app downloads and sets up by itself. `keep`: it was here already, so it isn't the app's to remove. */
+function Fetched({ name, engine, facts, keep, turn }: { name: string; engine: { ready: boolean; version?: string | null; state: string; text: string }; facts: string; keep?: boolean; turn: (on: boolean) => Promise<void> }) {
+  const going = engine.state === "working";
+  const set = useAction(turn);
   return (
     <div className="stack">
-      <div className="switch"><span><b>Blender</b>
+      <div className="switch"><span><b>{name}</b>
         {going ? <small className="health" role="status"><CircleNotch className="spin" size={18} aria-hidden />{engine.text}</small>
-          : engine.ready ? <small className="health good" role="status"><CheckCircle size={18} weight="fill" aria-hidden />{`Ready, Blender ${engine.version}`}</small>
+          : engine.ready ? <Ready>{`Ready${engine.version ? `, version ${engine.version}` : ""}`}</Ready>
           : engine.state === "failed" ? <small className="health bad" role="status"><WarningCircle size={18} weight="fill" aria-hidden />{engine.text}</small>
-          : <small className="soft">Free, uses about 1 GB</small>}</span>
-        {!going && (engine.ready ? <Button kind="quiet" busy={set.busy} onClick={() => void set.run(false)}>Remove</Button>
+          : <small className="soft">{facts}</small>}</span>
+        {!going && !keep && (engine.ready ? <Button kind="quiet" busy={set.busy} onClick={() => void set.run(false)}>Remove</Button>
           : <Button busy={set.busy} onClick={() => void set.run(true)}>{engine.state === "failed" ? "Try again" : "Set up"}</Button>)}</div>
       <ErrorNote>{set.error}</ErrorNote>
     </div>

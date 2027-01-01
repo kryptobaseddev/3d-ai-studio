@@ -5,6 +5,7 @@
 mod brands;
 mod build;
 mod options;
+pub mod orca;
 mod profiles;
 
 use build::Ask;
@@ -68,9 +69,11 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
             if let Some(base) = v("base").as_str() {
                 ctx.bambu = Some(base.into());
             }
-            build::write_slicer_profiles(&ctx, &t, v("printer_key"), v("preset"), v("out_dir"))
+            build::write_slicer_profiles(&ctx, &t, v("printer_key"), v("preset"), v("out_dir"), truthy(v("orca")))
         }
-        "settings.write_filaments" => build::write_filaments(ctx, v("presets"), v("colors"), v("out_dir")),
+        "settings.write_filaments" => {
+            build::write_filaments(ctx, &t, v("presets"), v("colors"), v("out_dir"), truthy(v("orca")))
+        }
         "settings.model_id" => build::model_id(ctx, &t, v("printer_key")),
         "brands.on_printer" => brands::on_printer(ctx, &t, v("name"), v("model"), v("slots")),
         "brands.in_slot" => {
@@ -102,6 +105,26 @@ pub fn choices(ctx: &Ctx, which: &str) -> Res<Vec<Choice>> {
     let t = tables(ctx)?;
     let all = t.print[which].as_object().into_iter().flatten();
     Ok(all.map(|(k, v)| (k.clone(), v.clone())).collect())
+}
+
+/// Whether a setting belongs to the print, to the filament or to the fins. None: there is no such setting.
+pub fn kind_of(ctx: &Ctx, key: &str) -> Res<Option<&'static str>> {
+    let t = tables(ctx)?;
+    Ok(["process", "filament", "fins"]
+        .into_iter()
+        .find(|k| t.all[*k].get(key).is_some()))
+}
+
+/// Which OrcaSlicer is used, where it comes from and for which printers.
+pub fn orcaslicer(ctx: &Ctx) -> Res {
+    Ok(tables(ctx)?.orca.clone())
+}
+
+/// The settings a person chose that OrcaSlicer doesn't have, by name.
+pub fn not_in_orca(ctx: &Ctx, changes: &Value) -> Res<Vec<String>> {
+    let t = tables(ctx)?;
+    let lost = orca::lost(&t.orca, changes);
+    Ok(lost.iter().map(|(kind, key)| options::name_of(&t, kind, key)).collect())
 }
 
 /// What a setting is called, and its unit.

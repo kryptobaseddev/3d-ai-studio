@@ -8,6 +8,7 @@ import { useAction } from "../../lib/hooks";
 import { useWork, work } from "../../lib/work";
 import { home, jobs, Uploaded } from "../../lib/schemas";
 import { Button, ErrorNote, Options, Page, Sheet, Skeleton } from "../../ui";
+import { canOrca, SliceWith } from "../prints/SliceWith";
 import { useLive } from "../printers/live";
 import { AddSheet } from "./Add";
 import { Panel } from "./Panel";
@@ -103,11 +104,11 @@ function Editor({ first }: { first: Plate }) {
 }
 
 function Ready({ hold, onClose, done, wrong }: { hold: Hold; onClose: () => void; done: (job: string) => void; wrong: string | null }) {
-  const { data } = useQuery(home), qc = useQueryClient(), [goal, setGoal] = useState("everyday");
-  const make = useAction(async () => { await hold.save(); const { job } = await call(z.object({ job: z.string() }), "/api/plates/ready", { id: hold.plate.id, goal }); await qc.invalidateQueries({ queryKey: jobs.queryKey }); done(job); });
+  const { data } = useQuery(home), qc = useQueryClient(), [goal, setGoal] = useState("everyday"), [by, setBy] = useState("bambustudio");
+  const make = useAction(async () => { await hold.save(); const { job } = await call(z.object({ job: z.string() }), "/api/plates/ready", { id: hold.plate.id, goal, slicer: canOrca(data?.slicer, hold.plate.printer.model) ? by : "bambustudio" }); await qc.invalidateQueries({ queryKey: jobs.queryKey }); done(job); });
   const goals = useMemo(() => Object.entries(data?.goals ?? {}).map(([value, g]) => ({ value, ...g })), [data]);
   return <Sheet title="Get it ready" onClose={onClose} foot={<Button kind="main" busy={make.busy} disabled={!!wrong} onClick={() => void make.run()}>{make.busy ? "Getting it ready" : "Get it ready"}</Button>}>
     <div className="stack"><ErrorNote>{wrong}</ErrorNote>
-      <Options tight label="What matters most?" value={goal} onChange={setGoal} options={goals} /><ErrorNote>{make.error}</ErrorNote></div>
+      <Options tight label="What matters most?" value={goal} onChange={setGoal} options={goals} /><SliceWith has={data?.slicer} printer={hold.plate.printer.model} value={by} onChange={setBy} /><ErrorNote>{make.error}</ErrorNote></div>
   </Sheet>;
 }

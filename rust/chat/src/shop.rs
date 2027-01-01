@@ -500,7 +500,7 @@ fn change_print(w: &Work, a: &Value) -> Res {
     if given("name") || given("note") {
         let said = studio3d_prints::about::write(&folder, &a["name"], &a["note"])?;
         let more = [
-            "printer", "material", "goal", "brand", "changes", "fins", "pull", "skip",
+            "printer", "material", "goal", "brand", "changes", "fins", "pull", "skip", "slicer",
         ];
         if !new_shape && !truthy(&a["reset"]) && !more.iter().any(|k| given(k)) {
             w.emit(json!({"type": "job", "job": job}));
@@ -550,7 +550,7 @@ fn change_print(w: &Work, a: &Value) -> Res {
     };
     let brand = or("brand", if same { &asked["brand"] } else { &Value::Null });
     let ask = json!({"path": path, "printer": printer, "material": material, "goal": or("goal", &p["goal"]), "pull": or("pull", &asked["pull"]),
-                     "fins": fins, "brand": brand, "into": job, "changes": changes, "skip": a["skip"], "saved": null, "one_color": false});
+                     "fins": fins, "brand": brand, "into": job, "changes": changes, "skip": a["skip"], "slicer": a["slicer"], "saved": null, "one_color": false});
     let plan = w.job("pipeline.prepare", ask)?;
     w.made_ready(&plan, check, json!({}))
 }
@@ -651,7 +651,7 @@ fn plate_ready(w: &Work, a: &Value) -> Res {
     let p = &s["plate"];
     let goal = some(a, "goal").unwrap_or("everyday");
     let ask = json!({"path": s["path"], "filaments": s["filaments"], "printer": or_text(&p["printer"]["model"]).to_lowercase(), "goal": goal,
-                     "name": p["name"], "into": s["into"], "changes": s["changes"], "pull": null, "fins": true, "skip": null});
+                     "name": p["name"], "into": s["into"], "changes": s["changes"], "pull": null, "fins": true, "skip": null, "slicer": a["slicer"]});
     let plan = w.job("pipeline.prepare_plate", ask)?;
     w.ask("plate._sliced", json!({"out": w.out(), "p": p, "job": plan["job"]}))?;
     w.made_ready(&plan, None, json!({}))

@@ -29,14 +29,14 @@ fn ask(desk: &Desk, what: &str, mut a: Value) -> Res {
 }
 
 /// Slices the plate and puts it in My prints. Never prints.
-fn ready(desk: &Desk, id: &str, goal: &str) -> Res {
+fn ready(desk: &Desk, id: &str, goal: &str, slicer: &Value) -> Res {
     let s = ask(desk, "_to_slice", json!({"id": id, "changes": null}))?;
     let p = &s["plate"];
     let plan = {
         let _turn = desk.turn();
         desk.prepare_plate(json!({
             "path": s["path"], "filaments": s["filaments"], "printer": or_text(&p["printer"]["model"]).to_lowercase(), "goal": goal,
-            "name": p["name"], "into": s["into"], "changes": s["changes"], "pull": null, "fins": true, "skip": null}))?
+            "name": p["name"], "into": s["into"], "changes": s["changes"], "pull": null, "fins": true, "skip": null, "slicer": slicer}))?
     };
     ask(desk, "_sliced", json!({"p": p, "job": plan["job"]}))?;
     Ok(plan)
@@ -93,7 +93,7 @@ pub fn route(r: &Request, asked: &str, private: bool) -> Said {
         }),
         "POST /api/plates/ready" => d().and_then(|d| {
             let goal = some(&d, "goal").unwrap_or("everyday");
-            Ok(json!({"job": ready(desk, &or_text(need(&d, "id")?), goal)?["job"]}))
+            Ok(json!({"job": ready(desk, &or_text(need(&d, "id")?), goal, &d["slicer"])?["job"]}))
         }),
         "POST /api/plates/delete" => d().and_then(|d| {
             ask(desk, "delete", json!({"id": need(&d, "id")?}))?;
@@ -134,7 +134,13 @@ pub fn tool(c: &Call, name: &str, a: &Obj) -> Option<Res<Out>> {
             .map(|all| json!({"plates": each(&all).take(40).collect::<Vec<_>>()}).into()),
         "plate_get" => show(c, &word(a, "id", "")),
         "plate_change" => change(c, a),
-        "plate_ready" => ready(&c.desk, &word(a, "id", ""), &word(a, "goal", "everyday")).map(|mut p| {
+        "plate_ready" => ready(
+            &c.desk,
+            &word(a, "id", ""),
+            &word(a, "goal", "everyday"),
+            at(a, "slicer"),
+        )
+        .map(|mut p| {
             if let Some(p) = p.as_object_mut() {
                 p.shift_remove("dir");
                 p.shift_remove("files");

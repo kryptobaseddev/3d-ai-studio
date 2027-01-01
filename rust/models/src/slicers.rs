@@ -1,5 +1,6 @@
 //! Slicing one model to see whether it slices, how long it takes and how much it weighs. With Bambu Studio this goes the way the app
-//! gets a print ready. OrcaSlicer, PrusaSlicer, SuperSlicer and CuraEngine work too, with the settings the person names for them.
+//! gets a print ready, and so it does with the OrcaSlicer the app set up. Another OrcaSlicer, PrusaSlicer, SuperSlicer and CuraEngine work
+//! too, with the settings the person names for them.
 
 use crate::place::{program, studio, words};
 use serde_json::{Value, json};
@@ -9,7 +10,8 @@ use std::{
     process::Command,
 };
 use studio3d_designs::Draft;
-use studio3d_ready::{program::run, slice, solid::Solid};
+use studio3d_maker::orca as engine;
+use studio3d_ready::{orca, program::run, slice, solid::Solid};
 use studio3d_spools::{Ctx, Res, no, py::Obj};
 use studio3d_tools::files::{Item, stl};
 
@@ -121,33 +123,44 @@ fn save(s: &Solid, to: &Path) -> Res<()> {
     Ok(fs::write(to, stl(&[&item]))?)
 }
 
+pub struct Ask<'a> {
+    pub material: &'a str,
+    pub printer: &'a str,
+    pub seconds: f64,
+    /// bambustudio or orcaslicer; None is whichever is there
+    pub with: Option<&'a str>,
+}
+
 /// `{sliced, slicer, print_time, filament_g, gcode_lines}`, with `error` when it didn't work. None when there is no slicer.
-pub fn slice(ctx: &Ctx, s: &Solid, material: &str, printer: &str, seconds: f64) -> Res<Option<Value>> {
+pub fn slice(ctx: &Ctx, s: &Solid, l: &Ask) -> Res<Option<Value>> {
     let named = env::var_os("STUDIO3D_SLICER").is_some_and(|v| !v.is_empty());
     let dir = Draft::new()?;
-    if !named && studio(ctx).is_some() {
-        return with_bambu(ctx, s, material, printer, seconds, &dir).map(Some);
+    let (with, _) = orca::choose(ctx, &json!(l.with), &Value::Null, &json!(l.printer))?;
+    if with == slice::Kind::Orca || ((!named || l.with.is_some()) && studio(ctx).is_some()) {
+        return as_the_app(ctx, s, l, with, &dir).map(Some);
     }
     let Some(slicer) = other() else {
         return Ok(None);
     };
     save(s, &dir.join("model.stl"))?;
-    with_other(&slicer, material, seconds, &dir).map(Some)
+    with_other(&slicer, l.material, l.seconds, &dir).map(Some)
 }
 
-fn with_bambu(ctx: &Ctx, s: &Solid, material: &str, printer: &str, seconds: f64, dir: &Draft) -> Res {
-    let key = json!(printer);
-    let asked = json!({"printer_key": key, "material": material, "goal": "everyday"});
+fn as_the_app(ctx: &Ctx, s: &Solid, l: &Ask, with: slice::Kind, dir: &Draft) -> Res {
+    let key = json!(l.printer);
+    let asked = json!({"printer_key": key, "material": l.material, "goal": "everyday"});
     let preset = studio3d_settings::call(ctx, "settings.build", asked.as_object().unwrap_or(&Obj::new()))?;
     save(s, &dir.join("print.stl"))?;
     let job = slice::Job {
         ctx,
         dir: &dir.0,
         printer: &key,
-        seconds,
+        seconds: l.seconds,
+        with,
     };
     let mut got = slice::one(&job, &preset)?;
-    got["slicer"] = "bambustudio".into();
+    got["version"] = got["slicer"].take();
+    got["slicer"] = with.key().into();
     got["printer"] = studio3d_settings::tag(ctx, &key)?.into();
     if got["sliced"] == true {
         got["gcode_lines"] = slice::gcode(&dir.join("print.gcode.3mf")).lines().count().into();
@@ -155,7 +168,7 @@ fn with_bambu(ctx: &Ctx, s: &Solid, material: &str, printer: &str, seconds: f64,
         got["error"] = got["reason"].take();
     }
     if let Some(o) = got.as_object_mut() {
-        o.retain(|k, _| k != "reason" && k != "exit");
+        o.retain(|k, v| k != "reason" && k != "exit" && !v.is_null());
     }
     Ok(got)
 }
@@ -227,11 +240,21 @@ fn with_other(s: &Slicer, material: &str, seconds: f64, dir: &Draft) -> Res {
 }
 
 /// How to put one on this computer, and with `go` doing it. Only for a person who asked: it downloads a program.
-pub fn install(name: &str, go: bool) -> Res {
+pub fn install(ctx: &Ctx, name: &str, go: bool) -> Res {
     let low = name.to_lowercase().replace(['-', '_', ' '], "");
     let Some((kind, _, app, id)) = OTHERS.iter().find(|o| o.0 == low && !o.3.is_empty()) else {
         return no("--name is one of orcaslicer, bambustudio, prusaslicer");
     };
+    let own = engine::status(ctx)?;
+    if *kind == "orcaslicer" && (own["ready"] == true || own["possible"] == true) {
+        let now = if go { engine::set_up(ctx, true)? } else { own };
+        let mut out = json!({"slicer": kind, "program": app, "steps": ["the app downloads it from its makers' release page, unpacks it and tries it out"],
+                             "executed": go, "ok": now["ready"], "state": now});
+        if !go {
+            out["hint"] = "add --yes to have it done".into();
+        }
+        return Ok(out);
+    }
     let cask = if *kind == "bambustudio" { "bambu-studio" } else { kind };
     let (tool, args, note) = if cfg!(target_os = "macos") {
         (

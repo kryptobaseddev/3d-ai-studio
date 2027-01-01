@@ -480,3 +480,21 @@ itself gets no answer any more, and nobody can turn it on. What waits already st
 ## Tests
 
 `python -m pytest tests`. `tests/test_app.py` and `tests/test_chat.py` run the real built server, so build `web/` first.
+
+## The two slicers
+
+`rust/ready/src/slice.rs` runs Bambu Studio and OrcaSlicer, each as a separate, unchanged program (both AGPL-3.0). Bambu Studio is the usual one and
+comes with the image. OrcaSlicer is chosen per print (`slicer` in `prepare` and `prepare_plate`, kept in the plan's `asked`, so a print made again keeps it).
+
+- **One version, and only tried printers.** `data/slicers.json` names the version, its download with size and SHA-256, and the printers it is for.
+  2.5.5 refuses the H3C's start code, so only the A1 is in the list. To take a newer version or add a printer: slice real jobs with it (one color, two
+  colors, a big one), compare grams and time with Bambu Studio, then change that file.
+- **Settings** start from Bambu Studio's profiles for both. `rust/settings/src/orca.rs` gives OrcaSlicer its own names and values from `names`, `values` and
+  `usual`. `without` lists what it doesn't have: a changed setting in that list gives a note. `usual` matters: OrcaSlicer flushes 0.3 times as much between
+  colors unless it is told 1.
+- **Set-up** (`rust/maker/src/orca.rs`): only a person with admin rights starts it (`POST /api/slicer/orcaslicer`, or `studio3d slicer install --yes`). It goes into `engines/`
+  in the settings folder, about 650 MB, and counts only after a test block was sliced. Linux on Intel or AMD only; on a Mac the installed app is used. `GET /api/slicer` is the state.
+  `STUDIO3D_ORCA` names another copy, for development.
+- **A failed slice** is explained by `why_not` from the slicer's `result.json` and exit number, which both share. Macs write no `result.json`.
+- **Where the time goes** (`time_parts`) comes from Bambu Studio's `result.json`. OrcaSlicer 2.5.5 doesn't say it.
+- `more` and `easy` in `slicers.json` hold settings Bambu Studio keeps outside its print settings, such as `flush_multiplier`.
