@@ -439,3 +439,17 @@ def test_a_stop_is_heard_whichever_thread_gets_it_and_a_stuck_web_server_does_no
         "sys.exit(w.run())\n")
     r = subprocess.run([sys.executable, str(script)], env={**os.environ, "PYTHONPATH": os.path.join(ROOT, "harness")}, timeout=20, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_a_thread_that_still_waits_does_not_hold_up_the_end(tmp_path):
+    code = """if 1:
+        import sys, threading, time
+        from studio3d.app import server
+        server.Web.run = lambda self: threading.Thread(target=time.sleep, args=(60,)).start() or 0
+        server.os.path.exists = lambda p, real=server.os.path.exists: True if str(p).endswith("server.js") else real(p)
+        sys.exit(server.serve(0, sys.argv[1]))"""
+    t = time.time()
+    r = subprocess.run([sys.executable, "-c", code, str(tmp_path / "out")], capture_output=True, text=True, timeout=55,
+                       env={**os.environ, "XDG_CONFIG_HOME": str(tmp_path / "config"), "PYTHONPATH": os.path.join(ROOT, "harness")})
+    assert r.returncode == 0, r.stderr
+    assert time.time() - t < 30
