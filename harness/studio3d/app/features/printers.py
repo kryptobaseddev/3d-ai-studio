@@ -207,7 +207,7 @@ FEATURE = Feature("printers", {
          {"printer": text(), "wait_s": number("up to 40", minimum=0, maximum=40)}, ("printer",), "read"),
     Tool("printer_camera", "A picture from the printer's camera, taken now. Look at it to check on a print or see what went wrong.",
          _t_camera, {"printer": text()}, ("printer",), "read", needs="prints"),
-    Tool("printer_control", "Pause, resume or cancel the print, change speed or light, or dry filament. Pause freely if a print is "
+    Tool("printer_control", "Pause, resume or cancel the print, leave out a model that failed, change speed or light, or dry filament. Pause freely if a print is "
          "clearly failing. The rest only when the person asked. Done only if the result says the printer confirmed it.", _t_control,
          {"printer": text(), "action": one_of(printer.CONTROLS),
           "value": text(". ".join(f"{k}: {v}" for k, v in printer.CONTROLS.items() if v))},

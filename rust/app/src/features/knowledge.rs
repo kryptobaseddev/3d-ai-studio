@@ -108,6 +108,7 @@ fn check_model(c: &Call, a: &Obj) -> Res {
         repair: true,
         slice: truthy(at(a, "slice")),
         pieces: int(at(a, "pieces")).unwrap_or(1),
+        with: None,
     };
     check::validate(c.desk.ctx(), &c.file(&word(a, "file", ""))?, &how)
 }

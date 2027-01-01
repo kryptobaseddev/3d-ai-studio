@@ -7,6 +7,8 @@ Bambuly: a self-hosted app that runs Bambu Lab printers, print jobs, filament an
 It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking and export code it still uses; the package is still called
 `studio3d`.
 
+`docs/DECISIONS.md` lists everything that was asked for and decided, with where it stands. Read it before planning work, and change the line a pull request changes.
+
 ## Layout
 - `harness/studio3d/` — the Python harness (the real engine). Package home; run via
   `PYTHONPATH=harness ./.venv/bin/python -m studio3d.cli …` or `./bin/studio3d …`.
@@ -55,7 +57,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
     Tests: `tests/test_bambu.py` (simulated printer), `tests/test_printers_match.py`.
   - `plate/` — the build plate editor's engine: arrange, cut, paint, and slice what's on it. `plate.change(out, id, ops)` does every change. Painting
     and packing are Rust in `harness/plate-core`, built to `plate/core.wasm` by `bin/build-plate`; the browser runs the same file. The rest has a Rust twin, which is what runs (`rust/plate`): change both. Screen:
-    `web/src/features/plate`. See docs/APP.md. Tests: `tests/test_plate.py`, `tests/test_plate_match.py`.
+    `web/src/features/plate`. See docs/APP.md. Tests: `tests/test_plate.py`, `tests/test_plate_match.py`, and `tests/test_plate_more.py` for what only Rust does (settings for one model, painted supports and seams).
   - `know.py` + `docs/knowledge/` + `rust/know` + `web/src/server/knowledge/`: what the app knows about printing (rules, filaments, makers' numbers, each with its source) and what each person and their agent learned. Kept in AKB (`knowledge.db`), opened only by the web server. New knowledge reaches installed apps without a new version: change the JSON, add to `about.json`, run `node web/knowledge.ts`.
     Read `docs/KNOW.md` before adding a rule. A person's own setting always wins. Tests: `tests/test_know.py`, `tests/test_akb.py`.
   - `find/`: search model sites and bring a model in with its creator and license (docs/FIND.md). Has a Rust twin (`rust/find`): change both
@@ -112,6 +114,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
   correct per-slicer CLI (Bambu/Orca `--load-settings`+`--load-filaments`+`--slice`; Prusa `-g --load`),
   Bambu/Orca gcode-header parsing (verified real slice on Bambu 2.7.1). Cross-OS detect + install
   (`studio3d slicer`). NOTE: do NOT pass `--outputdir` with an absolute `--export-3mf` (Bambu doubles the path).
+- The two slicers the app uses (Bambu Studio, and OrcaSlicer for the A1, set up by a person): `rust/ready/src/{slice,orca}.rs`, `rust/maker/src/orca.rs`, `rust/settings/src/orca.rs`, `data/slicers.json`. Rust only. Read docs/APP.md, "The two slicers", before changing the version or the printers.
 - `kb.py` + `data/kb/` — offline BM25 DFAM/CSG domain-RAG over bundled rules + registry skills.
 - `validate.heal()` (meshes from outside), `validate.orient_for_print()` (SEG), `metrics.kernel_metrics`.
 - `dsl.interference()` / `dsl.arrange_on_bed()` — assemblies. `P` dict = named params (sandbox).

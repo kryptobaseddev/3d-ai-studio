@@ -17,7 +17,7 @@ use std::{
 };
 use studio3d_chat::{line::Turn, shop, tools::brief};
 use studio3d_designs::origin;
-use studio3d_maker::engines;
+use studio3d_maker::{engines, orca};
 use studio3d_models::place::program;
 use studio3d_prints::{EXTS, about, designs, edit, hide, listed, picked};
 use studio3d_ready::{program as run, slice};
@@ -43,8 +43,30 @@ const ALL: &str = "*";
 
 // ---- the slicer, and handing a job to another program on this computer
 
-fn slicer(ctx: &Ctx) -> Value {
-    json!({"ready": slice::studio(ctx).is_some(), "where": if crate::serve::in_container() { "container" } else { "computer" }})
+/// Bambu Studio, and OrcaSlicer beside it for the printers it works with.
+fn slicer(ctx: &Ctx) -> Res {
+    let studio = slice::studio(ctx);
+    Ok(
+        json!({"ready": studio.is_some(), "where": if crate::serve::in_container() { "container" } else { "computer" },
+              "version": studio.and_then(|p| slice::version(&p)), "orcaslicer": orca::status(ctx)?}),
+    )
+}
+
+/// The slicers print_prepare can use now, and for which printers.
+fn slicers(ctx: &Ctx) -> Res {
+    let s = slicer(ctx)?;
+    let o = &s["orcaslicer"];
+    let orca = match (o["ready"] == true, o["possible"] == true) {
+        (true, _) => json!({"version": o["version"], "printers": o["printers"]}),
+        (_, true) => json!("a person can set it up in Settings, under AI and tools"),
+        _ => json!(false),
+    };
+    let studio = if s["ready"] == true {
+        json!({"version": s["version"], "printers": "all"})
+    } else {
+        json!(false)
+    };
+    Ok(json!({"bambustudio": studio, "orcaslicer": orca}))
 }
 
 fn can_open(ctx: &Ctx) -> bool {
@@ -130,7 +152,7 @@ fn home(desk: &Desk) -> Res {
     let recent: Vec<Value> = each(&recent).map(|d| json!({"name": d["name"]})).collect();
     Ok(json!({
         "goals": goals, "brands": ["Bambu Lab", "ELEGOO", "SUNLU"], "materials": materials, "models": models,
-        "printers": desk.ask("printer.list_printers", json!({}))?, "slicer": slicer(ctx),
+        "printers": desk.ask("printer.list_printers", json!({}))?, "slicer": slicer(ctx)?,
         "can_open_studio": here && can_open(ctx), "can_open_connect": here && can_connect(), "downloads": recent}))
 }
 
@@ -262,7 +284,7 @@ fn make_ready(desk: &Desk, d: &Value) -> Res {
     desk.prepare(
         json!({"path": path, "printer": printer, "material": material, "goal": goal, "pull": d["pull"], "fins": yes(d, "fins", true),
                "brand": d["brand"], "changes": d["changes"], "saved": d["saved"], "into": into, "own_fins": d["own_fins"],
-               "one_color": truthy(&d["one_color"]), "skip": skip}),
+               "one_color": truthy(&d["one_color"]), "skip": skip, "slicer": d["slicer"]}),
     )
 }
 
@@ -413,6 +435,14 @@ pub fn route(r: &Request, asked: &str, private: bool) -> Said {
         "POST /api/job/edit" => object(&|d| edit(&desk.prints(), d)),
         "POST /api/jobs/hide" => object(&|d| hide(&desk.prints(), d)),
         "POST /api/jobs/delete" => object(&|d| delete(desk, d)),
+        "GET /api/slicer" => slicer(desk.ctx()),
+        "POST /api/slicer/orcaslicer" => sent(&|d| {
+            if d["on"] == true {
+                orca::set_up(desk.ctx(), false)
+            } else {
+                orca::remove(desk.ctx())
+            }
+        }),
         "POST /api/upload" => upload(r),
         "POST /api/prepare" => r.json().and_then(|d| prepare(desk, d)),
         "GET /api/prepare" => work::how(&desk.out, r.q("work")),
@@ -521,7 +551,8 @@ fn overview(c: &Call) -> Res {
         "waiting_for_the_person": {"prints": waits, "questions": studio3d_maker::asks::pending(&desk.maker())?, "answer_at": c.page("/")},
         "connected": connected,
         "shape_model_engines": {"sculta": true, "blender": blender},
-        "can_slice": slicer(ctx)["ready"],
+        "can_slice": slice::studio(ctx).is_some(),
+        "slicers": slicers(ctx)?,
         "can_open": open,
         "choices": {"goal": choices("goals", "about")?, "brands_with_own_settings": {"ELEGOO": lines("ELEGOO"), "SUNLU": lines("SUNLU")},
                     "plate_mm": choices("printers", "bed")?}}))
@@ -548,13 +579,13 @@ fn prepare_for(c: &Call, a: &Obj) -> Res<Out> {
         if truthy(get("filaments")) {
             desk.prepare_plate(
                 json!({"path": path, "filaments": get("filaments"), "printer": get("printer"), "goal": goal, "name": name,
-                       "changes": get("changes"), "arrange": true, "skip": get("skip")}),
+                       "changes": get("changes"), "arrange": true, "skip": get("skip"), "slicer": get("slicer")}),
             )?
         } else {
             desk.prepare(
                 json!({"path": path, "printer": get("printer"), "material": get("material"), "goal": goal, "pull": get("pull"),
                        "fins": yes(&a.clone().into(), "fins", true), "brand": get("brand"), "changes": get("changes"), "saved": get("saved"),
-                       "name": name, "skip": get("skip")}),
+                       "name": name, "skip": get("skip"), "slicer": get("slicer")}),
             )?
         }
     };

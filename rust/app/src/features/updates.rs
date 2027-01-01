@@ -26,7 +26,7 @@ use std::{
     time::{Duration, Instant},
 };
 use studio3d_chat::line::{self, Turn, WORK};
-use studio3d_maker::{engines, meshy};
+use studio3d_maker::{engines, meshy, orca};
 use studio3d_spools::{
     Ctx, Fail, Res, journal,
     py::{or_text, text, truthy},
@@ -267,6 +267,9 @@ fn waiting_for(app: &App) -> Option<String> {
     }
     if line::busy(WORK) && !work::cut_off_safely() || app.agents.unfinished() {
         return Some("a model that is being made".into());
+    }
+    if orca::working() {
+        return Some("OrcaSlicer's download".into());
     }
     (engines::status(&app.ctx)["state"] == "working").then(|| "Blender's download".into())
 }

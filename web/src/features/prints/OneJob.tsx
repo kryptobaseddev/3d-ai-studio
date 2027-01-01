@@ -1,7 +1,7 @@
 import { DownloadSimple, Export, Eye, EyeSlash, FolderOpen, NotePencil, PaintBrush, PaperPlaneTilt, PencilSimple, Printer, TextT, Trash, Wall } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
 import { api, call } from "../../lib/api";
 import { plain } from "../../lib/checks";
@@ -61,7 +61,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
   const look = plain([...j.issues, ...j.warnings]);
   const chosen: [string, ReactNode][] = [
     ["Kind", <Kind adjustable={j.adjustable} />], ["Printer", j.printer], ...(j.colors ? [["Colors", <span className="hues">{j.colors.map((c) => <span key={c.filament} className="with-swatch"><i className="swatch" style={{ background: c.color }} />{c.grams != null ? `${c.grams < 1 ? c.grams.toFixed(1) : Math.round(c.grams)} g` : ""}</span>)}</span>] as [string, ReactNode]] : []),
-    ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal],
+    ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal], ...(j.slice.slicer ? [["Sliced with", j.slice.slicer] as [string, ReactNode]] : []),
     ...(j.fins && (j.fins.fins || j.fins.braces) ? [["Fins", `${[j.fins.fins && `${j.fins.fins} fin${j.fins.fins === 1 ? "" : "s"}`, j.fins.braces && `${j.fins.braces} brace${j.fins.braces === 1 ? "" : "s"}`].filter(Boolean).join(", ")} to snap off`] as [string, ReactNode]] : []),
     ...(j.color_cost?.minutes != null ? [["Color changes", `${j.color_cost.changes}, adding ${j.color_cost.minutes} min and ${j.color_cost.grams?.toFixed(1)} g`] as [string, ReactNode]] : []),
     ...(changed ? [["Settings", `${changed} changed`] as [string, ReactNode]] : [])];
@@ -83,6 +83,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
               {j.slice.filament_g != null && <div><dt>Uses</dt><dd>{Math.round(j.slice.filament_g)} g</dd></div>}
               <div><dt>Size</dt><dd>{j.size_mm.map((n) => Math.round(n)).join(" x ")} mm</dd></div>
             </dl>
+            {!!j.slice.time_parts?.length && <TimeParts parts={j.slice.time_parts} />}
             {look.length > 0 && <ul className="look">{look.map((n) => <li key={n}>{n}</li>)}</ul>}
             {!j.slice.sliced && <p>{j.slice.reason}</p>}
             <ErrorNote>{open.error}</ErrorNote>
@@ -104,6 +105,14 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
       {sheet === "export" && <ExportSheet j={j} onClose={() => setSheet(undefined)} />}
     </ModelPage>
   );
+}
+
+const span = (s: number) => s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
+/** What the print time goes to, longest first, so it shows what is worth changing. */
+function TimeParts({ parts }: { parts: { what: string; seconds: number }[] }) {
+  const all = parts.reduce((n, p) => n + p.seconds, 0);
+  return <details><summary>Where the time goes</summary>
+    <dl className="chosen parts">{parts.map((p) => <div key={p.what} style={{ "--share": `${p.seconds / all * 100}%` } as CSSProperties}><dt>{p.what}</dt><dd>{span(p.seconds)}</dd></div>)}</dl></details>;
 }
 
 function Edit({ j, onClose }: { j: Job; onClose: () => void }) {

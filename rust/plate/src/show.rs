@@ -5,7 +5,7 @@ use crate::{
     change::one,
     paint::{ONE, codes, leaves},
     place::{self, V},
-    store::{Desk, Object, Plate, hold},
+    store::{Desk, MARKS, Object, Plate, hold},
 };
 use serde_json::{Value, json};
 use std::{
@@ -245,10 +245,17 @@ fn write_3mf(desk: &Desk, p: &Plate, path: &Path) -> Res<Vec<Value>> {
             out += "</vertices><triangles>";
             let key = (q.shape.clone(), q.paint.clone().unwrap_or_default());
             let paint = texts.get(&key).map_or("", String::as_str);
-            for ([a, b, c], k) in m.f.iter().zip(codes(paint, m.f.len())?) {
+            let marks = [desk.paint_in(&q.supports)?, desk.paint_in(&q.seam)?];
+            let marks = [codes(&marks[0], m.f.len())?, codes(&marks[1], m.f.len())?];
+            for (i, ([a, b, c], k)) in m.f.iter().zip(codes(paint, m.f.len())?).enumerate() {
                 write!(out, r#"<triangle v1="{a}" v2="{b}" v3="{c}""#).map_err(broken)?;
                 if !k.is_empty() {
                     write!(out, r#" paint_color="{k}""#).map_err(broken)?;
+                }
+                for (name, all) in MARKS.iter().zip(&marks) {
+                    if !all[i].is_empty() {
+                        write!(out, r#" paint_{name}="{}""#, all[i]).map_err(broken)?;
+                    }
                 }
                 out += "/>";
             }
@@ -344,7 +351,26 @@ pub fn to_slice(desk: &Desk, id: &str, changes: &Value) -> Res {
     if !truthy(&changes) {
         changes = Value::Null;
     }
-    Ok(json!({"plate": p, "path": path, "filaments": filaments, "into": into, "changes": changes}))
+    let mut own = vec![];
+    for o in &p.objects {
+        let mut here = false;
+        for q in o.parts.iter().filter(|q| q.supports.is_some()) {
+            let b = desk.mesh(q)?.painter(ONE, &desk.paint_in(&q.supports)?)?;
+            here |= b.areas().get(1).is_some_and(|a| *a > 0.0);
+        }
+        let mut one = json!({"process": o.settings, "supports": here});
+        if let Some(how) = &o.layers {
+            one["layers"] = how.clone().into();
+        }
+        own.push(one);
+    }
+    let plain = |o: &Value| o["supports"] == false && !truthy(&o["process"]) && o["layers"].is_null();
+    let own = if own.iter().all(plain) { Value::Null } else { own.into() };
+    let mut out = json!({"plate": p, "path": path, "filaments": filaments, "into": into, "changes": changes});
+    if !own.is_null() {
+        out["objects"] = own;
+    }
+    Ok(out)
 }
 
 /// The print that came of it: its picture and colored model show the paint exactly, and it knows its plate.

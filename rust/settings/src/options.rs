@@ -278,6 +278,61 @@ fn clean(s: &Setup, kind: &str, key: &str, v: &Value) -> Res<String> {
     Ok(short(n) + if percent { "%" } else { "" })
 }
 
+/// Settings that hold for the whole print, whichever model they are for: how it travels, its first layer, the tower.
+fn whole_print(key: &str) -> bool {
+    const STARTS: [&str; 10] = [
+        "accel_to_decel_",
+        "avoid_crossing_",
+        "enable_tower_",
+        "initial_layer_",
+        "max_volumetric_",
+        "prime_tower_",
+        "skirt_",
+        "spiral_mode",
+        "travel_",
+        "reduce_",
+    ];
+    const ONES: [&str; 13] = [
+        "default_acceleration",
+        "draft_shield",
+        "enable_arc_fitting",
+        "enable_mixed_color_sublayer",
+        "enable_order_independent_overlap_carving",
+        "enable_prime_tower",
+        "is_infill_first",
+        "max_travel_detour_distance",
+        "resolution",
+        "standby_temperature_delta",
+        "top_z_overrides_xy_distance",
+        "wipe_tower_no_sparse_layers",
+        "z_direction_outwall_speed_continuous",
+    ];
+    let starts = key != "initial_layer_flow_ratio" && STARTS.iter().any(|s| key.starts_with(s));
+    starts || ONES.contains(&key) || key.ends_with("_acceleration") || key.ends_with("_jerk")
+}
+
+/// Settings for one model on a plate, ready for the slicer. One that is the usual value is kept: the rest of the plate may
+/// have another.
+pub fn layers(s: &Setup) -> Res {
+    let (lo, hi) = s.limits("process", "layer_height")?;
+    Ok(json!([lo, hi]))
+}
+
+pub fn for_one(s: &Setup, process: &Value) -> Res<Obj> {
+    let mut out = Obj::new();
+    for (key, v) in process.as_object().into_iter().flatten() {
+        let new = clean(s, "process", key, v)?;
+        if whole_print(key) {
+            return no(format!(
+                "{} holds for the whole print, not for one model",
+                name_of(s.t, "process", key)
+            ));
+        }
+        out.insert(key.clone(), json!(new));
+    }
+    Ok(out)
+}
+
 struct Checked {
     changes: Obj,
     said: Vec<String>,
@@ -438,6 +493,8 @@ pub struct Want<'a> {
     pub every: bool,
     pub search: &'a str,
     pub kind: Option<&'a str>,
+    /// only those that one model on a plate can have for itself
+    pub each: bool,
 }
 
 /// Settings with their value now, the usual value, Bambu's, and how far they may go.
@@ -446,6 +503,7 @@ pub fn listing(s: &Setup, changes: &Value, want: Want) -> Res<Vec<Value>> {
     let search = want.search.to_lowercase();
     let words: Vec<&str> = search.split_whitespace().collect();
     let kinds = match want.kind {
+        None if want.each => &KINDS[..1],
         None => &KINDS[..],
         Some(k) => match KINDS.iter().position(|x| *x == k) {
             Some(i) => &KINDS[i..=i],
@@ -457,6 +515,9 @@ pub fn listing(s: &Setup, changes: &Value, want: Want) -> Res<Vec<Value>> {
         let all = want.every || !words.is_empty() || (want.kind == Some("fins"));
         let from = if all { &s.t.all[k] } else { &s.t.print["easy"][k] };
         for key in from.as_object().into_iter().flatten().map(|x| x.0) {
+            if want.each && whole_print(key) {
+                continue;
+            }
             let e = find(s.t, k, key)?;
             let easy = s.t.print["easy"][k].get(key).map(|x| &x[1]);
             let (name, label) = (name_of(s.t, k, key), or_text(&e["label"]));

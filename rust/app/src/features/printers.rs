@@ -147,6 +147,20 @@ fn discover(desk: &Desk, host: Option<&str>, hint: Option<&str>) -> Res {
 }
 
 /// Prints that were being sent when the app stopped. The page links to a print only when it is this person's.
+/// A print or a video from the printer's own storage, handed on as it comes.
+fn file(desk: &Desk, name: &str, path: &str) -> Res<Reply> {
+    let link = desk.app.printers().link(name)?;
+    let (name, size, next) = studio3d_printers::files::open(link.printer(), &json!(path))?;
+    let kind = if name.to_lowercase().ends_with(".mp4") {
+        "video/mp4"
+    } else {
+        "application/octet-stream"
+    };
+    let mut h = Heads::of(kind).save(name);
+    h.size = Some(size);
+    Ok(Reply::Stream(next, h))
+}
+
 fn cut_off(desk: &Desk) -> Res {
     let mut all = desk.ask("printer.cut_off", json!({}))?;
     for x in all.as_array_mut().into_iter().flatten() {
@@ -167,6 +181,7 @@ pub fn route(r: &Request, asked: &str, private: bool) -> Said {
     match asked {
         "GET /api/printer/live" => return Some(live(desk, name())),
         "GET /api/printer/camera.mjpg" => return Some(video(desk, name())),
+        "GET /api/printer/file" => return Some(file(desk, name(), r.q("path"))),
         "GET /api/printer/report" => {
             return Some(safe_report(desk, name()).map(|(model, said)| {
                 Reply::Bytes(
@@ -205,6 +220,14 @@ pub fn route(r: &Request, asked: &str, private: bool) -> Said {
                 json!({"name": need(d, "name")?, "action": action, "value": null}),
             )
         }),
+        "GET /api/printer/files" => desk.ask("printer.files", json!({"name": r.q("name")})),
+        "POST /api/printer/files/delete" => sent(&|d| {
+            desk.ask(
+                "printer.delete_files",
+                json!({"name": need(d, "name")?, "paths": d["paths"]}),
+            )
+        }),
+        "GET /api/printer/models" => desk.ask("printer.models", json!({"name": r.q("name")})),
         "POST /api/printer/control" => sent(&|d| {
             desk.ask(
                 "printer.control",
@@ -286,6 +309,10 @@ fn status(desk: &Desk, name: &str, wait: f64) -> Res {
     ]);
     out.extend(all.summary(name)?.as_object().cloned().unwrap_or_default());
     out.shift_remove("rtsp");
+    let models = desk.ask("printer.models", json!({"name": name}))?;
+    if truthy(&models["objects"]) {
+        out.insert("models".into(), models["objects"].clone());
+    }
     Ok(out.into())
 }
 
@@ -303,6 +330,10 @@ pub fn tool(c: &Call, name: &str, a: &Obj) -> Option<Res<Out>> {
         "printer_camera" => {
             return Some(snapshot(desk, &printer, "agent.jpg").and_then(|p| Ok(Out::Blocks(vec![picture(&p)?]))));
         }
+        "printer_files" => desk.ask("printer.files", json!({"name": printer})).map(|mut r| {
+            r["page"] = c.page("/printers").into();
+            r
+        }),
         "printer_control" => desk.ask(
             "printer.control",
             json!({"name": printer, "action": at(a, "action"), "value": at(a, "value")}),

@@ -38,12 +38,13 @@ export function Tune({ setup, changes, onChange }: { setup: Setup; changes: Chan
   </>;
 }
 
-function Inside({ setup, changes, onChange }: { setup: Setup; changes: Changes; onChange: (c: Changes, from?: Kept) => void }) {
+/** The settings themselves. `each`: only those one model on a plate can have for itself. */
+export function Inside({ setup, changes, onChange, each }: { setup: Setup; changes: Changes; onChange: (c: Changes, from?: Kept) => void; each?: boolean }) {
   const [q, setQ] = useState("");
   const [group, setGroup] = useState("main");
-  const { data, error } = useQuery({ queryKey: ["/api/print-settings", setup], staleTime: Infinity, retry: false,
-    queryFn: async () => (await call(z.object({ settings: z.array(Row) }), "/api/print-settings", { ...setup, every: true })).settings });
-  const now = useQuery({ queryKey: ["/api/print-settings/check", setup, changes], placeholderData: (d) => d, retry: false, enabled: count(changes) > 0,
+  const { data, error } = useQuery({ queryKey: ["/api/print-settings", setup, !!each], staleTime: Infinity, retry: false,
+    queryFn: async () => (await call(z.object({ settings: z.array(Row) }), "/api/print-settings", { ...setup, every: true, each })).settings });
+  const now = useQuery({ queryKey: ["/api/print-settings/check", setup, changes], placeholderData: (d) => d, retry: false, enabled: count(changes) > 0 && !each,
     queryFn: () => call(Checked, "/api/print-settings/check", { ...setup, changes }) });
   const find = useDeferredValue(q).toLowerCase().split(/\s+/).filter(Boolean);
   if (error) return <ErrorNote>{error.message}</ErrorNote>;
@@ -56,10 +57,10 @@ function Inside({ setup, changes, onChange }: { setup: Setup; changes: Changes; 
   const put = async (r: Row, v: string | null) => {
     const { [r.key]: _, ...rest } = changes[r.kind];
     const next = { ...changes, [r.kind]: v === null ? rest : { ...rest, [r.key]: v } };
-    onChange(v === null ? next : (await call(Checked, "/api/print-settings/check", { ...setup, changes: next })).changes);
+    onChange(v === null ? next : (await call(Checked, "/api/print-settings/check", { ...setup, each, changes: next })).changes);
   };
   return <>
-    <Sets setup={setup} changes={changes} onChange={onChange} />
+    {!each && <Sets setup={setup} changes={changes} onChange={onChange} />}
     <div className="p-search"><MagnifyingGlass size={20} aria-hidden /><input type="search" aria-label="Search all settings" placeholder={`Search ${data.length} settings`} value={q} onChange={(e) => setQ(e.target.value)} /></div>
     {!find.length && <ScrollRow label="Kinds of setting">{tabs.map(([id, name]) => <button key={id} type="button" aria-pressed={group === id} onClick={() => setGroup(id)}>{name}</button>)}</ScrollRow>}
     {n > 0 && <ErrorNote>{now.error?.message}</ErrorNote>}

@@ -192,7 +192,21 @@ class FakePrinter:
                 self.files[arg] = buf
                 say("226 done")
             elif cmd == "SIZE":
-                say(f"213 {len(self.files[arg])}")
+                say(f"213 {len(self.files[arg])}" if arg in self.files else "550 no such file")
+            elif cmd == "CWD":
+                folder = arg.rstrip("/") + "/"
+                say("250 ok" if arg == "/" or any(p.startswith(folder) for p in self.files) else "550 no such folder")
+            elif cmd in ("LIST", "RETR"):
+                here = [(p[len(folder):], b) for p, b in self.files.items() if p.startswith(folder)] if cmd == "LIST" else []
+                text = "".join(f"-rw-r--r--    1 0        0        {len(b):>9} Dec 30 12:00 {n}\r\n" for n, b in here if "/" not in n)
+                raw, _ = data.accept()
+                say("150 go")
+                with self.ctx.wrap_socket(raw, server_side=True) as d:
+                    d.sendall(text.encode() if cmd == "LIST" else self.files[arg])
+                    d.unwrap()
+                say("226 done")
+            elif cmd == "DELE":
+                say("250 gone" if self.files.pop(arg, None) is not None else "550 no such file")
             else:
                 say({"USER": "331 pw"}.get(cmd, "200 ok"))
 

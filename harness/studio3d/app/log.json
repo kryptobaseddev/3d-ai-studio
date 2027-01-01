@@ -19,6 +19,7 @@
 "slicing.finished": {"kind": "info", "says": "A model was sliced.", "fields": {"seconds": {"least": 0, "most": 999999}}, "whose": "person", "each": true},
 "slicing.failed": {"kind": "error", "says": "A model could not be sliced.", "fields": {"seconds": {"least": 0, "most": 999999}, "exit": {"least": -64, "most": 255}, "error": {"error": true}}, "whose": "person", "each": false},
 "slicing.missing": {"kind": "alert", "says": "There is no Bambu Studio to slice with.", "fields": {}, "whose": "person", "each": false},
+"slicing.setup": {"kind": "error", "says": "OrcaSlicer could not be set up.", "fields": {"error": {"error": true}}, "whose": "app", "each": false},
 "updates.found": {"kind": "info", "says": "A newer version is ready.", "fields": {"version": {"like": "\\d{4}\\.\\d{1,2}\\.\\d{1,6}"}}, "whose": "app", "each": false},
 "updates.finished": {"kind": "info", "says": "The app runs another version than before.", "fields": {"before": {"like": "\\d{4}\\.\\d{1,2}\\.\\d{1,6}"}}, "whose": "app", "each": true},
 "updates.failed": {"kind": "error", "says": "An update or a restore did not work.", "fields": {"error": {"error": true}, "step": {"one": ["downloading", "waiting", "installing"]}}, "whose": "app", "each": false},

@@ -2,6 +2,27 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-01 17:10 More of Bambu Studio on the build plate
+- New: **Settings for one model.** Give one model on a plate its own walls, infill, supports and more, while the rest keep the usual ones.
+- New: **Paint supports and seams.** Show where supports should go, where they never should, and where the seam belongs.
+- New: **Leave one out.** When one model fails during a print, stop only that one and let the rest finish. Agents can do it too, and the chat asks you first.
+- New: Pick several models at once to move, copy, set or remove them. See inside a model, measure between two points, and paint through thin walls.
+- New: **Joints when you cut a model.** Snap pins that click together, or a dovetail that slides, beside the loose pegs.
+- New: **Several plates for one thing.** Add more plates, move models between them, and Arrange starts a new plate when one is full. A file with several plates opens as several plates.
+- New: **Layer heights that follow the shape.** Thin layers where a model is round, thick ones on straight walls, or both. Find it in a model's settings on the plate.
+- New: **Snap-off fins on build plates and in prints with several colors.** Each model that hangs over gets its own. Where fins don't fit, only that model gets Bambu's supports.
+- New: **Files on the printer.** Look through the prints, timelapses and recordings on its USB drive or memory card, save them, or delete them.
+- New: Fill small gaps in your painting with one tap, and take a model's parts apart to see how they fit.
+- Better: Print settings are at hand when you get a plate ready.
+- Fixed: Programs that ask the app in a wrong way get a clear answer instead of a web page.
+
+## 2027-01-01 16:45 A second slicer, and where the time goes
+- New: **OrcaSlicer can slice your A1 prints.** Press Set up under Settings, AI and tools, and Bambuly downloads it and tries it out. Then pick it for a print under More options, or for a whole build plate. Bambu Studio stays the usual one. The H3C follows when a finished OrcaSlicer version works with it.
+- New: **A print shows where its time goes**: walls, infill, color changes, moving and more. Agents get it too. Only Bambu Studio tells it, so prints sliced with OrcaSlicer don't show it.
+- New: The setting "Flushing between colors". On the A1, half the usual amount made a small test tag in two colors 7 minutes shorter and used 4 g less. Light colors may keep a tint.
+- Better: When a model can't be sliced, Bambuly says why in plain words, for example that it lies outside the plate.
+- New: Each print says which slicer and version made it.
+
 ## 2027-01-01 16:40 Clearer words before you print
 - Better: What the check finds on a model, like thin walls or loose pieces, is said in plain words on the print's page.
 - Fixed: Bambuly could take half a minute to stop, which held up an update.

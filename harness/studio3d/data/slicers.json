@@ -1,0 +1,63 @@
+{
+ "more": {
+  "process": {
+   "flush_multiplier": {"label": "Flushing volumes multiplier", "group": "Color changes", "type": "number", "level": 1, "min": 0.3, "max": 3.0, "stock": {"h3c": "1", "a1": "1"}}
+  }
+ },
+ "easy": {
+  "process": {
+   "flush_multiplier": ["Flushing between colors", "How much filament is pushed out when the color changes. 1 is Bambu's usual. Less saves filament and time, but a light color may keep a tint of the dark one before it."]
+  }
+ },
+ "orcaslicer": {
+  "version": "2.5.5",
+  "printers": ["A1"],
+  "download": {
+   "url": "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.5.5/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.5.5.AppImage",
+   "bytes": 202275320,
+   "sha256": "9b54233d2d9bea7f670a5a80db4b4c27c8368e9f07950832caf476ea811586d6"
+  },
+  "usual": {
+   "flush_multiplier": "1", "accel_to_decel_enable": "0", "internal_solid_infill_pattern": "rectilinear", "precise_outer_wall": "0",
+   "seam_gap": "15%", "seam_slope_conditional": "1", "seam_slope_inner_walls": "1", "travel_jerk": "9", "exclude_object": "1"
+  },
+  "names": {
+   "chamber_temperatures": "chamber_temperature",
+   "sparse_infill_anchor": "infill_anchor",
+   "sparse_infill_anchor_max": "infill_anchor_max",
+   "top_one_wall_type": "only_one_wall_top",
+   "initial_layer_flow_ratio": "bottom_solid_infill_flow_ratio",
+   "ironing_direction": "ironing_angle",
+   "reduce_infill_retraction_mode": "reduce_infill_retraction",
+   "enable_support_ironing": "support_ironing",
+   "skirt_per_object": "skirt_type",
+   "prime_tower_max_speed": "wipe_tower_max_purge_speed",
+   "prime_tower_rib_wall": "wipe_tower_wall_type",
+   "prime_tower_extra_rib_length": "wipe_tower_extra_rib_length",
+   "prime_tower_rib_width": "wipe_tower_rib_width",
+   "prime_tower_fillet_wall": "wipe_tower_fillet_wall",
+   "role_base_wipe_speed": "role_based_wipe_speed",
+   "sparse_infill_lattice_angle_1": "lateral_lattice_angle_1",
+   "sparse_infill_lattice_angle_2": "lateral_lattice_angle_2",
+   "no_slow_down_for_cooling_on_outwalls": "dont_slow_down_outer_wall"
+  },
+  "values": {
+   "sparse_infill_pattern": {"zig-zag": "rectilinear", "2dlattice": "lateral-lattice", "globalmonotonicline": "monotonicline", "ironingarchimedeanspiral": "concentric"},
+   "top_surface_pattern": {"zig-zag": "rectilinear", "2dlattice": "lateral-lattice", "globalmonotonicline": "monotonicline", "ironingarchimedeanspiral": "concentric"},
+   "bottom_surface_pattern": {"zig-zag": "rectilinear", "2dlattice": "lateral-lattice", "globalmonotonicline": "monotonicline", "ironingarchimedeanspiral": "concentric"},
+   "internal_solid_infill_pattern": {"zig-zag": "rectilinear", "2dlattice": "lateral-lattice", "globalmonotonicline": "monotonicline", "ironingarchimedeanspiral": "concentric"},
+   "ironing_pattern": {"zig-zag": "rectilinear", "2dlattice": "lateral-lattice", "globalmonotonicline": "monotonicline", "ironingarchimedeanspiral": "concentric"},
+   "support_ironing_pattern": {"zig-zag": "rectilinear", "2dlattice": "lateral-lattice", "globalmonotonicline": "monotonicline", "ironingarchimedeanspiral": "concentric"},
+   "top_one_wall_type": {"not apply": "0", "all top": "1", "topmost": "1"},
+   "reduce_infill_retraction_mode": {"Disabled": "0", "Auto": "1", "Enabled": "1"},
+   "skirt_per_object": {"0": "combined", "1": "perobject"},
+   "prime_tower_rib_wall": {"0": "rectangle", "1": "rib"},
+   "ensure_vertical_shell_thickness": {"disabled": "none", "partial": "ensure_moderate", "enabled": "ensure_all"},
+   "support_style": {"tree_organic": "organic"}
+  },
+  "without": {
+   "process": ["cross_part_color_penetration", "infill_instead_top_bottom_surfaces", "smooth_speed_discontinuity_area", "smooth_coefficient", "seam_placement_away_from_overhangs", "seam_embedded_headroom", "conformal_infill", "conformal_stagger", "conformal_link_keep_layers", "conformal_link_flip_layers", "conformal_pole", "conformal_ray_count", "conformal_hub_radius", "monotonic_travel_into_wall", "locked_skin_infill_pattern", "locked_skeleton_infill_pattern", "sub_top_surface_pattern", "infill_rotate_step", "support_ironing_speed", "support_ironing_inset", "support_ironing_direction", "avoid_crossing_wall_includes_support", "max_volumetric_extrusion_rate_slope_positive", "max_volumetric_extrusion_rate_slope_negative", "travel_short_distance_acceleration", "top_z_overrides_xy_distance", "initial_layer_infill_line_width", "prime_tower_feedrate_factor", "prime_tower_tail_speed_factor", "prime_tower_tail_slowdown_volume", "prime_tower_lift_speed", "prime_tower_lift_height", "prime_tower_acceleration", "prime_tower_line_width", "prime_tower_ramming_line_width", "prime_tower_wipe_speed", "prime_tower_wipe_distance", "prime_tower_line_ironing", "prime_tower_ironing_speed", "prime_tower_side_scrape", "prime_tower_side_scrape_face", "prime_tower_side_scrape_length", "prime_tower_side_scrape_height", "prime_tower_side_scrape_speed", "prime_tower_side_scrape_wall_gap", "prime_tower_side_scrape_point_spacing", "prime_tower_side_scrape_along_length", "enable_circle_compensation", "circle_compensation_manual_offset", "apply_scarf_seam_on_circles", "overhang_totally_speed", "enable_height_slowdown", "slowdown_start_height", "slowdown_start_speed", "slowdown_start_acc", "slowdown_end_height", "slowdown_end_speed", "slowdown_end_acc", "top_area_threshold", "internal_bridge_support_thickness", "z_direction_outwall_speed_continuous", "vertical_shell_speed", "detect_floating_vertical_shell", "enable_order_independent_overlap_carving", "override_filament_scarf_seam_setting", "seam_slope_gap", "embedding_wall_into_infill", "periodic_modifier", "periodic_modifier_skip_layers", "periodic_modifier_apply_layers", "modifier_ignore_infill"],
+   "filament": ["filament_scarf_seam_type", "filament_scarf_height", "filament_scarf_gap", "filament_scarf_length", "effect_plate_temp_initial_layer", "effect_plate_temp", "circle_compensation_speed", "cooling_slowdown_logic", "cooling_perimeter_transition_distance", "pre_start_fan_time", "overhang_threshold_participating_cooling", "first_x_layer_part_fan_speed", "close_optional_fan_first_x_layers", "first_x_layer_optional_fan_speed", "optional_fan_full_speed_layer", "optional_cooling_fan_speed", "fins_extrude_safe_temp", "filament_velocity_adaptation_factor", "filament_idle_travel_cooling_enabled", "filament_enable_overhang_speed", "filament_bridge_speed", "filament_overhang_1_4_speed", "filament_overhang_2_4_speed", "filament_overhang_3_4_speed", "filament_overhang_4_4_speed", "filament_overhang_totally_speed", "override_process_overhang_speed", "filament_pre_heating_enabled", "min_temperature_when_ec"]
+  }
+ }
+}

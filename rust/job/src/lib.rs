@@ -5,11 +5,12 @@
 mod colored;
 mod folder;
 mod single;
+mod stand;
 mod tune;
 
 use serde_json::{Value, json};
 use std::{path::PathBuf, time::Instant};
-use studio3d_ready::{slice, solid};
+use studio3d_ready::{orca, slice::Kind, solid};
 use studio3d_spools::{
     Ctx, Fail, Res, no,
     py::{Obj, at, or_text, text, truthy},
@@ -166,6 +167,23 @@ impl Ask<'_> {
         }
     }
 
+    /// Who slices it. A print made again keeps its slicer. With what a person should know about that.
+    fn slicer(&self, was: &Obj, changes: &Value) -> Res<(Kind, Vec<String>)> {
+        let before = &at(was, "asked")["slicer"];
+        let (kind, note) = orca::choose(self.ctx, self.get("slicer"), before, self.get("printer"))?;
+        let mut notes: Vec<String> = note.into_iter().collect();
+        if kind == Kind::Orca {
+            let lost = studio3d_settings::not_in_orca(self.ctx, changes)?;
+            if !lost.is_empty() {
+                notes.push(format!(
+                    "OrcaSlicer doesn't have these settings, so they do nothing: {}.",
+                    lost.join(", ")
+                ));
+            }
+        }
+        Ok((kind, notes))
+    }
+
     /// The rules a person turned off.
     fn skipped(&self, was: &Obj) -> Vec<Value> {
         let own = self.get("skip");
@@ -184,7 +202,7 @@ impl Ask<'_> {
     }
 
     /// Slices, and keeps a line for the activity log.
-    fn sliced(&mut self, go: impl FnOnce(&Self) -> Res) -> Res<Obj> {
+    fn sliced(&mut self, with: Kind, go: impl FnOnce(&Self) -> Res) -> Res<Obj> {
         if self.get("do_slice") == &json!(false) {
             return Ok(object(json!({"sliced": false, "reason": "skipped"})));
         }
@@ -202,7 +220,7 @@ impl Ask<'_> {
         let exit = made.shift_remove("exit");
         self.log = Some(if truthy(at(&made, "sliced")) {
             json!(["slicing.finished", {"seconds": seconds}])
-        } else if slice::studio(self.ctx).is_none() {
+        } else if with.exe(self.ctx).is_none() {
             json!(["slicing.missing", {}])
         } else {
             json!(["slicing.failed", {"seconds": seconds, "exit": exit}])

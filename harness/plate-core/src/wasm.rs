@@ -111,6 +111,11 @@ pub extern "C" fn triangle(id: u32, face: u32, color: u32) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn gaps(id: u32, most: f32) -> u32 {
+    on(id, |p| p.gaps(most)) as u32
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn all(id: u32, color: u32) {
     on(id, |p| p.all(color as u8));
 }

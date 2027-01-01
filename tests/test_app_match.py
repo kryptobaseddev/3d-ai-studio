@@ -8,13 +8,19 @@ import pytest
 
 import rust_app
 from studio3d.app.server import App, load_features
-from test_front import ask, meant
+from newer import older
+from test_front import ask
+from test_front import meant as said
 
 pytestmark = pytest.mark.skipif(not rust_app.program(), reason="rust/app is not built: cargo build --example engine -p studio3d-app")
 SECRET = "a secret"
 # Asking twice gives two answers (a new id, a new key), looks around the network or the internet, or takes something away.
 NOT_TWICE = {"/api/plates/start", "/api/account/agent", "/api/printer/discover", "/api/updates/check"}
 NEW = {"/api/maker/new", "/api/maker/tool"}
+
+
+def meant(answer):
+    return older(said(answer))
 
 
 @pytest.fixture
@@ -103,9 +109,9 @@ def key(both):
 def test_agents_see_the_same(both, key):
     for method, params in (("initialize", {"protocolVersion": "2025-06-18"}), ("server/discover", {}), ("tools/list", {}), ("resources/list", {}), ("ping", {}), ("nothing", {})):
         a, b = (rpc(p, key, method, params) for p in both)
-        assert a == b, method
+        assert older(a) == older(b), method
     a, b = (rpc(p, key, "tools/list", every=True)[1]["result"]["tools"] for p in both)
-    assert a == b
+    assert older(a) == older(b)
 
 
 # starts something, asks the internet, gives a new address each time, or changes what the other side then finds
@@ -136,7 +142,7 @@ def tidy(said):
             out.append(json.loads(b["text"]))
         except (KeyError, ValueError):
             out.append(b)
-    return out or said
+    return older(out or said)
 
 
 def test_long_work_is_handed_over_and_picked_up_by_the_same_agent_only(tmp_path):

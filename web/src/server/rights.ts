@@ -22,11 +22,11 @@ export const refusal = (r: Right) => Response.json({ error: NO[r] }, { status: 4
  */
 const RULES: [method: "GET" | "POST" | "*", path: string, right: Right | null][] = [
   ["POST", "/api/printer/save", "admin"], ["POST", "/api/printer/remove", "admin"], ["POST", "/api/printer/allow", "admin"], ["POST", "/api/printer/discover", "admin"],
-  ["POST", "/api/printer/filament", "filament"], ["POST", "/api/printer/*", "prints"], ["GET", "/api/printer/camera.mjpg", "prints"], ["GET", "/api/printer/report", "admin"],
+  ["POST", "/api/printer/filament", "filament"], ["POST", "/api/printer/*", "prints"], ["GET", "/api/printer/camera.mjpg", "prints"], ["GET", "/api/printer/models", "prints"], ["GET", "/api/printer/files", "prints"], ["GET", "/api/printer/file", "prints"], ["GET", "/api/printer/report", "admin"],
   ["POST", "/api/print/refuse", null], ["POST", "/api/print/*", "prints"],
   ["POST", "/api/spools/list", null], ["POST", "/api/spools/get", null], ["POST", "/api/spools/find", null], ["POST", "/api/spools/address", null], ["POST", "/api/spools*", "filament"],
   ["POST", "/api/print-settings/save", "settings"], ["POST", "/api/print-settings/undo", "settings"], ["POST", "/api/print-settings/delete", "settings"],
-  ["POST", "/api/maker/keys", "admin"], ["POST", "/api/maker/test", "admin"], ["POST", "/api/maker/blender", "admin"], ["POST", "/api/maker/engine", "admin"],
+  ["POST", "/api/maker/keys", "admin"], ["POST", "/api/maker/test", "admin"], ["POST", "/api/maker/blender", "admin"], ["POST", "/api/maker/engine", "admin"], ["POST", "/api/slicer/*", "admin"],
   ["POST", "/api/find/connect", "admin"],
   ["POST", "/api/account/agent", "agents"],
   // these open a window on the computer running the app

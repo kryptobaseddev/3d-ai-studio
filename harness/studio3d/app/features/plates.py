@@ -50,8 +50,8 @@ def _t_change(call: Call, ops: list, id: str | None = None, source: str | None =
     return _show(call, p)
 
 
-def _t_ready(call: Call, id: str, goal: str = "everyday") -> dict:
-    got = plate.ready(call.app, id, goal)
+def _t_ready(call: Call, id: str, goal: str = "everyday", changes: dict | None = None) -> dict:
+    got = plate.ready(call.app, id, goal, changes)
     return {**{k: v for k, v in got.items() if k not in ("dir", "files")}, "page": call.page(f"/prints/{got['job']}")}
 
 
@@ -76,5 +76,6 @@ FEATURE = Feature("plates", {
          {"id": text("the plate to change"), "source": text("start a new plate from print:JOB, design:NAME or file:UPLOAD instead"), "printer": one_of(sorted(settings.PRINTERS), "for a new plate"),
           "ops": {"type": "array", "maxItems": 100, "items": {"type": "object"}}}, ("ops",)),
     Tool("plate_ready", "Slice a build plate in its colors and put it in My prints. Never prints; use print_request for that.", _t_ready,
-         {"id": text(), "goal": one_of(settings.GOALS)}, ("id",)),
+         {"id": text(), "goal": one_of(settings.GOALS),
+          "changes": {"type": "object", "description": 'print settings for the whole plate, like {"process": {"wall_loops": 4}}. Left out, the ones chosen for it before stay'}}, ("id",)),
 ])

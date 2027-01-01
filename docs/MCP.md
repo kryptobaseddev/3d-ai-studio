@@ -31,6 +31,7 @@ What needs the person:
 | Spending Meshy credits | A yes in the app, unless "Spend Meshy credits without asking me" is on for that agent |
 | A problem report or an idea | `report_prepare` only leaves it for the person, and only when "Prepare reports for me" is on for that agent. They read it, change it and open it on GitHub themselves. No tool can send one |
 | Working in an open Blender file, or setting Blender up the first time | A yes in the app |
+| Setting up OrcaSlicer, the second slicer | An admin presses Set up in Settings, AI and tools |
 | Heating, fans, moving, homing, loading, unloading and calibrating | Only in the app for now: tried only on a simulated printer |
 | Adding or removing printers, access codes, API keys, these switches | Only in the app. There is no tool for them |
 

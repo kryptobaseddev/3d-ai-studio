@@ -11,7 +11,7 @@ import { kept } from "../../lib/kept";
 import { turnOff } from "../../lib/notify";
 import { installed } from "../../lib/place";
 import { Button, ErrorNote, Field } from "../../ui";
-import { Connect } from "../chat/Connect";
+import { Connect, Slicers } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
 import { Memory } from "./Memory";
 import { Kept } from "./Kept";
@@ -36,7 +36,7 @@ export function SettingsSection({ section }: { section: string }) {
   const admin = useMay()("admin"), chat = useMay()("chat");
   if (section === "account") return <Pane title="Account"><Me /><TwoStep /></Pane>;
   if (section === "devices") return <Pane title="Devices"><Phone /><Install /><SignedIn /><Kept /></Pane>;
-  if (section === "ai" && (admin || chat)) return <Pane title="AI and tools">{admin && <Connect />}{chat && <Memory />}{admin && <FindSettings />}</Pane>;
+  if (section === "ai" && (admin || chat)) return <Pane title="AI and tools">{admin && <Connect />}{chat && <Memory />}{admin && <Slicers />}{admin && <FindSettings />}</Pane>;
   if (section === "system") return <Pane title="System">{admin && <><Updates /><Knowledge /><Backups /><Storage /></>}<Temporary /></Pane>;
   if (section === "help") return <Pane title="Help"><Help /></Pane>;
   return <Navigate to="/settings" replace />;

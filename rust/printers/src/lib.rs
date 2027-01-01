@@ -3,6 +3,7 @@
 pub mod camera;
 mod controls;
 pub mod discover;
+pub mod files;
 pub mod ftp;
 mod keep;
 pub mod link;

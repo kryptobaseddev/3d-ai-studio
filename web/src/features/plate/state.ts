@@ -48,9 +48,11 @@ export function usePlate(first: Plate) {
       await save();
       const got = await queue(() => call(Plate, "/api/plates/change", { id: first.id, rev: rev.current, ops }));
       rev.current = got.rev; step(got); saved.current = got;
+      // what went to another plate can't be taken back from here
+      if (ops.some((o) => o.do === "send") || (got.plates?.length ?? 1) !== (first.plates?.length ?? 1)) { setPast([]); setNext([]); }
       return got;
     } catch (e) { setError((e as Error).message); return null; } finally { setBusy(false); }
-  }, [first.id, queue, save, step]);
+  }, [first.id, first.plates?.length, queue, save, step]);
 
   useEffect(() => {
     // the agent or another screen may change it too

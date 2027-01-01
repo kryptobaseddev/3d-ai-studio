@@ -30,7 +30,7 @@ mod svg;
 pub mod text;
 mod wear;
 
-pub use change::{Halves, halves, loose_peg};
+pub use change::{Halves, Joint, halves, loose_peg};
 pub use kit::{M, join};
 
 use serde_json::{Map, Value};
