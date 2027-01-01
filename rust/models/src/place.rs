@@ -65,6 +65,14 @@ pub fn program(names: &[&str]) -> Option<PathBuf> {
         .find_map(|n| env::split_paths(&dirs).map(|d| d.join(n)).find(|p| p.is_file()))
 }
 
+/// A Mac's `open`, which can name the app to open a file with. Linux may have one too, which is xdg-open under another name and can't.
+pub fn opener() -> Option<PathBuf> {
+    program(&["open"]).filter(|p| {
+        p.canonicalize()
+            .is_ok_and(|real| !["xdg-open", "run-mailcap"].iter().any(|n| real.ends_with(n)))
+    })
+}
+
 /// Bambu Studio, where the app itself would use it.
 pub fn studio(ctx: &Ctx) -> Option<PathBuf> {
     slice::studio(ctx)

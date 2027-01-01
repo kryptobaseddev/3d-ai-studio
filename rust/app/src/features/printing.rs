@@ -18,7 +18,7 @@ use std::{
 use studio3d_chat::{line::Turn, shop, tools::brief};
 use studio3d_designs::origin;
 use studio3d_maker::{engines, orca};
-use studio3d_models::place::program;
+use studio3d_models::place::opener;
 use studio3d_prints::{EXTS, about, designs, edit, hide, listed, picked};
 use studio3d_ready::{program as run, slice};
 use studio3d_shape::fins;
@@ -70,7 +70,7 @@ fn slicers(ctx: &Ctx) -> Res {
 }
 
 fn can_open(ctx: &Ctx) -> bool {
-    program(&["open"]).is_some() && slice::studio(ctx).is_some()
+    opener().is_some() && slice::studio(ctx).is_some()
 }
 
 fn can_connect() -> bool {
@@ -79,7 +79,7 @@ fn can_connect() -> bool {
         n.strip_prefix("Bambu")
             .is_some_and(|n| n.contains("Connect") && n.ends_with(".app"))
     };
-    program(&["open"]).is_some()
+    opener().is_some()
         && ["/Applications".into()]
             .into_iter()
             .chain(own)
@@ -107,7 +107,7 @@ fn open_in_studio(job: &Path) -> Res {
     let Some(path) = there else {
         return gone("prepare the model first");
     };
-    if program(&["open"]).is_none() {
+    if opener().is_none() {
         return Ok(json!({"opened": false, "path": path, "reason": "open this file in Bambu Studio yourself"}));
     }
     Ok(opened(&["-a", "BambuStudio", &path.to_string_lossy()], &path))

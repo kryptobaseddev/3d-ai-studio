@@ -111,6 +111,14 @@ fn known(c: &Call, a: &Obj) -> Res<Out> {
 }
 
 fn profile(c: &Call, a: &Obj) -> Res<Out> {
+    let mut said = profile_of(c, a)?;
+    if let Some(d) = said.as_object_mut() {
+        d.retain(|k, _| !["config_dir", "saved"].contains(&k.as_str())); // where things are on the server is nobody's business
+    }
+    Ok(said.into())
+}
+
+fn profile_of(c: &Call, a: &Obj) -> Res {
     let (ctx, name, printer) = (c.desk.ctx(), word(a, "name", ""), word(a, "printer", ""));
     let name = Some(name.as_str()).filter(|n| !n.is_empty());
     let change = |go: &dyn Fn() -> Res| c.desk.need("settings").and_then(|()| go());
@@ -136,8 +144,7 @@ fn profile(c: &Call, a: &Obj) -> Res<Out> {
             )
         })?,
         _ => return no("action is list, show, use or add"),
-    }
-    .into())
+    })
 }
 
 pub fn tool(c: &Call, name: &str, a: &Obj) -> Option<Res<Out>> {
