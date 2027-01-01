@@ -16,7 +16,7 @@ const headers = (c: Whose): Record<string, string> => ({ "X-Engine-Secret": engi
   : { "X-Private": "1", ...(c.for === "nobody" ? { "X-Home": "nobody" } : desk(c.for)) }) });
 
 /**
- * Ask the Python engine for something. With `person`, it acts for them and can use every normal route.
+ * Ask the engine for something. With `person`, it acts for them and can use every normal route.
  * With `for`, only the engine's private routes answer: the chat's tools and saved keys. Those can never approve
  * a print or spend money, so never pass `person` from code that a model steers.
  */
@@ -96,14 +96,15 @@ export async function forward(request: Request, person: Person): Promise<Respons
 const appUrl = (r: Request) => (process.env.STUDIO3D_URL || `${secure() ? "https" : "http"}://${r.headers.get("host")}`).replace(/\/+$/, "");
 const FOR_MCP = ["authorization", "mcp-protocol-version", "mcp-method", "mcp-name"];
 
-/** One MCP message from an agent of this person's. It is known by its key, or by its id when it signed in. */
+/** One MCP message, or a plain web call to one tool (/api/v1), from an agent of this person's. It is known by its key, or by its id when it signed in. */
 export async function agentCall(request: Request, owner: Person, agent?: string): Promise<Response> {
   const body = request.method === "POST" ? await request.arrayBuffer() : undefined;
   if (body && body.byteLength > 24 * 1024 * 1024) return Response.json({ error: "too big" }, { status: 413 });
   const h: Record<string, string> = { "X-Engine-Secret": engineSecret(), ...desk(owner), "X-App-Url": appUrl(request) };
   for (const k of FOR_MCP) { const v = request.headers.get(k); if (v) h[k] = v; }
   if (agent) { delete h.authorization; h["X-Agent"] = agent; }
-  const r = await fetch(`${engineUrl()}/mcp${new URL(request.url).searchParams.get("tools") === "all" ? "?tools=all" : ""}`, { method: request.method, body, headers: h });
+  const u = new URL(request.url);
+  const r = await fetch(`${engineUrl()}${u.pathname}${u.searchParams.get("tools") === "all" ? "?tools=all" : ""}`, { method: request.method, body, headers: h });
   return new Response(r.status === 202 ? null : r.body, { status: r.status, headers: { "content-type": "application/json", ...(r.status === 401 && { "www-authenticate": "Bearer" }) } });
 }
 

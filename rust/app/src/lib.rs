@@ -7,6 +7,7 @@ pub mod agents;
 mod auth;
 mod changelog;
 mod features;
+pub mod local;
 pub mod log;
 mod prepared;
 #[doc(hidden)]
@@ -183,6 +184,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// what the web server shows with every call
     pub secret: String,
+    /// what a terminal on this computer shows to use the tools
+    terminal: String,
     /// the newest known rights of each person, also for work they started earlier
     people: Mutex<HashMap<String, Known>>,
     agents: agents::Agents,
@@ -220,6 +223,7 @@ impl App {
             out: std::path::absolute(out)?,
             downloads,
             secret: secret.unwrap_or_else(|| token(32)),
+            terminal: token(32),
             people: Mutex::default(),
             ctx,
         });

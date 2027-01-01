@@ -4,7 +4,7 @@
 //! people in and passes their id on.
 
 use crate::{
-    App, Desk, Heads, MAX_BODY, NOBODY, Parts, Reply, Request, agents, answer, failed, features, log, percent,
+    App, Desk, Heads, MAX_BODY, NOBODY, Parts, Reply, Request, agents, answer, failed, features, local, log, percent,
 };
 use axum::{
     Router,
@@ -233,6 +233,14 @@ async fn any(State(app): State<Arc<App>>, asked: Asked<Body>) -> Response {
         return said(200, &json!({"ok": true}));
     }
     let raw = |k: &str| parts.headers.get(k).map_or(&b""[..], HeaderValue::as_bytes);
+    if path == "/terminal" {
+        let known = subtle::ConstantTimeEq::ct_eq(raw("x-terminal-key"), app.terminal.as_bytes());
+        return if bool::from(known) && parts.method == "POST" {
+            terminal(app, raw("x-every") == b"1", sent, &parts.headers).await
+        } else {
+            wrong(403, "not allowed")
+        };
+    }
     if !bool::from(subtle::ConstantTimeEq::ct_eq(
         raw("x-engine-secret"),
         app.secret.as_bytes(),
@@ -251,7 +259,22 @@ async fn any(State(app): State<Arc<App>>, asked: Asked<Body>) -> Response {
     }
     let query = parts.uri.query().unwrap_or_default().to_string();
     if path == "/mcp" {
-        return mcp(&app, heads, &method, query.contains("tools=all"), sent, &parts.headers).await;
+        return mcp(
+            &app,
+            heads,
+            &method,
+            query.contains("tools=all"),
+            None,
+            sent,
+            &parts.headers,
+        )
+        .await;
+    }
+    if let Some(rest) = path
+        .strip_prefix("/api/v1")
+        .filter(|r| r.is_empty() || r.starts_with('/'))
+    {
+        return mcp(&app, heads, &method, true, Some(rest.into()), sent, &parts.headers).await;
     }
     let private = raw("x-private") == b"1";
     if raw("x-person").is_empty() && !private {
@@ -300,11 +323,42 @@ fn desk_of(app: &Arc<App>, heads: &HashMap<String, String>) -> Res<Desk> {
     app.desk(say("x-home"), say("x-may"), say("x-user"), &percent(say("x-name")))
 }
 
+/// A tool of ours, asked for in a terminal on this computer.
+async fn terminal(app: Arc<App>, every: bool, sent: Body, heads: &HeaderMap) -> Response {
+    let sent = match body(sent, heads, agents::MOST).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    let Ok(msg) = serde_json::from_slice::<Value>(&sent) else {
+        return wrong(400, "that is not JSON");
+    };
+    match work(move || local::answer(&app, &msg, every)).await {
+        Some(Some(r)) => said(200, &r),
+        Some(None) => said(202, &Value::Null),
+        None => broke(),
+    }
+}
+
+/// Asks another program of ours on this computer. A tool holds its answer back for 45 seconds at most.
+pub fn post(url: &str, heads: &[(&str, &str)], d: &Value) -> Option<(u16, Value)> {
+    let mut ask = here(Duration::from_secs(120))
+        .post(url)
+        .header("Content-Type", "application/json");
+    for (k, v) in heads {
+        ask = ask.header(*k, *v);
+    }
+    let mut r = ask.send(d.to_string()).ok()?;
+    let said = r.body_mut().with_config().limit(200 << 20).read_to_vec().ok()?;
+    Some((r.status().as_u16(), serde_json::from_slice(&said).unwrap_or_default()))
+}
+
+/// Agents with a key: one MCP message, or with `plain` the same tools as plain web calls.
 async fn mcp(
     app: &Arc<App>,
     heads: HashMap<String, String>,
     method: &str,
     every: bool,
+    plain: Option<String>,
     sent: Body,
     raw: &HeaderMap,
 ) -> Response {
@@ -336,16 +390,21 @@ async fn mcp(
         let r = wrong(401, "a valid agent key is needed");
         return with(r, header::WWW_AUTHENTICATE, "Bearer");
     };
-    if method != "POST" {
+    if method != "POST" && plain.is_none() {
         return with(wrong(405, "use POST"), header::ALLOW, "POST");
     }
     let sent = match body(sent, raw, agents::MOST).await {
         Ok(b) => b,
         Err(r) => return r,
     };
+    let method = method.to_string();
     let done = work(move || {
         let base = heads.get("x-app-url").cloned().unwrap_or_default();
         let call = agents::outside(desk, key, &base, every);
+        if let Some(rest) = plain {
+            let (status, said) = app.agents.web(&call, &method, &rest, &sent);
+            return (status, Some(said));
+        }
         app.agents.http(&call, &sent, &heads)
     })
     .await;
@@ -621,6 +680,7 @@ pub fn serve(ctx: Ctx, port: u16, out: &Path, host: &str) -> Res<i32> {
     };
     WEB.set(web).ok();
     let door = Door::open(app.clone(), 0)?;
+    local::open(&app, &door.url)?;
     let mut cmd = Command::new(node);
     cmd.arg("--disable-warning=ExperimentalWarning")
         .arg(root.join("web/serve.mjs"));
@@ -648,7 +708,9 @@ pub fn serve(ctx: Ctx, port: u16, out: &Path, host: &str) -> Res<i32> {
         listen(run, &keeper)?;
     }
     features::start(&app);
-    let code = keeper.run(&mut || cmd.spawn())?;
+    let code = keeper.run(&mut || cmd.spawn());
+    local::close(&app);
+    let code = code?;
     app.end(code == 0);
     Ok(code)
 }

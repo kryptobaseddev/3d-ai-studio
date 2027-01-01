@@ -202,6 +202,10 @@ pub struct Easy {
 
 /// Calls one of the app's functions with these arguments.
 fn ask(ctx: &Ctx, name: &str, a: Value) -> Res {
+    // a printer has one connection, and the running app holds it
+    if let Some(r) = studio3d_app::local::printer(ctx, name, &a) {
+        return r;
+    }
     match a {
         Value::Object(a) => call(ctx, name, &a),
         _ => call(ctx, name, &Obj::new()),
@@ -539,7 +543,7 @@ fn easy(ctx: &Ctx, e: &Easy) -> Res {
         ask(
             ctx,
             "printer.read",
-            json!({"name": target()?, "what": what, "save_path": e.save}),
+            json!({"name": target()?, "what": what, "save_path": e.save.as_ref().map(std::path::absolute).transpose()?}),
         )
     };
     match e.action {

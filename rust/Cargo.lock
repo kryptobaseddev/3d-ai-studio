@@ -3927,6 +3927,7 @@ dependencies = [
 name = "studio3d-cli"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "clap",
  "rustix",
  "serde-saphyr",
