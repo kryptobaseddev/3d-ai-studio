@@ -32,11 +32,11 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Snap-off fins that are easy to remove, placed by the app or by hand | Live. Try it: no real print with fins yet |
 | PETG without strings | Live settings. Try it: the cooler test print has no result yet |
 | Prints in several colors, with what the colors cost | Live. Try it with more than one color |
-| Snap-off fins with several colors, or on a build plate | Built, pull request 94. Try it: no real print yet |
+| Snap-off fins with several colors, or on a build plate | Live. Try it: no real print yet |
 | Start, pause, stop, speed, light, drying, camera, problems explained | Live on the H3C. Try it on the A1 |
 | Leave one failed model out and finish the rest | Built. Try it |
 | Follow active prints on a screen of their own | Live |
-| Look through the files on the printer, and timelapse | Built, pull request 94. Tried with the pretend printer |
+| Look through the files on the printer, and timelapse | Live. Tried with the pretend printer |
 | OrcaSlicer as a second slicer | Built for the A1. The H3C follows once OrcaSlicer itself can slice for it, which is in work there |
 | Ask before the bed is used: is the plate on and empty? | Live. Try it |
 
@@ -49,10 +49,10 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Paint where supports go or never go, and where the seam goes | Built |
 | Pick several models at once: move, copy, line up, set, remove | Built |
 | Paint through thin walls, see inside a model, measure between two points | Built |
-| Several plates in one project | Built, pull request 94 |
+| Several plates in one project | Live |
 | Dovetail and snap joints when cutting | Built. Try it: how tight they sit needs a real print |
-| Layer height that changes with the shape | Built, pull request 94 |
-| Gap fill when painting, and a view of parts taken apart | Built, pull request 94 |
+| Layer height that changes with the shape | Live |
+| Gap fill when painting, and a view of parts taken apart | Live |
 
 ## Models and designs
 | Asked for | State |

@@ -14,7 +14,7 @@ use studio3d_app::{sync, use_file};
 use studio3d_chat::{call, shop};
 use studio3d_designs::{Draft, list::GROUPS};
 use studio3d_find::Place;
-use studio3d_models::place::{program, read, words};
+use studio3d_models::place::{opener, program, read, words};
 use studio3d_spools::{
     Ctx, Fail, Res, keep, no,
     py::{Obj, or_text, truthy},
@@ -620,7 +620,7 @@ fn open(dir: &Path) -> Res {
     else {
         return no("prepare the model first");
     };
-    let Some(open) = program(&["open"]) else {
+    let Some(open) = opener() else {
         return Ok(json!({"opened": false, "path": path, "reason": "open this file in Bambu Studio yourself"}));
     };
     let r = Command::new(open).args(["-a", "BambuStudio"]).arg(&path).output()?;

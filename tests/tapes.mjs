@@ -45,7 +45,7 @@ export function load(at) {
 const SECONDS = /(?<![\w.-])1[789]\d{8}(?:\d{3})?(?![\w])/g // a time of day as a number, in seconds or thousandths
 const TIME = /\b1[789]\d{8}\b/, TIMES = /\b1[789]\d{8}(\.\d+)?\b/g
 const WORD = /[A-Za-z0-9_-]+/g
-const random = (a) => a.length >= 6 && /\d|[A-Z]|[a-z]{10}/.test(a)
+const random = (a) => a.length >= 6 && /\d|[A-Z]|[a-z]{10}|(^|[_-])[a-f]{6,}$/.test(a)
 /** The same text apart from made-up names and times of day. */
 export function alike(was, is) {
   if (TIME.test(was)) [was, is] = [was, is].map((s) => s.replace(TIMES, 'Time000000'))
@@ -315,6 +315,7 @@ class Play {
 export function content(b) {
   const t = b.length < 400_000 ? text(b) : null
   if (t === null) return facts(b)
+  if (/^[\da-f]{6,}\s*$/.test(t)) return { text: t } // a made-up name, which may happen to be a number
   try { return { json: JSON.parse(t) } } catch { /* not one value */ }
   try { return { lines: t.trimEnd().split('\n').map((l) => JSON.parse(l)).filter((l) => l?.type !== 'waiting') } } catch { return { text: t } }
 }
