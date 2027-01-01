@@ -114,7 +114,7 @@ it('on this computer the same tools are there without a key', async (t) => {
 
 it('every tool that is listed is written', () => {
   const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (e.name === 'target' ? [] : walk(join(d, e.name))) : e.name.endsWith('.rs') ? [readFileSync(join(d, e.name), 'utf8')] : [])
-  const code = walk(join(ROOT, 'rust/app/src')).join('\n')
+  const code = ['rust/app/src', 'rust/chat/src'].flatMap((d) => walk(join(ROOT, d))).join('\n')
   const { tools } = JSON.parse(readFileSync(join(ROOT, 'harness/studio3d/app/tools.json'), 'utf8'))
   assert.deepEqual(tools.map((t) => t.name).filter((n) => !code.includes(`"${n}"`)), [])
 })

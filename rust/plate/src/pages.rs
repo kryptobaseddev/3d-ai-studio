@@ -187,7 +187,7 @@ pub fn apart(desk: &Desk, p: &mut Plate, which: &[usize]) -> Res<Vec<Plate>> {
     if all.len() < 2 || all.len() > MOST_PLATES || which.len() != p.objects.len() {
         return Ok(others);
     }
-    let objects: Vec<Object> = p.objects.drain(..).collect();
+    let objects: Vec<Object> = std::mem::take(&mut p.objects);
     let mut each: Vec<Vec<Object>> = all.iter().map(|_| vec![]).collect();
     for (o, w) in objects.into_iter().zip(which) {
         each[all.iter().position(|a| a == w).unwrap_or(0)].push(o);

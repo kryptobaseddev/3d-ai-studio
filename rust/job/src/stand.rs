@@ -70,7 +70,7 @@ pub fn stand_fins(ask: &Ask, plate: &mut Plate, parts: &[Solid], by: [f64; 3], b
         if let Err(fins::Fail::Engine(why)) = &made {
             eprintln!("the fin engine gave no answer: {why}");
         }
-        let mut stand = || {
+        let stand = || {
             let m = made.ok()?;
             let n = |k: &str| m.facts[k].as_i64().unwrap_or(0);
             let w = m.walls.filter(|_| m.facts["covered"].as_f64().unwrap_or(0.0) >= 0.5)?;
