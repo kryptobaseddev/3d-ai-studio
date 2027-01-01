@@ -20,3 +20,10 @@ strip = true
 malachite-base = { path = "script/numbers/base" }
 malachite-bigint = { path = "script/numbers/bigint" }
 malachite-q = { path = "script/numbers/q" }
+
+# Nearly as fast to run as a release, and made in a fraction of the time. tests/tapes.mjs uses it.
+[profile.tests]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

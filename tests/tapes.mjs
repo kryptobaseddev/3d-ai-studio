@@ -4,32 +4,51 @@
 // Names and times that differ on every run are marked {"~": what it was}; where the app makes up a name, later steps use the new one.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { brotliDecompressSync } from 'node:zlib'
+import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib'
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
-const FILES = join(ROOT, 'tests/tapes/files')
 export const BAMBU = process.env.STUDIO3D_BBL_PROFILES ?? '/opt/bambustudio/resources/profiles/BBL'
 
-/** The newest of the two kinds that were built, as [the app's engine for tests, studio3d]. */
+/** The newest that was built, as [the app's engine for tests, studio3d]. */
 export function programs() {
-  const made = ['release', 'debug'].map((k) => join(ROOT, 'rust/target', k)).filter((d) => existsSync(join(d, 'examples/engine')) && existsSync(join(d, 'studio3d')))
+  const made = ['tests', 'release', 'debug'].map((k) => join(ROOT, 'rust/target', k)).filter((d) => existsSync(join(d, 'examples/engine')) && existsSync(join(d, 'studio3d')))
   const [best] = made.sort((a, b) => lstatSync(join(b, 'examples/engine')).mtimeMs - lstatSync(join(a, 'examples/engine')).mtimeMs)
-  if (!best) throw new Error('build them first: cd rust && cargo build --release --bins --example engine')
+  if (!best) throw new Error('build them first: cd rust && cargo build --profile tests --bins --example engine')
   return [join(best, 'examples/engine'), join(best, 'studio3d')]
 }
 
 const text = (b) => { if (b.includes(0)) return null; const s = b.toString(); return s.includes('\ufffd') ? null : s }
-export const blob = (sha) => brotliDecompressSync(readFileSync(join(FILES, `${sha}.br`)))
+
+/** Writes them back, with only the files still in use. */
+export function save(at, tapes) {
+  const files = tapes[0].files, text = JSON.stringify(tapes, (k, v) => (k === 'files' || k === 'programs' ? undefined : v)), used = [...files].filter(([n]) => text.includes(n)), size = Buffer.alloc(4)
+  const head = Buffer.from(`{"tapes":${text},"sizes":${JSON.stringify(used.map(([n, b]) => [n, b.length]))}}`)
+  size.writeUInt32LE(head.length)
+  const all = Buffer.concat([size, head, ...used.map(([, b]) => b)])
+  writeFileSync(at, brotliCompressSync(all, { params: { [constants.BROTLI_PARAM_QUALITY]: 10, [constants.BROTLI_PARAM_LGWIN]: 24, [constants.BROTLI_PARAM_SIZE_HINT]: all.length } }))
+}
+
+/** The tapes of one suite, each with the files it needs: a length, what happened as JSON, then those files one after another, all packed together. */
+export function load(at) {
+  const b = brotliDecompressSync(readFileSync(at)), n = b.readUInt32LE(0), { tapes, sizes } = JSON.parse(b.subarray(4, 4 + n)), files = new Map()
+  let from = 4 + n
+  for (const [name, size] of sizes) { files.set(name, b.subarray(from, from + size)); from += size }
+  return tapes.map((t) => ({ ...t, files }))
+}
+const SECONDS = /(?<![\w.-])1[789]\d{8}(?:\d{3})?(?![\w])/g // a time of day as a number, in seconds or thousandths
+const TIME = /\b1[789]\d{8}\b/, TIMES = /\b1[789]\d{8}(\.\d+)?\b/g
 const WORD = /[A-Za-z0-9_-]+/g
 const random = (a) => a.length >= 6 && /\d|[A-Z]|[a-z]{10}/.test(a)
 /** The same text apart from made-up names and times of day. */
 export function alike(was, is) {
+  if (TIME.test(was)) [was, is] = [was, is].map((s) => s.replace(TIMES, 'Time000000'))
   const [a, b] = [was.match(WORD) ?? [], is.match(WORD) ?? []], clock = /\d:\d\d|\d{4}-\d\d-\d\d/.test(was)
   return was.replace(WORD, '#') === is.replace(WORD, '#') && a.every((w, i) => w === b[i] || (random(w) && random(b[i])) || (clock && /^[\dTZ-]+$/.test(w) && /^[\dTZ-]+$/.test(b[i])))
 }
@@ -44,22 +63,41 @@ class Play {
     this.names = new Map() // what the app called it then: what it calls it now
     this.wrong = []
     this.env = {}
+    this.scripts = new Set()
     this.apps = new Map()
+    this.calls = new Map() // a chat's tool at work: its number then and now
+    this.sites = []
+    this.later = Math.round(Date.now() / 1000 - tape.at) // times in a tape move along to today
   }
 
   // ---- words of then and now
   now(s) {
+    if (SECONDS.test(s)) s = s.replace(SECONDS, (t) => String(Number(t) + this.later * (t.length > 10 ? 1000 : 1)))
+    if (this.sites.length) s = s.replace(/\{site(\d+)\}/g, (_, n) => this.sites[n].address().port)
     s = s.replaceAll('{tmp}', this.tmp).replaceAll('{app}', ROOT).replaceAll('{bambu}', BAMBU)
     if (this.names.size) s = s.replace(WORD, (w) => this.names.get(w) ?? w)
     return s
   }
+  time(v) { return v > 1.7e9 && v < 2e9 ? v + this.later : v > 1.7e12 && v < 2e12 ? v + this.later * 1000 : v }
   given(v) {
     if (typeof v === 'string') return this.now(v)
-    if (typeof v === 'number') return this.names.get(v) ?? v
+    if (typeof v === 'number') return this.names.get(v) ?? this.time(v)
     if (Array.isArray(v)) return v.map((x) => this.given(x))
     return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [this.now(k), this.given(x)])) : v
   }
-  then(s) { return s.replaceAll(this.tmp, '{tmp}').replaceAll(ROOT, '{app}').replaceAll(BAMBU, '{bambu}') }
+  then(s) { return this.sites.reduce((x, site, n) => x.replaceAll(`:${site.address().port}`, `:{site${n}}`), s).replaceAll(this.tmp, '{tmp}').replaceAll(ROOT, '{app}').replaceAll(BAMBU, '{bambu}') }
+
+  /** Something that came back now, in the words the tape would have. */
+  before(v) {
+    if (typeof v === 'string') {
+      this.back ??= new Map()
+      for (const [was, is] of this.names) this.back.set(is, was)
+      return this.then(v).replace(SECONDS, (t) => String(Number(t) - this.later * (t.length > 10 ? 1000 : 1))).replace(WORD, (w) => this.back.get(w) ?? w)
+    }
+    if (typeof v === 'number') return v > 1.7e9 && v < 2e9 ? v - this.later : v
+    if (Array.isArray(v)) return v.map((x) => this.before(x))
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [this.before(k), this.before(x)])) : v
+  }
 
   /** Two values that differ on every run: learn the new names in them. False when they differ in more than that. */
   learn(was, is) {
@@ -72,12 +110,22 @@ class Play {
     return true
   }
 
+  differ(was, is) {
+    const kept = [this.wrong, new Map(this.names)]
+    this.wrong = []
+    this.compare(was, is)
+    const n = this.wrong.length;
+    [this.wrong, this.names] = kept
+    return n
+  }
+  fits(was, is) { return !this.differ(was, is) }
+
   /** Every place where what came back isn't what came back then. */
   compare(was, is, at = '', inside = null, key = null) {
-    const no = (w = was, i = is, a = at) => { this.wrong.push({ at: a, was: w, is: i, inside, key }) }
+    const no = (w = was, i = is, a = at, o = inside, k = key) => { this.wrong.push({ at: a, was: w, is: i, inside: o, key: k }) }
     if (isMark(was)) return this.learn(was['~'], is) ? undefined : no()
     if (typeof was === 'string') return typeof is === 'string' && this.now(was) === is ? undefined : no()
-    if (typeof was === 'number') return typeof is === 'number' && Math.abs(was - is) <= 1e-6 * Math.max(1, Math.abs(was)) ? undefined : no()
+    if (typeof was === 'number') return typeof is === 'number' && Math.abs(this.time(was) - is) <= 1e-6 * Math.max(1, Math.abs(was)) ? undefined : no()
     if (Array.isArray(was)) {
       if (!Array.isArray(is) || is.length !== was.length) return no()
       return was.forEach((x, i) => this.compare(x, is[i], `${at}[${i}]`, was, i))
@@ -86,31 +134,71 @@ class Play {
       if (!is || typeof is !== 'object' || Array.isArray(is)) return no()
       for (const [k, x] of Object.entries(was)) {
         const now = this.now(k)
-        if (!(now in is)) no(x, undefined, `${at}.${k}`)
+        if (!(now in is)) no(x, undefined, `${at}.${k}`, was, k)
         else this.compare(x, is[now], `${at}.${k}`, was, k)
       }
       const had = new Set(Object.keys(was).map((k) => this.now(k)))
-      for (const k of Object.keys(is)) if (!had.has(k)) no(undefined, is[k], `${at}.${k}`)
+      for (const k of Object.keys(is)) if (!had.has(k)) no(undefined, is[k], `${at}.${k}`, was, this.before(k))
       return
     }
     if (was !== is) no()
   }
 
+  // ---- stand-ins for other websites, which answer what they answered then
+  async open() {
+    this.asked = (this.tape.sites ?? []).map((e) => ({ e, times: 0 }))
+    for (let n = 0; n < (this.tape.ports ?? 0); n++) {
+      const site = createServer(async (q, r) => {
+        const all = []
+        for await (const d of q) all.push(d)
+        const got = Buffer.concat(all).toString()
+        let json
+        try { json = JSON.parse(got) } catch { /* words */ }
+        const fits = this.asked.filter(({ e }) => e.site === n && e.ask[0] === q.method && this.now(e.ask[1]) === q.url), fresh = fits.filter((f) => !f.times)
+        const same = (f) => { const g = f.e.got; return g === null ? !got : typeof g === 'string' ? this.now(g) === got : g.json === undefined || this.fits(g.json, json) }
+        const soon = [...fresh.filter((f) => f.e.during === this.at), ...fresh.filter((f) => f.e.during !== this.at)]
+        const a = soon.find(same) ?? soon[0] ?? fits.at(-1)
+        if (!a) { this.wrong.push({ at: `website ${q.method} ${q.url}`, was: 'not asked', is: got.slice(0, 200) }); return q.socket.destroy() }
+        a.times++
+        if (q.method !== 'GET' && (a.times > 1 || !same(a))) this.wrong.push({ at: `website ${q.method} ${q.url}`, was: a.times > 1 ? 'asked fewer times' : a.e.got, is: got.slice(0, 300) })
+        if ((q.headers.authorization ?? null) !== a.e.auth) this.wrong.push({ at: `website ${q.url} key`, was: a.e.auth, is: q.headers.authorization ?? null })
+        if (a.e.cut) return q.socket.destroy()
+        const was = a.e.blob ? this.tape.files.get(a.e.blob) : Buffer.from(a.e.body), body = a.e.blob ? was : Buffer.from(this.now(a.e.body))
+        const size = (length) => { const full = Number(length); return full === was.length ? body.length : full }
+        r.socket.write(`${this.now(a.e.head).replace(/(content-length: *)(\d+)/i, (_, k, v) => k + size(a.e.head.match(/content-length: *(\d+)/i)?.[1] ?? v)).replace(/\r\nconnection:[^\r]*/i, '')}\r\nConnection: close\r\n\r\n`)
+        if (q.method === 'HEAD') return r.socket.end()
+        r.socket.end(body)
+      })
+      site.listen(0, '127.0.0.1')
+      await once(site, 'listening')
+      this.sites.push(site)
+    }
+  }
+
   // ---- steps
-  put(e) {
+  async put(e) {
     for (const f of e.put) {
+      if (/\.db-(shm|wal|journal)$/.test(f.at)) continue // one that was open
       const at = this.now(f.at)
       if ('link' in f) { rmSync(at, { force: true }); mkdirSync(dirname(at), { recursive: true }); symlinkSync(this.now(f.link), at) }
-      else if (!('blob' in f)) { mkdirSync(at, { recursive: true }); chmodSync(at, f.mode) }
+      else if (!('blob' in f)) { if (existsSync(at) && !lstatSync(at).isDirectory()) rmSync(at); mkdirSync(at, { recursive: true }); chmodSync(at, f.mode) }
       else {
-        let b = blob(f.blob)
-        if (b.subarray(0, 15).toString() === 'SQLite format 3' && existsSync(at)) continue // the app's own, and open
+        let b = this.tape.files.get(f.blob)
+        if (b.subarray(0, 15).toString() === 'SQLite format 3' && existsSync(at)) {
+          if (this.apps.size) continue // the app's own, and open
+          if (!at.endsWith('/log.db') || this.calls.size || b.equals(readFileSync(at))) continue
+          if (this.ask) { await this.end(this.ask); this.ask = null }
+          for (const k of ['-wal', '-shm', '-journal']) rmSync(at + k, { force: true })
+        }
+        if (existsSync(at) && lstatSync(at).isDirectory()) rmSync(at, { recursive: true })
         const t = text(b)
         if (t !== null) b = this.now(t)
+        if (t?.startsWith('#!')) this.scripts.add(at) // a stand-in program
         mkdirSync(dirname(at), { recursive: true })
         writeFileSync(at, b)
         chmodSync(at, f.mode)
-        if (f.age) { const t = Date.now() / 1000 - f.age; utimesSync(at, t, t) }
+        for (const [k, v] of Object.entries(f.from ?? {})) await this.question({ note: `user.xdg.${k}.url`, at, is: [...Buffer.from(v, 'latin1')] })
+        if ('age' in f) { const t = Date.now() / 1000 - f.age; utimesSync(at, t, t) }
       }
     }
     for (const g of e.gone ?? []) rmSync(this.now(g), { recursive: true, force: true })
@@ -150,7 +238,7 @@ class Play {
 
   http(e) {
     const { port } = this.apps.get(e.app), headers = this.given(e.headers)
-    const body = 'json' in e ? Buffer.from(JSON.stringify(this.given(e.json))) : e.blob ? blob(e.blob) : null
+    const body = 'json' in e ? Buffer.from(JSON.stringify(this.given(e.json))) : e.blob ? this.tape.files.get(e.blob) : null
     return new Promise((done, fail) => {
       const r = request({ agent: false, host: '127.0.0.1', port, method: e.ask[0], path: this.now(e.ask[1]), headers: { ...headers, ...(body ? { 'Content-Length': body.length } : {}), Connection: 'close' } }, (a) => {
         const all = []
@@ -188,11 +276,15 @@ class Play {
     if (e.ask) {
       const r = await this.http(e), { 'content-type': type, date, connection, 'transfer-encoding': _, 'content-length': __, server, ...sent } = r.headers
       const out = { status: r.status, type: type ?? null, sent }
-      try { out.said = JSON.parse(r.body) } catch { if (type?.startsWith('text/') || r.body.length < 400) out.text = r.body.toString(); else out.bytes = facts(r.body) }
+      try { out.said = JSON.parse(r.body) } catch { if (type?.startsWith('text/')) out.text = r.body.toString(); else out.bytes = content(r.body) }
       return out
     }
-    const a = await this.question(e.call ? { call: e.call, given: this.given(e.given), places: this.given(e.places) } : { ask: e.probe, given: this.given(e.given) })
+    const given = this.given(e.given), work = e.call?.startsWith('chat.') && e.given && typeof e.given.id === 'number' // WORKID
+    if (work) given.id = this.calls.get(e.given.id) ?? e.given.id
+    const a = await this.question(e.call ? { call: e.call, given, places: this.given(e.places) } : { ask: e.probe, given: this.given(e.given) })
     if (e.probe && a.wrong) return { wrong: [a.kind, a.wrong] }
+    if (e.call === 'chat.start' && typeof e.said === 'number' && typeof a.said === 'number') { this.calls.set(e.said, a.said); return { said: e.said } }
+    if (a.said?.type === 'result' && e.call === 'chat.next') this.calls.delete(e.given.id)
     return a.wrong ? { wrong: a.wrong } : { said: a.said }
   }
 
@@ -203,7 +295,7 @@ class Play {
       const st = lstatSync(p), at = this.then(p)
       if (st.isSymbolicLink()) out[at] = { link: this.then(readlinkSync(p)) }
       else if (st.isDirectory()) { if (at !== '{tmp}/_t') for (const n of readdirSync(p)) look(join(p, n)) }
-      else if (st.isFile()) out[at] = content(readFileSync(p))
+      else if (st.isFile() && !this.scripts.has(p) && !/\.db-(shm|wal|journal)$|this-computer\.json$|\.pid$/.test(at)) out[at] = content(readFileSync(p))
     }
     look(this.tmp)
     return out
@@ -211,6 +303,7 @@ class Play {
 
   async close() {
     for (const p of [...this.apps.values(), this.ask].filter(Boolean)) await this.end(p)
+    for (const s of this.sites) { s.closeAllConnections(); s.close() }
     rmSync(this.tmp, { recursive: true, force: true })
   }
 }
@@ -219,17 +312,19 @@ class Play {
 export function content(b) {
   const t = b.length < 400_000 ? text(b) : null
   if (t === null) return facts(b)
-  try { return { json: JSON.parse(t) } } catch { return { text: t } }
+  try { return { json: JSON.parse(t) } } catch { /* not one value */ }
+  try { return { lines: t.trimEnd().split('\n').map((l) => JSON.parse(l)) } } catch { return { text: t } }
 }
 function facts(b) {
   const head = b.subarray(0, 16).toString('latin1')
   if (head.startsWith('SQLite format 3')) return { kind: 'sqlite' }
-  if (head.startsWith('PK')) return { kind: 'zip', names: zipped(b) }
+  if (head.startsWith('PK')) return { kind: 'zip', names: zipped(b) ?? 'broken' }
   if (head.startsWith('\x89PNG')) return { kind: 'png', size: [b.readUInt32BE(16), b.readUInt32BE(20)] }
   if (b.length > 84 && b.length === 84 + 50 * b.readUInt32LE(80)) return { kind: 'stl', ...shape(b) }
   return { kind: 'bytes', sha: createHash('sha256').update(b).digest('hex').slice(0, 24) }
 }
-function zipped(b) {
+function zipped(b) { try { return listed(b) } catch { return null } }
+function listed(b) {
   const end = b.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1')), names = []
   let at = b.readUInt32LE(end + 16)
   for (let n = b.readUInt16LE(end + 10); n > 0; n--) {
@@ -254,15 +349,27 @@ function shape(b) {
 }
 
 const RESULT = ['said', 'wrong', 'status', 'type', 'sent', 'text', 'bytes', 'code', 'out', 'err']
+/** Makes a tape say what came back this time. */
+export function accept(wrong) {
+  for (const { inside, key, is } of wrong) {
+    if (!inside) throw new Error('this one has to be written again by hand')
+    if (is === undefined) delete inside[key]
+    else inside[key] = is
+  }
+}
 /** Plays one tape. `each` is told what came back at every step, and `done` what was left in the folders. */
 export async function play(tape, each = () => {}, done = () => {}) {
   const p = new Play(tape)
   try {
+    await p.open()
     for (const [i, e] of tape.events.entries()) {
-      const is = await p.step(e)
+      p.at = i
+      if (e.call === 'chat.next' && e.said === null) continue // it was still at work, which takes longer or shorter every time
+      let is = await p.step(e)
+      for (const end = Date.now() + 20_000; e.call === 'chat.next' && is.said === null && Date.now() < end;) is = await p.step(e)
       if (is === undefined) continue
-      const was = Object.fromEntries(RESULT.filter((k) => k in e).map((k) => [k, e[k]])), n = p.wrong.length
-      p.compare(was, is, `${i} ${e.call ?? e.probe ?? (e.ask ?? e.run).join(' ')} `)
+      const n = p.wrong.length, at = `${i} ${e.call ?? e.probe ?? (e.ask ?? e.run).join(' ')} `
+      for (const k of RESULT) if (k in e || is[k] !== undefined) p.compare(e[k], is[k], `${at}.${k}`, e, k)
       each(e, is, p.wrong.slice(n), p)
     }
     for (const a of p.apps.values()) await p.end(a)
@@ -270,8 +377,22 @@ export async function play(tape, each = () => {}, done = () => {}) {
     p.apps.clear()
     p.ask = null
     const is = p.tree(), n = p.wrong.length
-    p.compare(tape.last, Object.fromEntries(Object.entries(is).map(([k, v]) => [p.now(k), v])), 'left ')
+    const left = new Map(Object.entries(is).map(([k, v]) => [p.now(k), v])), extra = () => [...left.keys()].filter((k) => !Object.keys(tape.last).some((w) => p.now(w) === k))
+    for (const was of Object.keys(tape.last)) { // a file with a made-up name that nothing told us: the one whose whole folder fits best
+      if (left.has(p.now(was))) continue
+      const fit = (k) => {
+        const kept = new Map(p.names)
+        let n = 0
+        p.learn(was, k)
+        for (const [w, v] of Object.entries(tape.last)) if (dirname(dirname(w)) === dirname(dirname(was))) n += left.has(p.now(w)) ? p.differ(v, left.get(p.now(w))) : 20
+        p.names = kept
+        return n
+      }
+      const [k] = extra().filter((k) => alike(p.now(was), k)).map((k) => [k, fit(k)]).sort((a, b) => a[1] - b[1])[0] ?? []
+      if (k) p.learn(was, k)
+    }
+    p.compare(tape.last, Object.fromEntries(left), 'left ')
     done(is, p.wrong.slice(n), p)
-    return p.wrong
+    return p.wrong.map((w) => ({ ...w, now: w.is, is: p.before(w.is) }))
   } finally { await p.close() }
 }

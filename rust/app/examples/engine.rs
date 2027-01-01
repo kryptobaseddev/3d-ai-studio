@@ -44,6 +44,13 @@ fn questions(open: impl FnOnce() -> Result<Opened, String>) -> Result<(), Box<dy
             println!("{}", called(name, &q));
             continue;
         }
+        if let (Some(name), Some(at)) = (q["note"].as_str(), q["at"].as_str()) {
+            // where a browser writes down which page a download came from
+            let is: Vec<u8> = serde_json::from_value(q["is"].clone())?;
+            rustix::fs::setxattr(at, name, &is, rustix::fs::XattrFlags::empty())?;
+            println!("{{}}");
+            continue;
+        }
         if let Some(open) = open.take() {
             app = Some(open()?);
         }

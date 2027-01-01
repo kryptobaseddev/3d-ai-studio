@@ -1,5 +1,5 @@
 // A small ZIP file, for the 3MF files the tests need.
-import { crc32, deflateRawSync } from 'node:zlib'
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib'
 
 /** {name: text or bytes} */
 export function zip(files) {
@@ -27,4 +27,17 @@ export function zip(files) {
   end.writeUInt32LE(all.length, 8)
   end.writeUInt32LE(at, 12)
   return Buffer.concat([...parts, all, Buffer.from('PK\x05\x06'), end])
+}
+
+/** What is in one, as {name: bytes}. */
+export function unzip(b) {
+  const end = b.lastIndexOf(Buffer.from('PK\x05\x06')), out = {}
+  let at = b.readUInt32LE(end + 16)
+  for (let n = b.readUInt16LE(end + 10); n > 0; n--) {
+    const [how, size, name, more, note, local] = [b.readUInt16LE(at + 10), b.readUInt32LE(at + 20), b.readUInt16LE(at + 28), b.readUInt16LE(at + 30), b.readUInt16LE(at + 32), b.readUInt32LE(at + 42)]
+    const from = local + 30 + b.readUInt16LE(local + 26) + b.readUInt16LE(local + 28), data = b.subarray(from, from + size)
+    out[b.toString('utf8', at + 46, at + 46 + name)] = how ? inflateRawSync(data) : data
+    at += 46 + name + more + note
+  }
+  return out
 }
