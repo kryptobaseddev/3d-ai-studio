@@ -2,6 +2,10 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-01 16:40 Clearer words before you print
+- Better: What the check finds on a model, like thin walls or loose pieces, is said in plain words on the print's page.
+- Fixed: Bambuly could take half a minute to stop, which held up an update.
+
 ## 2026-12-31 19:17 The build plate and designs run in Rust
 - Better: **The build plate answers faster.** When the chat or an agent works on a plate, painting, arranging and its picture take a third of the time or less.
 - Better: Making designs, saving and sharing templates and adding models to the Library run in Rust now. They work the same as before.
