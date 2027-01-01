@@ -375,7 +375,7 @@ def prepare_plate(path: str, filaments: list[dict], printer: str = "h3c", goal: 
     need = finning.overhang(joined(mesh))                # a letter standing on its tag hangs over nothing
     if need > 20 and not bare and "enable_support" not in {**main["process"], **(changes or {}).get("process", {})}:
         main["process"]["enable_support"] = "1"
-        notes.append("Some of it hangs in the air, so Bambu's own supports are on. Snap-off fins don't work with several colors yet.")
+        notes.append("Some of it hangs in the air, so Bambu's own supports are on.")
     advice = know.tune(main, os.path.join(job, "print.stl"), printer, goal, kept[used[0] - 1]["filament"], changes, _skipped(skip, was))
     settings.write_bundle([presets[n - 1] for n in used], os.path.join(job, files["settings"]))
     try:
