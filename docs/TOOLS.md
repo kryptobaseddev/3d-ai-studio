@@ -17,18 +17,11 @@ are written when someone prints or downloads. An `example` on a setting is what 
 get it by default.
 
 **Lettering:** 25 fonts in `tools/data/fonts/`, unchanged from Google Fonts, with their licenses beside them. They ship with the app so a design looks the
-same on every computer. To add one, put `<id>.ttf` there with its license and add it to `FONT_CHOICES` in `shapes.py`.
+same on every computer. To add one, put `<id>.ttf` there with its license and add it to the fonts in `tools.json`.
 
-**In Rust:** every tool is built by `rust/tools`. `core.build` asks it
-first and uses the Python function only when the Rust part is off (`STUDIO3D_RUST=0`) or doesn't have the tool; `studio3d_native.tool_ids()` lists
-what it has. Reading what people fill in (`forms.rs`), the layout on the plate (`rows.rs`) and writing the files (`files.rs`) are there too,
-compared by `tests/test_forms_match.py` and `tests/test_files_match.py`. The list of tools and settings is `tools/tools.json`, written from the
-Python ones by `scripts/print_tables.py`; run it after changing one. `rust/designs` lists, finds and makes designs from it (`tests/test_designs_match.py`). A changed tool must be changed in both:
-`tests/test_tools_match.py` builds each one with random settings on both sides and compares names, notes, errors, sizes and where every part lies
-(`TOOL_SEEDS=60` tries more). In `rust/tools`, `kit.rs` is the twin of `shapes.py`, `text.rs` draws the lettering exactly as FreeType and matplotlib do,
-and `sums.rs` rolls numpy's dice, so a snowflake or maze keeps its number.
-`photo.rs`, `areas.rs` and `panes.rs` read and sort pictures step by step as Pillow, scipy and scikit-image do, so a picture gives the same outlines and
-colors; `svg.rs` reads drawings. A tool that changes a model gets it opened by `rust/designs/src/build.rs`, which keeps the last three; Split colors reads its painted 3MF itself (`painted.rs`). `inside.rs` finds the room in a model on a grid, `onto.rs` and `lay.rs` place words and
+**The code:** every tool is built by `rust/tools`. What a tool is called, says and asks for is in `harness/studio3d/tools/tools.json`. `forms.rs` reads what people fill in, `rows.rs`
+lays pieces out on the plate, `files.rs` writes the files, `kit.rs` has the shapes, `text.rs` draws the lettering, and `sums.rs` rolls the dice, so a snowflake or maze keeps its number.
+`photo.rs`, `areas.rs` and `panes.rs` read and sort pictures; `svg.rs` reads drawings. A tool that changes a model gets it opened by `rust/designs/src/build.rs`, which keeps the last three; Split colors reads its painted 3MF itself (`painted.rs`). `inside.rs` finds the room in a model on a grid, `onto.rs` and `lay.rs` place words and
 pictures and also draw what their editor shows (`onto.look`).
 
 ## Fixed and Custom
@@ -63,7 +56,7 @@ echo '{"name": "Tea box", "base": "hinged_box", "values": {"width": 90}}' | ./bi
 ./bin/studio3d templates add tea-box.template # or an STL, 3MF, OBJ, PLY or GLB
 ```
 
-To ship one: make it in the app, share it, unzip it into `shipped/` and run `tests/test_templates.py`.
+To ship one: make it in the app, share it, unzip it into `shipped/` and run `node --test tests/models.test.mjs`.
 
 A model built in the chat can be kept as a template too. It holds the chat's script, runs in the sandbox, and stays in this copy of the app: it can't be
 shared, and a template file with a script in it is refused.
@@ -94,19 +87,17 @@ Shipped now:
 
 ## Adding a tool
 
-Write a function in `harness/studio3d/tools/` with the `@tool` decorator and its settings; the form, the command and the MCP entry come from
-that. Return a `Build` of `Part`s. Parts with the same `piece` print joined; other pieces are laid out side by side. Geometry helpers are in
-`shapes.py`. Put a 320 x 240 picture in `tools/data/pictures/<id>.webp`. `tests/test_tools.py` builds every tool and checks that it is solid,
-sits on the plate and fits a printer. If parts must move or fit together, add a test that moves them.
-
-Then run `scripts/print_tables.py`, which lists the tools for the Rust engine. A test fails until you do.
+Add it to `harness/studio3d/tools/tools.json` with its settings; the form, the command and the agents' entry come from that. Then write its function in the file of its group in
+`rust/tools/src/` and name it in the list in `lib.rs`. Return a `Build` of `Part`s. Parts with the same `piece` print joined; other pieces are laid out side by side. Geometry helpers are in
+`kit.rs`. Put a 320 x 240 picture in `tools/data/pictures/<id>.webp`. `tests/models.test.mjs` builds every tool and checks that it is solid,
+sits on the plate and fits a printer, against the sizes in `tests/models.br`. If parts must move or fit together, add a test that moves them.
 
 A tool that needs certain print settings names them in `print_with`; the person's own go on top. A `Build` with `laid=True` keeps its pieces where
 the tool put them, and goes to the print screen as a 3MF when it has several colors. `show` holds the parts put together, for the preview, when the plate hides what matters.
 
 Settings with `moves=("words", "x")` go under Position, and the part of that name can be dragged on the preview.
 
-Rules: raise `ValueError` with a sentence the person can act on. Lay parts out the way they should print, without supports. The print step
+Rules: stop with `no("…")` and a sentence the person can act on. Lay parts out the way they should print, without supports. The print step
 does not turn them or add fins. No brand names, logos or characters: make a generic version.
 
 ## What there is

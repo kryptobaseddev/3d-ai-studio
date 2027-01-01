@@ -13,8 +13,8 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 ## Rules that never change
 | Decision | Where it is kept |
 |---|---|
-| A print and a paid step need a person's yes. Each agent's key has two switches, off at first, that allow prints or credits without asking. A third allows reports. | `app/agents`, `tests/test_connect.py` |
-| Heating, fans, moving and loading are only for a person at the page. Never a tool, never the chat. | `printer.hands_on` |
+| A print and a paid step need a person's yes. Each agent's key has two switches, off at first, that allow prints or credits without asking. A third allows reports. | `rust/app`, `tests/connect.test.mjs` |
+| Heating, fans, moving and loading are only for a person at the page. Never a tool, never the chat. | `hands_on` in `rust/printers` |
 | Keys and printer codes are typed by a person in the app, and never shown again. | Settings, Printers |
 | Only Bambu Lab printers. A person's own setting always wins over ours. | `rust/settings`, docs/KNOW.md |
 | Programs under the GPL or AGPL are read for facts; no code of theirs is used. | CLAUDE.md |
@@ -88,9 +88,9 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Asked for | State |
 |---|---|
 | Everything Bambuly does is open to agents over MCP: 102 tools, with names, search and health for each connection | Live |
-| The terminal and MCP offer the same | Built: one list behind both, in its own pull request |
+| The terminal and MCP offer the same | Built: one list behind both, `studio3d use`, and plain web calls at `/api/v1` with the same list |
 | The same rules for every address: sign-in, rights, plain errors | Live. Built: a wrong kind of request gets a clear answer |
-| All of it in Rust, no Python | Built: the app runs without Python. Open: deleting it |
+| All of it in Rust, no Python | Built: the Python code is deleted. Only the few lines that run inside Blender are Python, because Blender takes nothing else |
 
 ## Accounts, settings and care
 | Asked for | State |

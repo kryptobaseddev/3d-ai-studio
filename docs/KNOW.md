@@ -23,12 +23,12 @@ The scores are our own reading of the sources, not measurements.
 ### Sending out new knowledge
 
 1. Change the files. Add a line at the top of `news` in `about.json`: a version of its own (`2027.1.14`, or `2027.1.14.2` for a second one that day) and what it brings, in plain words.
-2. `node web/knowledge.ts` checks everything and writes `pack.json`. `tests/test_akb.py` fails if you forget.
+2. `node web/knowledge.ts` checks everything and writes `pack.json`. `tests/akb.test.mjs` fails if you forget.
 3. Merge it into `main`. A merge that touches only `docs/` builds no new app.
 
 Every Bambuly looks at `pack.json` on `main` every six hours (`knowledge` in `app/brand.json`), or when an admin presses Check now under Settings, System. It takes a pack only when all of this holds:
-it is whole, it is newer, its `format` is one this app can read (`FORMAT` in `web/src/server/knowledge/pack.ts`), it goes into an empty test store, every rule sets only what `know.MAY_SET` lists and within the
-limits of `options.py` for every printer, filament and goal, and no temperature is out of bounds (`know.HOT`). It is taken as a whole or not at all, and what was there keeps working.
+it is whole, it is newer, its `format` is one this app can read (`FORMAT` in `web/src/server/knowledge/pack.ts`), it goes into an empty test store, every rule sets only what a rule may set and within the
+limits in `rust/settings` for every printer, filament and goal, and no temperature is out of bounds. It is taken as a whole or not at all, and what was there keeps working.
 Prints that are ready keep their settings. An admin can turn this off.
 
 Trust rests on HTTPS and on who can merge into `main`, the same as for the app itself. The digest inside the pack finds damage; it is not a signature.
@@ -37,10 +37,10 @@ A change that an older app couldn't use needs a higher `FORMAT`. Older apps then
 ### Who reads it
 
 Only the web server opens the store (`web/src/server/knowledge/`): `store.server.ts` opens and installs, `updates.server.ts` looks for newer, `mine.server.ts` is a person's side. For the engine it writes
-`knowledge/system.json` and, for each person with something of their own, `knowledge/people/<home>.json`. `know.read` and `rust/spools/src/known.rs` read those, or the files that came with
+`knowledge/system.json` and, for each person with something of their own, `knowledge/people/<home>.json`. `rust/spools/src/known.rs` reads those, or the files that came with
 the app when those are missing, broken or older.
 
-The reasoning is `rust/know`, called through `know.py`. There is no Python version: without Rust, `advise` answers None and prints get the settings of their goal, as before.
+The reasoning is `rust/know`.
 
 ## A rule
 
@@ -55,7 +55,7 @@ The reasoning is `rust/know`, called through `know.py`. There is no Python versi
 - `sure`: `high` when we checked it in sliced files or the maker says it, otherwise `fair`.
 - When two rules want the same setting, the first in the file wins.
 
-Every claim needs a source someone opened. `slices` means our own test slices, which are the slicer's estimates and no real prints. `tests/test_know.py` checks that every rule is allowed on every printer, filament and goal.
+Every claim needs a source someone opened. `slices` means our own test slices, which are the slicer's estimates and no real prints. `tests/akb.test.mjs` checks that every rule is allowed on every printer, filament and goal.
 
 ## A person's knowledge
 
@@ -63,12 +63,12 @@ Each person has a space of their own (`user:<id>`), which nobody else's agent ca
 They read, correct and delete it under Settings, AI and tools. Limits: 60 memories, 100 notes, 40 settings. Keys and passwords are refused.
 
 - The chat has `remember`, `keep_note`, `keep_setting`, `forget`, and `look_up`, which searches theirs first. Other agents have `memory_read`, `memory_keep`, `memory_keep_setting` and `memory_forget`.
-- A setting of their own is a rule like the ones above, checked by `know.check_own` for everywhere it applies. It comes before Bambuly's rules, shows on the print with a switch, and what they pick for one print still wins.
+- A setting of their own is a rule like the ones above, checked for everywhere it applies. It comes before Bambuly's rules, shows on the print with a switch, and what they pick for one print still wins.
 - Memories are also kept in the old `memories` table in `chats.db`, so that going back to an older version of the app loses nothing. What such a version changed or deleted is taken over at the next start.
 
 ## In a print
 
-`pipeline.prepare` and `prepare_plate` call `know.tune` after the model is turned and its supports are decided. The plan keeps a person's own `changes` apart from `advice`
+`rust/job` asks it (`tune.rs`) after the model is turned and its supports are decided. The plan keeps a person's own `changes` apart from `advice`
 (`used`, `off`, `ideas`, `set`, `facts`). Rules a person turned off are in `asked.skip` and stay off when the print is made again; `["*"]` is all of them.
 `POST /api/prints/tune {job, rule, on}` turns one off or on, or takes up an idea.
 

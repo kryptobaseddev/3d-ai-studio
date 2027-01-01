@@ -71,15 +71,13 @@ printers. An Apple silicon Mac runs the image through Rosetta, which OrbStack do
 **On a NAS, behind a reverse proxy, or on your phone:** [docs/NAS.md](docs/NAS.md). It has the settings for Nginx Proxy Manager, Tailscale
 and your own folders.
 
-**Without Docker**, with Python 3.12 or newer, Node 22.18 or newer and Bambu Studio on this computer:
+**Without Docker**, with [Rust](https://rustup.rs), cmake, a C++ compiler, Node 22.18 or newer and Bambu Studio on this computer:
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r harness/requirements.txt
+cargo build --release --manifest-path rust/Cargo.toml
 cd web && npm ci && npm run build && cd ..
 ./bin/studio3d app serve
 ```
-
-`./bin/build-native` makes it faster if you have Rust.
 
 ## What your printer allows
 
@@ -93,8 +91,8 @@ Access codes and keys stay on the machine that runs Bambuly, and go only to the 
 
 ## How it is built
 
-A web server (TanStack Start, React, Better Auth, TanStack AI) is the only door. Behind it, a private engine does the work: Rust for more and
-more of it, Python for the rest.
+A web server (TanStack Start, React, Better Auth, TanStack AI) is the only door. Behind it, a private engine in Rust does the work. The same
+program has the terminal's commands and the agents' tools.
 
 | Read | About |
 |---|---|
@@ -106,7 +104,7 @@ more of it, Python for the rest.
 | [docs/FIND.md](docs/FIND.md) | Searching model sites |
 | [brand](brand/README.md) | Logo, colors and type |
 
-Tests: `PYTHONPATH=harness .venv/bin/python -m pytest tests -q`, after building `web/`. `node docker/check.mjs IMAGE` uses a finished image the
+Tests: `node --test tests/*.test.mjs`, after building ([how](docs/APP.md#tests)). `node docker/check.mjs IMAGE` uses a finished image the
 way a person does.
 
 ## Help build it

@@ -750,7 +750,8 @@ mod tests {
                 if silent.contains(&n) {
                     kept.push(call);
                 } else {
-                    call.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").ok();
+                    call.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                        .ok();
                 }
             }
         });

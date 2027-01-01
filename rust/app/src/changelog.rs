@@ -55,10 +55,22 @@ mod tests {
     fn a_list_from_the_internet_may_hold_anything() {
         let text = "## 2030-01-02 03:04 Next\n- New: **Tea.** Makes <b>tea</b>.\n- Fixed: A leak.\n- Odd: no\nmore\n## 2030-99-99 03:04 Not a day\n- New: x\n## 2029-01-01 01:01 Old\n- Better: y";
         let all = releases(text);
-        assert_eq!(all.iter().map(|r| r["title"].as_str()).collect::<Vec<_>>(), [Some("Next"), Some("Old")]);
-        assert_eq!(all[0]["items"][0], json!({"kind": "new", "name": "Tea.", "text": "Makes <b>tea</b>."}));
+        assert_eq!(
+            all.iter().map(|r| r["title"].as_str()).collect::<Vec<_>>(),
+            [Some("Next"), Some("Old")]
+        );
+        assert_eq!(
+            all[0]["items"][0],
+            json!({"kind": "new", "name": "Tea.", "text": "Makes <b>tea</b>."})
+        );
         assert_eq!(all[0]["items"].as_array().map(Vec::len), Some(2));
-        let out = numbered(all, &json!({"2029-01-01T01:01:00Z": {"version": "2030.1.6", "at": "2030-01-02T04:00:00Z"}}));
-        assert_eq!((&out[0]["version"], &out[1]["version"]), (&json!("2030.1.6"), &json!(null)));
+        let out = numbered(
+            all,
+            &json!({"2029-01-01T01:01:00Z": {"version": "2030.1.6", "at": "2030-01-02T04:00:00Z"}}),
+        );
+        assert_eq!(
+            (&out[0]["version"], &out[1]["version"]),
+            (&json!("2030.1.6"), &json!(null))
+        );
     }
 }

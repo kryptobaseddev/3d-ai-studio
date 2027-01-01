@@ -17,25 +17,26 @@ private models.
 
 ## With code
 
-You need Git, Python 3.12 or newer, and Node 22.18 or newer. For slicing you also need Bambu Studio.
+You need Git, [Rust](https://rustup.rs), cmake, a C++ compiler, and Node 22.18 or newer. For slicing you also need Bambu Studio.
 
 ```bash
 git clone https://github.com/kryptobaseddev/bambuly.git && cd bambuly
-python3 -m venv .venv && .venv/bin/pip install -r harness/requirements.txt pytest
+cargo build --release --manifest-path rust/Cargo.toml
 cd web && npm ci && npm run build && cd ..
 ./bin/studio3d app serve
 ```
 
-Open http://localhost:8765. If you have Rust, `./bin/build-native` makes it faster. After you change a screen, run `npm run build` in `web` again.
+Open http://localhost:8765. After you change a screen, run `npm run build` in `web` again; after the engine, `cargo build`.
 Don't connect it to a printer that another Bambuly already manages.
 
 Run the tests for what you changed, such as:
 
 ```bash
-PYTHONPATH=harness .venv/bin/python -m pytest tests/test_tools.py -q
+(cd rust && cargo build --profile tests --bins --example engine)
+node --test tests/models.test.mjs
 ```
 
-Use `tests` instead of one file to run them all. Tests that need something you don't have, such as Rust or Bambu Studio, are skipped.
+Use `tests/*.test.mjs` to run them all. Tests that need something you don't have, such as Docker or Bambu Studio, are skipped. [More about the tests](docs/APP.md#tests).
 
 [docs/APP.md](docs/APP.md) shows how the parts fit and how to add to them. [CLAUDE.md](CLAUDE.md) says where everything is, for people and for coding agents.
 

@@ -316,7 +316,7 @@ export function content(b) {
   const t = b.length < 400_000 ? text(b) : null
   if (t === null) return facts(b)
   try { return { json: JSON.parse(t) } } catch { /* not one value */ }
-  try { return { lines: t.trimEnd().split('\n').map((l) => JSON.parse(l)) } } catch { return { text: t } }
+  try { return { lines: t.trimEnd().split('\n').map((l) => JSON.parse(l)).filter((l) => l?.type !== 'waiting') } } catch { return { text: t } }
 }
 function facts(b) {
   const head = b.subarray(0, 16).toString('latin1')

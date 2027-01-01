@@ -1,13 +1,13 @@
 // Agents from outside: with a key through the running app, and on this computer through `studio3d mcp`. Signing in: connect.test.mjs. Needs a build of web/.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { open } from './fakes/people.mjs'
 import { CODE, FakePrinter, SERIAL } from './fakes/printer.mjs'
 import { Asker, folder, group, http, until } from './kit.mjs'
-import { programs } from './tapes.mjs'
+import { ROOT, programs } from './tapes.mjs'
 
 const it = group('agents')
 /** An agent of the first person. `data(name, args)` is its answer, `wrong(name, args)` what it was told instead. */
@@ -110,6 +110,13 @@ it('on this computer the same tools are there without a key', async (t) => {
   assert(existsSync(file))
   assert.equal((await call('model_check', { file })).print_ready, true)
   assert.match(await call('report_prepare', { kind: 'idea', title: 'x', want: 'y', why: 'z' }), /without a key/) // there is no switch for it here
+})
+
+it('every tool that is listed is written', () => {
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (e.name === 'target' ? [] : walk(join(d, e.name))) : e.name.endsWith('.rs') ? [readFileSync(join(d, e.name), 'utf8')] : [])
+  const code = walk(join(ROOT, 'rust/app/src')).join('\n')
+  const { tools } = JSON.parse(readFileSync(join(ROOT, 'harness/studio3d/app/tools.json'), 'utf8'))
+  assert.deepEqual(tools.map((t) => t.name).filter((n) => !code.includes(`"${n}"`)), [])
 })
 
 it.go()

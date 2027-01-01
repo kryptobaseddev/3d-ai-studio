@@ -17,9 +17,13 @@ RUN mkdir -p /out/node_modules && cp -rL node_modules/srvx /out/node_modules/ &&
 FROM node:22-slim AS node
 
 # The engine and its helpers, built for the machine the image is for. Only the finished programs go into the image.
-FROM rust:1 AS rust
-# cmake builds the library that joins and cuts shapes (rust/shape)
-RUN apt-get update && apt-get install -y --no-install-recommends cmake && rm -rf /var/lib/apt/lists/*
+FROM rust:1-slim AS cargo
+FROM ubuntu:26.04 AS rust
+COPY --from=cargo /usr/local/rustup /usr/local/rustup
+COPY --from=cargo /usr/local/cargo /usr/local/cargo
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
+# cmake and g++ build the library that joins and cuts shapes (rust/shape), perl and make OpenSSL for the printers
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates cmake g++ git make perl pkg-config && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY rust/ rust/
 COPY harness/engine/ harness/engine/

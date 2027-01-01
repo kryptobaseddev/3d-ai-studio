@@ -7,8 +7,6 @@
 "server.web_stopped": {"kind": "alert", "says": "The web server stopped by itself.", "fields": {"exit": {"least": -64, "most": 255}}, "whose": "app", "each": false},
 "server.web_silent": {"kind": "alert", "says": "The web server no longer answered and was stopped.", "fields": {}, "whose": "app", "each": false},
 "server.web_error": {"kind": "error", "says": "Something went wrong in the web server.", "fields": {"error": {"error": true}}, "whose": "app", "each": false},
-"engine.stopped": {"kind": "alert", "says": "The Rust engine stopped by itself.", "fields": {"exit": {"least": -64, "most": 255}}, "whose": "app", "each": false},
-"engine.fallback": {"kind": "alert", "says": "The Rust engine could not be used, so Python does its work.", "fields": {"why": {"one": ["did not start", "did not answer"]}, "error": {"error": true}}, "whose": "app", "each": false},
 "chat.failed": {"kind": "error", "says": "Claude could not answer.", "fields": {"why": {"one": ["no credit", "key refused", "busy", "too long", "no connection", "other"]}}, "whose": "person", "each": false},
 "chat.step": {"kind": "alert", "says": "A step in a chat did not work.", "fields": {"error": {"error": true}}, "whose": "person", "each": false},
 "chat.unkept": {"kind": "error", "says": "A step in a chat could not be written down.", "fields": {"error": {"error": true}}, "whose": "person", "each": false},

@@ -4,7 +4,7 @@ Two programs, started together by `studio3d app serve`:
 
 - **The web server** (`web/`, TanStack Start on Node 22.18+) is the only door. It has the screens, sign-in (Better Auth), the
   Claude chat (TanStack AI, see [MAKER.md](MAKER.md)), and passes `/api`, `/files` and `/mcp` on.
-- **The engine** (`harness/studio3d/app`, Python) does the work: models, slicing, printers, spools. It listens on this computer
+- **The engine** (`rust/app`, in Rust) does the work: models, slicing, printers, spools. It listens on this computer
   only, on a random port, and answers only calls that carry a secret made at each start.
 
 ```bash
@@ -26,24 +26,22 @@ login). Add it to `web/src/nav.ts` if it belongs on the bar; five is the most a 
 `useQuery(load("/api/…", zodSchema))`, change things with `useAction(() => call(schema, "/api/…", body))` from `web/src/lib`.
 Shared parts are in `web/src/ui`; colors and spacing are the variables at the top of `web/src/styles.css`.
 
-**An API route:** `harness/studio3d/app/features/<id>.py` with `FEATURE = Feature("<id>", {"GET /api/<id>": handler})`. A handler
-takes a `Request` and returns JSON data or a `Response`. End a route with `/*` to take everything below it, and use `*` as the
-method to take every method. A ValueError's message is shown to the person. No change is needed in `web/`.
+**An API route:** a line in `route` of `rust/app/src/features/<area>.rs`, such as `"GET /api/things" => list(desk)`. A new area also goes in the two lists in `mod.rs`.
+Answer with JSON (`Res`) or a `Reply`. `no("…")` shows its words to the person. No change is needed in `web/`.
 
-**A private route:** `Feature(…, private={…})`, for the web server's own use: the chat's tools, or a saved key. Browsers can't
+**A private route:** one that answers only when `private` is true, for the web server's own use: the chat's tools, or a saved key. Browsers can't
 reach these. Call them with `engine(path, {for: person, body})` from `web/src/server/engine.server.ts`, or
 `for: "nobody"` when it touches nobody's things. `{person}` is for a button that person pressed.
 
-**MCP tools:** every feature gives agents what it gives people, in the same file: `Feature(…, tools=[Tool(…)])`, see
-[MCP.md](MCP.md). Leave `mcp/server.py` alone; it only starts the stdio version.
+**Tools:** every area gives agents what it gives people, in the same file: `tool` beside `route`, see [MCP.md](MCP.md). The terminal and the web API get them by themselves.
 
 **Files:** a browser sends a file to `POST /api/upload` (raw body, `X-File-Name`) and gets `{upload: name}`. Turn that name into a
-path with `req.app.upload_path(name)`. Never accept a path from a browser.
+path with `desk.upload(name)`. Never accept a path from a browser.
 
-**Printing a model you made:** save its STL in `req.app.uploads` and return the file name; the screen then goes to
+**Printing a model you made:** save its STL in the uploads folder and return the file name; the screen then goes to
 `/print?upload=<name>`, which handles orientation, fins, settings, slicing and approval for every feature.
 
-**Several features need the slicer or heavy work:** hold `req.app.lock`.
+**Several features need the slicer or heavy work:** hold `desk.turn()`.
 
 ## Who can do what
 
@@ -58,16 +56,14 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 - Roles are Better Auth's (`web/src/server/roles.server.ts`): its access control decides what a role allows, and its `role` field on an account names them,
   such as `admin`, `ROLE_ID` or `ROLE_ID,can:credits`. The roles themselves are in `app_roles`. The columns `prints`, `chat` and `credits` are kept the same for
   an older version of the app, and what an admin changed there holds after the next update. **A new right** goes in `RIGHTS` and `NO` in `rights.ts` and
-  `app/people.py`, and in `ABOUT` in `features/settings/access.ts`.
+  `rust/app/src/lib.rs`, and in `ABOUT` in `features/settings/access.ts`.
 - **Private to each person:** chats, what Bambuly remembers, prints, uploads, designs, plates and their agents, and their models and templates until they share
   them ("The Library"). **Shared:** printers, filament and saved print settings.
-- The first account's folder is the app's own `out`. Everyone else has the same layout in `out/_people/<home>`. `req.app` and
-  `call.app` are already the right person's: stick to `app.out`, `app.uploads`, `job_dir()` and `upload_path()` and one person can't
-  reach another's things. `app.user` is their account id, `app.name` what they are called, and `app.main` the shared workspace.
-- Removing a person deletes all of theirs. A feature that keeps something elsewhere clears it in `_gone` in `features/account.py`.
+- The first account's folder is the app's own `out`. Everyone else has the same layout in `out/_people/<home>`. The `Desk` a route (`r.desk`) or tool (`c.desk`) gets
+  is already the right person's: stick to it and one person can't reach another's things. `desk.app` is what all share.
+- Removing a person deletes all of theirs. A feature that keeps something elsewhere clears it in `features/account.rs`.
 - **A new route that changes something** goes in `RULES` in `web/src/server/rights.ts` when it needs a right, or in `OPEN` in
-  `tests/test_people.py` when anyone signed in may use it. That list is in the web server because parts of the engine are Rust. Give the
-  same feature's tools `needs="prints"` or another right, and the chat's tools an entry in `NEEDS` in `maker/shop.py`.
+  `tests/people.test.mjs` when anyone signed in may use it. Give the same area's tools `"needs": "prints"` or another right in `app/tools.json`, and ask `line.need("prints")` in the chat's (`rust/chat`).
 - A route in `routes` needs a signed-in person. The web server tells the engine who with `X-User`, `X-Name`, `X-Home` and `X-May`, and
   the engine refuses a call without a home. The same headers sent by a browser are thrown away.
 - Whatever a model steers uses private routes only. So anything a person must decide (approve a print, spend money, save an
@@ -82,16 +78,15 @@ path with `req.app.upload_path(name)`. Never accept a path from a browser.
 ### Whose rows
 
 SQLite has no row level security. The same protection is built on each connection (`web/src/server/rows.server.ts` for `chats.db` and the notifications in
-`accounts.db`, `_db(who)` in `shelf/store.py` for `library.db`), so a query that forgets to ask whose rows it reads still can't show or change someone else's:
+`accounts.db`, `rust/shelf` for `library.db`), so a query that forgets to ask whose rows it reads still can't show or change someone else's:
 
 - A temporary view with the table's own name stands in front of it and holds only that person's rows. In the Library it also holds what others share.
 - Triggers on the table stop a change to someone else's row, or one that would give a row away. The whole statement fails.
-- Read with `mine(db, person, () => ...)` from `chats`; change with the table's full name, `main.chats`. A query outside `mine` is refused. `everyones` (in Python
-  `_db(EVERYONE)`) is for the app's own work, such as sending what is due or an admin's delete, and stands only where the rule is checked beside it.
-- **A new table with a `person`, `user` or `owner` column** goes in `guard(...)`; `tests/test_rows.py` fails without it.
+- Read with `mine(db, person, () => ...)` from `chats`; change with the table's full name, `main.chats`. A query outside `mine` is refused. `everyones` is for the app's own work, such as sending what is due or an admin's delete, and stands only where the rule is checked beside it.
+- **A new table with a `person`, `user` or `owner` column** goes in `guard(...)`; `tests/rows.test.mjs` fails without it.
 - Nothing of it is in the files, so an older version opens them. It guards against mistakes in our code, not against someone who can read the disk.
 - Better Auth's own tables (accounts, passwords, sign-ins) are only touched by Better Auth and `people.server.ts`. Filament and saved print settings are shared
-  by everyone, so rights guard those. `log.db` has its own rule in `journal.read`.
+  by everyone, so rights guard those. `log.db` has its own rule in `read` in `rust/app/src/log.rs`.
 
 ## The Library
 
@@ -103,10 +98,8 @@ finished shape is under Models.
 | Bambuly's | in the code: `templates/shipped`, `tools/` | everyone; nobody can change it, only star, hide or save their own version |
 | A person's | `<config>/library/<id>/v<n>/`, listed in `library.db` | its owner, and everyone once the owner shares it |
 
-- `shelf/store.py` is the only module that opens `library.db`, tests included. Its Rust twin `rust/shelf` is what runs: change both (`tests/test_shelf_match.py`). `shelf/__init__.py` checks and draws what comes in,
-  `shelf/carry.py` moved the templates from before there was a library, and `app/features/shelf.py` has the routes and tools. Both of these and
-  `templates/__init__.py` run in Rust (`rust/designs`): change both (`tests/test_designs_match.py`). Only a template with a chat's script still needs Python:
-  Rust says null to it, and the Python function runs after all.
+- `rust/shelf` is the only package that opens `library.db`. `rust/designs` checks and draws what comes in (`share.rs`, `templates.rs`); `carry.rs` moved the templates from before
+  there was a library. The routes and tools are in `rust/app/src/features/shelf.rs`.
 - An id is random and for good. Names may repeat and change, and nothing on disk is named by a person or a file. `owner` may pass to
   someone else, `maker` and the `creator` name never do, and `copy_of` says what a copy came from.
 - Someone else's private item answers "not in the library", for an admin too. An admin can stop sharing or delete what is shared.
@@ -115,7 +108,7 @@ finished shape is under Models.
 - A changed template is a new version. The old files stay, and a shared template that is deleted keeps its files unseen, so
   `templates.fitting()` can still open what people made with it.
 - When an account is removed, what it shared passes to the admin who removed it, under its maker's name. The rest is deleted.
-- Folders of the NAS are only a place to bring things in from (`features/library.py`). An admin only, one file per request, never a path
+- Folders of the NAS are only a place to bring things in from (`features/library.rs`). An admin only, one file per request, never a path
   outside the folder.
 
 **For a hosted version:** each version is one folder that never changes under a random name, which is what a storage bucket wants;
@@ -124,15 +117,20 @@ a community, sync.
 
 ## Print settings
 
-`easy/options.py` knows every print and filament setting Bambu Studio has (`data/bambu_settings.json`, made by
+`rust/settings/src/options.rs` knows every print and filament setting Bambu Studio has (`data/bambu_settings.json`, made by
 `scripts/bambu_settings.mjs`): its name, usual value, unit and safe range. Settings that run code or describe the machine are left out.
 Changes look like `{"process": {"wall_loops": 4}, "filament": {"nozzle_temperature": 225}}`. `POST /api/print-settings` lists
 (`every`, `search`, `kind`), `/check` says what a change does, `/saved`, `/save`, `/undo` and `/delete` handle named sets, and
 `POST /api/prepare` takes `changes` and `saved`. The chat has the same under `/private/print-settings`, except delete.
 
+`brand` is the filament in words, brand first: `SUNLU PETG`, `ELEGOO PLA PRO`, `Bambu PLA Palette`. `rust/settings/src/brands.rs` turns it
+into settings: Bambu's own profile for its filaments, the maker's temperatures (`docs/knowledge/lines.json`) at the speed the print really reaches
+for SUNLU and ELEGOO, and what a person typed off the box over both. Each slot in the live report carries it as `filament` when known.
+`POST /api/printer/plate` sends one camera picture to Claude, only when a person presses the button; it can warn, never approve.
+
 ## Printing in several colors
 
-`easy/colors.py` reads Bambu Studio's kind of 3MF: a filament number on each part, and paint on single triangles. `pipeline.prepare_plate(file,
+`rust/ready/src/plate.rs` reads Bambu Studio's kind of 3MF: a filament number on each part, and paint on single triangles. `job.prepare_plate(file,
 filaments)` prints one as it is laid out (`arrange=True` centers it); `prepare` calls it for any 3MF that names two or more colors. The plan has
 `colors`, `color_cost` and `tower` (the spot of the slicer's small tower). `printer.match` gives each color a loaded slot of its own, the nearest
 color first, and the approval card lets a person change it. Files we write name their colors in `Metadata/bambuly.config`.
@@ -140,7 +138,7 @@ color first, and the approval card lets a person change it. Files we write name 
 ## The build plate
 
 `/plate/ID` is the editor: arrange, turn, size, cut and paint before a print. Open a model on it with `/plate?from=print:JOB`, `design:NAME` or
-`file:UPLOAD`. A plate is plain JSON in `<out>/_plates/ID` (its shape is at the top of `studio3d/plate/__init__.py`); shapes and paint are separate
+`file:UPLOAD`. A plate is plain JSON in `<out>/_plates/ID` (`rust/plate/src/store.rs`); shapes and paint are separate
 files that never change, so every change is one small save and undo is free. `plate.change(out, id, ops)` does every change for the server, the
 agents' `plate_change` and the chat; the page does the quick ones itself and saves the result, which `plate.put` checks. `plate.ready(app, id)`
 slices it with `prepare_plate`; it needs no page or person, and never prints.
@@ -154,8 +152,7 @@ sliced, and they go into the 3MF as `Metadata/layer_heights_profile.txt`. With s
 tower needs that.
 
 Snap-off fins on a plate: `rust/job/src/stand.rs` asks the fin engine for each model that hangs over and puts its fins into the 3MF as a part of that
-model (`Plate::stand`), in its own filament. A model whose fins hold too little, or stand in something else, gets `enable_support` of its own. Only Rust
-does this; the Python version still turns on Bambu's supports.
+model (`Plate::stand`), in its own filament. A model whose fins hold too little, or stand in something else, gets `enable_support` of its own. 
 
 Several plates for one thing: each is a plate of its own; they share `project` (the id of the first) and have a number in `page`. The changes `plate`,
 `send` and `arrange` with `more_plates` work across them (`rust/plate/src/pages.rs`), and all plates they touch are saved or none. Each is sliced and
@@ -169,101 +166,77 @@ Leaving one model out: when a print starts, its models and their numbers are not
 `printer_status` show them, and the control `skip` stops them for good. It works with 2 to 64 models on a plate.
 
 Painting, finding places and spotting overlaps are Rust in `harness/plate-core`, built once to `studio3d/plate/core.wasm` by `bin/build-plate` and
-used by the browser (as WebAssembly) and by the rest of the plate, which is Rust too (`rust/plate`, `tests/test_plate_match.py`). Its Python twin runs `core.wasm` through Node. After changing it, run that script and commit the new `core.wasm`. The page's security
+used by the browser (as WebAssembly) and by `rust/plate`. After changing it, run that script and commit the new `core.wasm`. The page's security
 rule allows `'wasm-unsafe-eval'` for it, which permits WebAssembly but still no `eval`. Paint is written the way Bambu Studio reads it.
 
-## The Rust engine
+## The engine, in Rust
 
-Python is being replaced by Rust one area at a time. `rust/engine` is a small server that `app/front.py` starts between the web
-server and the Python engine. It checks the secret and passes every route that has not moved on to Python, unchanged.
+Everything behind the web server is one Rust program, `studio3d`, made of the packages in `rust/`. It is the app's engine, the terminal's commands and the
+agents' tools at once, so all three do the same work. What isn't Rust is there for a reason: the fin engine (another maker's JavaScript) and Sculta (WebAssembly) run on Node, a few
+short files run inside Blender, which only takes Python (`maker/engines/*.py`), and the slicers are programs of their own.
 
-- `bin/build-native` builds it, and the Docker image has it. `studio3d doctor` shows if it is there.
-- Without it, or with `STUDIO3D_RUST=0`, the web server talks to Python directly. If it stops, it is started again.
-- `tests/test_front.py` asks every route both ways and compares. New routes are picked up by themselves.
+```bash
+cargo build --release --manifest-path rust/Cargo.toml     # needs cmake and a C++ compiler; several minutes the first time
+```
 
-Until an area has moved, add to it in Python as described above.
+| In `rust/` | What it does |
+|---|---|
+| `app` | Every address under `/api`, `/mcp` and `/api/v1`, agents and their keys, long work, restarts, backups, updates, the activity log. One file per area in `src/features` |
+| `cli` | The commands |
+| `chat`, `maker` | The chat's tools and room; keys, Meshy, Sculta, Blender, setting up OrcaSlicer |
+| `printers`, `follow` | The connection to a printer; following prints, filament and notifications |
+| `job`, `ready`, `settings`, `know` | Getting a model ready to print; files, colors, direction and slicing; print settings; what Bambuly knows |
+| `plate` | The build plate. Painting and packing are in `harness/plate-core` |
+| `prints`, `shelf`, `spools`, `find` | My Prints, the Library's records, filament, model sites |
+| `designs`, `tools`, `script`, `shape`, `models` | Making designs, the 96 tools, scripts, joining and measuring shapes, and the commands for one model file |
+| `updater` | The Update button's helper, a program of its own (docs/UPDATES.md) |
 
-**Moved so far:** filament (`rust/spools`), print settings (`rust/settings`: goals, single settings, saved sets, the files for
-the slicer), finding models (`rust/find`) and My Prints (`rust/prints`: the list, files, names and notes, hiding, uploads). The engine answers those screens itself.
-The connection to a printer (`rust/printers`) is in Rust too, but still runs inside the Python part; see below. The rest of the app, which is still Python, reaches the same Rust functions
-through `harness/native`: `@either` in `rust.py` marks each function that has a Rust twin.
+- **Tables are data.** `harness/studio3d/**/*.json` holds what is listed: the agents' tools (`app/tools.json`), the chat's (`maker/chat.json`), the design tools (`tools/tools.json`),
+  the log's codes (`app/log.json`), printers, settings and filament. Change them there; a new name also needs its code. `STUDIO3D_HOME` names another folder that holds `harness/studio3d`.
+- **Errors.** `no("…")` is a mistake a person can do something about, and its words reach them. Other failures are logged, and the person only hears that it didn't work.
+- **Programs we start** (the slicer, Blender, Sculta, a design's script) go through `ready/src/program.rs`. They end, with all they started, when the app is gone.
+- **One turn** for slicing and making designs in the whole app (`desk.turn()`), and one for each chat.
+- A SQLite file is copied with `store.copy`, never as a file, or what was written last is missing.
 
-- Change both. `tests/test_spools.py`, `test_settings.py` and `test_find.py` run against each version, and the `_match` tests make the same
-  random calls to both and compare every answer and the files they leave. The Python goes once Rust has held up in daily use.
-- After changing a table in `easy/settings.py`, `options.py` or `brands.py`, run `scripts/print_tables.py`; Rust reads what it writes.
-- Run `bin/build-native` after changing the Rust. The JSON files are read as they are, with nothing to build.
-- One program must not open `spools.db` or `library.db` from both Python and Rust: two copies of SQLite can undo each other's locks. Backups copy them with `store.copy` in Rust for the same reason. So don't call
-  `store.db()` from outside `spools/`; add an `@either` function instead.
-- After adding a built-in design tool, run `scripts/print_tables.py` too: My Prints reads the list to mark a model Fixed or Custom.
-- The list goes to Python when a print was made with a template from the library, until the library moves.
-- A person's own folder comes from `X-Home`, checked in `moved.rs` as `app/people.py` does. Rights are the web server's job (`rights.ts`).
-- Still Python: getting a model ready, deleting (it waits for that), printing, the printer screens' own routes, reading a photo of a barcode, reading the grams out of a sliced file, and a zip an agent sends.
-- `STUDIO3D_RUST=0` goes back to Python for all of it. Both use the same files.
+**The connection to a printer** (`rust/printers`): finding printers, live reports, commands, sending files and the camera, saved printers (`saved.rs`), controls (`controls.rs`) and print
+tickets with their approval (`tickets.rs`).
 
-**The connection to a printer** (`rust/printers`): finding printers, live reports, commands, sending files and the camera. `connect` in
-`bambu/link.py` gives a `RustLink`, or the Python `Link` when Rust is off. Saved printers (`saved.rs`), controls (`controls.rs`) and print
-tickets with their approval (`tickets.rs`) are there too; `easy/printer.py` calls them, and is still the only way in for the rest of the app.
-
-- Every connection goes through `Door` in `tls.rs`, which checks the printer's certificate before anything is sent.
+- Every connection goes through `Door` in `tls.rs`, which checks the printer's certificate before anything is sent. There is one connection to each printer, shared by all.
 - It uses OpenSSL, built in, because that is what was proven on a real H3C and A1. Building it needs Perl and a C compiler.
 - A command is sent once. If the printer doesn't answer, the person is told to look; it is never sent again by itself.
-- `tests/test_bambu.py` and `test_video.py` run a simulated printer against both versions; `test_printers_match.py` compares how both read
-  random reports, and what a simulated printer gets when both are asked for the same random controls and prints (`PRINTER_SEEDS` and
-  `DEED_SEEDS` for more).
+- `tests/printers.test.mjs` runs all of it against a simulated printer (`tests/fakes/printer.mjs`).
 - "Save a report" on the Printers screen gives a real report with everything personal left out (`report.rs`). Text from a field we don't know
   is left out too, so add a new field's name there only when it can't tell who or where someone is.
 
-**The chat's tools** (`rust/chat`) stand on all the other parts, so this is also where every function is found by its name (`call` in `lib.rs`).
+**Scripts** look like Python and are run by RustPython (`rust/script`), built without its way to files, programs or the internet. `designs/src/script.rs` starts
+`studio3d script-job FOLDER` for each, so a mistake can't stop the app: 6 GB, its own processor time, and a clock. The words a script has are in `words.py`, with the part of
+numpy that scripts use; the geometry behind them is in `shapes.rs`. RustPython's number library is LGPL, so `numbers/` puts num-bigint (MIT) in its place. Its other parts have to match to
+the version: after `cargo update`, build it.
 
-- A tool runs in Rust from start to end. `chat.start` gives its number, `chat.next` what happened next, and with each question Python says what the person may do now, so a
-  right that is taken away counts at once. `maker/tools.py` and `room.py` do only that when Rust is on.
-- Two turns are shared by both languages, through `rust.Turn`: one for slicing and making designs in the whole app, and one for each chat. Take them only through it.
-- `maker/chat.json` holds the tools' names, texts and inputs. `scripts/print_tables.py` writes it from the Python definitions.
-- The scripts the chat writes itself look like Python and are run by RustPython (`rust/script`), built without its way to files, programs or the internet. `designs/src/script.rs` starts
-  `studio3d script-job FOLDER` for each, so a mistake can't stop the app: 6 GB, its own processor time, and the usual clock. The words a script has are in `words.py`, with the part of
-  numpy that scripts use; the geometry behind them is in `shapes.rs`. `tests/test_script_match.py` holds every word against `sandbox.py` and `dsl`. RustPython's number library is LGPL, so
-  `numbers/` puts num-bigint (MIT) in its place. Its other parts have to match to the version: after `cargo update`, build it.
-- Photos: `attach.rs` opens iPhone photos (HEIC) with `heic-decoder`; the `heic` crate is AGPL, don't use it. Barcodes are read by zxing-cpp, the same library as in Python.
-- `tests/test_chat_match.py` takes the same steps in both and compares answers, cards and files.
+**Photos and barcodes:** iPhone photos (HEIC) are opened with `heic-decoder`; the `heic` crate is AGPL, don't use it. Barcodes are read by zxing-cpp.
 
-**Getting a model ready to print** (`rust/ready`) moves over one part at a time. There now: reading, moving and writing a 3MF in several colors
-(`plate.rs`, for `easy/colors.py`), colors and the tower's free spot (`colors.rs`), recent downloads (`sources.rs`), the print direction (`strength.rs`, with the
-smallest box in `hull.rs` and the tight skin in `wrap.rs`, which is our own because others need memory for the square of a round edge), and running Bambu Studio and reading what it made (`slice.rs`; `program.rs` stops it when the app is gone), and
-the model check (`solid.rs`, for `validate.validate`), opening model files (`open.rs`). `colors.Plate` is the Rust one
-when it is built. A file is written by changing only the places and paint in its text, so everything else stays as it came.
-The direction uses each flat's exact angle, so a long part lies flat on the plate. A round shape has many equal sides, and the two versions may
-pick another one of them.
-Bambu Studio's own print time differs by a few seconds from one run to the next, so compare settings, places and grams.
-The check mends better than Python: it closes a hole with four corners the way that doesn't fold, and one wrong face doesn't turn its whole piece.
-`tests/test_ready_match.py` compares both versions on random files (`READY_SEEDS` for more).
-The whole of it is `rust/job`, the twin of `prepare` and `prepare_plate` in `easy/pipeline.py`: the folder and its names (`folder.rs`), one color
-(`single.rs`), several colors (`colored.rs`) and settings fitted to the part (`tune.rs`). Python hands it what it still looks up itself: what a design asks
-for (`wants`), the person's own rules (`own`) and where the fin engine is. When that engine breaks, the Rust version turns on Bambu's own supports;
-Python draws its older fins. The way a part lies (`pose`) must come out the same in both, or fins a person placed are dropped. `tests/test_job_match.py` compares whole prints.
+**Getting a model ready to print** (`rust/job`): the folder and its names (`folder.rs`), one color (`single.rs`), several colors (`colored.rs`), fins (`stand.rs`) and settings fitted to the part
+(`tune.rs`). It stands on `rust/ready`: opening model files (`open.rs`), the model check (`solid.rs`), a 3MF in several colors (`plate.rs`), colors and the tower's free spot (`colors.rs`), the print
+direction (`strength.rs`, with the smallest box in `hull.rs` and the tight skin in `wrap.rs`, which is our own because others need memory for the square of a round edge), and the slicers (`slice.rs`, `orca.rs`).
 
-**The app's own server** (`rust/app`, started by `studio3d app serve`) is every address under `/api`, `/mcp`, the tools of outside agents, the queue of long work, restarts, updates and
-backups: one file per area in `src/features`, with the same names as in `harness/studio3d/app/features`. Change both. `studio3d mcp` serves the same tools over stdio. `STUDIO3D_RUST=0`
-goes back to Python. `tests/test_app_match.py` compares every address, right and tool; `TEST_APP=rust` makes the app's own tests use this server (`tests/rust_app.py`). A few of those
-change Python from the inside and can't pass that way; they say so by failing on what they changed. New in a feature: nothing may be read or changed without `r.may(…)` for the right it needs.
+- A file is written by changing only the places and paint in its text, so everything else stays as it came. Every reader of a 3MF has the limits on points and repeated parts; a new one needs them too.
+- The direction uses each flat's exact angle, so a long part lies flat on the plate. A round shape has many equal sides, and any of them may be picked.
+- Bambu Studio's own print time differs by a few seconds from one run to the next, so compare settings, places and grams, never the bytes of its files.
+- When the fin engine breaks, Bambu's own supports are turned on.
 
-**The commands** (`rust/cli`, the program `studio3d`): `bin/studio3d` starts it when it is built, and `cli.py` otherwise. It prints one JSON object, with `ok`, as before. A design made with `gen-script` keeps its earlier versions in
-`<out>/.earlier/<name>/<n>`, the last 20, for `history`. Slicing uses Bambu Studio with the settings of the printer (`slicers.rs`), or another slicer named
-in `STUDIO3D_SLICER`. `tests/test_commands.py` runs the commands; `docker/check.mjs` tries the image.
+**Shapes** (`rust/shape`) are joined and cut by Manifold, through the `manifold3d` crate. It is C++, so building needs cmake and fetches Manifold's source from GitHub (and oneTBB's, to use every core). Only
+`kernel.rs` and `rust/tools/src/kit.rs` know it. `manifold-rust` is a copy in pure Rust, but of Manifold 3.5: where two shapes share a side it leaves
+paper-thin scraps, and its `simplify` changed a volume. Try it again once it has caught up with 4.0.
 
-**The chat's side** (`rust/maker`) has the person's keys, the look at which Claude is newest, and Meshy (`keys.rs`, `meshy.rs`). What counts as paying,
-and waiting for a task, is still in `maker/meshy.py`: `start` and `start_picture` may only be called inside `meshy.paying()`. Nothing is sent twice by itself,
-and a key never follows a redirect. `tests/test_maker_match.py` compares both versions against a stand-in.
+**Paying** (`rust/maker/src/meshy.rs`): `start` and `start_picture` may only be called after a person's yes, inside the guard that says so. Nothing is sent twice by itself, and a key never follows a redirect.
 
-**Shapes** (`rust/shape`) are measured, compared, mended, joined, rebuilt and drawn in Rust: the twin of `maker/measure.py` and of `make_solid`, `one_piece`,
-`join`, `rebuild` and `draw` in `maker/shape.py`. Reading and writing model files is still Python. Joining and cutting is done by Manifold, the same library and
-version as in Python, through the `manifold3d` crate. It is C++, so building needs cmake and fetches Manifold's source from GitHub (and oneTBB's, to use every core). Only
-`kernel.rs` and `rust/tools/src/kit.rs` know it.
-`manifold-rust` is a copy in pure Rust and gives the same volumes, but it is of Manifold 3.5: where two shapes share a side it leaves
-paper-thin scraps, and its `simplify` changed a volume. Try it again once it has caught up with 4.0. `tests/test_shape_match.py` compares both versions on random shapes (`SHAPE_SEEDS` for more).
+**The commands** (`rust/cli`): `bin/studio3d` starts the program. Each command prints one JSON object with `ok`; words for people go to stderr. `studio3d use TOOL` runs any tool an agent
+has (docs/MCP.md), through the running app when there is one. A design made with `gen-script` keeps its earlier versions in `<out>/.earlier/<name>/<n>`, the last 20, for `history`. Slicing uses
+Bambu Studio with the settings of the printer, or another slicer named in `STUDIO3D_SLICER`.
 
 ### Filament follows itself
 
-`spools/store.py` and its twin `rust/spools/src/store.rs`. A person should only have to say what the printer can't.
+`rust/spools/src/store.rs`. A person should only have to say what the printer can't.
 
 - **Coming out and going in:** `sync` compares each report with the last one. A spool that left keeps its grams, its place and the slot it was in (`out_of`), and
   gets `out_at`, so the screen can ask where it went. What went in is worked out by `recognize`: the one that was last in this slot, or the only filament on the list
@@ -274,36 +247,11 @@ paper-thin scraps, and its `simplify` changed a volume. Try it again once it has
 - **Stock:** spools with the same brand, type, material and color name are one filament (`kin`). `opened` empty means unopened. `overview` gives `stock`.
 - An older version can still use the file: new columns only on `spools` and `prints`, which are always written by column name.
 
-## The Rust part
-
-`harness/native` is an optional Rust package for the slow number work. `bin/build-native` builds it for this computer; the Docker
-image has it already. `studio3d doctor` says if it is on, and `STUDIO3D_NATIVE=0` turns it off.
-
-Python stays the reference. Each function here calls Rust through `studio3d/native.py`, and runs its Python version when Rust is
-missing or fails. `tests/test_native.py` puts the same models through both. If you change one side, change the other.
-
-| Rust | Python version | Used for |
-| --- | --- | --- |
-| `draw` | `_draw` in tools/export.py, dots in easy/pipeline.py | preview pictures |
-| `score_turns` | `_measure` in easy/strength.py | choosing which way up to print |
-| `broken_edges` | `_non_manifold_edge_count` in validate.py | mesh check |
-| `mesh_xml` | `_mesh_xml` in tools/export.py | color 3MF |
-| `lay_on` | `_lay` in tools/onto.py | bending words and pictures onto a model |
-
-Not worth moving: shape building, booleans and ray casting (manifold3d and Embree are compiled already), slicing (Bambu Studio),
-and anything that waits for a printer or a web service. To add one: measure first, keep the Python, add both to the test, then
-break the Rust on purpose once and check that the test fails.
-
-`brand` in all of these is the filament in words, brand first: `SUNLU PETG`, `ELEGOO PLA PRO`, `Bambu PLA Palette`. `easy/brands.py` turns it
-into settings: Bambu's own profile for its filaments, the maker's temperatures (`docs/knowledge/lines.json`) at the speed the print really reaches
-for SUNLU and ELEGOO, and what a person typed off the box over both. Each slot in the live report carries it as `filament` when known.
-`POST /api/printer/plate` sends one camera picture to Claude, only when a person presses the button; it can warn, never approve.
-
 ## Adding text and images to a finished model
 
-The screen is `/add?from=print:JOB`, `design:NAME` or `file:UPLOAD` (`web/src/features/add/`), its API is `app/features/add.py`, and the
-shapes are made by `tools/onto.py`. The original is copied once to `<output>/_bases/` and never changed. Everything added is a list of
-items kept beside the made file by `origin.py`, so opening the print again brings each one back to move, change or remove. Nothing is
+The screen is `/add?from=print:JOB`, `design:NAME` or `file:UPLOAD` (`web/src/features/add/`), its API is `features/add.rs`, and the
+shapes are made by `rust/tools/src/onto.rs`. The original is copied once to `<output>/_bases/` and never changed. Everything added is a list of
+items kept beside the made file (`rust/designs/src/origin.rs`), so opening the print again brings each one back to move, change or remove. Nothing is
 joined until Done, which makes the file again and remakes the print with its own choices.
 
 - An item is words or a picture, a point on the surface with the way it faces, a size, a depth, a turn, and raised, cut in or level.
@@ -317,8 +265,8 @@ joined until Done, which makes the file again and remakes the print with its own
 ## Restarts, crashes and being away
 
 The app may stop at any moment: an update, a crash, a power cut. The rule: **what can be finished is finished, and what may already have
-happened is never done again by itself.** Files are written with `keep.write` / `keep.write_json` (a new file, flushed, then put in place), so
-none is ever half written. In Rust that is `studio3d_spools::keep::write`. An update waits for the few things that would be lost (`waiting_for` in `app/features/updates.py`). Tests: `tests/test_restart.py` kills the real app; `tests/test_bambu.py` for printers.
+happened is never done again by itself.** Files are written with `studio3d_spools::keep::write` (a new file, flushed, then put in place), so
+none is ever half written. An update waits for the few things that would be lost (`waiting_for` in `features/updates.rs`). Tests: `tests/restart.test.mjs` kills the real app; `tests/printers.test.mjs` for printers.
 
 | What was going on | After a restart |
 |---|---|
@@ -330,7 +278,7 @@ none is ever half written. In Rust that is `studio3d_spools::keep::write`. An up
 | A chat tool | Never run again by itself. Claude gets its result, or is told that it is unclear and to look first |
 | A Meshy job | Picked up by its number, so it is paid once. An update waits until the number is written down (`meshy.paying`) |
 
-**For the printer code, in Python and Rust alike.** Two files in the settings folder, both 0600. Only the running app acts on them, once at its
+**For the printer code:** two files in the settings folder, both 0600. Only the running app acts on them, once at its
 start (`printer.recover`), never the command line or an agent's own process:
 
 - `cooling.json`: `{printer: {"nozzle" | "bed": unix time}}`. Written when heat is set, removed when it is set to 0 or was turned off. At the
@@ -343,7 +291,7 @@ start (`printer.recover`), never the command line or an agent's own process:
 - `track.expect` comes before the start command. When the printer clearly refuses it is taken back (`expect(name, "", [])`); after "did not confirm"
   it stays. An error in it never stops the print.
 
-**Work with an id** (`app/work.py`): the page sends `work` (8 to 40 of a-z, 0-9) with `POST /api/prepare`, and can ask `GET /api/prepare?work=`. The
+**Work with an id** (`rust/app/src/work.rs`): the page sends `work` (8 to 40 of a-z, 0-9) with `POST /api/prepare`, and can ask `GET /api/prepare?work=`. The
 same id twice is done once.
 
 **Chat.** `chats.db` has the messages up to the last whole step and a `doing` mark while an answer is written. The page asks `POST
@@ -388,7 +336,7 @@ of its own. A page below a section, such as `/settings/activity`, is a route of 
 
 ## Notifications
 
-A device is turned on in Settings, Notifications. What people hear about is chosen there too (`/settings/notifications`). Tests: `tests/test_notices.py`.
+A device is turned on in Settings, Notifications. What people hear about is chosen there too (`/settings/notifications`). Tests: `tests/notices.test.mjs`.
 
 | Group | Kinds |
 |---|---|
@@ -399,7 +347,7 @@ A device is turned on in Settings, Notifications. What people hear about is chos
 
 The list is `web/src/lib/kinds.ts`. A new kind needs a line there, its words in `words` (`notify.server.ts`) and in `SAYS` (`Notifications.tsx`), and whoever notices it.
 
-- **Noticing** is in the engine. `rust/follow` has a thread for each saved printer and is what runs; `spools/track.py` is its twin, starts it, and passes its lines on to the activity log. It hands every report to `notices.look`, which tells the end of a print, and `notices.also`, which tells the rest.
+- **Noticing** is in the engine. `rust/follow` has a thread for each saved printer and hands every report to `rust/printers/src/notices.rs`.
   `notices.step` and `notices.more` decide and are pure functions; their cases are in `tests/fakes/notices.json` and `notices-more.json`, for a Rust version too. What is known
   about each printer and what is still to be sent are in `notices.json` in the settings folder. Its list `waiting` has only the first three kinds, because an older
   version refuses a list with one it doesn't know and then sends nothing; the rest is in `waiting_more`. A print someone canceled is no news.
@@ -432,26 +380,25 @@ The list is `web/src/lib/kinds.ts`. A new kind needs a line there, its words in 
 
 `/settings/activity` (from Settings, Help) and the agents' `activity_log` show what went wrong and what happened: errors, alerts and news of the last 30 days, at most about 20 MB
 (a little more while it is written, in `log.db-wal`).
-It is `log.db` in the settings folder, so the nightly backups have it. `studio3d/journal.py` does all of it. Tests: `tests/test_log.py`.
+It is `log.db` in the settings folder, so the nightly backups have it. `rust/app/src/log.rs` does all of it. Tests: `tests/reports.test.mjs`.
 
-**No free text, ever.** An entry is a code from the table `CODES`, the time, the version, and only the fields its code lists there. Each field is a number with a limit, yes or no, one of a
-few fixed words, a Bambu error code, a version number, or the class name of an exception. Whatever doesn't fit is left out. So keys, names, addresses, serial numbers and an
-exception's message have nowhere to land. Don't add a kind of field that would take one. A printer is its model and a number. Which one that is stands in
+**No free text, ever.** An entry is a code from the table `app/log.json`, the time, the version, and only the fields its code lists there. Each field is a number with a limit, yes or no, one of a
+few fixed words, a Bambu error code, a version number, or the kind of an error. Whatever doesn't fit is left out. So keys, names, addresses, serial numbers and an
+error's words have nowhere to land. Don't add a kind of field that would take one. A printer is its model and a number. Which one that is stands in
 `log-printers.json`, apart from the log: the screen adds the name, the agents' tool doesn't.
 
-```python
-journal.note("slicing.failed", seconds=12, error=e)        # pass the exception itself; only its class is kept
+```rust
+journal::line("slicing.failed", &json!({"seconds": 12, "error": journal::kind(&e)}));        // never the error's words
 ```
 
-- **To add something:** a line in `CODES`, then `journal.note(...)` beside the message for stderr. Never change what a code means, and never use an old one for something else.
+- **To add something:** a line in `app/log.json`, then `journal::line(...)` beside the message for stderr. Never change what a code means, and never use an old one for something else.
   The web server uses `report(code, fields)` in `engine.server.ts`, which goes through the same table.
-- **From Rust:** `studio3d_spools::journal::note(code, printer, &error)`. It only keeps the line; `rust.either` writes it here right after the
-  call, so one program alone opens `log.db`. Only the kind of error is handed over, never its words.
-- **It never gets in the way.** `note` checks, puts the entry in a queue and returns. It never raises, waits or touches the disk. One thread writes, about once a second. When
+- Any package may note something (`studio3d_spools::journal`); it only hands the line over, so `log.rs` alone opens `log.db`.
+- **It never gets in the way.** Noting checks, puts the entry in a queue and returns. It never fails, waits or touches the disk. One thread writes, about once a second. When
   the queue is full or the disk can't be written, entries are counted and `log.skipped` says how many. A damaged file becomes `log.broken`, for 30 days, and a new one begins.
-  Only the running app writes (`journal.begin`), not the command line or an agent's own process.
+  Only the running app writes, not the command line or an agent's own process.
 - The same thing again within a day is one entry with a count and its first and last time, unless its code says `each`.
-- **Who sees what** is decided in `journal.read` alone. `whose="person"`: whoever it was for. `"printer"`: everyone with the `prints` right. `"app"`: admins.
+- **Who sees what** is decided in `read` alone. `whose="person"`: whoever it was for. `"printer"`: everyone with the `prints` right. `"app"`: admins.
   An admin also sees the errors and alerts of other people, never their news, with `"whose": "someone else"` and nothing about who. The same thing at several people is one entry
   with one count, as if it were one person, so nobody can be told apart. Ids are random, so nobody can tell how much there is that they don't see.
 - When an account is removed its entries go too, as soon as the file can be written, and `log.broken` with them.
@@ -462,33 +409,33 @@ journal.note("slicing.failed", seconds=12, error=e)        # pass the exception 
 ## Reports and ideas
 
 `/report` (from Settings, Help, from Activity and from the page for an unexpected error) helps someone report a problem or share an idea on GitHub. The app sends nothing: the button opens
-GitHub's own form, in the person's account, with the boxes filled in. Screen: `web/src/features/report`. Server: `app/features/report.py`. Tests: `tests/test_report.py`.
+GitHub's own form, in the person's account, with the boxes filled in. Screen: `web/src/features/report`. Server: `features/report.rs`. Tests: `tests/reports.test.mjs`.
 
 - **The boxes** are those of `.github/ISSUE_TEMPLATE/{problem,idea}.yml`, named by their ids in `link.ts`. Change them together. No labels in the address: the forms set them.
   The repository's address is `repo` in `brand.json`.
 - **Details come from an allow-list**, never from raw text with things cut out. `details()` gives the version, Docker or not and the kind of processor, each printer's model
   and state (and firmware, when its own reports name it), and the 20 newest errors and alerts of the activity log as code, count, time in UTC and typed fields. The browser adds itself in fixed words. Never add a name, number,
   address, file name or message. Nothing is asked of a printer for a report.
-- **Who gets what:** printers need the `prints` right, and `journal.read` decides about the log. Everyone else gets the version, where the app runs, and their own errors.
+- **Who gets what:** printers need the `prints` right, and the log's `read` decides about the log. Everyone else gets the version, where the app runs, and their own errors.
 - **Everything is shown first.** Each box can be changed, and the details can be removed. The page, the last look, the address, the copy and the file all come from
   `boxes()` in `link.ts`, which leaves the details empty when they are off. So what isn't shown can't be sent. Nothing goes to GitHub before the button.
 - **A last look:** `look()` answers which box seems to hold an address, a key, a serial number, an access code or a printer's name, and never repeats, logs or keeps it. The person
   may go on anyway. Only an admin's text is compared with the saved printers, or anyone could find out a name, an address or a code by asking. A text with more than 10 numbers that could be a
   code always gets a warning, and each person can ask 30 times a minute. Anyone signed in may send text here, so every pattern is bounded; a new one goes in `LOOKS`
-  with a line in `test_no_text_takes_long`. A false alarm teaches people to press on, so add those to `MISSES`.
+  with a test that no text takes long. A false alarm teaches people to press on, so add a test for those too.
 - **The address** stays under 3,000 characters, because GitHub's sign-in loses longer ones. Short facts come first. What doesn't fit is copied, or saved as a text file where copying
   isn't possible, to be pasted in the last box.
 - What is typed stays on the device (`lib/draft.ts`) until GitHub was opened. All drafts belong to who wrote them: when someone else signs in, `draftsOf` removes them before a page can read them.
   The lists in `lib/kept.ts` go in the same moment (`_app.tsx`). Anything else a page keeps on the device for a person belongs in `forgetDrafts`.
 
 **An agent prepares, a person sends.** With "Prepare reports for me" on for that agent, `report_prepare` leaves a report on its person's `/report`. Without it the tool
-refuses and says who can allow it, because a report is a step towards something public. Whoever has the right `agents` may turn it on (`OF` in `people.py`); without that right the agent
-itself gets no answer any more, and nobody can turn it on. What waits already stays the person's. Server: `app/prepared.py`. Tests: `tests/test_prepared.py`.
+refuses and says who can allow it, because a report is a step towards something public. Whoever has the right `agents` may turn it on; without that right the agent
+itself gets no answer any more, and nobody can turn it on. What waits already stays the person's. Server: `rust/app/src/prepared.rs`. Tests: `tests/reports.test.mjs`.
 
 - There is no tool to list, change, delete or send one, and never a GitHub token. `/report?prepared=ID` opens the same page with the same preview, last look and button.
   It has a draft of its own, so it can't touch what the person was writing.
-- **The text is untrusted.** `begin()` in `link.ts` takes only the form's own boxes from it, never an address, a label or a detail. `clean()` in `prepared.py` takes out characters nobody can see and those that turn text
-  around, and puts a space into what GitHub would hide, load, link under other words, or tell someone about (`_MARKUP`): tags, comments, character codes, links and pictures, footnotes, `@names`, `#12`,
+- **The text is untrusted.** `begin()` in `link.ts` takes only the form's own boxes from it, never an address, a label or a detail. `clean` in `prepared.rs` takes out characters nobody can see and those that turn text
+  around, and puts a space into what GitHub would hide, load, link under other words, or tell someone about (`MARKUP`): tags, comments, character codes, links and pictures, footnotes, `@names`, `#12`,
   addresses of issues, formulas. Code blocks lose their fence and tables their head line, as both can hide words. Three or more lines without a letter or number become one empty line.
   A plain web address stays, and GitHub links it as it stands. What the person types is never changed.
 - **Everything public is in sight.** On the last page of every report, and on both pages of a prepared one, each box is as high as its text (`.tall`), so nothing waits further down inside one.
@@ -502,7 +449,22 @@ itself gets no answer any more, and nobody can turn it on. What waits already st
 
 ## Tests
 
-`python -m pytest tests`. `tests/test_app.py` and `tests/test_chat.py` run the real built server, so build `web/` first.
+All tests run with Node, against the built programs and screens:
+
+```bash
+cd rust && cargo build --profile tests --bins --example engine && cargo test --profile tests && cd ..
+cd web && npm ci && npm run types && npm run build && cd ..
+node --test tests/printers.test.mjs                        # one file; tests/*.test.mjs for all
+node --test --test-name-pattern "fins" tests/tapes.test.mjs
+```
+
+- `*.test.mjs` use the real app, with stand-ins for a printer, Claude, Meshy and Docker in `tests/fakes`. `kit.mjs` starts it in a folder of its own, never with your settings.
+- **Tapes** (`tests/tapes/*.br`) are saved steps and answers: calls to the engine's functions, requests, commands and the files they leave. They were written down while the older Python version
+  gave the same answers, so they hold what was true of both. `tests/tapes.test.mjs` plays them again. When you change something on purpose, run that one with `TAPES_ACCEPT=1`, look at what
+  changed, and commit it. Names and times that differ every time are marked and not compared.
+- `tests/models.br` has shapes with their sizes for the design tools and scripts, used by `models.test.mjs`.
+- Many need Bambu Studio's settings: `/opt/bambustudio` or `STUDIO3D_BBL_PROFILES=…/profiles/BBL`. Without it, or without Docker, Sculta or Blender, those are skipped.
+- `node docker/check.mjs IMAGE` uses a finished image the way a person does.
 
 ## The two slicers
 

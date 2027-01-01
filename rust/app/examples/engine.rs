@@ -45,7 +45,10 @@ fn questions(open: impl FnOnce() -> Result<Opened, String>) -> Result<(), Box<dy
             continue;
         }
         if let Some(what) = q["shape"].as_str() {
-            println!("{}", shape(what, &q).unwrap_or_else(|why| serde_json::json!({"wrong": why})));
+            println!(
+                "{}",
+                shape(what, &q).unwrap_or_else(|why| serde_json::json!({"wrong": why}))
+            );
             continue;
         }
         if let (Some(name), Some(at)) = (q["note"].as_str(), q["at"].as_str()) {
@@ -98,12 +101,18 @@ fn shape(what: &str, q: &serde_json::Value) -> Result<serde_json::Value, String>
     let given = &q["given"];
     let number = |k: &str| given[k].as_f64();
     let at = |k: &str| {
-        let v: Vec<f64> = given[k].as_array()?.iter().filter_map(serde_json::Value::as_f64).collect();
+        let v: Vec<f64> = given[k]
+            .as_array()?
+            .iter()
+            .filter_map(serde_json::Value::as_f64)
+            .collect();
         v.try_into().ok()
     };
     let word = |k: &str| given[k].as_str().unwrap_or_default();
     let all = q["files"].as_array().into_iter().flatten().filter_map(|f| f.as_str());
-    let all = all.map(|f| open(Path::new(f))).collect::<Result<Vec<Solid>, String>>()?;
+    let all = all
+        .map(|f| open(Path::new(f)))
+        .collect::<Result<Vec<Solid>, String>>()?;
     let told = |s: &Solid| {
         let (low, high) = s.size();
         json!({"points": s.points.len(), "faces": s.faces.len(), "low": low, "high": high, "volume": s.volume(), "closed": s.closed().0, "pieces": s.pieces()})
@@ -125,7 +134,14 @@ fn shape(what: &str, q: &serde_json::Value) -> Result<serde_json::Value, String>
         }
         "overhang" => json!(fins::overhang(s)),
         "lay" => {
-            let c = strength::choose(&s.points, &s.faces, at("bed").ok_or("no bed")?, at("pull"), word("goal"), 50.0);
+            let c = strength::choose(
+                &s.points,
+                &s.faces,
+                at("bed").ok_or("no bed")?,
+                at("pull"),
+                word("goal"),
+                50.0,
+            );
             let c = c.map_err(|e| e.words().to_string())?;
             let best = &c.rows[c.best];
             json!({"score": best.score, "pull": c.pull, "source": c.source, "tried": c.rows.len()})

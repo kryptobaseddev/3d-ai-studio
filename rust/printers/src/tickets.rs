@@ -619,8 +619,7 @@ fn send(me: &Arc<Printers>, job: &Path, to: &mut Option<String>) -> Res {
         colored.push((1, choose(&s, &t["material"], &t["slot"])?));
     }
     let ask = Map::from_iter([("job_dir".into(), json!(job))]);
-    let title =
-        studio3d_prints::call("about.read", &ask).unwrap_or_else(|| no("no name"))?["name"].clone();
+    let title = studio3d_prints::call("about.read", &ask).unwrap_or_else(|| no("no name"))?["name"].clone();
     let whole = std::path::absolute(job).map_err(broke)?;
     let folder = whole.file_name().unwrap_or_default().to_string_lossy();
     let remote = format!("{folder}-{}.gcode.3mf", &sum[..8]);
