@@ -1,9 +1,8 @@
 // The whole app as people meet it: the web server in front, the engine behind. Needs a build of web/.
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
 import { connect } from 'node:net'
 import { test } from 'node:test'
-import { ME, Site, built, cookies, folder, rest } from './kit.mjs'
+import { ME, Site, built, code, cookies, folder, rest } from './kit.mjs'
 
 const open = (t, more) => Site.open(t, folder(t), more)
 const up = '/api/auth/sign-up/email', into = '/api/auth/sign-in/email'
@@ -86,14 +85,6 @@ test('without a known proxy nobody can pretend to be someone else', { skip: buil
   assert.deepEqual(await guesses(s, (n) => `203.0.113.${n}`), [429, 429])
 })
 
-/** What an authenticator app shows. */
-function code(uri, ahead = 0) {
-  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', bits = [...new URL(uri).searchParams.get('secret')].map((c) => letters.indexOf(c).toString(2).padStart(5, '0')).join('')
-  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2))), at = Buffer.alloc(8)
-  at.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + ahead))
-  const d = createHmac('sha1', key).update(at).digest()
-  return String((d.readUInt32BE(d.at(-1) & 15) & 0x7fffffff) % 1e6).padStart(6, '0')
-}
 test('two step sign in', { skip: built }, async (t) => {
   const s = await (await open(t)).join(), pw = { password: ME.password }, two = '/api/auth/two-factor'
   const enter = async () => { const r = await s.go(into, ME, { cookie: null }); return [r, cookies(r).split('; ').filter((c) => !c.endsWith('=')).join('; ')] }

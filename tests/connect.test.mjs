@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { ME, ROOT, Site, built, cookies, folder } from './kit.mjs'
+import { ME, ROOT, Site, cookies, folder, group } from './kit.mjs'
 
-const it = (name, f) => test(name, { skip: built }, f)
+const it = group('agents that sign in')
 const HOSTED = 'https://claude.ai/oauth/hosted', CODE = 'https://claude.ai/oauth/code', BACK = 'https://claude.ai/api/mcp/auth_callback', SECRET = 'a'.repeat(50)
 const call = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }), LIST = call('designs_list')
 const DAY = 86_400
@@ -211,3 +211,5 @@ it('connections have names and stay with their person', async (t) => {
   assert.equal((await o.listed(me)).devices.length, 1)
   assert.equal(await status(null, '/api/connected'), 401)
 })
+
+it.go()

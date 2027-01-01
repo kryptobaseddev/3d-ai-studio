@@ -1,12 +1,14 @@
 // What the tests share: a private folder each, the app's own functions by name, its engine, and the whole app as people meet it.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { createHmac } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { describe, test } from 'node:test'
 import { setTimeout as rest } from 'node:timers/promises'
 import { BAMBU, ROOT, programs } from './tapes.mjs'
 
@@ -115,3 +117,19 @@ export class Site {
   async join(me = ME) { assert.equal((await this.go('/api/auth/sign-up/email', me)).status, 200); return this }
 }
 export const cookies = (r) => (r.headers['set-cookie'] ?? []).map((c) => c.split(';')[0]).join('; ')
+
+/** What an authenticator app shows. */
+export function code(uri, ahead = 0) {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', bits = [...new URL(uri).searchParams.get('secret')].map((c) => letters.indexOf(c).toString(2).padStart(5, '0')).join('')
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2))), at = Buffer.alloc(8)
+  at.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + ahead))
+  const d = createHmac('sha1', key).update(at).digest()
+  return String((d.readUInt32BE(d.at(-1) & 15) & 0x7fffffff) % 1e6).padStart(6, '0')
+}
+
+/** Tests that need a build of web/ and mostly wait, several at a time. Call `it.go()` at the end of the file. */
+export function group(name, n = 4) {
+  const all = [], it = (what, f) => { all.push([what, f]) }
+  it.go = () => describe(name, { concurrency: n, skip: built }, () => { for (const [what, f] of all) test(what, f) })
+  return it
+}

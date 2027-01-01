@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { opus, pages, text, tool } from './fakes/claude.mjs'
 import { HOOK, SLIDER, custom, errors, read, talking, words } from './fakes/talk.mjs'
-import { built, until } from './kit.mjs'
+import { until, group } from './kit.mjs'
 
-const it = (name, f) => test(name, { skip: built }, f)
+const it = group('chat')
 const said = (v) => JSON.stringify(v)
 const near = (a, b) => assert(Math.abs(a - b) < 1e-9, `${a} is not ${b}`)
 
@@ -213,3 +213,5 @@ it('the chat can search the sites', async (t) => {
   assert.deepEqual([words(ev), errors(ev)], ['Here are three.', []])
   assert(said(fake.seen[2][0].messages.at(-1)).includes('makerworld.com/en/models/717070'))
 })
+
+it.go()

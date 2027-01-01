@@ -67,11 +67,13 @@ class Play {
     this.apps = new Map()
     this.calls = new Map() // a chat's tool at work: its number then and now
     this.sites = []
+    this.day = [tape.at * 1000, Date.now()].map((t) => new Date(t).toISOString().slice(0, 10))
     this.later = Math.round(Date.now() / 1000 - tape.at) // times in a tape move along to today
   }
 
   // ---- words of then and now
   now(s) {
+    s = s.replaceAll(this.day[0], this.day[1])
     if (SECONDS.test(s)) s = s.replace(SECONDS, (t) => String(Number(t) + this.later * (t.length > 10 ? 1000 : 1)))
     if (this.sites.length) s = s.replace(/\{site(\d+)\}/g, (_, n) => this.sites[n].address().port)
     s = s.replaceAll('{tmp}', this.tmp).replaceAll('{app}', ROOT).replaceAll('{bambu}', BAMBU)
@@ -92,7 +94,7 @@ class Play {
     if (typeof v === 'string') {
       this.back ??= new Map()
       for (const [was, is] of this.names) this.back.set(is, was)
-      return this.then(v).replace(SECONDS, (t) => String(Number(t) - this.later * (t.length > 10 ? 1000 : 1))).replace(WORD, (w) => this.back.get(w) ?? w)
+      return this.then(v).replaceAll(this.day[1], this.day[0]).replace(SECONDS, (t) => String(Number(t) - this.later * (t.length > 10 ? 1000 : 1))).replace(WORD, (w) => this.back.get(w) ?? w)
     }
     if (typeof v === 'number') return v > 1.7e9 && v < 2e9 ? v - this.later : v
     if (Array.isArray(v)) return v.map((x) => this.before(x))
@@ -205,7 +207,8 @@ class Play {
   }
 
   environment(more = {}) {
-    const env = { ...process.env, STUDIO3D_HOME: ROOT, STUDIO3D_BBL_PROFILES: BAMBU, TMPDIR: join(this.tmp, '_t') }
+    const none = 'http://127.0.0.1:9' // nothing may be fetched from the internet
+    const env = { ...process.env, HTTPS_PROXY: none, https_proxy: none, ALL_PROXY: none, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', HOME: join(this.tmp, '_t'), STUDIO3D_HOME: ROOT, STUDIO3D_BBL_PROFILES: BAMBU, TMPDIR: join(this.tmp, '_t') }
     for (const [k, v] of Object.entries({ ...this.env, ...more })) { if (v === null) delete env[k]; else env[k] = this.now(v) }
     return env
   }

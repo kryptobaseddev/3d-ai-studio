@@ -38,7 +38,7 @@ FROM ubuntu:26.04 AS studio-arm64
 RUN mkdir /opt/bambustudio
 FROM studio-${TARGETARCH} AS studio
 
-# Which version this is, for "Update available": the commit and the time, and the number when bin/version.py made a version.json for this commit.
+# Which version this is, for "Update available": the commit and the time, and the number when bin/version.mjs made a version.json for this commit.
 # A folder without git gives an empty one.
 FROM ubuntu:26.04 AS version
 COPY LICENSE .gi[t] version.jso[n] /src/

@@ -8,9 +8,9 @@ import { test } from 'node:test'
 import { text, tool } from './fakes/claude.mjs'
 import { ball, corner } from './fakes/solids.mjs'
 import { HOOK, SLIDER, errors, read, talking, words } from './fakes/talk.mjs'
-import { built, rest, until } from './kit.mjs'
+import { rest, until, group } from './kit.mjs'
 
-const it = (name, f) => test(name, { skip: built }, f), said = (v) => JSON.stringify(v)
+const it = group('restarts', 3), said = (v) => JSON.stringify(v)
 const SLOW = 'def build():\n    n = 0\n    while True:\n        n += 1\n    return box(10, 10, 10).on_bed()\n'
 const processes = () => execFileSync('ps', ['-A', '-o', 'pid=,ppid=,stat=,args='], { encoding: 'utf8' }).trim().split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(l)).filter((m) => m && m[3][0] !== 'Z').map((m) => ({ pid: Number(m[1]), parent: Number(m[2]), what: m[4] }))
 /** Everything this program started, and what those started. */
@@ -213,3 +213,5 @@ it('a script at work ends with the app', async (t) => {
   await rest(100)
   await h.kill() // looks for itself that nothing is left
 })
+
+it.go()
