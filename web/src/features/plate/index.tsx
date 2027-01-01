@@ -8,6 +8,7 @@ import { useAction } from "../../lib/hooks";
 import { useWork, work } from "../../lib/work";
 import { home, jobs, Uploaded, type Changes } from "../../lib/schemas";
 import { Button, ErrorNote, Options, Page, Sheet, Skeleton } from "../../ui";
+import { canOrca, SliceWith } from "../prints/SliceWith";
 import { useLive } from "../printers/live";
 import { Tune } from "../prints/Tune";
 import { AddSheet } from "./Add";
@@ -120,13 +121,13 @@ function Editor({ first }: { first: Plate }) {
 const blank = { process: {}, filament: {}, fins: {} };
 function Ready({ hold, onClose, done, wrong }: { hold: Hold; onClose: () => void; done: (job: string) => void; wrong: string | null }) {
   const { data } = useQuery(home), qc = useQueryClient(), was = useQuery({ ...jobs, enabled: !!hold.plate.job }).data?.jobs.find((j) => j.job === hold.plate.job);
-  const [own, setGoal] = useState<string>(), goal = own ?? was?.goal ?? "everyday", [new_, setChanges] = useState<Changes>(), changes = new_ ?? was?.changes ?? blank, main = hold.plate.colors[(hold.plate.objects[0]?.parts[0]?.color ?? 1) - 1];
-  const make = useAction(async () => { await hold.save(); const { job } = await call(z.object({ job: z.string() }), "/api/plates/ready", { id: hold.plate.id, goal, changes }); await qc.invalidateQueries({ queryKey: jobs.queryKey }); done(job); });
+  const [own, setGoal] = useState<string>(), goal = own ?? was?.goal ?? "everyday", [new_, setChanges] = useState<Changes>(), changes = new_ ?? was?.changes ?? blank, [by, setBy] = useState("bambustudio"), main = hold.plate.colors[(hold.plate.objects[0]?.parts[0]?.color ?? 1) - 1];
+  const make = useAction(async () => { await hold.save(); const { job } = await call(z.object({ job: z.string() }), "/api/plates/ready", { id: hold.plate.id, goal, changes, slicer: canOrca(data?.slicer, hold.plate.printer.model) ? by : "bambustudio" }); await qc.invalidateQueries({ queryKey: jobs.queryKey }); done(job); });
   const goals = useMemo(() => Object.entries(data?.goals ?? {}).map(([value, g]) => ({ value, ...g })), [data]);
   return <Sheet title="Get it ready" onClose={onClose} foot={<Button kind="main" busy={make.busy} disabled={!!wrong} onClick={() => void make.run()}>{make.busy ? "Getting it ready" : "Get it ready"}</Button>}>
     <div className="stack"><ErrorNote>{wrong}</ErrorNote>
       <Options tight label="What matters most?" value={goal} onChange={setGoal} options={goals} />
       <Tune setup={{ printer: hold.plate.printer.model, material: main?.material ?? "PLA", goal, brand: main?.filament ?? null }} changes={changes} onChange={(c, from) => { setChanges(c); if (from) setGoal(from.goal); }} />
-      <ErrorNote>{make.error}</ErrorNote></div>
+      <SliceWith has={data?.slicer} printer={hold.plate.printer.model} value={by} onChange={setBy} /><ErrorNote>{make.error}</ErrorNote></div>
   </Sheet>;
 }

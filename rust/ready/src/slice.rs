@@ -1,9 +1,10 @@
-//! Slicing with Bambu Studio, without its window, and reading what came out.
+//! Slicing with Bambu Studio or OrcaSlicer, without their windows, and reading what came out.
 
 use crate::{
     colors::{room, tower_in},
+    orca,
     plate::Plate,
-    program::{run, tail},
+    program::{ask, run, tail},
 };
 use regex::Regex;
 use serde_json::{Value, json};
@@ -16,7 +17,7 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf, absolute},
     process::Command,
-    sync::LazyLock,
+    sync::{LazyLock, Mutex, PoisonError},
 };
 use studio3d_spools::{
     Ctx, Fail, Res, no,
@@ -47,6 +48,65 @@ fn broken(e: impl std::fmt::Display) -> Fail {
     Fail::Broken(e.to_string())
 }
 
+/// The slicers the app works with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Bambu,
+    Orca,
+}
+
+impl Kind {
+    /// From what was asked for, which may be nothing.
+    pub fn named(v: &Value) -> Res<Option<Self>> {
+        if !truthy(v) {
+            return Ok(None);
+        }
+        match text(v).to_lowercase().replace(['-', '_', ' '], "").as_str() {
+            "bambustudio" => Ok(Some(Self::Bambu)),
+            "orcaslicer" => Ok(Some(Self::Orca)),
+            _ => no("the slicer is bambustudio or orcaslicer"),
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Bambu => "bambustudio",
+            Self::Orca => "orcaslicer",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Bambu => "Bambu Studio",
+            Self::Orca => "OrcaSlicer",
+        }
+    }
+
+    pub fn exe(self, ctx: &Ctx) -> Option<PathBuf> {
+        match self {
+            Self::Bambu => studio(ctx),
+            Self::Orca => orca::exe(ctx),
+        }
+    }
+}
+
+/// Which version of a slicer this is, as it says itself. Asked once.
+pub fn version(exe: &Path) -> Option<String> {
+    static KNOWN: Mutex<Vec<(PathBuf, String)>> = Mutex::new(vec![]);
+    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, v)) = known.iter().find(|(p, _)| p == exe) {
+        return Some(v.clone());
+    }
+    let said = ask(Command::new(exe).arg("--help"), None, 20.0).ok()??;
+    let said = String::from_utf8_lossy(&said.out).into_owned();
+    let (_, v) = said.lines().next()?.trim_end_matches(':').rsplit_once('-')?;
+    let v = Some(v)
+        .filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))?
+        .to_string();
+    known.push((exe.into(), v.clone()));
+    Some(v)
+}
+
 /// Bambu Studio on this computer, or the copy inside the container.
 pub fn studio(ctx: &Ctx) -> Option<PathBuf> {
     let exe = env::var_os("STUDIO3D_BAMBU").filter(|v| !v.is_empty()).map_or_else(
@@ -56,8 +116,10 @@ pub fn studio(ctx: &Ctx) -> Option<PathBuf> {
     (ctx.bambu.is_some() && exe.exists()).then_some(exe)
 }
 
-fn no_slicer() -> Value {
-    let why = if Path::new("/.dockerenv").exists() {
+fn no_slicer(kind: Kind) -> Value {
+    let why = if kind == Kind::Orca {
+        "OrcaSlicer is not set up on this computer."
+    } else if Path::new("/.dockerenv").exists() {
         "This machine can't make the final print file, because Bambu Lab has no Bambu Studio for its processor."
     } else {
         "Bambu Studio was not found on this computer."
@@ -283,9 +345,11 @@ pub struct Job<'a> {
     pub dir: &'a Path,
     pub printer: &'a Value,
     pub seconds: f64,
+    pub with: Kind,
 }
 
 struct Slicer {
+    kind: Kind,
     exe: PathBuf,
     dir: PathBuf,
     machine: String,
@@ -301,25 +365,30 @@ impl Slicer {
 
     /// Gives back the instructions it made. Our own way up is kept.
     fn go(&self, model: &Path, filaments: &[String], to: &Path, arrange: &str, seconds: f64) -> Result<String, String> {
+        let result = self.dir.join("result.json"); // it drops this where it runs
         fs::remove_file(to).ok(); // never take an old one for the new one
+        fs::remove_file(&result).ok();
         let mut cmd = Command::new(&self.exe);
+        if self.kind == Kind::Orca {
+            // its own folder, so it reads nothing of a person's setup, and needs none
+            cmd.arg("--datadir").arg(env::temp_dir().join("bambuly-orcaslicer"));
+        }
         cmd.args(["--load-settings", &format!("{};{}", self.machine, self.process)]);
         cmd.args(["--load-filaments", &filaments.join(";")]);
         cmd.args(["--arrange", arrange, "--orient", "0", "--slice", "0", "--export-3mf"])
             .arg(to)
             .arg(model);
-        cmd.current_dir(&self.dir); // it drops a result.json where it runs
+        cmd.current_dir(&self.dir);
         let (exit, last) = run(&mut cmd, seconds);
         self.exit.set(exit);
+        if self.kind == Kind::Orca {
+            fs::remove_file(self.dir.join("00000.log")).ok();
+        }
         let text = gcode(to);
         if text.is_empty() {
             fs::remove_file(to).ok();
-            let last = if last.is_empty() {
-                "Bambu Studio made no print file."
-            } else {
-                &last
-            };
-            return Err(tail(last, 500).into());
+            let said = fs::read(&result).ok().and_then(|b| serde_json::from_slice(&b).ok());
+            return Err(why_not(self.kind, exit, &said.unwrap_or_default(), &last));
         }
         Ok(text)
     }
@@ -335,19 +404,139 @@ impl Slicer {
     }
 }
 
+impl Slicer {
+    /// Which slicer and version made this file, and what the time goes to, for the ones that say so.
+    fn did(&self, out: &Path, colors: bool) -> Obj {
+        let mut made = Obj::new();
+        let name = self.kind.name();
+        let by = version_in(out, self.kind).map_or_else(|| name.into(), |v| format!("{name} {v}"));
+        made.insert("slicer".into(), by.into());
+        let said = fs::read(self.dir.join("result.json")).ok();
+        let said: Value = said.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let parts = time_parts(&said["sliced_plates"][0]["feature_type_times"], colors);
+        if !parts.is_empty() {
+            made.insert("time_parts".into(), parts.into());
+        }
+        made
+    }
+}
+
+/// The version a sliced file says it was made with.
+fn version_in(path: &Path, kind: Kind) -> Option<String> {
+    let key = match kind {
+        Kind::Bambu => "X-BBL-Client-Version",
+        Kind::Orca => "OrcaSlicer-Version",
+    };
+    let mut z = ZipArchive::new(File::open(path).ok()?).ok()?;
+    let mut info = String::new();
+    let f = z.by_name(SLICE_INFO).ok()?;
+    f.take(MOST_INFO).read_to_string(&mut info).ok()?;
+    let doc = roxmltree::Document::parse(&info).ok()?;
+    let said = doc.descendants().find(|n| n.attribute("key") == Some(key))?;
+    Some(said.attribute("value")?.into())
+}
+
+/// What the print time goes to, longest first: `[{what, seconds}]`. `colors`: it has more than one.
+fn time_parts(said: &Value, colors: bool) -> Vec<Value> {
+    let mut all: Vec<(&str, f64)> = vec![];
+    for (k, v) in said.as_object().into_iter().flatten() {
+        let what = match k.as_str() {
+            "Travel" => continue, // counted a second time, under Undefined and Custom
+            "Inner wall" | "Outer wall" | "Overhang wall" => "Walls",
+            "Sparse infill" => "Infill",
+            "Bottom surface"
+            | "Top surface"
+            | "Internal solid infill"
+            | "Gap infill"
+            | "Bridge"
+            | "Internal Bridge" => "Solid layers",
+            "Support" | "Support interface" | "Support transition" => "Supports",
+            "Ironing" | "Support ironing" => "Ironing",
+            "Flush" | "Prime tower" if colors => "Color changes",
+            "Custom" | "Flush" => "Start and finish",
+            "Undefined" => "Moving",
+            "Skirt" | "Brim" => "Brim",
+            _ => "Other",
+        };
+        let s = v.as_f64().unwrap_or(0.0);
+        match all.iter_mut().find(|(w, _)| *w == what) {
+            Some(x) => x.1 += s,
+            None => all.push((what, s)),
+        }
+    }
+    all.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let all = all.into_iter().filter(|(_, s)| *s >= 1.0);
+    all.map(|(what, s)| json!({"what": what, "seconds": round(s, 0)}))
+        .collect()
+}
+
+/// Why it made no file, in words a person can use. Both slicers give the same numbers; `said` is their result.json.
+fn why_not(kind: Kind, exit: i32, said: &Value, last: &str) -> String {
+    let name = kind.name();
+    let code = match said["return_code"].as_i64() {
+        Some(c) if c != 0 => c as i32,
+        _ if (128..256).contains(&exit) => exit - 256,
+        _ => exit,
+    };
+    // what it says itself; for these it is about the model, and not only the name of the error
+    let own = said["error_string"].as_str().unwrap_or_default().trim();
+    let own = own.split("\n").next().unwrap_or_default();
+    // a failed slice is only called that there; what was wrong is the last plain line it wrote
+    let line = last.lines().map(str::trim).rfind(|l| {
+        let noise = ["[", "run found error", "error: XDG", "Error: XDG"];
+        !l.is_empty() && !noise.iter().any(|n| l.starts_with(n))
+    });
+    let own = line.filter(|_| code == -100).unwrap_or(own);
+    let known = match code {
+        -14 => "This print needs more memory than there is. Make it smaller or simpler.",
+        -17 | -61 => "These settings or this filament don't go with this printer and its plate.",
+        -21 => "The parts don't all fit on the plate.",
+        -50 => {
+            "There is nothing to print on the plate. The model may be too small or too thin, or lie outside the plate."
+        }
+        -52 => "Part of the model is outside the area this printer can reach. Move it or make it smaller.",
+        -58 | -59 => "This model has too much detail to slice. Simplify it first.",
+        -62 => "These filaments need heat that is too different. Use one kind of filament.",
+        -63 | -64 => "The nozzle would hit a part that is already printed. Leave more room between the parts.",
+        -65 => "Vase needs 1 wall, 0% infill, 0 top layers and no supports.",
+        -68..=-66 => "These filaments can't be printed together on this printer.",
+        -101 => "Two parts of the print run into each other. Leave more room between them.",
+        -102 => "Some of it would be printed where the nozzle can't reach. Move it to the middle of the plate.",
+        -51 | -100 if !own.is_empty() && exit >= 0 => return format!("{name} can't slice this: {own}"),
+        _ => "",
+    };
+    // below zero the system ended it, and those numbers mean something else
+    if [-11, -8, -6, -4].contains(&exit) {
+        return format!("{name} stopped by itself while slicing. Try again, or repair or simplify the model.");
+    }
+    if !known.is_empty() && exit >= 0 {
+        return known.into();
+    }
+    let last = last.replace(
+        "the memory Bambu Studio was given",
+        &format!("the memory {name} was given"),
+    );
+    if last.is_empty() {
+        format!("{name} made no print file.")
+    } else {
+        tail(&last, 500).into()
+    }
+}
+
 /// Its settings, written for the slicer, and the filament file. None when there is no slicer here.
 fn ready(job: &Job, preset: &Value) -> Res<Option<(Slicer, String)>> {
-    let Some(exe) = studio(job.ctx) else {
+    let Some(exe) = job.with.exe(job.ctx) else {
         return Ok(None);
     };
     let dir = absolute(job.dir).map_err(broken)?;
-    let asked = json!({"printer_key": job.printer, "preset": preset, "out_dir": dir});
+    let asked = json!({"printer_key": job.printer, "preset": preset, "out_dir": dir, "orca": job.with == Kind::Orca});
     let at = studio3d_settings::call(
         job.ctx,
         "settings.write_slicer_profiles",
         asked.as_object().expect("made here"),
     )?;
     let slicer = Slicer {
+        kind: job.with,
         exe,
         dir,
         machine: text(&at["machine"]),
@@ -366,7 +555,7 @@ fn name(job: &Job, out: &Path) -> Res<()> {
 /// Slices the job's one model in one filament.
 pub fn one(job: &Job, preset: &Value) -> Res {
     let Some((slicer, filament)) = ready(job, preset)? else {
-        return Ok(no_slicer());
+        return Ok(no_slicer(job.with));
     };
     let out = slicer.dir.join("print.gcode.3mf");
     let text = match slicer.go(&slicer.dir.join("print.stl"), &[filament], &out, "1", job.seconds) {
@@ -377,6 +566,7 @@ pub fn one(job: &Job, preset: &Value) -> Res {
     let mut made = Obj::new();
     made.insert("sliced".into(), json!(true));
     made.extend(said(&text, preset["material"].as_str().unwrap_or_default()));
+    made.extend(slicer.did(&out, false));
     Ok(made.into())
 }
 
@@ -394,9 +584,9 @@ pub struct Colored<'a> {
 /// Slices the job's plate in several colors, exactly as laid out. Then once more in one color, to say what the colors cost.
 pub fn colored(job: &Job, c: &Colored) -> Res {
     let Some((slicer, _)) = ready(job, c.main)? else {
-        return Ok(no_slicer());
+        return Ok(no_slicer(job.with));
     };
-    let asked = json!({"presets": c.presets, "colors": c.hues, "out_dir": slicer.dir});
+    let asked = json!({"presets": c.presets, "colors": c.hues, "out_dir": slicer.dir, "orca": job.with == Kind::Orca});
     let each = studio3d_settings::call(
         job.ctx,
         "settings.write_filaments",
@@ -444,6 +634,7 @@ pub fn colored(job: &Job, c: &Colored) -> Res {
     let mut made = Obj::new();
     made.insert("sliced".into(), json!(true));
     made.extend(said(&text, material));
+    made.extend(slicer.did(&out, !tower.is_empty()));
     let grams = usage(&out, 1)?;
     let grams = grams.iter().map(|u| {
         (
@@ -530,6 +721,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         dir: &dir,
         printer: get("printer"),
         seconds: float(get("timeout")).unwrap_or(300.0),
+        with: Kind::named(get("slicer")).ok().flatten().unwrap_or(Kind::Bambu),
     };
     Some(match name {
         "pipeline.slice_job" => one(&job, get("preset")),
@@ -585,5 +777,38 @@ mod tests {
         assert_eq!(found[0]["name"], "Right");
         assert_eq!(found[1]["id"], 12);
         assert_eq!(found[1]["box"], json!([0, 0, 10, 10]));
+    }
+
+    #[test]
+    fn reasons() {
+        let said = json!({"return_code": -50, "error_string": "Nothing."});
+        assert!(why_not(Kind::Bambu, 206, &said, "run found error").starts_with("There is nothing to print"));
+        let said = json!({"return_code": -51, "error_string": "The prime tower is too tall.\nMore"});
+        let want = "OrcaSlicer can't slice this: The prime tower is too tall.";
+        assert_eq!(why_not(Kind::Orca, 205, &said, ""), want);
+        assert_eq!(
+            why_not(Kind::Bambu, 1, &Value::Null, ""),
+            "Bambu Studio made no print file."
+        );
+        assert_eq!(why_not(Kind::Bambu, 1, &Value::Null, "its own words"), "its own words");
+        assert!(why_not(Kind::Orca, -11, &Value::Null, "x").starts_with("OrcaSlicer stopped by itself"));
+    }
+
+    #[test]
+    fn where_the_time_goes() {
+        let said = json!({"Inner wall": 60.0, "Outer wall": 40.4, "Flush": 200.0, "Prime tower": 50.0, "Custom": 30.0, "Travel": 99.0, "Skirt": 0.2});
+        let want = json!([{"what": "Color changes", "seconds": 250.0}, {"what": "Walls", "seconds": 100.0}, {"what": "Start and finish", "seconds": 30.0}]);
+        assert_eq!(json!(time_parts(&said, true)), want);
+        assert_eq!(
+            time_parts(&said, false)[0],
+            json!({"what": "Start and finish", "seconds": 230.0})
+        );
+    }
+
+    #[test]
+    fn names() {
+        assert_eq!(Kind::named(&json!("OrcaSlicer")).ok(), Some(Some(Kind::Orca)));
+        assert_eq!(Kind::named(&Value::Null).ok(), Some(None));
+        assert!(Kind::named(&json!("cura")).is_err());
     }
 }

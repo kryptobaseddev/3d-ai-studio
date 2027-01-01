@@ -112,6 +112,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
   correct per-slicer CLI (Bambu/Orca `--load-settings`+`--load-filaments`+`--slice`; Prusa `-g --load`),
   Bambu/Orca gcode-header parsing (verified real slice on Bambu 2.7.1). Cross-OS detect + install
   (`studio3d slicer`). NOTE: do NOT pass `--outputdir` with an absolute `--export-3mf` (Bambu doubles the path).
+- The two slicers the app uses (Bambu Studio, and OrcaSlicer for the A1, set up by a person): `rust/ready/src/{slice,orca}.rs`, `rust/maker/src/orca.rs`, `rust/settings/src/orca.rs`, `data/slicers.json`. Rust only. Read docs/APP.md, "The two slicers", before changing the version or the printers.
 - `kb.py` + `data/kb/` — offline BM25 DFAM/CSG domain-RAG over bundled rules + registry skills.
 - `validate.heal()` (meshes from outside), `validate.orient_for_print()` (SEG), `metrics.kernel_metrics`.
 - `dsl.interference()` / `dsl.arrange_on_bed()` — assemblies. `P` dict = named params (sandbox).

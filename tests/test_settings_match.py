@@ -12,6 +12,7 @@ import print_tables  # noqa: E402
 from studio3d import rust  # noqa: E402
 from studio3d.easy import brands, options, settings  # noqa: E402
 from studio3d.spools import store  # noqa: E402
+from newer import older
 
 STUDIO = settings.profiles_dir()
 pytestmark = pytest.mark.skipif(not rust.on(), reason="the Rust part is not built")
@@ -42,7 +43,7 @@ def both(tmp_path, monkeypatch):
         if p[0] == "crash" or p[0] == "no" and p[1].startswith(("could not convert", "[Errno")):       # Python's own words, not ours
             assert r[0] != "ok", (a, k, p, r)
             return None
-        assert steady(p) == steady(r), (a, k)
+        assert older(steady(p)) == older(steady(r)), (a, k)
         return p[1] if p[0] == "ok" else None
     same.one = one
     return same

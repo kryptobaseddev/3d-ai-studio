@@ -858,7 +858,9 @@ impl Work {
         let name = text(&now["name"]);
         let mut ask = json!({"path": self.copy(&now)?, "into": format!("{}-{short}", slugify(&name)), "fins": a.get("fins").unwrap_or(&json!(true)),
                              "one_color": a.get("one_color").unwrap_or(&json!(false)), "skip": null});
-        for k in ["printer", "material", "goal", "pull", "brand", "changes", "saved"] {
+        for k in [
+            "printer", "material", "goal", "pull", "brand", "changes", "saved", "slicer",
+        ] {
             ask[k] = a[k].clone();
         }
         let plan = self.job("pipeline.prepare", ask)?;

@@ -3,6 +3,7 @@
 pub mod colors;
 pub mod hull;
 pub mod open;
+pub mod orca;
 pub mod plate;
 pub mod program;
 pub mod slice;

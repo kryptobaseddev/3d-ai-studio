@@ -183,6 +183,7 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     }
 
     let dir = Folder::of(ask)?;
+    let (with, said) = ask.slicer(&dir.was, &changed(&presets[used[0] - 1]))?;
     let bare = ask.no_supports(&dir.was);
     let boxes: Vec<Vec<f64>> = (plate.groups.iter())
         .map(|g| {
@@ -208,7 +209,7 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     // a letter standing on its tag hangs over nothing
     let mesh = moved(&together(&parts).points, &together(&parts).faces, by);
     let need = fins::overhang(fins::joined(&mesh).as_ref().unwrap_or(&mesh));
-    let mut notes = vec![];
+    let mut notes = said;
     let everywhere = or_text(&presets[main]["process"]["enable_support"]) == "1";
     if need > 20.0 && !bare && !ask.supports_chosen(&presets[main]) {
         presets[main]["process"]["enable_support"] = "1".into();
@@ -267,12 +268,13 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     }
     let (first, all) = (Value::from(presets[main].clone()), json!(presets));
     let hues: Value = kept.iter().map(|f| f["color"].clone()).collect();
-    let mut sliced = ask.sliced(|a| {
+    let mut sliced = ask.sliced(with, |a| {
         let job = Job {
             ctx: a.ctx,
             dir: &dir.dir,
             printer: a.get("printer"),
             seconds: 300.0,
+            with,
         };
         slice::colored(
             &job,
@@ -297,6 +299,9 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     );
     if truthy(&own) {
         wanted.insert("objects".into(), own);
+    }
+    if with == slice::Kind::Orca {
+        wanted.insert("slicer".into(), with.key().into());
     }
     if bare {
         wanted.insert("no_supports".into(), true.into());

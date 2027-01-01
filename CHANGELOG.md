@@ -10,6 +10,13 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - Better: Print settings are at hand when you get a plate ready.
 - Fixed: Programs that ask the app in a wrong way get a clear answer instead of a web page.
 
+## 2027-01-01 16:45 A second slicer, and where the time goes
+- New: **OrcaSlicer can slice your A1 prints.** Press Set up under Settings, AI and tools, and Bambuly downloads it and tries it out. Then pick it for a print under More options, or for a whole build plate. Bambu Studio stays the usual one. The H3C follows when a finished OrcaSlicer version works with it.
+- New: **A print shows where its time goes**: walls, infill, color changes, moving and more. Agents get it too. Only Bambu Studio tells it, so prints sliced with OrcaSlicer don't show it.
+- New: The setting "Flushing between colors". On the A1, half the usual amount made a small test tag in two colors 7 minutes shorter and used 4 g less. Light colors may keep a tint.
+- Better: When a model can't be sliced, Bambuly says why in plain words, for example that it lies outside the plate.
+- New: Each print says which slicer and version made it.
+
 ## 2027-01-01 16:40 Clearer words before you print
 - Better: What the check finds on a model, like thin walls or loose pieces, is said in plain words on the print's page.
 - Fixed: Bambuly could take half a minute to stop, which held up an update.

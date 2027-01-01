@@ -14,6 +14,7 @@ studio3d-designs = { path = "../designs" }
 studio3d-find = { path = "../find" }
 studio3d-know = { path = "../know" }
 studio3d-printers = { path = "../printers" }
+studio3d-maker = { path = "../maker" }
 studio3d-ready = { path = "../ready" }
 studio3d-settings = { path = "../settings" }
 studio3d-shape = { path = "../shape" }

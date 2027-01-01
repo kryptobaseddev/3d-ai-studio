@@ -6,7 +6,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::fs;
-use studio3d_ready::solid::Solid;
+use studio3d_ready::{slice::version, solid::Solid};
 use studio3d_shape::kernel::Body;
 use studio3d_spools::{Ctx, Res, no, py::Obj};
 
@@ -170,8 +170,11 @@ pub fn doctor(ctx: &Ctx) -> Value {
 }
 
 pub fn slicer(ctx: &Ctx, profiles: bool) -> Res {
-    if studio(ctx).is_some() {
-        return Ok(json!({"slicer": "bambustudio", "at": studio(ctx), "profiles": ctx.bambu}));
+    if let Some(at) = studio(ctx) {
+        let orca = studio3d_maker::orca::status(ctx)?;
+        return Ok(
+            json!({"slicer": "bambustudio", "at": at, "version": version(&at), "profiles": ctx.bambu, "orcaslicer": orca}),
+        );
     }
     match slicers::other() {
         Some(s) if profiles => Ok(json!({"slicer": s.kind, "profiles": slicers::settings_of(&s)})),
