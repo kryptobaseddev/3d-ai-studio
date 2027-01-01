@@ -386,3 +386,22 @@ def test_letters_standing_on_a_plate_are_not_an_overhang(tmp_path):
 def test_a_slicer_stopped_for_memory_says_so():
     from studio3d.slicer import _run
     assert "too big for the memory" in _run(["sh", "-c", "kill -9 $$"], 10, dict(os.environ))["tail"]
+
+
+def test_what_the_check_finds_is_said_in_plain_words():
+    """validate.py speaks to agents; web/src/lib/checks.ts says it to people."""
+    import subprocess
+    from studio3d.validate import validate
+    open_box, far, wide = trimesh.creation.box([20, 20, 0.3]), trimesh.creation.box([5, 5, 5]), trimesh.creation.box([900, 20, 20])
+    open_box.update_faces([i > 1 for i in range(len(open_box.faces))])
+    far.apply_translation([50, 0, 0])
+    found = []
+    for m in (open_box, trimesh.util.concatenate([trimesh.creation.box([20, 20, 0.3]), far]), wide):
+        r = validate(m, do_repair=False)
+        found += r.issues + r.warnings
+    assert {f[:2] for f in found} == {"D1", "D3"} and len(found) >= 4
+    lib = "file://" + os.path.join(ROOT, "web", "src", "lib", "checks.ts")
+    code = f"import {{ plain }} from {json.dumps(lib)}; console.log(JSON.stringify(plain({json.dumps(found + ['Fins are off.'])})))"
+    r = subprocess.run(["node", "--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", code], capture_output=True, text=True, timeout=60)
+    said = json.loads(r.stdout)
+    assert "Fins are off." in said and len(said) == 5 and not any(s.startswith("D") or "—" in s for s in said), said

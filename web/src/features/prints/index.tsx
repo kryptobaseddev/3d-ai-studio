@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { z } from "zod";
 import { call, load } from "../../lib/api";
+import { plain } from "../../lib/checks";
 import { useAction } from "../../lib/hooks";
 import { jobs, Uploaded, type Job } from "../../lib/schemas";
 import { ago } from "../../lib/text";
@@ -87,7 +88,7 @@ function Tile({ r, on, flip, use, busy }: { r: Row; on?: boolean; flip?: () => v
   const inside: ReactNode = <>
     {src ? <img src={src} alt="" loading="lazy" /> : <div className="blank"><Cube size={32} /></div>}
     <b>{r.name}</b>
-    <span>{j ? `${j.material}, ${j.printer}` : d!.ready ? "Made by an agent" : d!.issues[0] ?? "Check before printing"}</span>
+    <span>{j ? `${j.material}, ${j.printer}` : d!.ready ? "Made by an agent" : plain(d!.issues)[0] ?? "Check before printing"}</span>
     <span>{j ? j.slice.sliced ? j.slice.print_time ?? "Ready to print" : "Finish in Bambu Studio" : ago(r.made)}</span>
     {j && <Kind adjustable={j.adjustable} />}
   </>;

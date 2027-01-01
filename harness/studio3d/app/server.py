@@ -394,4 +394,7 @@ def serve(port: int = 8765, out: str = "output/easy", host: str = "127.0.0.1") -
         if not code:
             journal.note("server.stopped")
         journal.close()
+        last = threading.Timer(3, os._exit, [code])        # all is kept by now: a thread that is still waiting for something must not hold up an update
+        last.daemon = True
+        last.start()
     return code
