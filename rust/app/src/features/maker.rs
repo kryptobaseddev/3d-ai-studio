@@ -253,7 +253,7 @@ fn post(r: &Request, what: &str) -> Res {
             incoming::have(&root, &or_text(&d["upload"]))
         }
         "answer" => {
-            let a = asks::answer(&root, &text(need(&d, "ask")?), d["yes"] == true, false)?;
+            let a = asks::answer(&root, &text(need(&d, "ask")?), d["yes"] == true, true)?;
             Ok(json!({"ask": a["id"], "yes": a["state"] == "yes"}))
         }
         "adjust" => {

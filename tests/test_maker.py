@@ -238,6 +238,8 @@ def test_meshy_spends_only_after_a_yes(world, yes):
         assert world.fake.meshy == []
         assert call(world, "/api/maker/answer", {"ask": e["ask"], "yes": True}, private=True)[0] == 404
         assert call(world, "/api/maker/answer", {"ask": e["ask"], "yes": yes})[0] == 200
+        for late in (True, False):                     # one answer, and it stays
+            assert call(world, "/api/maker/answer", {"ask": e["ask"], "yes": late})[0] == 400
     ev = use(world, new(world), "sculpt", _yes=press, attachment=aid, longest_mm=80)
     if not yes:
         assert world.fake.meshy == [] and "said no" in said(ev)
