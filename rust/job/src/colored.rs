@@ -5,6 +5,7 @@ use crate::{
     folder::{Folder, item},
     object, sides,
     single::changed,
+    stand::{Finned, stand_fins},
     strings,
     tune::tune,
 };
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 use std::fs;
 use studio3d_ready::{
     colors,
+    layers::{self, Heights},
     plate::Plate,
     slice::{self, Colored, Job},
     solid::Solid,
@@ -80,7 +82,7 @@ fn by_color(plate: &Plate, by: [f64; 3]) -> Vec<(i64, Solid)> {
     all.into_iter().map(|n| (n, of(n))).collect()
 }
 
-fn moved(points: &[[f64; 3]], faces: &[[i64; 3]], by: [f64; 3]) -> Solid {
+pub fn moved(points: &[[f64; 3]], faces: &[[i64; 3]], by: [f64; 3]) -> Solid {
     Solid {
         points: points.iter().map(|p| [0, 1, 2].map(|i| p[i] + by[i])).collect(),
         faces: faces.to_vec(),
@@ -106,6 +108,89 @@ fn notes_by_color(used: &[usize], presets: &[Obj]) -> Vec<String> {
     out
 }
 
+/// What goes to the slicer for each thing on the plate: its own settings, and supports where a person painted them.
+fn settings_of_each(ask: &Ask, own: &Value, count: usize, everywhere: bool, filament: &Value) -> Res<Vec<Obj>> {
+    let Some(own) = own.as_array().filter(|o| o.len() == count) else {
+        return Ok(vec![]); // it is another file now
+    };
+    let setup = json!({"printer": ask.get("printer"), "material": filament["material"], "goal": ask.get("goal"), "brand": filament["filament"]});
+    let one = |o: &Value| {
+        let mut all = Obj::new();
+        if truthy(&o["process"]) {
+            all = object(ask.settings("options.for_one", json!({"s": setup, "process": o["process"]}))?);
+        }
+        if truthy(&o["supports"]) && !all.contains_key("enable_support") {
+            all.insert("enable_support".into(), "1".into());
+            if !everywhere && !all.contains_key("support_type") {
+                all.insert("support_type".into(), "tree(manual)".into());
+            }
+        }
+        Ok(all)
+    };
+    own.iter().map(one).collect()
+}
+
+/// How thick the layers of each thing are at each height, where they follow its shape.
+#[allow(clippy::too_many_arguments)]
+fn heights(
+    ask: &Ask,
+    own: &Value,
+    plate: &Plate,
+    parts: &[Solid],
+    preset: &Obj,
+    filament: &Value,
+    same: bool,
+    low: f64,
+) -> Res<Vec<Heights>> {
+    let Some(own) = own.as_array().filter(|o| o.len() == plate.groups.len()) else {
+        return Ok(vec![]);
+    };
+    let how: Vec<Option<&str>> = own.iter().map(|o| o["layers"].as_str()).collect();
+    let Some(any) = how.iter().flatten().next() else {
+        return Ok(vec![]);
+    };
+    let setup = json!({"printer": ask.get("printer"), "material": filament["material"], "goal": ask.get("goal"), "brand": filament["filament"]});
+    let ends = ask.settings("options.layers", json!({"s": setup}))?;
+    let ends = [0, 1].map(|i| ends[i].as_f64().unwrap_or(0.2));
+    let number = |v: &Value| text(v).parse::<f64>().ok().filter(|n| *n > 0.0);
+    let usual = preset["layer_mm"].as_f64().unwrap_or(0.2);
+    let first = number(
+        at(preset, "process")
+            .get("initial_layer_print_height")
+            .unwrap_or(&Value::Null),
+    )
+    .unwrap_or(0.2);
+    let stands = |g: &std::ops::Range<usize>| -> Vec<Solid> {
+        parts[g.clone()]
+            .iter()
+            .map(|s| moved(&s.points, &s.faces, [0.0, 0.0, -low]))
+            .collect()
+    };
+    if same {
+        // the tower grows with them, so there can be only one way
+        let all = layers::follow(&stands(&(0..parts.len())), any, usual, first, ends);
+        let high = |g| around(&stands(g)).1[2];
+        return Ok(plate.groups.iter().map(|g| layers::up_to(&all, high(g))).collect());
+    }
+    let each = plate
+        .groups
+        .iter()
+        .zip(&how)
+        .enumerate()
+        .map(|(i, (g, how))| match how {
+            Some(how) => {
+                let usual = plate
+                    .settings
+                    .get(i)
+                    .and_then(|o| number(o.get("layer_height")?))
+                    .unwrap_or(usual);
+                layers::follow(&stands(g), how, usual, first, ends)
+            }
+            None => vec![],
+        });
+    Ok(each.collect())
+}
+
 pub fn prepare(ask: &mut Ask) -> Res<Obj> {
     ask.designed_for();
     ready(ask)
@@ -114,7 +199,7 @@ pub fn prepare(ask: &mut Ask) -> Res<Obj> {
 /// The same, with the changes as they are.
 pub fn ready(ask: &mut Ask) -> Res<Obj> {
     let (tag, bed) = ask.printer()?;
-    let plate = Plate::read(&ask.path)?;
+    let mut plate = Plate::read(&ask.path)?;
     if plate.plates > 1 {
         return no("that file has more than one plate. Save the one you want on its own first");
     }
@@ -161,10 +246,25 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     }
 
     let dir = Folder::of(ask)?;
+    let (with, said) = ask.slicer(&dir.was, &changed(&presets[used[0] - 1]))?;
     let bare = ask.no_supports(&dir.was);
-    let boxes: Vec<Vec<f64>> = (plate.groups.iter())
-        .map(|g| {
-            let (lo, hi) = around(&parts[g.clone()]);
+    let own = match ask.get("objects") {
+        Value::Null => at(&dir.was, "asked")["objects"].clone(),
+        own => own.clone(),
+    };
+    let everywhere = or_text(&presets[used[0] - 1]["process"]["enable_support"]) == "1";
+    plate.settings = settings_of_each(ask, &own, plate.groups.len(), everywhere, &kept[used[0] - 1])?;
+    let mut finned = Finned::default();
+    if ask.yes("fins") && !bare && !ask.supports_chosen(&presets[used[0] - 1]) {
+        finned = stand_fins(ask, &mut plate, &parts, by, &bed, &presets[used[0] - 1]);
+    }
+    let boxes: Vec<Vec<f64>> = (plate.groups.iter().enumerate())
+        .map(|(i, g)| {
+            let (mut lo, mut hi) = around(&parts[g.clone()]);
+            for f in plate.fins.iter().filter(|f| f.under == i) {
+                let (a, b) = around(std::slice::from_ref(&f.solid));
+                (lo, hi) = ([0, 1, 2].map(|k| lo[k].min(a[k])), [0, 1, 2].map(|k| hi[k].max(b[k])));
+            }
             vec![lo[0] + by[0], lo[1] + by[1], hi[0] + by[0], hi[1] + by[1]]
         })
         .collect();
@@ -182,29 +282,80 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
         }
     }
     dir.start(&ask.path, &["print.gcode.3mf", "ticket.json", "fins.stl", "part.stl"])?;
-    plate.write(&dir.file("plate.3mf"), by, false)?;
+    let main = used[0] - 1;
+    // a letter standing on its tag hangs over nothing
     let mesh = moved(&together(&parts).points, &together(&parts).faces, by);
-    dir.stl("print.stl", &mesh)?;
+    let need = fins::overhang(fins::joined(&mesh).as_ref().unwrap_or(&mesh));
+    let mut notes = said;
+    notes.extend(finned.notes.iter().cloned());
+    if need > 20.0 && !finned.done && !bare && !ask.supports_chosen(&presets[main]) {
+        presets[main]["process"]["enable_support"] = "1".into();
+        notes.push("Some of it hangs in the air, so Bambu's own supports are on.".to_string());
+    }
+    if plate
+        .settings
+        .iter()
+        .any(|o| o.get("support_type").is_some_and(|t| t == "tree(manual)"))
+    {
+        notes.push("Where you painted supports on a model, it gets them only there.".to_string());
+    }
+    if used.len() > 1 {
+        let height = |o: &Obj| o.get("layer_height").map(text);
+        let usual = presets[main]["layer_mm"].as_f64().map(studio3d_spools::py::short);
+        if plate.settings.iter().filter_map(height).any(|h| Some(h) != usual) {
+            return no(
+                "with several colors, every model needs the same layer height. Put it back to usual for each model",
+            );
+        }
+    }
+    plate.heights = heights(
+        ask,
+        &own,
+        &plate,
+        &parts,
+        &presets[main],
+        &kept[main],
+        used.len() > 1,
+        lo[2] - by[2],
+    )?;
+    if plate.heights.iter().any(|h| !h.is_empty()) {
+        notes.push("Layer heights follow the shape.".to_string());
+        if used.len() > 1 {
+            notes.push("With several colors every model gets the same heights, because of the tower that keeps the colors clean.".to_string());
+        }
+    }
+    if with == slice::Kind::Orca {
+        let mut lost = vec![];
+        for o in &mut plate.settings {
+            lost.extend(studio3d_settings::not_in_orca(ask.ctx, &json!({"process": o}))?);
+            *o = studio3d_settings::one_in_orca(ask.ctx, std::mem::take(o))?;
+        }
+        lost.sort();
+        lost.dedup();
+        if !lost.is_empty() {
+            notes.push(format!(
+                "OrcaSlicer doesn't have these settings of single models: {}.",
+                lost.join(", ")
+            ));
+        }
+    }
+    plate.write(&dir.file("plate.3mf"), by, false)?;
+    let mut whole = vec![moved(&mesh.points, &mesh.faces, [0.0; 3])];
+    whole.extend(plate.fins.iter().map(|f| moved(&f.solid.points, &f.solid.faces, by)));
+    dir.stl("print.stl", &together(&whole))?;
     let split = by_color(&plate, [0.0; 3]);
     let hue = |n: usize| text(&kept[n - 1]["color"]);
     let shown: Vec<_> = split
         .iter()
         .map(|(n, s)| item(s, &format!("Color {n}"), &hue(*n as usize)))
+        .chain(plate.fins.iter().map(|f| item(&f.solid, "Snap-off fins", "#9aa2ae")))
         .collect();
     fs::write(dir.file("print.glb"), files::glb(&shown)).map_err(broken)?;
     let mut made = object(
         json!({"model": "print.stl", "colored": "print.glb", "plate": "plate.3mf", "settings": "bambu-settings.zip"}),
     );
-    let mut notes = vec![];
     if !arrange {
-        notes.push("Kept the way you laid it out.".to_string());
-    }
-    let main = used[0] - 1;
-    // a letter standing on its tag hangs over nothing
-    let need = fins::overhang(fins::joined(&mesh).as_ref().unwrap_or(&mesh));
-    if need > 20.0 && !bare && !ask.supports_chosen(&presets[main]) {
-        presets[main]["process"]["enable_support"] = "1".into();
-        notes.push("Some of it hangs in the air, so Bambu's own supports are on. Snap-off fins don't work with several colors yet.".into());
+        notes.insert(0, "Kept the way you laid it out.".to_string());
     }
     let brand = &kept[main]["filament"];
     let advice = tune(
@@ -229,12 +380,13 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     }
     let (first, all) = (Value::from(presets[main].clone()), json!(presets));
     let hues: Value = kept.iter().map(|f| f["color"].clone()).collect();
-    let mut sliced = ask.sliced(|a| {
+    let mut sliced = ask.sliced(with, |a| {
         let job = Job {
             ctx: a.ctx,
             dir: &dir.dir,
             printer: a.get("printer"),
             seconds: 300.0,
+            with,
         };
         slice::colored(
             &job,
@@ -244,6 +396,7 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
                 hues: &hues,
                 boxes,
                 spot,
+                own: &plate.settings,
             },
         )
     })?;
@@ -254,8 +407,14 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     let main = &presets[main];
     let report = ask.check(&mesh, &text(at(main, "material")), &bed, mesh.pieces());
     let mut wanted = object(
-        json!({"brand": brand, "fins": false, "pull": null, "orient": false, "filaments": kept, "arrange": arrange}),
+        json!({"brand": brand, "fins": ask.yes("fins"), "pull": null, "orient": false, "filaments": kept, "arrange": arrange}),
     );
+    if truthy(&own) {
+        wanted.insert("objects".into(), own);
+    }
+    if with == slice::Kind::Orca {
+        wanted.insert("slicer".into(), with.key().into());
+    }
     if bare {
         wanted.insert("no_supports".into(), true.into());
     }
@@ -269,7 +428,7 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     let plan = object(json!({
         "job": dir.slug, "dir": dir.dir, "source": dir.first, "name": dir.said, "printer": tag, "asked": wanted,
         "material": at(main, "material"), "goal": ask.get("goal"), "changes": changed(main), "tuned_for": at(main, "known"),
-        "size_mm": sides(&mesh).map(|x| round(x, 1)), "orientation": {"as_is": true}, "fins": {"fins": 0}, "slice": sliced, "files": made,
+        "size_mm": sides(&mesh).map(|x| round(x, 1)), "orientation": {"as_is": true}, "fins": fins_of(&finned), "slice": sliced, "files": made,
         "advice": advice, "colors": used.iter().map(color).collect::<Vec<_>>(), "filaments_in_file": kept.len(), "tower": tower,
         "color_cost": cost, "settings": {"process": main["process"]["name"], "filament": main["filament"]["name"]},
         "notes": notes, "issues": at(&report, "issues"), "warnings": at(&report, "warnings"),
@@ -279,11 +438,18 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
 }
 
 /// Corners no triangle uses count, too.
-fn around(parts: &[Solid]) -> ([f64; 3], [f64; 3]) {
+pub fn around(parts: &[Solid]) -> ([f64; 3], [f64; 3]) {
     parts
         .iter()
         .flat_map(|s| &s.points)
         .fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
             ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i])))
         })
+}
+
+fn fins_of(f: &Finned) -> Value {
+    match f.braces {
+        0 => json!({"fins": f.count}),
+        n => json!({"fins": f.count, "braces": n}),
+    }
 }

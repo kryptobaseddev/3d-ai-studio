@@ -145,6 +145,29 @@ files that never change, so every change is one small save and undo is free. `pl
 agents' `plate_change` and the chat; the page does the quick ones itself and saves the result, which `plate.put` checks. `plate.ready(app, id)`
 slices it with `prepare_plate`; it needs no page or person, and never prints.
 
+A model on the plate may have `settings` of its own (`options.for_one` refuses the ones that only work for a whole print), and its parts may have
+`supports` and `seam` paint (mark 1: here, mark 2: never). They are kept and written the way colors are: `paint_supports`, `paint_seam`, and
+metadata on the object in the 3MF. Painted "here" means supports only there.
+
+`layers` on a model (`smooth`, `quick`, `both`) makes its layer heights follow its shape. `rust/ready/src/layers.rs` works them out when the plate is
+sliced, and they go into the 3MF as `Metadata/layer_heights_profile.txt`. With several colors every model gets the same heights, because Bambu Studio's
+tower needs that.
+
+Snap-off fins on a plate: `rust/job/src/stand.rs` asks the fin engine for each model that hangs over and puts its fins into the 3MF as a part of that
+model (`Plate::stand`), in its own filament. A model whose fins hold too little, or stand in something else, gets `enable_support` of its own. Only Rust
+does this; the Python version still turns on Bambu's supports.
+
+Several plates for one thing: each is a plate of its own; they share `project` (the id of the first) and have a number in `page`. The changes `plate`,
+`send` and `arrange` with `more_plates` work across them (`rust/plate/src/pages.rs`), and all plates they touch are saved or none. Each is sliced and
+printed on its own.
+
+Files on the printer: `GET /api/printer/files`, `GET /api/printer/file` and `POST /api/printer/files/delete` (`rust/printers/src/files.rs`), over the same
+FTPS door that sends prints. Only files in its print, timelapse and recording folders. Nothing is deleted while it prints. Agents can list them
+(`printer_files`); deleting is for a person at the page.
+
+Leaving one model out: when a print starts, its models and their numbers are noted (`models.json` beside it). `GET /api/printer/models` and
+`printer_status` show them, and the control `skip` stops them for good. It works with 2 to 64 models on a plate.
+
 Painting, finding places and spotting overlaps are Rust in `harness/plate-core`, built once to `studio3d/plate/core.wasm` by `bin/build-plate` and
 used by the browser (as WebAssembly) and by the rest of the plate, which is Rust too (`rust/plate`, `tests/test_plate_match.py`). Its Python twin runs `core.wasm` through Node. After changing it, run that script and commit the new `core.wasm`. The page's security
 rule allows `'wasm-unsafe-eval'` for it, which permits WebAssembly but still no `eval`. Paint is written the way Bambu Studio reads it.
@@ -480,3 +503,21 @@ itself gets no answer any more, and nobody can turn it on. What waits already st
 ## Tests
 
 `python -m pytest tests`. `tests/test_app.py` and `tests/test_chat.py` run the real built server, so build `web/` first.
+
+## The two slicers
+
+`rust/ready/src/slice.rs` runs Bambu Studio and OrcaSlicer, each as a separate, unchanged program (both AGPL-3.0). Bambu Studio is the usual one and
+comes with the image. OrcaSlicer is chosen per print (`slicer` in `prepare` and `prepare_plate`, kept in the plan's `asked`, so a print made again keeps it).
+
+- **One version, and only tried printers.** `data/slicers.json` names the version, its download with size and SHA-256, and the printers it is for.
+  2.5.5 refuses the H3C's start code, so only the A1 is in the list. To take a newer version or add a printer: slice real jobs with it (one color, two
+  colors, a big one), compare grams and time with Bambu Studio, then change that file.
+- **Settings** start from Bambu Studio's profiles for both. `rust/settings/src/orca.rs` gives OrcaSlicer its own names and values from `names`, `values` and
+  `usual`. `without` lists what it doesn't have: a changed setting in that list gives a note. `usual` matters: OrcaSlicer flushes 0.3 times as much between
+  colors unless it is told 1.
+- **Set-up** (`rust/maker/src/orca.rs`): only a person with admin rights starts it (`POST /api/slicer/orcaslicer`, or `studio3d slicer install --yes`). It goes into `engines/`
+  in the settings folder, about 650 MB, and counts only after a test block was sliced. Linux on Intel or AMD only; on a Mac the installed app is used. `GET /api/slicer` is the state.
+  `STUDIO3D_ORCA` names another copy, for development.
+- **A failed slice** is explained by `why_not` from the slicer's `result.json` and exit number, which both share. Macs write no `result.json`.
+- **Where the time goes** (`time_parts`) comes from Bambu Studio's `result.json`. OrcaSlicer 2.5.5 doesn't say it.
+- `more` and `easy` in `slicers.json` hold settings Bambu Studio keeps outside its print settings, such as `flush_multiplier`.

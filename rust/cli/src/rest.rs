@@ -172,6 +172,9 @@ pub struct Easy {
     /// Settings saved under this name
     #[arg(long)]
     saved: Option<String>,
+    /// bambustudio (the usual one) or orcaslicer
+    #[arg(long)]
+    slicer: Option<String>,
     /// settings: all of them, not only the everyday ones
     #[arg(long)]
     every: bool,
@@ -279,7 +282,11 @@ fn spools(ctx: &Ctx, action: &str, values: &[String], more: Option<&str>) -> Res
         }
         "use-file" => use_file(ctx, &d),
         _ => studio3d_spools::web(ctx, action, &d)
-            .unwrap_or_else(|| no(format!("unknown action {action:?}; --help lists them"))),
+            .unwrap_or_else(|| no(format!("unknown action {action:?}; --help lists them")))
+            .map_err(|e| match e {
+                Fail::Missing(k) => Fail::Value(format!("`spools {action}` needs {k}=…")),
+                e => e,
+            }),
     }
 }
 
@@ -505,20 +512,12 @@ fn maker(ctx: &Ctx, action: MakerDo, target: Option<&str>, project: &str, to: &P
 
 /// outer_wall_speed=60: each name belongs to the print, to the filament or to the fins.
 fn changes(ctx: &Ctx, given: &[String]) -> Res {
-    let known = read(&ctx.data.join("data/bambu_settings.json"))?;
-    let fins = read(&ctx.data.join("data/fin_settings.json"))?;
     let mut out = json!({"process": {}, "filament": {}, "fins": {}});
     for pair in given {
-        let found = pair.split_once('=').and_then(|(k, v)| {
-            let of = [
-                ("process", &known["process"]),
-                ("filament", &known["filament"]),
-                ("fins", &fins),
-            ];
-            of.into_iter()
-                .find(|(_, all)| all.get(k).is_some())
-                .map(|(kind, _)| (kind, k, v))
-        });
+        let found = match pair.split_once('=') {
+            Some((k, v)) => studio3d_settings::kind_of(ctx, k)?.map(|kind| (kind, k, v)),
+            None => None,
+        };
         let Some((kind, k, v)) = found else {
             return no(format!("{pair:?}: use name=value, with a name from `easy settings`"));
         };
@@ -548,8 +547,8 @@ fn easy(ctx: &Ctx, e: &Easy) -> Res {
     };
     match e.action {
         EasyDo::Prepare => {
-            let mut a = json!({"path": absolute(target()?)?, "printer": e.printer, "material": e.material, "goal": e.goal, "pull": e.pull, "fins": !e.no_fins,
-                               "orient": !e.no_orient, "name": e.name, "do_slice": !e.no_slice, "brand": e.brand, "changes": changes(ctx, &e.set)?, "saved": e.saved});
+            let mut a = json!({"path": absolute(studio3d_models::check::there(Path::new(target()?))?)?, "printer": e.printer, "material": e.material, "goal": e.goal, "pull": e.pull, "fins": !e.no_fins,
+                               "orient": !e.no_orient, "name": e.name, "do_slice": !e.no_slice, "brand": e.brand, "changes": changes(ctx, &e.set)?, "saved": e.saved, "slicer": e.slicer});
             for k in ["into", "own_fins", "skip"] {
                 a[k] = Value::Null;
             }

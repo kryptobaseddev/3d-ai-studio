@@ -13,6 +13,7 @@ rustix = { version = "1", features = ["fs"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11"
 studio3d-ready = { path = "../ready" }
+studio3d-settings = { path = "../settings" }
 studio3d-spools = { path = "../spools" }
 tar = { version = "0.4", default-features = false }
 ureq = { version = "3.6.1", default-features = false, features = ["rustls", "platform-verifier"] }

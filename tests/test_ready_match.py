@@ -14,6 +14,7 @@ import trimesh
 
 from studio3d import native, rust
 from studio3d.easy import colors, sources
+from newer import older
 
 SEEDS = int(os.environ.get("READY_SEEDS", "400"))
 pytestmark = pytest.mark.skipif(not (rust.on() and native.has("Plate")), reason="the Rust part is not built")
@@ -27,7 +28,7 @@ def both(monkeypatch):
         for way in ways:
             monkeypatch.setenv("STUDIO3D_RUST", way)
             try:
-                got.append(("ok", fn()))
+                got.append(("ok", older(fn())))
             except Exception as e:  # noqa: BLE001
                 got.append(("no", str(e) if words else ""))
         return got

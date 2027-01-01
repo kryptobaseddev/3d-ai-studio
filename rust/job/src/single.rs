@@ -56,7 +56,6 @@ pub fn pose(s: &Solid) -> String {
 }
 
 /// Fins a person placed: pairs of points on the underside, in mm, with the part as it lies on the plate.
-/// Fins a person placed: pairs of points on the underside, in mm, with the part as it lies on the plate.
 pub fn lines_of(given: &Value) -> Res<Vec<Line>> {
     let Some(all) = given.as_array().filter(|a| a.len() <= MOST_OWN) else {
         return no(format!("place up to {MOST_OWN} fins"));
@@ -261,6 +260,8 @@ pub fn prepare(ask: &mut Ask) -> Res<Obj> {
         notes.push("Kept the way it was designed to print.".into());
     }
     let dir = Folder::of(ask)?;
+    let (with, said) = ask.slicer(&dir.was, &changed(&preset))?;
+    notes.extend(said);
     let bare = ask.no_supports(&dir.was);
     dir.start(
         &ask.path,
@@ -340,13 +341,14 @@ pub fn prepare(ask: &mut Ask) -> Res<Obj> {
         Err(why) => notes.push(format!("No preview picture ({why}).")),
     }
     let settings = Value::from(preset.clone());
-    let sliced = ask.sliced(|a| {
+    let sliced = ask.sliced(with, |a| {
         slice::one(
             &slice::Job {
                 ctx: a.ctx,
                 dir: &dir.dir,
                 printer: a.get("printer"),
                 seconds: 300.0,
+                with,
             },
             &settings,
         )
@@ -357,6 +359,9 @@ pub fn prepare(ask: &mut Ask) -> Res<Obj> {
     let pull = ask.get("pull");
     let mut wanted =
         object(json!({"brand": ask.get("brand"), "fins": ask.get("fins"), "pull": pull, "orient": ask.get("orient")}));
+    if with == slice::Kind::Orca {
+        wanted.insert("slicer".into(), with.key().into());
+    }
     if bare {
         wanted.insert("no_supports".into(), true.into());
     }

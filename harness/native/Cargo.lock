@@ -2017,6 +2017,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "studio3d-ready",
+ "studio3d-settings",
  "studio3d-spools",
  "tar",
  "ureq",

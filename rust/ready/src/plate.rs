@@ -14,7 +14,10 @@ use std::{
     ops::Range,
     path::Path,
 };
-use studio3d_spools::{Fail, Res, no};
+use studio3d_spools::{
+    Fail, Res, no,
+    py::{Obj, or_text},
+};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const CORE: &str = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02";
@@ -117,6 +120,43 @@ fn both(a: &Place, b: &Place) -> Place {
     })
 }
 
+/// The way back of a place.
+fn back(m: &Place) -> Option<Place> {
+    let [a, b, c] = m;
+    let cross = |u: &[f64; 4], v: &[f64; 4]| {
+        [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ]
+    };
+    let (x, y, z) = (cross(b, c), cross(c, a), cross(a, b));
+    let all = a[0] * x[0] + a[1] * x[1] + a[2] * x[2];
+    (all.abs() > 1e-12).then(|| {
+        [0, 1, 2].map(|i| {
+            let r = [x[i] / all, y[i] / all, z[i] / all];
+            [r[0], r[1], r[2], -(r[0] * a[3] + r[1] * b[3] + r[2] * c[3])]
+        })
+    })
+}
+
+/// Where another component can be put in.
+fn components(o: &Node) -> Option<usize> {
+    let all = o.children().find(core("components"))?;
+    let end = all.range().end - "</components>".len();
+    all.document().input_text()[end..]
+        .starts_with("</components>")
+        .then_some(end)
+}
+
+fn most(d: &Document) -> u64 {
+    d.descendants()
+        .filter(core("object"))
+        .filter_map(|o| o.attribute("id")?.parse().ok())
+        .max()
+        .unwrap_or(0)
+}
+
 fn mirrors(m: &Place) -> bool {
     let [a, b, c] = m;
     a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]) < 0.0
@@ -169,6 +209,20 @@ pub struct Plate {
     items: Vec<Item>,
     /// what stands on the plate in the file but is not printed
     gone: Vec<Range<usize>>,
+    /// print settings for each thing on the plate, by their place in it; none are taken from a file
+    pub settings: Vec<Obj>,
+    /// layer heights that follow the shape, for each thing on the plate that has them
+    pub heights: Vec<crate::layers::Heights>,
+    /// fins that stand under the things on the plate
+    pub fins: Vec<Fin>,
+}
+
+/// A shape that prints with a thing on the plate, in that thing's filament.
+pub struct Fin {
+    pub under: usize,
+    /// where it stands on the plate
+    pub solid: crate::solid::Solid,
+    id: u64,
 }
 
 struct Thing {
@@ -399,7 +453,68 @@ impl Plate {
             own,
             items,
             gone,
+            settings: vec![],
+            heights: vec![],
+            fins: vec![],
         })
+    }
+
+    /// Lets a shape print as one with a thing on the plate. Not for a file that is built another way than Bambu Studio's own.
+    pub fn stand(&mut self, under: usize, solid: crate::solid::Solid) -> bool {
+        let Some((_, text)) = self.files.iter().find(|(n, _)| n == MODEL) else {
+            return false;
+        };
+        let item = &self.items[under];
+        let Ok(doc) = xml(text) else { return false };
+        let objects: Vec<Node> = doc.descendants().filter(core("object")).collect();
+        let plain = |o: &&Node| {
+            o.attribute("id") == Some(&item.id) && text[o.range()].starts_with("<object") && components(o).is_some()
+        };
+        let alone = self.items.iter().filter(|i| i.id == item.id).count() == 1;
+        if !alone || !objects.iter().any(|o| plain(&o)) || back(&item.place).is_none() {
+            return false;
+        }
+        let last = self
+            .files
+            .iter()
+            .filter_map(|(_, t)| xml(t).ok().map(|d| most(&d)))
+            .max()
+            .unwrap_or(0);
+        let id = self.fins.last().map_or(last, |f| f.id) + 1;
+        self.fins.push(Fin { under, solid, id });
+        true
+    }
+
+    /// The fins as shapes of the file, each part of its thing.
+    fn standing(&self, text: &str) -> Res<Vec<(Range<usize>, String)>> {
+        let doc = xml(text)?;
+        let mut edits = vec![];
+        for f in &self.fins {
+            let item = &self.items[f.under];
+            let object = doc
+                .descendants()
+                .filter(core("object"))
+                .find(|o| o.attribute("id") == Some(&item.id));
+            let (Some(o), Some(m)) = (object, back(&item.place)) else {
+                return damaged();
+            };
+            let mut shape = format!(r#"<object id="{}" type="model"><mesh><vertices>"#, f.id);
+            for p in &f.solid.points {
+                let [x, y, z] = m.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
+                shape += &format!(r#"<vertex x="{x:.5}" y="{y:.5}" z="{z:.5}"/>"#);
+            }
+            shape += "</vertices><triangles>";
+            for [a, b, c] in &f.solid.faces {
+                let (b, c) = if mirrors(&item.place) { (c, b) } else { (b, c) };
+                shape += &format!(r#"<triangle v1="{a}" v2="{b}" v3="{c}"/>"#);
+            }
+            shape += "</triangles></mesh></object>";
+            // a shape stands in the file before what it is part of
+            edits.push((o.range().start..o.range().start, shape));
+            let Some(end) = components(&o) else { return damaged() };
+            edits.push((end..end, format!(r#"<component objectid="{}"/>"#, f.id)));
+        }
+        Ok(edits)
     }
 
     /// Only shapes, places and colors, moved on the plate. With `one`, all in the first filament, to compare.
@@ -426,6 +541,7 @@ impl Plate {
                     edits.push((i.at.clone(), format!("{gap}transform=\"{}\"", all.join(" "))));
                 }
                 edits.extend(self.gone.iter().map(|g| (g.clone(), String::new())));
+                edits.extend(self.standing(text)?);
             }
             if one && name.ends_with(".model") {
                 let doc = xml(text)?;
@@ -439,6 +555,9 @@ impl Plate {
             put(name, &changed(text, edits))?;
         }
         put(PARTS, &self.config(one))?;
+        if let Some(heights) = crate::layers::file(self) {
+            put("Metadata/layer_heights_profile.txt", &heights)?;
+        }
         z.finish().map(drop).map_err(broken)
     }
 
@@ -446,7 +565,10 @@ impl Plate {
         let pick = |n: i64| if one { 1 } else { n };
         let mut out = format!("{HEAD}<config>");
         let mut done = BTreeSet::new();
-        for id in self.items.iter().map(|i| &i.id).filter(|id| done.insert(*id)) {
+        for (at, id) in self.items.iter().map(|i| &i.id).enumerate() {
+            if !done.insert(id) {
+                continue;
+            }
             let t = self.own.get(id);
             let name = t
                 .and_then(|t| t.name.as_deref())
@@ -458,10 +580,19 @@ impl Plate {
                 safe(id),
                 safe(name)
             );
+            for (k, v) in self.settings.get(at).into_iter().flatten() {
+                out += &format!(r#"<metadata key="{}" value="{}"/>"#, safe(k), safe(&or_text(v)));
+            }
             for (p, n) in t.into_iter().flat_map(|t| &t.parts) {
                 let (p, n) = (safe(p), pick(*n));
                 out +=
                     &format!(r#"<part id="{p}" subtype="normal_part"><metadata key="extruder" value="{n}"/></part>"#);
+            }
+            for f in self.fins.iter().filter(|f| f.under == at) {
+                out += &format!(
+                    r#"<part id="{}" subtype="normal_part"><metadata key="name" value="Snap-off fins"/><metadata key="extruder" value="{own}"/></part>"#,
+                    f.id
+                );
             }
             out += "</object>";
         }

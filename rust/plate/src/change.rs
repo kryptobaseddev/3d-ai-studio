@@ -1,22 +1,24 @@
 //! What a person or an agent changes on a plate. All of the changes happen, or none.
 
 use crate::{
-    add::{add, arrange, color, hex, loaded},
+    add::{add, arrange, color, for_one, hex, loaded},
     files::{self, tidy_name},
+    pages::Others,
     place::{self, V},
-    shape::{self, Cut, New},
-    store::{Color, Desk, GAP, MOST, MOST_COLORS, Object, Part, Plate, hold, new_id},
+    shape::{self, Cut, New, PEG},
+    store::{Color, Desk, GAP, MARKS, MOST, MOST_COLORS, Object, Part, Plate, hold, new_id},
 };
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use studio3d_spools::{
     Fail, Res, no,
     py::{Obj, or_text, repr, text, truthy},
 };
+use studio3d_tools::Joint;
 
-const ALL: [&str; 17] = [
+const ALL: [&str; 24] = [
     "add", "move", "turn", "lay", "size", "mirror", "copy", "fill", "remove", "rename", "arrange", "color", "paint",
-    "cut", "split", "join", "swap",
+    "gaps", "supports", "seam", "settings", "layers", "cut", "split", "join", "swap", "send", "plate",
 ];
 const SIDES: [(&str, V); 6] = [
     ("top", [0.0, 0.0, 1.0]),
@@ -41,6 +43,16 @@ fn between(v: &Value, lo: f64, hi: f64) -> Res<f64> {
     match v.as_f64().filter(|x| (lo..=hi).contains(x)) {
         Some(x) => Ok(x),
         None => no("a number is out of range"),
+    }
+}
+
+/// Whether its layers follow the shape, and how.
+fn layers(how: &Value) -> Res<Option<String>> {
+    match how.as_str() {
+        None if how.is_null() => Ok(None),
+        Some("even") => Ok(None),
+        Some(h) if studio3d_ready::layers::HOW.contains(&h) => Ok(Some(h.into())),
+        _ => no("layers are even, smooth, quick or both"),
     }
 }
 
@@ -133,7 +145,7 @@ pub fn change(desk: &Desk, id: &str, ops: &Value, rev: &Value) -> Res<Plate> {
     if !rev.is_null() && rev.as_i64() != Some(p.rev) {
         return no("the plate changed somewhere else in the meantime. Try that again");
     }
-    let mut have = None;
+    let (mut have, mut others) = (None, Others(vec![]));
     for op in ops {
         let Some(op) = op.as_object() else {
             return no("each change is {\"do\": ..., ...}");
@@ -144,7 +156,11 @@ pub fn change(desk: &Desk, id: &str, ops: &Value, rev: &Value) -> Res<Plate> {
             return no(format!("a change needs \"do\", one of: {}", ALL.join(", ")));
         };
         let have = have.get_or_insert_with(|| loaded(desk, p.printer.name.as_deref()));
-        run(desk, &mut p, what, &mut op, have)?;
+        match what {
+            "send" | "plate" => send(desk, &mut p, what, &mut op, &mut others)?,
+            "arrange" => tidy(desk, &mut p, &mut op, &mut others)?,
+            _ => run(desk, &mut p, what, &mut op, have)?,
+        }
         if !op.0.is_empty() {
             let left: Vec<&str> = op.0.keys().map(String::as_str).collect();
             return no(format!("that change doesn't take {}", left.join(", ")));
@@ -153,7 +169,41 @@ pub fn change(desk: &Desk, id: &str, ops: &Value, rev: &Value) -> Res<Plate> {
     if p.objects.len() > MOST {
         return no(format!("a plate can hold {MOST} objects"));
     }
+    for o in others.0 {
+        desk.save(o)?;
+    }
     desk.save(p)
+}
+
+/// One more plate, or what goes to another.
+fn send(desk: &Desk, p: &mut Plate, what: &str, op: &mut Op, others: &mut Others) -> Res<()> {
+    if what == "plate" {
+        return others.new_one(desk, p).map(drop);
+    }
+    let go = match op.maybe("objects") {
+        Some(Value::Array(all)) if !all.is_empty() => all
+            .iter()
+            .map(|w| find(p, &text(w)).map(|i| p.objects[i].id.clone()))
+            .collect::<Res<HashSet<_>>>()?,
+        Some(_) => return wrong_form(),
+        None => HashSet::from([p.objects[op.pick(p)?].id.clone()]),
+    };
+    others.send(desk, p, &go, &op.need("to")?)
+}
+
+fn tidy(desk: &Desk, p: &mut Plate, op: &mut Op, others: &mut Others) -> Res<()> {
+    let gap = op.number("gap", GAP, 0.0, 100.0)?;
+    let more = op.maybe("more_plates").is_some_and(|v| truthy(&v));
+    let free = ids(p.objects.iter().filter(|o| !o.locked));
+    let lost = arrange(desk, p, &free, gap)?;
+    if more {
+        return others.spill(desk, p, lost, gap);
+    }
+    if lost.is_empty() {
+        Ok(())
+    } else {
+        no("not everything fits on this plate")
+    }
 }
 
 fn ids<'a>(all: impl IntoIterator<Item = &'a Object>) -> HashSet<String> {
@@ -179,15 +229,7 @@ fn run(desk: &Desk, p: &mut Plate, what: &str, op: &mut Op, have: &[Value]) -> R
             return wrong_form();
         };
         let n = op.number("count", 1.0, 1.0, 50.0)? as usize;
-        return (0..n).try_for_each(|_| add(desk, p, source, have));
-    }
-    if what == "arrange" {
-        let gap = op.number("gap", GAP, 0.0, 100.0)?;
-        let free = ids(p.objects.iter().filter(|o| !o.locked));
-        if !arrange(desk, p, &free, gap)?.is_empty() {
-            return no("not everything fits on this plate");
-        }
-        return Ok(());
+        return (0..n).try_for_each(|_| add(desk, p, source, have).map(drop));
     }
     if what == "join" {
         return join(desk, p, op);
@@ -248,7 +290,49 @@ fn run(desk: &Desk, p: &mut Plate, what: &str, op: &mut Op, have: &[Value]) -> R
                 (q.color, q.paint) = (number, None);
             }
         }
-        "paint" => brush(desk, p, i, op, have)?,
+        "paint" => {
+            let number = match op.need("color")? {
+                Value::Null => 0,
+                c if c == "none" => 0,
+                c => color(p, &c, have, false)?,
+            } as u8;
+            brush(desk, p, i, op, None, number)?;
+        }
+        "gaps" => {
+            let parts = op.parts(&p.objects[i])?;
+            let most = op.number("mm2", 4.0, 0.01, 10_000.0)? as f32;
+            for k in parts {
+                let q = &p.objects[i].parts[k];
+                let mut b = desk.mesh(q)?.painter(p.objects[i].size, &desk.paint_in(&q.paint)?)?;
+                if b.gaps(most) > 0 {
+                    p.objects[i].parts[k].paint = desk.keep_paint(&b.save())?;
+                }
+            }
+        }
+        "supports" | "seam" => {
+            let here = op.need("mark")?;
+            let Some(n) = ["none", "here", "avoid"].iter().position(|m| here == *m) else {
+                return no("mark is here, avoid or none");
+            };
+            brush(desk, p, i, op, MARKS.iter().position(|m| *m == what), n as u8)?;
+        }
+        "settings" => {
+            let Value::Object(new) = op.need("process")? else {
+                return wrong_form();
+            };
+            let o = &p.objects[i];
+            let (off, new): (Vec<_>, Vec<_>) = new.into_iter().partition(|(_, v)| v.is_null());
+            let new = for_one(
+                desk,
+                p,
+                o.parts.first().map_or(1, |q| q.color),
+                &new.into_iter().collect(),
+            )?;
+            let own = &mut p.objects[i].settings;
+            own.retain(|k, _| !off.iter().any(|(o, _)| o == k));
+            own.extend(new);
+        }
+        "layers" => p.objects[i].layers = layers(&op.need("how")?)?,
         "cut" => cut(desk, p, i, op)?,
         "split" => {
             let new = shape::split(desk, &p.objects[i])?;
@@ -317,16 +401,12 @@ fn size(desk: &Desk, o: &mut Object, op: &mut Op) -> Res<()> {
     Ok(())
 }
 
-fn brush(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op, have: &[Value]) -> Res<()> {
+/// Paints colors, or with `mark` where supports or the seam go.
+fn brush(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op, mark: Option<usize>, number: u8) -> Res<()> {
     let parts = op.parts(&p.objects[i])?;
     let Value::Object(w) = op.need("where")? else {
         return wrong_form();
     };
-    let number = match op.need("color")? {
-        Value::Null => 0,
-        c if c == "none" => 0,
-        c => color(p, &c, have, false)?,
-    } as u8;
     let o = &p.objects[i];
     let (back, up) = (place::back(&o.turned()), desk.matrix(o)?[2][3]);
     let small = |v: V| v.map(|x| x as f32);
@@ -367,14 +447,19 @@ fn brush(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op, have: &[Value]) -> R
     };
     for k in parts {
         let q = &p.objects[i].parts[k];
-        let mut b = desk.mesh(q)?.painter(p.objects[i].size, &desk.paint(q)?)?;
+        let was = mark.map_or(&q.paint, |k| q.marks()[k]);
+        let mut b = desk.mesh(q)?.painter(p.objects[i].size, &desk.paint_in(was)?)?;
         match step {
             Step::All => b.all(number),
             Step::Facing(way, degrees) => b.facing(way, degrees, number),
             Step::Band(way, from, to) => b.band(way, from, to, number),
             Step::Dab(at, r) => b.dab(0, at, r, number, true),
         }
-        p.objects[i].parts[k].paint = desk.keep_paint(&b.save())?;
+        let (new, q) = (desk.keep_paint(&b.save())?, &mut p.objects[i].parts[k]);
+        match mark {
+            Some(m) => *q.mark(m) = new,
+            None => q.paint = new,
+        }
     }
     Ok(())
 }
@@ -384,7 +469,15 @@ fn cut(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op) -> Res<()> {
     let (lo, hi) = desk.around(&p.objects[i])?;
     let at = lo[k] + between(&op.need("at")?, 0.0, hi[k] - lo[k])?;
     let keep = op.maybe("keep").unwrap_or_else(|| "both".into());
-    let pegs = op.maybe("pegs").is_some_and(|v| truthy(&v));
+    let pegs = op.maybe("pegs").is_some_and(|v| truthy(&v)); // what it was called before there were others
+    let joint = match op.maybe("joint").as_ref().map(or_text).as_deref() {
+        None | Some("") if pegs => Joint::Pegs(PEG),
+        None | Some("" | "none") => Joint::Flat,
+        Some("pegs") => Joint::Pegs(PEG),
+        Some("snap") => Joint::Snap,
+        Some("dovetail") => Joint::Dovetail,
+        _ => return no("joint is none, pegs, snap or dovetail"),
+    };
     let Some(keep) = keep.as_str().filter(|k| ["both", "low", "high"].contains(k)) else {
         return no("keep is both, low or high");
     };
@@ -395,7 +488,7 @@ fn cut(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op) -> Res<()> {
         axis: k,
         at,
         keep,
-        pegs,
+        joint,
     };
     let new = shape::cut(desk, &p.objects[i], &how)?;
     let free = ids(new.iter().skip(1));
@@ -421,7 +514,9 @@ fn join(desk: &Desk, p: &mut Plate, op: &mut Op) -> Res<()> {
         }
     }
     let first = chosen[0];
+    let (own, layers) = (p.objects[first].settings.clone(), p.objects[first].layers.clone());
     p.objects[first] = shape::object(desk, &p.objects[first].name.clone(), &parts)?;
+    (p.objects[first].settings, p.objects[first].layers) = (own, layers);
     let mut at = 0;
     p.objects.retain(|_| {
         at += 1;
@@ -455,6 +550,7 @@ fn swap(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op, have: &[Value]) -> Re
             f: q.f,
             color: number,
             paint: String::new(),
+            marks: Default::default(),
         });
     }
     let mut o = shape::swap(desk, &p.objects[i], new)?;
@@ -526,7 +622,10 @@ pub fn put(desk: &Desk, id: &str, rev: &Value, new: &Value) -> Res<Plate> {
         let mut parts = vec![];
         for x in given {
             let there = |k: &str, end: &str| Ok::<_, Fail>(desk.file_of(&or_text(&x[k]), end)?.is_file());
-            if !there("shape", "mesh")? || truthy(&x["paint"]) && !there("paint", "paint")? {
+            let paints = ["paint", MARKS[0], MARKS[1]];
+            let lost = |k: &&str| Ok::<_, Fail>(truthy(&x[*k]) && !there(k, "paint")?);
+            let lost = paints.iter().map(lost).collect::<Res<Vec<_>>>()?;
+            if !there("shape", "mesh")? || lost.contains(&true) {
                 return no("unknown shape");
             }
             let number = x["color"].as_u64().unwrap_or(0) as usize;
@@ -538,6 +637,8 @@ pub fn put(desk: &Desk, id: &str, rev: &Value, new: &Value) -> Res<Plate> {
                 shape: or_text(&x["shape"]),
                 color: number,
                 paint: some(&x["paint"]),
+                supports: some(&x["supports"]),
+                seam: some(&x["seam"]),
             });
         }
         let called = cut(or_text(&o["name"]), 60);
@@ -550,9 +651,18 @@ pub fn put(desk: &Desk, id: &str, rev: &Value, new: &Value) -> Res<Plate> {
             parts,
             upload: some(&o["upload"]).map(|u| u.rsplit('/').next().unwrap_or_default().into()),
             locked: truthy(&o["locked"]),
+            settings: o["settings"].as_object().cloned().unwrap_or_default(),
+            layers: layers(&o["layers"])?,
         });
     }
-    (p.colors, p.objects) = (colors, objects);
+    let was: HashMap<String, Obj> = p.objects.drain(..).map(|o| (o.id, o.settings)).collect();
+    p.colors = colors;
+    for o in &mut objects {
+        if was.get(&o.id) != Some(&o.settings) {
+            o.settings = for_one(desk, &p, o.parts.first().map_or(1, |q| q.color), &o.settings)?;
+        }
+    }
+    p.objects = objects;
     let name = tidy_name(&or_text(&new["name"]));
     if !name.is_empty() {
         p.name = name;

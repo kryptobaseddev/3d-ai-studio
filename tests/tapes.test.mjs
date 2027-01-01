@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { after, describe, test } from 'node:test'
 import { accept, BAMBU, load, play, programs, ROOT, save } from './tapes.mjs'
 
 const AT = join(ROOT, 'tests/tapes'), only = process.env.TAPES?.split(','), take = process.env.TAPES_ACCEPT === '1'
@@ -28,6 +28,6 @@ for (const file of readdirSync(AT).filter((f) => f.endsWith('.br'))) {
         else assert(!wrong.length, `\n${wrong.slice(0, 5).map((w) => `${w.at}\n  was ${short(w.was)}\n  is  ${short(w.now)}`).join('\n')}\n(${wrong.length} in all)`)
       })
     }
-    if (take) test('kept', () => { if (changed) save(join(AT, file), tapes) })
+    after(() => { if (changed) save(join(AT, file), tapes) })
   })
 }

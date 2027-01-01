@@ -59,7 +59,7 @@ What an update does:
 
 1. Downloads the new image, by its exact digest, while everything keeps running. Checks that there is room for a backup.
 2. Waits only for what can't be picked up again: a print file being sent (until a minute after), the few seconds in which Meshy takes a paid order, a design tool or a plate being worked out, a tool an outside agent
-   started, and Blender's download. You can cancel until here. **Running prints are no reason to wait**: the printer does those by itself, and Bambuly picks them up
+   started, and the downloads of Blender and OrcaSlicer. You can cancel until here. **Running prints are no reason to wait**: the printer does those by itself, and Bambuly picks them up
    again and still counts their filament. Models being made ready and chat answers carry on afterwards too, and heat you switched on still goes off in time.
 3. Stops Bambuly and copies all of `/data` to `bambuly_backups`. The last three copies stay. They hold keys and accounts.
 4. Starts the new version with the same settings, and waits up to three minutes for it to be well.
@@ -83,7 +83,7 @@ Every night at 3 the updater also copies all of `/data` while Bambuly goes on, a
 number, makes one now, and restores one. A night when the machine was off is made up for. Without the updater there are no backups.
 
 - They are in `bambuly_backups`, or in `BACKUP_DIR`: put that on another disk if you can. A copy on the same disk doesn't help when the disk fails.
-- They hold everything, also keys, accounts and the Blender that Bambuly set up. Each needs about as much room as `/data`, a little less for being packed. When there is no
+- They hold everything, also keys, accounts and the Blender and OrcaSlicer that Bambuly set up. Each needs about as much room as `/data`, a little less for being packed. When there is no
   room, none is made and Settings says so. Nothing older is deleted for it.
 - Restoring waits for the same things as an update, reads the whole backup first, keeps what is there now as `undo-<time>`, and then starts Bambuly with the
   backup. If it doesn't start, everything is as it was. You may have to sign in again, and whoever was removed or signed out since is back.

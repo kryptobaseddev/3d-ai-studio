@@ -226,7 +226,8 @@ def stop(name: str, action: str) -> dict:
 
 
 # what control() takes, with what each one's value is. The agents' tool is made from this, so a new control only goes here
-CONTROLS = {"pause": "", "resume": "", "cancel": "", "speed": "/".join(SPEEDS.values()), "light": "on/off",
+CONTROLS = {"pause": "", "resume": "", "cancel": "", "skip": "the numbers of the `models` in printer_status to stop printing for good, such as 26,40",
+            "speed": "/".join(SPEEDS.values()), "light": "on/off",
             "dry": "PETG (H3C drying bay, 65 C for 12 h)/stop"}
 
 
@@ -265,7 +266,7 @@ def control(name: str, action: str, value=None) -> dict:
     elif action == "dry":
         _dry(l, s, value)
     else:
-        raise ValueError("choose pause, resume, cancel, speed, light or dry")
+        raise ValueError("choose pause, resume, cancel, skip, speed, light or dry")
     return {"done": action, "value": value, "text": "The printer confirmed it."}
 
 

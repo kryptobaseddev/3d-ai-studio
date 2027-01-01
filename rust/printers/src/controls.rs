@@ -1,7 +1,7 @@
 //! Everyday controls, and the ones for a person who stands at the printer.
 
 use crate::{
-    keep::COOLING,
+    keep::{COOLING, MODELS},
     link::Link,
     saved::{Printers, hold, refuse},
     state,
@@ -38,7 +38,7 @@ fn lower(v: &Value) -> String {
 
 /// Heating, moving and raw G-code are left out on purpose: they can hurt someone or damage the machine, and nobody is
 /// standing in front of it.
-pub fn control(l: &Link, action: &str, value: &Value) -> Res {
+pub fn control(me: &Printers, name: &str, l: &Link, action: &str, value: &Value) -> Res {
     let s = l.summary();
     let plain = |c: &str| send(l, "print", c, json!({"param": ""}), USUAL);
     match action {
@@ -84,9 +84,64 @@ pub fn control(l: &Link, action: &str, value: &Value) -> Res {
             send(l, "system", "ledctrl", how, USUAL)?;
         }
         "dry" => dry(l, &s, value)?,
-        _ => return no("choose pause, resume, cancel, speed, light or dry"),
+        "skip" => skip(me, name, l, value)?,
+        _ => return no("choose pause, resume, cancel, skip, speed, light or dry"),
     }
     Ok(json!({"done": action, "value": value, "text": "The printer confirmed it."}))
+}
+
+/// The models of the print that is going on, when it was sent from here: {objects: [{id, name, box, skipped}], can, why}.
+pub fn models(me: &Printers, name: &str, l: &Link) -> Value {
+    let (s, raw) = (l.summary(), l.raw());
+    let sent = me.notes(MODELS).shift_remove(name).unwrap_or_default();
+    let off = state::list(&raw["s_obj"]);
+    let mut all = state::list(&sent["objects"]).to_vec();
+    for o in &mut all {
+        o["skipped"] = json!(off.contains(&o["id"]));
+    }
+    let busy = ["RUNNING", "PAUSE"].iter().any(|x| s["state"] == *x);
+    if !busy || s["job"] != sent["title"] || all.is_empty() {
+        return json!({"objects": [], "can": false, "why": "This print has one model, or wasn't started here."});
+    }
+    // newer printers say what they know; one that says nothing is asked
+    let m = Machine::of(l);
+    let able = m.fun == 0 || m.knows(49);
+    // the printer refuses it while the first layer goes down
+    let can = able && s["layer"].as_i64().unwrap_or(0) > 1;
+    let why = match (able, can) {
+        (false, _) => "This printer's firmware can't leave out a model.".into(),
+        (_, false) => "You can leave one out once the first layer is done.".into(),
+        _ => Value::Null,
+    };
+    let bed = me
+        .model(name)
+        .and_then(|m| studio3d_settings::bed(&me.ctx, &json!(m)))
+        .unwrap_or_default();
+    json!({"objects": all, "bed": bed, "can": can, "why": why})
+}
+
+/// Leaves models out of a print that is going on, for good. `value` is their numbers.
+fn skip(me: &Printers, name: &str, l: &Link, value: &Value) -> Res<()> {
+    let now = models(me, name, l);
+    if now["can"] != true {
+        return refuse(or_text(&now["why"]));
+    }
+    let want: Vec<i64> = match value {
+        Value::Array(a) => a.iter().filter_map(py::int).collect(),
+        v => text(v).split(',').filter_map(|x| x.trim().parse().ok()).collect(),
+    };
+    let left: Vec<i64> = state::list(&now["objects"])
+        .iter()
+        .filter(|o| o["skipped"] == false)
+        .filter_map(|o| py::int(&o["id"]))
+        .collect();
+    if want.is_empty() || want.iter().any(|i| !left.contains(i)) {
+        return no("skip takes the numbers of models that are still printing");
+    }
+    if left.iter().all(|i| want.contains(i)) {
+        return refuse("that leaves nothing to print; stop the print instead");
+    }
+    send(l, "print", "skip_objects", json!({"obj_list": want}), USUAL)
 }
 
 /// PETG drying in the AMS 3H's two-slot bay: 65 C for 12 hours. That heat softens PLA.

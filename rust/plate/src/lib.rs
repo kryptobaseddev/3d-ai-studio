@@ -7,6 +7,7 @@
 mod add;
 mod change;
 mod files;
+mod pages;
 mod paint;
 mod place;
 mod shape;
@@ -50,13 +51,14 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let id = word("id");
     let given = |k: &str| serde_json::from_value::<Plate>(v(k).clone()).map_err(broken);
     let said = |p: Plate| serde_json::to_value(p).map_err(broken);
+    let told = |d: &Desk, p: Plate| Ok(pages::told(d, &p, serde_json::to_value(&p).map_err(broken)?));
     let some = |k: &str| v(k).as_str().filter(|s| !s.is_empty());
     let done = match name {
         "every" => desk().map(|d| json!(d.every())),
-        "read" => desk().and_then(|d| d.read(&id)),
-        "start" => desk().and_then(|d| add::start(&d, some("source"), &word("printer"), some("name")).and_then(said)),
-        "shown" => desk().and_then(|d| d.shown(&id).and_then(said)),
-        "change" => desk().and_then(|d| change::change(&d, &id, v("ops"), v("rev")).and_then(said)),
+        "read" => desk().and_then(|d| Ok(pages::told(&d, &d.load(&id)?, d.read(&id)?))),
+        "start" => desk().and_then(|d| told(&d, add::start(&d, some("source"), &word("printer"), some("name"))?)),
+        "shown" => desk().and_then(|d| told(&d, d.shown(&id)?)),
+        "change" => desk().and_then(|d| told(&d, change::change(&d, &id, v("ops"), v("rev"))?)),
         "put" => desk().and_then(|d| change::put(&d, &id, v("rev"), v("new")).and_then(said)),
         "delete" => desk().and_then(|d| d.delete(&id)).map(|()| Value::Null),
         "as_upload" => desk()

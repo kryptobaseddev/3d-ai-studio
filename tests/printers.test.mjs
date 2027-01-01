@@ -486,3 +486,34 @@ test('the page gets status, camera and a report without private things', async (
   assert.equal((await go('/api/printer/remove', { body: { name: 'Small' } })).status, 200)
   assert.deepEqual(await s.app.ask('printer.list_printers'), [])
 })
+
+test('one model is left out of a print', async (t) => {
+  const s = await small(t)
+  assert.equal((await s.p('models')).can, false)
+  s.leave('models.json', { title: 'three', task: '1', objects: [8, 12, 16].map((id) => ({ id, name: String(id), box: null })) })
+  const now = async (report) => { s.fake.push({ command: 'push_status', ...Object.assign(s.fake.report, report) }); await rest(300); return s.p('models') }
+  const first = await now({ gcode_state: 'RUNNING', subtask_name: 'three', layer_num: 1, total_layer_num: 50 })
+  assert(!first.can && first.why.includes('first layer'))
+  assert((await now({ layer_num: 4 })).can)
+  for (const wrong of ['99', '', '8,12,16', [8, 8, 12, 16]]) await assert.rejects(s.control('skip', wrong), (e) => ['value', 'printer'].includes(e.kind))
+  await s.control('skip', '12')
+  assert.deepEqual(s.fake.got.filter((g) => g.command === 'skip_objects').map((g) => g.obj_list), [[12]])
+  assert.deepEqual((await now({ s_obj: [12] })).objects.map((o) => o.skipped), [false, true, false])
+  await assert.rejects(s.control('skip', '12'), says('value', /./))
+  assert.deepEqual((await now({ subtask_name: 'another' })).objects, [])
+})
+
+test('the files on a printer', async (t) => {
+  const s = await small(t), { fake } = s, gone = (...paths) => s.p('delete_files', { paths })
+  fake.files = { '/tag (2).gcode.3mf': Buffer.alloc(70_000), '/notes.txt': Buffer.from('n'), '/timelapse/video_1.mp4': Buffer.alloc(10), '/timelapse/a.jpg': Buffer.from('j') }
+  const got = (await s.p('files')).files
+  assert.deepEqual(got.map((f) => [f.path, f.kind, f.size]), [['/tag (2).gcode.3mf', 'print', 70_000], ['/timelapse/video_1.mp4', 'timelapse', 10]])
+  assert.equal(got[0].time, 'Dec 30 12:00')
+  for (const wrong of ['/notes.txt', '/../x.3mf', '/timelapse/../tag (2).gcode.3mf', '/etc/a.3mf', '/a.3mf\r\nDELE /b', '']) await assert.rejects(gone(wrong), says('value', /./))
+  await assert.rejects(gone(), says('value', /./))
+  fake.push({ command: 'push_status', ...Object.assign(fake.report, { gcode_state: 'RUNNING' }) })
+  await rest(300)
+  await assert.rejects(gone(got[0].path), printer(/./)) // not while it prints from there
+  assert.deepEqual(await gone(got[1].path), { deleted: 1 })
+  assert(!('/timelapse/video_1.mp4' in fake.files) && got[0].path in fake.files)
+})

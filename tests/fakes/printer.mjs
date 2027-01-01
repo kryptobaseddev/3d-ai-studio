@@ -122,7 +122,7 @@ export class FakePrinter {
 
   async ftp(s, r) {
     const say = (x) => s.write(`${x}\r\n`)
-    let data
+    let data, here = '/'
     say('220 hi')
     for (;;) {
       const line = await r.line(), cmd = line.split(' ')[0], arg = line.slice(cmd.length + 1)
@@ -147,7 +147,20 @@ export class FakePrinter {
         if (this.rude) raw.destroy(); else d.end()
         this.files[arg] = got
         say('226 done')
-      } else if (cmd === 'SIZE') say(`213 ${this.files[arg].length}`)
+      } else if (cmd === 'SIZE') say(this.files[arg] ? `213 ${this.files[arg].length}` : '550 no such file')
+      else if (cmd === 'CWD') {
+        here = `${arg.replace(/\/$/, '')}/`
+        say(here === '/' || Object.keys(this.files).some((f) => f.startsWith(here)) ? '250 ok' : '550 no such folder')
+      } else if (cmd === 'LIST' || cmd === 'RETR') {
+        const inside = Object.entries(this.files).filter(([f]) => f.startsWith(here)).map(([f, b]) => [f.slice(here.length), b]).filter(([f]) => !f.includes('/'))
+        const raw = await data
+        say('150 go')
+        const d = this.secure(raw), over = new Promise((done) => raw.on('close', done))
+        d.resume()
+        d.end(cmd === 'RETR' ? this.files[arg] : inside.map(([f, b]) => `-rw-r--r--    1 0        0        ${String(b.length).padStart(9)} Dec 30 12:00 ${f}\r\n`).join(''))
+        await over
+        say('226 done')
+      } else if (cmd === 'DELE') { say(this.files[arg] ? '250 gone' : '550 no such file'); delete this.files[arg] }
       else say({ USER: '331 pw' }[cmd] ?? '200 ok')
     }
   }

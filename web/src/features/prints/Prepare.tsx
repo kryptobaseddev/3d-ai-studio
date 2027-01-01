@@ -18,6 +18,7 @@ import { Suits } from "../know/Suits";
 import { PickModel } from "../library";
 import { SaveToLibrary } from "../library/Save";
 import { Library } from "./Library";
+import { canOrca, SliceWith } from "./SliceWith";
 import { none, Tune } from "./Tune";
 import { useUpload } from "./upload";
 
@@ -30,7 +31,7 @@ const last = (): Partial<Record<"goal" | "on" | "material", string>> => { try { 
 const slotId = (s: Slot) => `${s.unit}-${s.slot}`;
 
 /** The choices on this page. `doing` is the work the app was already asked for. */
-interface Picks { on: string; spool: string; material: string; goal: string; brand: string; fins: boolean; pull: string }
+interface Picks { on: string; spool: string; material: string; goal: string; brand: string; fins: boolean; pull: string; slicer?: string }
 interface Doing { id: string; at: number; body: Record<string, unknown> }
 interface Begun { v: Picks; changes: Changes; doing?: Doing }
 
@@ -98,7 +99,7 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
     const material = slot ? slot.material!.toUpperCase() : v.material;
     const brand = brandOf(v.brand, slot);
     localStorage.setItem(KEY, JSON.stringify({ goal: v.goal, on: v.on, material }));
-    const body = doing?.body ?? { job: again?.job, upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, changes, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null }, id = doing?.id ?? crypto.randomUUID().replaceAll("-", "").slice(0, 20);
+    const body = doing?.body ?? { job: again?.job, upload: search.upload, download: search.download, printer: place(v.on).model, material, goal: v.goal, brand, changes, fins: v.fins, pull: v.pull ? v.pull.split(",").map(Number) : null, slicer: canOrca(h.slicer, place(v.on).model) ? v.slicer : "bambustudio" }, id = doing?.id ?? crypto.randomUUID().replaceAll("-", "").slice(0, 20);
     work.save(key, { v, changes, doing: { id, body, at: doing?.at ?? Date.now() } } satisfies Begun);
     let j: z.infer<typeof Made>;
     try { j = await prepare(body, id, !!doing); } catch (e) { work.save(key, { v, changes } satisfies Begun); throw e; }
@@ -107,7 +108,7 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
     await navigate({ to: "/prints/$job", params: { job: j.job }, search: { slot: slot ? slotId(slot) : undefined }, replace: true });
   });
   const form = useForm({
-    defaultValues: begun && places.some((p) => p.id === begun.v.on) ? begun.v : { on: first.id, spool: "", material: h.materials.find((m) => m === (search.material ?? old.material)?.toUpperCase()) ?? "PLA", goal: search.goal ?? old.goal ?? "everyday", brand: h.brands.find((b) => b === again?.asked?.brand) ?? "", fins: again?.asked?.fins ?? true, pull: again?.asked?.pull?.join(",") ?? "" } as Picks,
+    defaultValues: begun && places.some((p) => p.id === begun.v.on) ? begun.v : { on: first.id, spool: "", material: h.materials.find((m) => m === (search.material ?? old.material)?.toUpperCase()) ?? "PLA", goal: search.goal ?? old.goal ?? "everyday", brand: h.brands.find((b) => b === again?.asked?.brand) ?? "", fins: again?.asked?.fins ?? true, pull: again?.asked?.pull?.join(",") ?? "", slicer: again?.asked?.slicer ?? "bambustudio" } as Picks,
     onSubmit: ({ value }) => make.run(value),
   });
   const place = (id: string) => places.find((p) => p.id === id) ?? places[0];
@@ -156,6 +157,7 @@ function Choose({ search, home: h, again }: { again?: Job; search: Search; home:
                 {(id, d) => <select id={id} aria-describedby={d} value={f.state.value} onChange={(e) => f.handleChange(e.target.value)}>{Object.entries(PULLS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}</Field>}</form.Field>
               {h.brands.length > 0 && <form.Field name="brand">{(f) => <Field label="Filament brand" help="The settings follow what the maker says. A spool the app knows is picked by itself.">
                 {(id, d) => <select id={id} aria-describedby={d} value={f.state.value} onChange={(e) => f.handleChange(e.target.value)}><option value="">Any other brand</option>{h.brands.map((b) => <option key={b}>{b}</option>)}</select>}</Field>}</form.Field>}
+              <form.Field name="slicer">{(f) => <SliceWith has={h.slicer} printer={at.model} value={f.state.value ?? "bambustudio"} onChange={f.handleChange} />}</form.Field>
             </div>
           </details>
           <ErrorNote>{make.error}</ErrorNote>

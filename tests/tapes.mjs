@@ -28,7 +28,7 @@ const text = (b) => { if (b.includes(0)) return null; const s = b.toString(); re
 
 /** Writes them back, with only the files still in use. */
 export function save(at, tapes) {
-  const files = tapes[0].files, text = JSON.stringify(tapes, (k, v) => (k === 'files' || k === 'programs' ? undefined : v)), used = [...files].filter(([n]) => text.includes(n)), size = Buffer.alloc(4)
+  const files = tapes[0].files, text = JSON.stringify(tapes.map(({ files: _, ...t }) => t)), used = [...files].filter(([n]) => text.includes(n)), size = Buffer.alloc(4)
   const head = Buffer.from(`{"tapes":${text},"sizes":${JSON.stringify(used.map(([n, b]) => [n, b.length]))}}`)
   size.writeUInt32LE(head.length)
   const all = Buffer.concat([size, head, ...used.map(([, b]) => b)])
@@ -124,7 +124,7 @@ class Play {
 
   /** Every place where what came back isn't what came back then. */
   compare(was, is, at = '', inside = null, key = null) {
-    const no = (w = was, i = is, a = at, o = inside, k = key) => { this.wrong.push({ at: a, was: w, is: i, inside: o, key: k }) }
+    const no = (...d) => { const [w, i, a, o, k] = d.length ? d : [was, is, at, inside, key]; this.wrong.push({ at: a, was: w, is: i, inside: o, key: k }) }
     if (isMark(was)) return this.learn(was['~'], is) ? undefined : no()
     if (typeof was === 'string') return typeof is === 'string' && this.now(was) === is ? undefined : no()
     if (typeof was === 'number') return typeof is === 'number' && Math.abs(this.time(was) - is) <= 1e-6 * Math.max(1, Math.abs(was)) ? undefined : no()
@@ -375,6 +375,7 @@ export async function play(tape, each = () => {}, done = () => {}) {
       for (const k of RESULT) if (k in e || is[k] !== undefined) p.compare(e[k], is[k], `${at}.${k}`, e, k)
       each(e, is, p.wrong.slice(n), p)
     }
+    if (tape.events.some((e) => e.call?.startsWith('chat.'))) await new Promise((d) => setTimeout(d, 400)) // it writes down the last result beside its work
     for (const a of p.apps.values()) await p.end(a)
     if (p.ask) await p.end(p.ask)
     p.apps.clear()

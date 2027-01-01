@@ -4,6 +4,7 @@
 use crate::{
     brands,
     options::{self, Setup},
+    orca,
     profiles::{self, Tables, first, given, names, own, stock},
 };
 use serde_json::{Value, json};
@@ -276,7 +277,8 @@ fn write(out: &Value, name: &str, d: Obj) -> Res {
 }
 
 /// Write full machine, process and filament files for the slicer. Gives back where each one is.
-pub fn write_slicer_profiles(ctx: &Ctx, t: &Tables, printer: &Value, preset: &Value, out: &Value) -> Res {
+/// `orca`: in the words of OrcaSlicer, instead of Bambu Studio's.
+pub fn write_slicer_profiles(ctx: &Ctx, t: &Tables, printer: &Value, preset: &Value, out: &Value, orca: bool) -> Res {
     let base = base(ctx)?;
     let (_, p) = t.printer(printer)?;
     let mut paths = Obj::new();
@@ -291,13 +293,16 @@ pub fn write_slicer_profiles(ctx: &Ctx, t: &Tables, printer: &Value, preset: &Va
             // without this the slicer assumes the Cool Plate: PETG is refused and PLA gets a 35 C bed
             d.insert("curr_bed_type".into(), t.print["plate"].clone());
         }
+        if orca {
+            d = orca::words(&t.orca, kind, d);
+        }
         paths.insert(kind.into(), write(out, kind, d)?);
     }
     Ok(paths.into())
 }
 
 /// One full filament file for each color, in the order of the colors.
-pub fn write_filaments(ctx: &Ctx, presets: &Value, colors: &Value, out: &Value) -> Res {
+pub fn write_filaments(ctx: &Ctx, t: &Tables, presets: &Value, colors: &Value, out: &Value, orca: bool) -> Res {
     let base = base(ctx)?;
     let (presets, colors) = (
         presets.as_array().map_or(&[][..], |a| a),
@@ -310,6 +315,9 @@ pub fn write_filaments(ctx: &Ctx, presets: &Value, colors: &Value, out: &Value) 
     for (i, (preset, color)) in presets.iter().zip(colors).enumerate() {
         let mut d = full(base, "filament", &preset["filament"]["inherits"], &preset["filament"])?;
         d.insert("filament_colour".into(), json!([color]));
+        if orca {
+            d = orca::words(&t.orca, "filament", d);
+        }
         paths.push(write(out, &format!("filament-{}", i + 1), d)?);
     }
     Ok(json!(paths))

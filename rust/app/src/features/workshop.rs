@@ -92,7 +92,7 @@ fn slicer(c: &Call, a: &Obj) -> Res<Out> {
     let mut out = if name.is_empty() {
         look::slicer(c.desk.ctx(), truthy(at(a, "profiles")))?
     } else {
-        slicers::install(&name, false)?
+        slicers::install(c.desk.ctx(), &name, false)?
     };
     if !name.is_empty() {
         out["hint"] = "Only a person puts a program on the app's computer: `studio3d slicer install --yes` there does these steps".into();

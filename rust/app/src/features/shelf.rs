@@ -506,7 +506,7 @@ fn t_add(c: &Call, a: &Obj) -> Res {
     if file.is_null() == print.is_null() {
         return no("give either file or print");
     }
-    let r = if truthy(print) {
+    let mut r = if truthy(print) {
         keep(&c.desk, &format!("print:{}", text(print)), name.as_str())?
     } else {
         let path = c.file(&or_text(file))?;
@@ -530,6 +530,9 @@ fn t_add(c: &Call, a: &Obj) -> Res {
     }
     if truthy(name) || new.get("collection").is_some() {
         store::edit(c.desk.ctx(), &c.desk.me()?.id, &text(&r["id"]), &new)?;
+        for (k, v) in new.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
+            r[k] = v.clone();
+        }
     }
     Ok(r)
 }

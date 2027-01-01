@@ -250,6 +250,7 @@ pub fn tool(c: &Call, name: &str, a: &Obj) -> Option<Res<Out>> {
         "filament_advice" => advice(c, a),
         "filament_catalog" => sold(ctx, a),
         "filament_find_code" => run("find"),
+        "spools_places" if !has("name") && !has("new") => studio3d_spools::store::places(ctx).map(|p| json!({"places": p})),
         "spools_places" => run("place-names"),
         "spools_get" => run("get"),
         "spools_save" => run(if has("spool") {

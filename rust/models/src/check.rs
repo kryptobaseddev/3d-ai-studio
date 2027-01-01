@@ -86,6 +86,7 @@ pub struct Look<'a> {
     pub repair: bool,
     pub slice: bool,
     pub pieces: i64,
+    pub with: Option<&'a str>,
 }
 
 /// The report on a shape. With `slice` it is really sliced, which says how long the print takes and what it weighs.
@@ -110,18 +111,36 @@ fn report(ctx: &Ctx, s: &mut Solid, l: &Look) -> Res<Obj> {
         _ => (0.8, 50.0),
     };
     let sliced = if l.slice {
-        Some(match slicers::slice(ctx, s, l.material, &printer, 240.0) {
-            Ok(Some(got)) => {
-                let mut d =
-                    json!({"pass": got["sliced"], "method": "slice", "rationale": "really sliced, to a print file"});
-                for k in ["slicer", "printer", "print_time", "filament_g", "gcode_lines", "error"] {
-                    d[k] = got[k].clone();
+        Some(
+            match slicers::slice(
+                ctx,
+                s,
+                &slicers::Ask {
+                    material: l.material,
+                    printer: &printer,
+                    seconds: 240.0,
+                    with: l.with,
+                },
+            ) {
+                Ok(Some(got)) => {
+                    let mut d = json!({"pass": got["sliced"], "method": "slice", "rationale": "really sliced, to a print file"});
+                    for k in [
+                        "slicer",
+                        "version",
+                        "printer",
+                        "print_time",
+                        "filament_g",
+                        "gcode_lines",
+                        "error",
+                    ] {
+                        d[k] = got[k].clone();
+                    }
+                    d
                 }
-                d
-            }
-            Ok(None) => json!({"slice_note": "there is no slicer here, so this was not sliced"}),
-            Err(e) => json!({"slice_error": e.words()}),
-        })
+                Ok(None) => json!({"slice_note": "there is no slicer here, so this was not sliced"}),
+                Err(e) => json!({"slice_error": e.words()}),
+            },
+        )
     } else {
         None
     };
@@ -139,13 +158,31 @@ fn report(ctx: &Ctx, s: &mut Solid, l: &Look) -> Res<Obj> {
     Ok(check(s, &ask))
 }
 
-pub fn validate(ctx: &Ctx, path: &Path, l: &Look) -> Res {
-    report(ctx, &mut load(path)?, l).map(Value::from)
+/// A missing file is called by its name: what the computer says about it doesn't.
+pub fn there(path: &Path) -> Res<&Path> {
+    if path.is_file() {
+        return Ok(path);
+    }
+    Err(Fail::NoFile(format!("there is no file {}", path.display())))
 }
 
-pub fn slice(ctx: &Ctx, path: &Path, material: &str, printer: Option<&str>, seconds: f64) -> Res {
+fn solid(path: &Path) -> Res<Solid> {
+    load(there(path)?)
+}
+
+pub fn validate(ctx: &Ctx, path: &Path, l: &Look) -> Res {
+    report(ctx, &mut solid(path)?, l).map(Value::from)
+}
+
+pub fn slice(ctx: &Ctx, path: &Path, material: &str, printer: Option<&str>, seconds: f64, with: Option<&str>) -> Res {
     let printer = printer.map_or_else(|| usual(ctx), |p| Ok(p.into()))?;
-    match slicers::slice(ctx, &load(path)?, material, &printer, seconds)? {
+    let ask = slicers::Ask {
+        material,
+        printer: &printer,
+        seconds,
+        with,
+    };
+    match slicers::slice(ctx, &solid(path)?, &ask)? {
         Some(got) => Ok(got),
         None => no("there is no slicer here: install Bambu Studio, or name another slicer in STUDIO3D_SLICER"),
     }
@@ -155,7 +192,7 @@ pub fn slice(ctx: &Ctx, path: &Path, material: &str, printer: Option<&str>, seco
 
 /// The best side to lay it on, as the app itself chooses it.
 pub fn orient(ctx: &Ctx, path: &Path, to: Option<&Path>, limit: f64, printer: Option<&str>) -> Res {
-    let mut s = load(path)?;
+    let mut s = solid(path)?;
     let printer = printer.map_or_else(|| usual(ctx), |p| Ok(p.into()))?;
     let bed = studio3d_settings::bed(ctx, &json!(printer))?;
     let bed = [0, 1, 2].map(|i| bed.get(i).copied().unwrap_or(256.0));
@@ -185,7 +222,7 @@ pub fn to_step(path: &Path, to: Option<PathBuf>) -> Res {
     if !matches!(ends(&to).as_str(), "step" | "stp") {
         return no("--out must end in .step");
     }
-    let mut s = load(path)?;
+    let mut s = solid(path)?;
     s.merge();
     save(&s, &to)?;
     Ok(json!({"step": to, "faces": s.faces.len(), "vertices": s.points.len(),
@@ -197,7 +234,7 @@ pub fn render(path: &Path, to: Option<PathBuf>, views: &str, color: &str, size: 
     if !(64..=4096).contains(&size) {
         return no("--size must be between 64 and 4096");
     }
-    let s = load(path)?;
+    let s = solid(path)?;
     fs::create_dir_all(&to)?;
     let mut made = Obj::new();
     for name in views.split(',').map(str::trim).filter(|v| !v.is_empty()) {
@@ -423,9 +460,9 @@ pub fn run_script(ctx: &Ctx, script: &str, to: &Path, seconds: f64) -> Res {
 /// Somebody else's model as a design of its own, mended where that is needed.
 pub fn bring_in(ctx: &Ctx, path: &Path, new: &New, look: &Look, center: bool) -> Res {
     let (mut shape, mended) = if look.repair {
-        make_solid(load(path)?)?
+        make_solid(solid(path)?)?
     } else {
-        (load(path)?, None)
+        (solid(path)?, None)
     };
     if center {
         on_bed(&mut shape);

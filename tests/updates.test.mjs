@@ -1,12 +1,12 @@
 // Updating from inside the app, and backups: who may, what it waits for, and that it lets go when it fails. Needs a build of web/. The helper itself: updater.test.mjs.
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer as http } from 'node:http'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { KEY, start } from './fakes/meshy.mjs'
 import { open } from './fakes/people.mjs'
-import { Asker, folder, group, rest, until } from './kit.mjs'
+import { Asker, ROOT, folder, group, rest, until } from './kit.mjs'
 
 const it = group('updates'), OLD = 'a'.repeat(40), NEW = 'b'.repeat(40), MINE = { revision: OLD, at: '2026-12-30T09:00:00Z' }
 
@@ -133,6 +133,13 @@ it('when a backup is due', async (t) => {
   const app = new Asker(t, folder(t)), usual = { on: true, hour: 3, keep: 7 }, at = (d, h) => `2026-12-${d}T0${h}:30:00`, due = async (now, last, w = usual) => (await app.say({ ask: 'backups.due', given: [now, w, last && new Date(last).getTime() / 1000] })).said
   const all = [await due(at(30, 3), at(29, 3)), await due(at(30, 3), at(30, 3)), await due(at(30, 2), at(29, 3)), await due('2026-12-30T15:30:00', at(29, 3)), await due(at(30, 1), 0), await due(at(30, 3), 0, { ...usual, on: false })]
   assert.deepEqual(all, [true, false, false, true, true, false]) // the fourth: the night was missed
+})
+
+it("the list of what's new has every line of CHANGELOG.md", async (t) => { // a line written another way would silently be left out
+  const ours = (await new Asker(t, folder(t)).say({ ask: 'updates._ours', given: [] })).said, lines = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8').split('\n'), at = ours.map((r) => r.at)
+  assert.deepEqual(at, [...new Set(at)].sort().reverse())
+  assert.equal(lines.filter((l) => l.startsWith('## ')).length, ours.length)
+  assert.equal(lines.filter((l) => l.startsWith('- ')).length, ours.flatMap((r) => r.items).length)
 })
 
 it.go()

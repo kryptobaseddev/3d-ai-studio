@@ -381,7 +381,12 @@ fn use_printer(w: &Work, a: &Value) -> Res<Blocks> {
                 "filaments",
                 "filament_units",
             ];
-            return Ok(vec![words(&plain(all_of(&s, &keys).into()))]);
+            let mut now = Value::from(all_of(&s, &keys));
+            let models = w.ask("printer.models", json!({"name": name}))?;
+            if truthy(&models["objects"]) {
+                now["models"] = models["objects"].clone();
+            }
+            return Ok(vec![words(&plain(now))]);
         }
         "camera" => {
             w.doing(format!("Looking at {name}"));
@@ -400,6 +405,20 @@ fn use_printer(w: &Work, a: &Value) -> Res<Blocks> {
     let ask = match action.as_str() {
         "resume" => Some(format!("Resume the print on {name}?")),
         "cancel" => Some(format!("Cancel the print on {name}? This can't be undone.")),
+        "skip" => {
+            let models = w.ask("printer.models", json!({"name": name}))?;
+            let want: Vec<String> = text(&a["value"]).split(',').map(|x| x.trim().into()).collect();
+            let named = each(&models["objects"]).filter(|o| want.contains(&text(&o["id"])));
+            let named: Vec<String> = named.map(|o| or_text(&o["name"])).collect();
+            Some(format!(
+                "Stop printing {} on {name} and go on with the rest? This can't be undone.",
+                if named.is_empty() {
+                    "that model".into()
+                } else {
+                    named.join(" and ")
+                }
+            ))
+        }
         "dry" if a["value"] != "stop" => Some(format!(
             "Dry filament on {name}? It heats to 65°C for 12 hours, so take any PLA out first."
         )),
@@ -500,7 +519,7 @@ fn change_print(w: &Work, a: &Value) -> Res {
     if given("name") || given("note") {
         let said = studio3d_prints::about::write(&folder, &a["name"], &a["note"])?;
         let more = [
-            "printer", "material", "goal", "brand", "changes", "fins", "pull", "skip",
+            "printer", "material", "goal", "brand", "changes", "fins", "pull", "skip", "slicer",
         ];
         if !new_shape && !truthy(&a["reset"]) && !more.iter().any(|k| given(k)) {
             w.emit(json!({"type": "job", "job": job}));
@@ -550,7 +569,7 @@ fn change_print(w: &Work, a: &Value) -> Res {
     };
     let brand = or("brand", if same { &asked["brand"] } else { &Value::Null });
     let ask = json!({"path": path, "printer": printer, "material": material, "goal": or("goal", &p["goal"]), "pull": or("pull", &asked["pull"]),
-                     "fins": fins, "brand": brand, "into": job, "changes": changes, "skip": a["skip"], "saved": null, "one_color": false});
+                     "fins": fins, "brand": brand, "into": job, "changes": changes, "skip": a["skip"], "slicer": a["slicer"], "saved": null, "one_color": false});
     let plan = w.job("pipeline.prepare", ask)?;
     w.made_ready(&plan, check, json!({}))
 }
@@ -646,12 +665,12 @@ fn plate_ready(w: &Work, a: &Value) -> Res {
     w.doing("Getting the plate ready to print");
     let s = w.ask(
         "plate._to_slice",
-        json!({"out": w.out(), "id": a["id"], "changes": null}),
+        json!({"out": w.out(), "id": a["id"], "changes": a["changes"]}),
     )?;
     let p = &s["plate"];
     let goal = some(a, "goal").unwrap_or("everyday");
     let ask = json!({"path": s["path"], "filaments": s["filaments"], "printer": or_text(&p["printer"]["model"]).to_lowercase(), "goal": goal,
-                     "name": p["name"], "into": s["into"], "changes": s["changes"], "pull": null, "fins": true, "skip": null});
+                     "name": p["name"], "into": s["into"], "changes": s["changes"], "objects": s["objects"], "pull": null, "fins": true, "skip": null, "slicer": a["slicer"]});
     let plan = w.job("pipeline.prepare_plate", ask)?;
     w.ask("plate._sliced", json!({"out": w.out(), "p": p, "job": plan["job"]}))?;
     w.made_ready(&plan, None, json!({}))

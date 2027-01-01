@@ -18,6 +18,8 @@ pub struct Tables {
     pub print: Value,
     /// {"process": {key: entry}, "filament": {...}, "fins": {...}}
     pub all: Value,
+    /// What OrcaSlicer calls these settings, and which version and printers it is used with (data/slicers.json).
+    pub orca: Value,
 }
 
 type Stamp = Vec<Option<SystemTime>>;
@@ -25,7 +27,13 @@ static TABLES: Mutex<Option<(PathBuf, Stamp, Arc<Tables>)>> = Mutex::new(None);
 
 pub fn tables(ctx: &Ctx) -> Res<Arc<Tables>> {
     let dir = ctx.data.join("data");
-    let files = ["print_tables.json", "bambu_settings.json", "fin_settings.json"].map(|f| dir.join(f));
+    let files = [
+        "print_tables.json",
+        "bambu_settings.json",
+        "fin_settings.json",
+        "slicers.json",
+    ]
+    .map(|f| dir.join(f));
     let stamp: Stamp = files
         .iter()
         .map(|f| fs::metadata(f).and_then(|m| m.modified()).ok())
@@ -37,7 +45,16 @@ pub fn tables(ctx: &Ctx) -> Res<Arc<Tables>> {
     {
         return Ok(t.clone());
     }
-    let [print, mut all, fins] = [read(&files[0])?, read(&files[1])?, read(&files[2])?];
+    let [mut print, mut all, fins, mut slicers] =
+        [read(&files[0])?, read(&files[1])?, read(&files[2])?, read(&files[3])?];
+    // settings Bambu Studio has outside its list of print settings
+    for (to, from) in [(&mut all, "more"), (&mut print["easy"], "easy")] {
+        for (kind, entries) in slicers[from].as_object().into_iter().flatten() {
+            for (k, e) in entries.as_object().into_iter().flatten() {
+                to[kind][k] = e.clone();
+            }
+        }
+    }
     let mut ours = Obj::new();
     for (k, e) in fins.as_object().into_iter().flatten() {
         let mut entry = Obj::from_iter([("group".into(), json!("Fins")), ("level".into(), json!(1))]);
@@ -45,7 +62,8 @@ pub fn tables(ctx: &Ctx) -> Res<Arc<Tables>> {
         ours.insert(k.clone(), entry.into());
     }
     all["fins"] = ours.into();
-    let t = Arc::new(Tables { print, all });
+    let orca = slicers["orcaslicer"].take();
+    let t = Arc::new(Tables { print, all, orca });
     *last = Some((dir, stamp, t.clone()));
     Ok(t)
 }

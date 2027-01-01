@@ -7,6 +7,8 @@ pub mod extras;
 pub mod keys;
 mod mcp;
 pub mod meshy;
+pub mod orca;
+mod setup;
 pub mod web;
 
 use serde_json::{Value, json};

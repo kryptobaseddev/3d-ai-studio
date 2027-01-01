@@ -30,7 +30,7 @@ CHANGES = {"type": "object", "additionalProperties": False, "properties": {"proc
                           "Keys and ranges come from print_settings"}
 SETUP = {"printer": {"type": "string", "enum": sorted(settings.PRINTERS)}, "material": {"type": "string", "enum": sorted(settings.MATERIALS)},
          "goal": {"type": "string", "enum": list(settings.GOALS)}, "brand": STR}
-ACTIONS = ["status", "camera", "pause", "resume", "cancel", "speed", "light", "dry"]
+ACTIONS = ["status", "camera", "pause", "resume", "cancel", "skip", "speed", "light", "dry"]
 EVENTS = {"weighed": "weigh", "used": "use", "dried": "dried", "finished": "archive", "back": "restore",
           "placed": "place", "taken_out": "take-out"}
 
@@ -71,9 +71,9 @@ TOOLS = [
     _t("my_printers", "Every saved printer: what it is doing, problems, and the filament in each slot. "
        "If there are none, the person adds one on the Printers screen; they type its access code there, never here.", {}),
     _t("printer", "Look at or control one printer. camera shows you the print, to check on it or see what went wrong. Pause at "
-       "once if a print is clearly failing. The rest only when asked; resume, cancel and dry also wait for the person's yes.",
+       "once if a print is clearly failing. The rest only when asked; resume, cancel, skip and dry also wait for the person's yes.",
        {"name": STR, "action": {"type": "string", "enum": ACTIONS},
-        "value": {**STR, "description": "speed: silent, standard, sport, ludicrous. light: on, off. dry: PETG, stop"}},
+        "value": {**STR, "description": "speed: silent, standard, sport, ludicrous. light: on, off. dry: PETG, stop. skip: the numbers of the models in status to stop printing for good, such as 26,40"}},
        ["name", "action"]),
     _t("set_slot", "Tell a printer what filament is in a slot. Only when the person said what it is.",
        {"printer": STR, "unit": {"type": "integer"}, "slot": {"type": "integer"},
@@ -118,7 +118,8 @@ TOOLS = [
         "printer": {**STR, "description": "for a new plate: a saved printer's name, or its model"},
         "ops": {"type": "array", "maxItems": 100, "items": {"type": "object"}}}),
     _t("plate_ready", "Slice a build plate in its colors and make a print of it. Never prints: ask_to_print is next.",
-       {"id": STR, "goal": {"type": "string", "enum": list(settings.GOALS)}}, ["id"]),
+       {"id": STR, "goal": {"type": "string", "enum": list(settings.GOALS)},
+        "changes": {"type": "object", "description": 'print settings for the whole plate, like {"process": {"wall_loops": 4}}. Left out, the ones chosen for it before stay'}}, ["id"]),
     _t("ask_to_print", "Put a job from get_ready_to_print in front of the person with a Print button. It never starts a print "
        "itself. If it can't, it says why. Tell them any `warning`.",
        {"job": STR, "printer": STR, "unit": {"type": "integer"},
@@ -369,9 +370,9 @@ def plate(work, id=None, source=None, printer="h3c", ops=()):
     return [{"type": "text", "text": json.dumps(now)}, picture(shown)]
 
 
-def plate_ready(work, id, goal="everyday"):
+def plate_ready(work, id, goal="everyday", changes=None):
     work.emit(type="working", text="Getting the plate ready to print")
-    return work._made_ready(plates.ready(work, id, goal))
+    return work._made_ready(plates.ready(work, id, goal, changes))
 
 
 # ---- filament

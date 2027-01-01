@@ -20,6 +20,7 @@ studio3d-app = { path = "../app" }
 studio3d-chat = { path = "../chat" }
 studio3d-designs = { path = "../designs" }
 studio3d-find = { path = "../find" }
+studio3d-maker = { path = "../maker" }
 studio3d-models = { path = "../models" }
 studio3d-know = { path = "../know" }
 studio3d-printers = { path = "../printers" }

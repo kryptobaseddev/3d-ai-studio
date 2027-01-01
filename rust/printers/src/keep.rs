@@ -14,6 +14,9 @@ pub const COOLING: &str = "cooling.json";
 /// Files on their way: {printer: {printer, job, title, at, step}}.
 pub const SENDING: &str = "sending.json";
 
+/// The models of the print that was sent last: {printer: {title, objects: [{id, name, box}]}}.
+pub const MODELS: &str = "models.json";
+
 impl Printers {
     /// A file that is missing or damaged holds nothing.
     pub fn notes(&self, file: &str) -> Obj {

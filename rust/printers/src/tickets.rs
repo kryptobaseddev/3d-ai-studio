@@ -5,7 +5,7 @@
 
 use crate::{
     ftp,
-    keep::SENDING,
+    keep::{MODELS, SENDING},
     saved::{Printers, Table, broke, hold, refuse},
     state::{list, print_slot},
     storage::Store,
@@ -19,7 +19,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use studio3d_ready::colors::far;
+use studio3d_ready::{colors::far, slice::objects};
 use studio3d_spools::{
     Ctx, Fail, Res, journal, keep, no,
     py::{int, or_text, text, truthy},
@@ -680,6 +680,12 @@ fn send(me: &Arc<Printers>, job: &Path, to: &mut Option<String>) -> Res {
             told(expect(&me.ctx, &t["printer"], &json!(""), json!([])));
         }
         return Err(Fail::Printer(why));
+    }
+    let models = objects(&sliced);
+    let sent = json!({"title": title, "task": task, "objects": models});
+    // only leaving one of them out needs this
+    if let Err(e) = me.note(MODELS, &name, || true, |_| (!models.is_empty()).then_some(sent)) {
+        eprintln!("{MODELS} could not be written: {e:?}");
     }
     let labels = colored
         .iter()

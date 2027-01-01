@@ -1,24 +1,32 @@
 import { Grid, Line, OrbitControls } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { DoubleSide, Group, Mesh, MeshStandardMaterial, Plane, Quaternion, Raycaster, Shape as Outline, Vector2, Vector3, type Intersection, type PerspectiveCamera } from "three";
+import { Box3, DoubleSide, FrontSide, Group, Mesh, MeshStandardMaterial, Plane, Quaternion, Raycaster, Shape as Outline, Vector2, Vector3, type Intersection, type PerspectiveCamera } from "three";
 import { acceleratedRaycast } from "three-mesh-bvh";
 import type { OrbitControls as Controls } from "three-stdlib";
-import { box, dims, newPaint, paintText, partColors, place, shape, shapes, Skin, tower } from "./shapes";
-import type { Cut, PaintSet, Plate, Thing, Tool } from "./types";
+import { box, dims, MARKED, newPaint, paintText, partColors, place, shape, shapes, Skin, tower } from "./shapes";
+import type { Cut, Layer, PaintSet, Plate, Thing, Tool } from "./types";
 
 export interface StageProps {
-  plate: Plate; tool: Tool; picked: string | null; paint: PaintSet; cut: Cut | null; bad: Set<string>;
-  pick: (id: string | null) => void;
+  plate: Plate; tool: Tool; picks: string[]; paint: PaintSet; cut: Cut | null; bad: Set<string>;
+  /** `more` adds it to what is picked, or takes it out. */
+  pick: (id: string | null, more?: boolean) => void;
+  /** Nothing above this height is shown, to see inside. */
+  inside: number | null; apart: number;
+  /** The points tapped to measure between; null when not measuring. */
+  ruler: V3[] | null;
+  measure: (at: V3) => void;
   /** The color change tower was tapped. */
   ask: () => void;
   /** Change objects and remember it as one step. */
   edit: (f: (o: Thing) => Thing) => void;
   look: { to: "all" | "plate" | "top"; n: number };
 }
+export type V3 = [number, number, number];
 interface Seen { mesh: Mesh; group: Group; skin: Skin; o: Thing; part: number }
 type Seeing = Map<string, Seen>;
 const UP = new Vector3(0, 0, 1);
+const ZERO = new Vector3();
 const LAYER = 0.2;
 
 export default function Stage(p: StageProps) {
@@ -27,7 +35,7 @@ export default function Stage(p: StageProps) {
   const [w, d] = p.plate.printer.bed;
   return (
     <div className="plate-stage" ref={wrap} role="application" aria-label={`The ${p.plate.printer.model}'s build plate with ${p.plate.objects.length} objects`} data-tool={p.tool}>
-      <Canvas flat dpr={[1, 2]} frameloop="demand" camera={{ position: [w / 2, -d, d], up: [0, 0, 1], fov: 34, near: 2, far: 6000 }}>
+      <Canvas flat dpr={[1, 2]} gl={{ localClippingEnabled: true }} frameloop="demand" camera={{ position: [w / 2, -d, d], up: [0, 0, 1], fov: 34, near: 2, far: 6000 }}>
         <hemisphereLight intensity={2.1} color="#ffffff" groundColor="#a4a8ae" />
         <directionalLight position={[w * 1.5, -d, 420]} intensity={1.25} />
         <directionalLight position={[-w, d, 200]} intensity={0.4} />
@@ -53,7 +61,7 @@ function Bed({ w, d }: { w: number; d: number }) {
 
 type Hands = StageProps & { wrap: RefObject<HTMLDivElement | null>; now: RefObject<StageProps> };
 function Things(p: Hands) {
-  const { plate, tool, picked, cut, bad } = p;
+  const { plate, tool, picks, cut, bad } = p, layer: Layer = tool === "paint" ? p.paint.layer : "paint";
   const seeing = useRef<Seeing>(new Map());
   const [loaded, setLoaded] = useState(0);
   const { invalidate } = useThree();
@@ -61,14 +69,16 @@ function Things(p: Hands) {
   useEffect(() => { let on = true; void Promise.all(keys.split(",").filter(Boolean).map(shape)).then(() => on && setLoaded((n) => n + 1), console.error); return () => { on = false; }; }, [keys]);
   const here = plate.objects.filter((o) => o.parts.every((q) => shapes.has(q.shape)));
   useEffect(() => invalidate());
-  const one = here.find((o) => o.id === picked);
+  const one = picks.length === 1 ? here.find((o) => o.id === picks[0]) : undefined;
+  const clip = useMemo(() => (p.inside === null ? null : [new Plane(new Vector3(0, 0, -1), p.inside)]), [p.inside]);
   const ring = useHands(p, seeing);
   const spot = useMemo(() => (here.length === plate.objects.length ? tower(plate) : undefined), [plate, loaded]), tall = here.reduce((n, o) => Math.max(n, dims(o)[2]), 1);         // eslint-disable-line react-hooks/exhaustive-deps
   useCamera(p, here, loaded);
   return <>
-    {here.map((o) => <One key={o.id} o={o} plate={plate} seeing={seeing.current} />)}
-    {here.filter((o) => o.id === picked || bad.has(o.id)).map((o) => <Edges key={o.id} o={o} color={bad.has(o.id) ? "#ff4d5e" : "#ff642b"} />)}
+    {here.map((o) => <One key={o.id} o={o} plate={plate} seeing={seeing.current} layer={layer} clip={clip} apart={p.apart} />)}
+    {!p.apart && here.filter((o) => picks.includes(o.id) || bad.has(o.id)).map((o) => <Edges key={o.id} o={o} color={bad.has(o.id) ? "#ff4d5e" : "#ff642b"} />)}
     {spot && <mesh name="tower" position={[spot.x, spot.y, tall / 2]}><boxGeometry args={[spot.size, spot.size, tall]} /><meshBasicMaterial color="#aeb6c2" transparent opacity={0.32} depthWrite={false} /></mesh>}
+    {p.ruler && <Ruler at={p.ruler} />}
     {one && tool === "turn" && <Around o={one} />}
     {one && tool === "cut" && cut && <Knife o={one} cut={cut} />}
     <group ref={ring} visible={false} raycast={() => null}><mesh><ringGeometry args={[0.94, 1, 48]} /><meshBasicMaterial color="#ffffff" side={DoubleSide} depthTest={false} transparent opacity={0.9} /></mesh>
@@ -76,18 +86,36 @@ function Things(p: Hands) {
   </>;
 }
 
-function One({ o, plate, seeing }: { o: Thing; plate: Plate; seeing: Seeing }) {
+/** Two points and the line between them, seen through everything. */
+function Ruler({ at }: { at: V3[] }) {
+  const { camera } = useThree();
+  return <>{at.map((p, i) => <mesh key={i} position={p} scale={camera.position.distanceTo(new Vector3(...p)) * 0.008} renderOrder={5} raycast={() => null}><sphereGeometry args={[1, 16, 12]} /><meshBasicMaterial color="#ff642b" depthTest={false} transparent /></mesh>)}
+    {at.length === 2 && <Line points={at} color="#ff642b" lineWidth={3} depthTest={false} transparent renderOrder={5} raycast={() => null} />}</>;
+}
+
+interface Look { layer: Layer; clip: Plane[] | null; move?: Vector3 }
+/** How far each part moves away from the middle of its model, so one sees how they fit. The lowest stays on the plate. */
+function apartBy(o: Thing, much: number): Vector3[] | undefined {
+  if (!much || o.parts.length < 2) return;
+  const ends = o.parts.map((q) => { const b = new Box3(), c = shapes.get(q.shape)!.corners; for (let i = 0; i < c.length; i += 3) b.expandByPoint(new Vector3(c[i], c[i + 1], c[i + 2])); return b; });
+  const all = ends.reduce((a, b) => a.union(b), new Box3()).getCenter(new Vector3()), turn = new Quaternion(...o.turn), size = new Vector3(...o.size), high = dims(o)[2];
+  const go = ends.map((b, i) => { const v = b.getCenter(new Vector3()).sub(all).multiply(size); return (v.length() < 0.3 ? new Vector3(0, 0, high * i) : v.applyQuaternion(turn)).multiplyScalar(much * 2); });
+  const low = Math.min(...go.map((v) => v.z));
+  return go.map((v) => { v.z -= low; return v.applyQuaternion(turn.clone().invert()).divide(size); });
+}
+function One({ o, plate, seeing, apart, ...look }: { o: Thing; plate: Plate; seeing: Seeing; apart: number } & Look) {
+  const go = useMemo(() => apartBy(o, apart), [o, apart]);
   const group = useRef<Group>(null);
   const at = place(o);
   useLayoutEffect(() => { const g = group.current!; g.position.copy(at); g.quaternion.set(...o.turn); g.scale.set(...o.size); });
-  return <group ref={group}>{o.parts.map((q, i) => <Piece key={`${i}-${q.shape}`} o={o} part={i} plate={plate} group={group} seeing={seeing} />)}</group>;
+  return <group ref={group}>{o.parts.map((q, i) => <Piece key={`${i}-${q.shape}`} o={o} part={i} plate={plate} group={group} seeing={seeing} {...look} move={go?.[i]} />)}</group>;
 }
 
-function Piece({ o, part, plate, group, seeing }: { o: Thing; part: number; plate: Plate; group: RefObject<Group | null>; seeing: Seeing }) {
+function Piece({ o, part, plate, group, seeing, layer, clip, move }: { o: Thing; part: number; plate: Plate; group: RefObject<Group | null>; seeing: Seeing } & Look) {
   const q = o.parts[part], mesh = useRef<Mesh>(null), { invalidate } = useThree();
   const [skin, setSkin] = useState<Skin>();
   useEffect(() => { const s = new Skin(shapes.get(q.shape)!); setSkin(s); return () => s.close(); }, [q.shape]);
-  const colors = partColors(plate, q);
+  const colors = layer === "paint" ? partColors(plate, q) : MARKED, key = q[layer] ?? null;
   useLayoutEffect(() => {
     if (!skin) return;
     skin.paint(colors);
@@ -96,16 +124,17 @@ function Piece({ o, part, plate, group, seeing }: { o: Thing; part: number; plat
     return () => { seeing.delete(`${o.id}-${part}`); };
   });
   useEffect(() => {
-    if (!skin || skin.key === q.paint) return;
+    if (!skin || skin.key === key) return;
     let on = true;
-    void paintText(q.paint).then((t) => { if (!on) return; if (t || skin.painter) skin.open(o.size).load(t); skin.key = q.paint; skin.refresh(); invalidate(); }, console.error);
+    void paintText(key).then((t) => { if (!on) return; if (t || skin.painter) skin.open(o.size).load(t); skin.key = key; skin.refresh(); invalidate(); }, console.error);
     return () => { on = false; };
-  }, [skin, q.paint]);
+  }, [skin, key]);
   const paint = useMemo(() => new MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0 }), []);
   const over = useMemo(() => new MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), []);
+  useEffect(() => { for (const m of [paint, over]) { m.clippingPlanes = clip; m.side = clip ? DoubleSide : FrontSide; m.needsUpdate = true; } invalidate(); }, [clip, paint, over, invalidate]);
   useEffect(() => () => { paint.dispose(); over.dispose(); }, [paint, over]);
   if (!skin) return null;
-  return <><mesh ref={mesh} geometry={skin.base} material={paint} raycast={acceleratedRaycast} /><mesh geometry={skin.over} material={over} raycast={() => null} /></>;
+  return <><mesh ref={mesh} position={move ?? ZERO} geometry={skin.base} material={paint} raycast={acceleratedRaycast} /><mesh position={move ?? ZERO} geometry={skin.over} material={over} raycast={() => null} /></>;
 }
 
 /** The box around an object, as short lines at its corners. */
@@ -181,11 +210,24 @@ function useHands(props: Hands, seeing: RefObject<Seeing>) {
     const find = (x: number, y: number): Hit | null => {
       aim(x, y);
       let best: Hit | null = null;
-      for (const on of seeing.current.values()) { const [h] = ray.intersectObject(on.mesh, false); if (h && (!best || h.distance < best.distance)) best = { ...h, on }; }
+      const top = now.current.inside;
+      ray.firstHitOnly = top === null;             // what is cut away can't be touched
+      for (const on of seeing.current.values()) { const h = ray.intersectObject(on.mesh, false).find((x) => top === null || x.point.z <= top); if (h && (!best || h.distance < best.distance)) best = { ...h, on }; }
       return best;
     };
     const onPlane = (x: number, y: number, z: number) => { aim(x, y); return ray.ray.intersectPlane(new Plane(UP, -z), new Vector3()); };
     const inside = (h: Hit, p = h.point) => p.clone().sub(h.on.group.position).applyQuaternion(h.on.group.quaternion.clone().invert()).toArray();
+    /** Where it was tapped, or the corner right beside that. */
+    const corner = (h: Hit, x: number, y: number): V3 => {
+      const b = gl.domElement.getBoundingClientRect(), at = h.on.mesh.geometry.getAttribute("position");
+      let best = h.point, near = 14;
+      for (let k = 0; k < 3; k++) {
+        const p = new Vector3().fromBufferAttribute(at, h.faceIndex! * 3 + k).applyMatrix4(h.on.mesh.matrixWorld), s = p.clone().project(camera);
+        const far = Math.hypot(((s.x + 1) / 2) * b.width + b.left - x, ((1 - s.y) / 2) * b.height + b.top - y);
+        if (far < near) { near = far; best = p; }
+      }
+      return best.toArray();
+    };
     const show = (h: Hit | null) => {
       const g = ring.current, s = now.current;
       if (!g) return;
@@ -198,7 +240,7 @@ function useHands(props: Hands, seeing: RefObject<Seeing>) {
     };
 
     const painting = (h: Hit, e: PointerEvent): Work => {
-      const { paint, plate } = now.current, touched = new Map<Seen, string>(), o = h.on.o;
+      const { paint, plate } = now.current, { layer } = paint, color = layer === "paint" ? paint.color : paint.mark, touched = new Map<Seen, string>(), o = h.on.o;
       const open = (on: Seen) => { const p = on.skin.open(on.o.size); if (!touched.has(on)) touched.set(on, p.save()); return p; };
       const soon = () => { frame ||= requestAnimationFrame(() => { frame = 0; touched.forEach((_, on) => on.skin.refresh()); invalidate(); }); };
       const face = (x: Hit) => x.faceIndex!;
@@ -210,15 +252,17 @@ function useHands(props: Hands, seeing: RefObject<Seeing>) {
         for (const on of family) {
           const p = open(on), up = on.group.position.z;
           p.load(touched.get(on)!);
-          p.band(new Vector3(0, 0, 1).applyQuaternion(on.group.quaternion.clone().invert()).toArray(), (a < LAYER ? -1 : a) - up, b - up, paint.color);
+          p.band(new Vector3(0, 0, 1).applyQuaternion(on.group.quaternion.clone().invert()).toArray(), (a < LAYER ? -1 : a) - up, b - up, color);
         }
         el.dispatchEvent(new CustomEvent("layers", { detail: [Math.max(0, a), b] }));
         soon();
       };
-      const dab = (x: Hit) => { open(x.on).dab(face(x), inside(x), paint.radius, paint.color, paint.through); soon(); };
+      const dab = (x: Hit) => { open(x.on).dab(face(x), inside(x), paint.radius, color, paint.through); soon(); };
       if (paint.brush === "brush") dab(h);
       if (paint.brush === "layers") layers(from);
-      if (paint.brush === "fill") { open(h.on).fill(face(h), inside(h), paint.degrees, paint.color); soon(); }
+      if (paint.brush === "fill") { open(h.on).fill(face(h), inside(h), paint.degrees, color); soon(); }
+      if (paint.brush === "gaps") { family.forEach((on) => open(on).gaps(paint.gap ?? 4)); soon(); }
+      if (paint.brush === "part" && layer !== "paint") { open(h.on).all(color); soon(); }
       return {
         move: (m) => {
           if (paint.brush === "layers") {
@@ -237,14 +281,14 @@ function useHands(props: Hands, seeing: RefObject<Seeing>) {
         end: (keep) => {
           el.dispatchEvent(new CustomEvent("layers"));
           if (!keep) { touched.forEach((was, on) => { on.skin.painter!.load(was); on.skin.refresh(); }); invalidate(); return; }
-          if (paint.brush === "part") {
+          if (paint.brush === "part" && layer === "paint") {
             if (paint.color) now.current.edit((x) => (x.id === o.id ? { ...x, parts: x.parts.map((q, i) => (i === h.on.part ? { ...q, color: paint.color, paint: null } : q)) } : x));
             else now.current.edit((x) => (x.id === o.id ? { ...x, parts: x.parts.map((q, i) => (i === h.on.part ? { ...q, paint: null } : q)) } : x));
             return;
           }
           const made = new Map<string, string | null>();
           touched.forEach((was, on) => { const t = on.skin.painter!.save(); if (t !== was) made.set(`${on.o.id}-${on.part}`, on.skin.key = newPaint(t)); });
-          if (made.size && plate) now.current.edit((x) => (x.id === o.id || [...made.keys()].some((k) => k.startsWith(`${x.id}-`)) ? { ...x, parts: x.parts.map((q, i) => (made.has(`${x.id}-${i}`) ? { ...q, paint: made.get(`${x.id}-${i}`)! } : q)) } : x));
+          if (made.size && plate) now.current.edit((x) => (x.id === o.id || [...made.keys()].some((k) => k.startsWith(`${x.id}-`)) ? { ...x, parts: x.parts.map((q, i) => (made.has(`${x.id}-${i}`) ? { ...q, [layer]: made.get(`${x.id}-${i}`)! } : q)) } : x));
         },
       };
     };
@@ -252,14 +296,19 @@ function useHands(props: Hands, seeing: RefObject<Seeing>) {
     const moving = (h: Hit, e: PointerEvent): Work => {
       const g = h.on.group, z = h.point.z, from = onPlane(e.clientX, e.clientY, z), was = g.position.clone();
       let at: [number, number] | null = null;
+      // all that are picked move with it
+      const { picks } = now.current, rest = new Map<Group, { id: string; was: Vector3 }>();
+      if (picks.includes(h.on.o.id)) for (const s of seeing.current.values()) if (s.group !== g && !s.o.locked && picks.includes(s.o.id)) rest.set(s.group, { id: s.o.id, was: s.group.position.clone() });
+      const shift = (x: number, y: number) => rest.forEach((r, o) => o.position.set(r.was.x + x, r.was.y + y, r.was.z));
       return {
         move: (m) => {
           const to = onPlane(m.clientX, m.clientY, z);
           if (!from || !to) return;
           at = [Math.round((was.x + to.x - from.x) * 2) / 2, Math.round((was.y + to.y - from.y) * 2) / 2];
-          g.position.set(at[0], at[1], was.z); invalidate();
+          g.position.set(at[0], at[1], was.z); shift(at[0] - was.x, at[1] - was.y); invalidate();
         },
-        end: (keep) => { if (keep && at) now.current.edit((x) => (x.id === h.on.o.id ? { ...x, at: at! } : x)); else { g.position.copy(was); invalidate(); } },
+        end: (keep) => { const ids = new Set([...rest.values()].map((r) => r.id));
+          if (keep && at) now.current.edit((x) => (x.id === h.on.o.id ? { ...x, at: at! } : ids.has(x.id) ? { ...x, at: [x.at[0] + at![0] - was.x, x.at[1] + at![1] - was.y] } : x)); else { g.position.copy(was); shift(0, 0); invalidate(); } },
       };
     };
 
@@ -293,9 +342,10 @@ function useHands(props: Hands, seeing: RefObject<Seeing>) {
       fingers.add(e.pointerId);
       if (fingers.size > 1) { if (work) stop(false); down = null; show(null); return; }        // two fingers: zoom and pan
       if (e.pointerType === "mouse" && e.button !== 0 || e.ctrlKey || e.metaKey) return;
-      const { tool } = now.current, hit = find(e.clientX, e.clientY);
+      const { tool, picks, ruler } = now.current, hit = find(e.clientX, e.clientY);
       down = { id: e.pointerId, x: e.clientX, y: e.clientY, hit };
-      const knob = tool === "turn" && scene.getObjectByName("turner"), on = [...seeing.current.values()].find((s) => s.o.id === now.current.picked);
+      const knob = tool === "turn" && scene.getObjectByName("turner"), on = [...seeing.current.values()].find((s) => picks.length === 1 && s.o.id === picks[0]);
+      if (ruler) return;
       if (knob && on && ray.intersectObject(knob, false).length) work = turning(on, 0.5, e);
       else if (hit && tool === "paint") work = painting(hit, e);
       else if (hit && !hit.on.o.locked && (tool === "move" || tool === "size")) work = moving(hit, e);
@@ -314,7 +364,8 @@ function useHands(props: Hands, seeing: RefObject<Seeing>) {
       if (work) stop(e.type === "pointerup");
       if (e.pointerType !== "mouse") show(null);
       if (e.type !== "pointerup") return;
-      if (hit && (tap || tool !== "cut")) now.current.pick(hit.on.o.id);
+      if (now.current.ruler) { if (hit && tap) now.current.measure(corner(hit, e.clientX, e.clientY)); return; }
+      if (hit && (tap || tool !== "cut" && !now.current.picks.includes(hit.on.o.id))) now.current.pick(hit.on.o.id, e.shiftKey);
       if (!hit && tap && tool !== "paint" && tool !== "cut") {
         const t = scene.getObjectByName("tower");
         if (t && ray.intersectObject(t, false).length) now.current.ask();

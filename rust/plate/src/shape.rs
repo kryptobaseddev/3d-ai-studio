@@ -4,12 +4,12 @@ use crate::{
     broken,
     paint::{Mesh, ONE, Old, codes, short, take, turned_over},
     place::{self, V},
-    store::{Desk, Object, Part, new_id},
+    store::{Desk, MARKS, Object, Part, new_id},
 };
 use std::collections::HashMap;
 use studio3d_ready::solid::{Sets, Solid};
 use studio3d_spools::{Fail, Res, no, py::round};
-use studio3d_tools::{M, halves, loose_peg};
+use studio3d_tools::{Joint, M, halves, loose_peg};
 
 /// A part that isn't kept yet.
 #[derive(Clone)]
@@ -19,6 +19,8 @@ pub struct New {
     pub f: Vec<[u32; 3]>,
     pub color: usize,
     pub paint: String,
+    /// where supports and the seam go
+    pub marks: [String; 2],
 }
 
 impl New {
@@ -34,6 +36,7 @@ impl New {
             f: f.iter().map(|f| f.map(|i| i as u32)).collect(),
             color,
             paint: String::new(),
+            marks: Default::default(),
         }
     }
 
@@ -44,6 +47,11 @@ impl New {
             paint: self.paint.clone(),
             color: None,
         }
+    }
+
+    fn marked(&self, k: usize) -> Option<Old> {
+        let paint = self.marks[k].clone();
+        (!paint.is_empty()).then(|| Old { paint, ..self.old() })
     }
 }
 
@@ -61,6 +69,8 @@ pub fn object(desk: &Desk, name: &str, parts: &[New]) -> Res<Object> {
             shape: desk.keep_shape(&Mesh::of(&v, &q.f))?,
             color: q.color,
             paint: desk.keep_paint(&q.paint)?,
+            supports: desk.keep_paint(&q.marks[0])?,
+            seam: desk.keep_paint(&q.marks[1])?,
         })
     };
     Ok(Object {
@@ -72,6 +82,8 @@ pub fn object(desk: &Desk, name: &str, parts: &[New]) -> Res<Object> {
         parts: parts.iter().map(one).collect::<Res<_>>()?,
         upload: None,
         locked: false,
+        settings: Default::default(),
+        layers: None,
     })
 }
 
@@ -87,7 +99,11 @@ pub fn parts_as(desk: &Desk, o: &Object, to: impl Fn(&V) -> V) -> Res<Vec<New>> 
         let (mesh, mut paint) = (desk.mesh(q)?, desk.paint(q)?);
         let v: Vec<V> = mesh.points().map(|p| to(&p)).collect();
         let mut f = mesh.f.clone();
+        let mut marks = [desk.paint_in(&q.supports)?, desk.paint_in(&q.seam)?];
         if o.mirrored() {
+            for m in &mut marks {
+                *m = turned_over(&v, &f, std::mem::take(m))?.1;
+            }
             (f, paint) = turned_over(&v, &f, paint)?;
         }
         Ok(New {
@@ -96,6 +112,7 @@ pub fn parts_as(desk: &Desk, o: &Object, to: impl Fn(&V) -> V) -> Res<Vec<New>> 
             f,
             color: q.color,
             paint,
+            marks,
         })
     };
     o.parts.iter().map(one).collect()
@@ -112,6 +129,17 @@ fn solid(q: &New) -> Res<M> {
         .map_err(|_| Fail::Value("this model is not a closed shape, so it can't be cut. Repair it first".into()))
 }
 
+/// Where supports and the seam go, wherever that surface is still there.
+fn remark(q: &mut New, old: &[New]) -> Res<()> {
+    for k in 0..MARKS.len() {
+        let marked: Vec<Old> = old.iter().filter_map(|w| w.marked(k)).collect();
+        if !marked.is_empty() {
+            q.marks[k] = take(&q.mesh(), &marked)?;
+        }
+    }
+    Ok(())
+}
+
 /// An object from changed shapes, with the old paint where that surface is still there.
 fn again(desk: &Desk, name: String, mut new: Vec<New>, old: &[New]) -> Res<Object> {
     for q in &mut new {
@@ -123,23 +151,26 @@ fn again(desk: &Desk, name: String, mut new: Vec<New>, old: &[New]) -> Res<Objec
         if !painted.is_empty() {
             q.paint = take(&q.mesh(), &painted)?;
         }
+        remark(q, old)?;
     }
     object(desk, &named(name), &new)
 }
+
+/// how wide loose pegs are, in mm
+pub const PEG: f64 = 5.0;
 
 pub struct Cut<'a> {
     pub axis: usize,
     /// where, on the plate
     pub at: f64,
     pub keep: &'a str,
-    pub pegs: bool,
+    pub joint: Joint,
 }
 
 pub fn cut(desk: &Desk, o: &Object, how: &Cut) -> Res<Vec<Object>> {
-    const PEG: f64 = 5.0;
     let old = world(desk, o)?;
     let solids = old.iter().map(solid).collect::<Res<Vec<_>>>()?;
-    let made = halves(solids, how.axis, how.at, how.pegs.then_some(PEG)).map_err(Fail::Value)?;
+    let made = halves(solids, how.axis, how.at, how.joint).map_err(Fail::Value)?;
     let words = [["left", "right"], ["front", "back"], ["bottom", "top"]][how.axis];
     let mut new = vec![];
     for (side, half, word) in [("low", &made.low, words[0]), ("high", &made.high, words[1])] {
@@ -149,7 +180,9 @@ pub fn cut(desk: &Desk, o: &Object, how: &Cut) -> Res<Vec<Object>> {
         let there = half.iter().zip(&old).filter(|(s, _)| !s.is_empty());
         let parts: Vec<New> = there.map(|(s, w)| New::of(s, &w.name, w.color)).collect();
         if !parts.is_empty() {
-            new.push(again(desk, format!("{}, {word}", o.name), parts, &old)?);
+            let mut half = again(desk, format!("{}, {word}", o.name), parts, &old)?;
+            (half.settings, half.layers) = (o.settings.clone(), o.layers.clone());
+            new.push(half);
         }
     }
     let first = o.parts.first().map_or(1, |q| q.color);
@@ -168,6 +201,7 @@ pub fn split(desk: &Desk, o: &Object) -> Res<Vec<Object>> {
     let mut pieces = vec![];
     for q in world(desk, o)? {
         let all = codes(&q.paint, q.f.len())?;
+        let marks = [codes(&q.marks[0], q.f.len())?, codes(&q.marks[1], q.f.len())?];
         // corners in the same place are one; they are numbered from left to right, and so are the pieces
         let near: Vec<V> =
             q.v.iter()
@@ -216,6 +250,7 @@ pub fn split(desk: &Desk, o: &Object) -> Res<Vec<Object>> {
                 f: faces.iter().map(|i| q.f[*i].map(to)).collect(),
                 color: q.color,
                 paint: short(faces.iter().map(|i| all[*i])),
+                marks: [0, 1].map(|k: usize| short(faces.iter().map(|i| marks[k][*i]))),
             });
         }
     }
@@ -229,7 +264,11 @@ pub fn split(desk: &Desk, o: &Object) -> Res<Vec<Object>> {
             pieces.len()
         ));
     }
-    let one = |(i, q)| object(desk, &named(format!("{} {}", o.name, i + 1)), std::slice::from_ref(q));
+    let one = |(i, q)| {
+        let mut n = object(desk, &named(format!("{} {}", o.name, i + 1)), std::slice::from_ref(q))?;
+        (n.settings, n.layers) = (o.settings.clone(), o.layers.clone());
+        Ok(n)
+    };
     pieces.iter().enumerate().map(one).collect()
 }
 
@@ -255,7 +294,11 @@ pub fn swap(desk: &Desk, o: &Object, mut new: Vec<New>) -> Res<Object> {
         };
         new[0].paint = take(&new[0].mesh(), &old.iter().map(each).collect::<Vec<_>>())?;
     }
+    if same {
+        remark(&mut new[0], &old)?;
+    }
     let mut n = object(desk, &o.name, &new)?;
+    (n.settings, n.layers) = (o.settings.clone(), o.layers.clone());
     (n.id, n.turn) = (o.id.clone(), o.turn);
     // its middle can be elsewhere now; the old part should not move
     let mid = place::middle(&place::ends(new.iter().flat_map(|q| &q.v)));

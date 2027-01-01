@@ -69,6 +69,9 @@ enum Do {
         printer: Option<Ours>,
         #[arg(long, default_value_t = 240.0)]
         timeout: f64,
+        /// bambustudio (the usual one) or orcaslicer
+        #[arg(long)]
+        slicer: Option<String>,
     },
     /// Look up printing and modeling rules
     Kb {
@@ -87,7 +90,7 @@ enum Do {
         #[arg(long)]
         printer: Option<Ours>,
     },
-    /// Which slicer there is, its settings files, and installing one
+    /// Which slicers there are, their settings files, and installing or removing one
     Slicer {
         action: SlicerDo,
         /// For install: orcaslicer, bambustudio or prusaslicer
@@ -248,6 +251,8 @@ enum SlicerDo {
     Status,
     Profiles,
     Install,
+    /// Take away the OrcaSlicer the app set up
+    Remove,
 }
 
 #[derive(Args)]
@@ -357,6 +362,7 @@ impl Check {
             repair,
             slice,
             pieces,
+            with: None,
         }
     }
 }
@@ -554,7 +560,8 @@ fn answer(ctx: &Ctx, command: &Do) -> Result<Res, ExitCode> {
             material,
             printer,
             timeout,
-        } => check::slice(ctx, mesh, material, printer.map(Ours::key), *timeout),
+            slicer,
+        } => check::slice(ctx, mesh, material, printer.map(Ours::key), *timeout, slicer.as_deref()),
         Do::Kb { query, k } => look::kb(ctx, query.as_deref(), *k),
         Do::Orient {
             mesh,
@@ -566,7 +573,11 @@ fn answer(ctx: &Ctx, command: &Do) -> Result<Res, ExitCode> {
             action: SlicerDo::Install,
             name,
             yes,
-        } => slicers::install(name, *yes),
+        } => slicers::install(ctx, name, *yes),
+        Do::Slicer {
+            action: SlicerDo::Remove,
+            ..
+        } => studio3d_maker::orca::remove(ctx),
         Do::App {
             action: AppDo::Reset, ..
         } => rest::reset(ctx),
@@ -645,6 +656,7 @@ fn answer(ctx: &Ctx, command: &Do) -> Result<Res, ExitCode> {
                 repair: !no_repair,
                 slice: false,
                 pieces: 1,
+                with: None,
             };
             check::bring_in(ctx, file, &new, &look, *reorient)
         }

@@ -1,4 +1,4 @@
-//! CHANGELOG.md as data. Twin of app/changelog.py, which the website still uses.
+//! CHANGELOG.md as data. The website reads it the same way (docs/site/changes.mjs).
 
 use regex::Regex;
 use serde_json::{Value, json};
@@ -44,4 +44,21 @@ pub fn numbered(mut found: Vec<Value>, notes: &Value) -> Vec<Value> {
     let key = |r: &Value| ["out", "at"].map(|k| r[k].as_str().unwrap_or_default().to_string());
     found.sort_by_key(|r| std::cmp::Reverse(key(r)));
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{numbered, releases};
+    use serde_json::json;
+
+    #[test]
+    fn a_list_from_the_internet_may_hold_anything() {
+        let text = "## 2030-01-02 03:04 Next\n- New: **Tea.** Makes <b>tea</b>.\n- Fixed: A leak.\n- Odd: no\nmore\n## 2030-99-99 03:04 Not a day\n- New: x\n## 2029-01-01 01:01 Old\n- Better: y";
+        let all = releases(text);
+        assert_eq!(all.iter().map(|r| r["title"].as_str()).collect::<Vec<_>>(), [Some("Next"), Some("Old")]);
+        assert_eq!(all[0]["items"][0], json!({"kind": "new", "name": "Tea.", "text": "Makes <b>tea</b>."}));
+        assert_eq!(all[0]["items"].as_array().map(Vec::len), Some(2));
+        let out = numbered(all, &json!({"2029-01-01T01:01:00Z": {"version": "2030.1.6", "at": "2030-01-02T04:00:00Z"}}));
+        assert_eq!((&out[0]["version"], &out[1]["version"]), (&json!("2030.1.6"), &json!(null)));
+    }
 }
