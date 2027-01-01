@@ -205,6 +205,8 @@ def attach(root: str, name: str, data: bytes) -> dict:
             im = Image.open(io.BytesIO(data))
             im.draft("RGB", (1568, 1568))
             im = ImageOps.exif_transpose(im).convert("RGBA")
+        except Image.DecompressionBombError:
+            raise ValueError("that picture is too large; save a smaller copy first") from None
         except Exception:
             raise ValueError("that picture couldn't be opened") from None
         im.thumbnail((1568, 1568))

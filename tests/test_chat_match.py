@@ -287,6 +287,11 @@ def test_an_iphone_photo_is_kept_upright_and_small(chats, size, turn, kind):
     both = [np.asarray(Image.open(tools.attachment(chats.work(on).root, ids[on])), float) for on in (0, 1)]
     assert both[0].shape == both[1].shape and np.abs(both[0] - both[1]).mean() < 2.5
     chats.both(lambda on: tools.attach(chats.work(on).root, "a.heic", b.getvalue()[:300]))
+def test_a_small_file_that_claims_a_huge_picture_is_refused(chats):
+    b = io.BytesIO()
+    Image.new("1", (20_000, 10_000)).save(b, "PNG")
+    said = chats.both(lambda on: tools.attach(chats.work(on).root, "huge.png", b.getvalue()))
+    assert "too large" in str(said)
 
 
 def test_a_file_is_opened_with_whose_it_is(chats):
