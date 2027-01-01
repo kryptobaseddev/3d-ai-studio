@@ -36,7 +36,8 @@ It works the same on a phone, in light and dark.
 - **Keep it in one Library.** Your models and templates sit in one place, next to the templates that come with Bambuly. Add whole folders at
   once. Everything you add is private until you share it with the others on your Bambuly.
 - **Make it ready.** It turns the part to its strongest low-support direction, adds thin snap-off fins under overhangs, and slices with
-  Bambu Studio's own slicer. All print settings are there with search, and you can arrange, paint and cut on the build plate.
+  Bambu Studio's own slicer. For the A1 you can add OrcaSlicer. All print settings are there with search, and on the build plate you can
+  arrange, paint and cut, and give each model its own settings.
 - **Get settings that suit the model.** Bambuly looks at the shape, the filament and the printer, and says why it picks what it picks. What it
   knows comes with its sources and grows without an update ([how](docs/KNOW.md)). Your own setting always wins.
 - **Print and watch.** Live status, camera, light, speed, pause and cancel, in several colors. Every print waits for your yes. Your phone can

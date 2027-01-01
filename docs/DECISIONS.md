@@ -110,5 +110,5 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Name, logo, icons, sharing picture, README, one public repository and image | Live. Open: the sharing picture on GitHub, which only the owner can upload |
 | Public site with a tour, pictures, install, What's new by version and a call to join | Live |
 | Forms for ideas and problems on GitHub | Live |
-| The site shows filament, best settings, roles, the log and reports too | Open, in work |
+| The site shows filament, best settings, roles and reports too | Live |
 | Hosted service, sharing with chosen people, a community | Later |
