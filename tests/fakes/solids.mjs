@@ -12,13 +12,14 @@ export function box(x, y, z, [a, b, c] = [0, 0, 0]) {
   const p = Array.from({ length: 8 }, (_, i) => [a + x * (i & 1), b + y * ((i >> 1) & 1), c + z * (i >> 2)])
   return [[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4], [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]].map((f) => f.map((i) => p[i]))
 }
+export const ball = (r, n) => stl(round(r, n))
 /** A ball of 8 times 4 to the power `n` faces. */
-export function ball(r, n) {
+export function round(r, n) {
   const on = (p) => { const l = Math.hypot(...p); return p.map((v) => (v * r) / l) }, mid = (a, b) => on(a.map((v, i) => v + b[i]))
   const [x, y, z, X, Y, Z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, -1, 0], [0, 0, -1]].map(on)
   let faces = [[x, y, z], [y, X, z], [X, Y, z], [Y, x, z], [y, x, Z], [X, y, Z], [Y, X, Z], [x, Y, Z]]
   for (let i = 0; i < n; i++) faces = faces.flatMap(([a, b, c]) => { const [d, e, f] = [mid(a, b), mid(b, c), mid(c, a)]; return [[a, d, f], [d, b, e], [f, e, c], [d, e, f]] })
-  return stl(faces)
+  return faces
 }
 
 /** An STL file as its sizes: volume, skin, pieces, and whether it is closed (every edge has a face on both sides). */
@@ -38,4 +39,17 @@ export function measure(b) {
     t.forEach((a, i) => { const z = t[(i + 1) % 3]; if (a !== z) { const k = a < z ? `${a} ${z}` : `${z} ${a}`; edges.set(k, (edges.get(k) ?? 0) + (a < z ? 1 : -1)); up[top(a)] = top(z) } })
   }
   return { volume, area, low, high, pieces: up.filter((v, i) => v === i).length, closed: [...edges.values()].every((v) => v === 0) }
+}
+
+/** A GLB file, as the makers with AI send them. */
+export function glb(faces) {
+  const points = Buffer.alloc(faces.length * 36), all = faces.flat()
+  all.flat().forEach((v, i) => points.writeFloatLE(v, i * 4))
+  const ends = (f) => [0, 1, 2].map((i) => Math.fround(all.reduce((m, p) => f(m, p[i]), all[0][i])))
+  const said = JSON.stringify({
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], buffers: [{ byteLength: points.length }],
+    bufferViews: [{ buffer: 0, byteLength: points.length }], accessors: [{ bufferView: 0, componentType: 5126, count: all.length, type: 'VEC3', min: ends(Math.min), max: ends(Math.max) }],
+  })
+  const words = (...n) => { const b = Buffer.alloc(n.length * 4); n.forEach((v, i) => b.writeUInt32LE(v, i * 4)); return b }, json = Buffer.from(said.padEnd(Math.ceil(said.length / 4) * 4))
+  return Buffer.concat([words(0x46546c67, 2, 28 + json.length + points.length, json.length, 0x4e4f534a), json, words(points.length, 0x004e4942), points])
 }
