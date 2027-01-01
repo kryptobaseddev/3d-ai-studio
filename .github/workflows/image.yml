@@ -1,4 +1,4 @@
-# Builds the Docker image, uses it like a person would (docker/check.mjs), and only then puts it on GHCR.
+# Builds the Docker image, uses it like a person would (docker/check.py), and only then puts it on GHCR.
 name: Image
 on:
   push:
@@ -27,9 +27,9 @@ jobs:
           MAIN: ${{ github.ref_name == github.event.repository.default_branch }}
         run: |
           if [ "$MAIN" != true ]; then echo "number=none" >> "$GITHUB_OUTPUT"; exit; fi          # numbers belong to main
-          node bin/version.mjs > version.json
-          { echo "labels<<END"; node bin/version.mjs --labels; echo END; } >> "$GITHUB_OUTPUT"
-          echo "number=$(jq -r .version version.json)" >> "$GITHUB_OUTPUT"
+          python3 bin/version.py > version.json
+          { echo "labels<<END"; python3 bin/version.py --labels; echo END; } >> "$GITHUB_OUTPUT"
+          echo "number=$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - id: meta
         uses: docker/metadata-action@v5
@@ -51,7 +51,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - run: node docker/check.mjs bambuly:check
+      - run: python3 docker/check.py bambuly:check
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
