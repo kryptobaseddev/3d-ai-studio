@@ -105,7 +105,7 @@ more of it, Python for the rest.
 | [docs/FIND.md](docs/FIND.md) | Searching model sites |
 | [brand](brand/README.md) | Logo, colors and type |
 
-Tests: `PYTHONPATH=harness .venv/bin/python -m pytest tests -q`, after building `web/`. `python3 docker/check.py IMAGE` uses a finished image the
+Tests: `PYTHONPATH=harness .venv/bin/python -m pytest tests -q`, after building `web/`. `node docker/check.mjs IMAGE` uses a finished image the
 way a person does.
 
 ## Help build it

@@ -76,7 +76,7 @@ It grew out of an older Claude Code plugin, 3D Studio, whose modeling, checking 
 - `rust/updater/` — the Update button's helper, a container of its own and the only part with the Docker socket. The app may only say "fetch" and "install", and "copy" and "restore" for backups, to it
   (`app/features/updates.py`, `backups.py`). Never give the app or an agent more. Anything new that must not be cut off goes in `waiting_for`; running prints carry on and are not in it. A new version must run
   with an old `compose.yaml`: no new required setting, volume or port, and the helper's path stays. Read `docs/UPDATES.md`.
-  What people notice goes in `CHANGELOG.md`, in the same pull request, in plain words. The app shows it. Version numbers come from `bin/version.py` by themselves: never write one.
+  What people notice goes in `CHANGELOG.md`, in the same pull request, in plain words. The app shows it. Version numbers come from `bin/version.mjs` by themselves: never write one.
   Tests: `tests/test_updates.py`, `tests/test_backups.py`, and `tests/test_updater.py` with real containers.
 - `web/` — the public server and screens: TanStack Start, Router, Query and AI, Better Auth, React 19, three.js. Screens in
   `src/features/`, addresses in `src/routes/`, server code in `src/server/` (`*.server.ts` never reaches the browser). Versions are
@@ -125,7 +125,7 @@ cd web && npm install && npm run build && cd .. && ./bin/studio3d app serve   # 
   reference: change both, see docs/APP.md "The Rust engine". Printer data comes only from
   `easy.printer.link()`; `track.py` follows prints while the app runs (the loop's Rust twin, which is what runs, is `rust/follow`: change both, tests `tests/test_follow.py`). Never guess an unnamed spool; ask.
   `spools/catalog/`: SUNLU, ELEGOO and Bambu Lab types, named colors, spool weights, barcodes. The three brand files are built by
-  `scripts/build_filament_catalog.py`; corrections go in `fixes.json`. Temperatures are not there: they belong to `easy/brands.py`.
+  `scripts/build_filament_catalog.mjs`; corrections go in `fixes.json`. Temperatures are not there: they belong to `easy/brands.py`.
 - `print_ready` now fails when `n_components > expected_components` (detached/levitating parts).
 
 ## The fidelity loop (how 99% intent-match is reached)

@@ -125,7 +125,7 @@ a community, sync.
 ## Print settings
 
 `easy/options.py` knows every print and filament setting Bambu Studio has (`data/bambu_settings.json`, made by
-`scripts/bambu_settings.py`): its name, usual value, unit and safe range. Settings that run code or describe the machine are left out.
+`scripts/bambu_settings.mjs`): its name, usual value, unit and safe range. Settings that run code or describe the machine are left out.
 Changes look like `{"process": {"wall_loops": 4}, "filament": {"nozzle_temperature": 225}}`. `POST /api/print-settings` lists
 (`every`, `search`, `kind`), `/check` says what a change does, `/saved`, `/save`, `/undo` and `/delete` handle named sets, and
 `POST /api/prepare` takes `changes` and `saved`. The chat has the same under `/private/print-settings`, except delete.
@@ -225,7 +225,7 @@ change Python from the inside and can't pass that way; they say so by failing on
 
 **The commands** (`rust/cli`, the program `studio3d`): `bin/studio3d` starts it when it is built, and `cli.py` otherwise. It prints one JSON object, with `ok`, as before. A design made with `gen-script` keeps its earlier versions in
 `<out>/.earlier/<name>/<n>`, the last 20, for `history`. Slicing uses Bambu Studio with the settings of the printer (`slicers.rs`), or another slicer named
-in `STUDIO3D_SLICER`. `tests/test_commands.py` runs the commands; `docker/check.py` tries the image.
+in `STUDIO3D_SLICER`. `tests/test_commands.py` runs the commands; `docker/check.mjs` tries the image.
 
 **The chat's side** (`rust/maker`) has the person's keys, the look at which Claude is newest, and Meshy (`keys.rs`, `meshy.rs`). What counts as paying,
 and waiting for a task, is still in `maker/meshy.py`: `start` and `start_picture` may only be called inside `meshy.paying()`. Nothing is sent twice by itself,

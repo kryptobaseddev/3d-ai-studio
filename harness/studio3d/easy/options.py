@@ -2,7 +2,7 @@
 
 A change is {"process": {key: value}, "filament": {key: value}, "fins": {key: value}} on top of a goal (settings.build). Nothing here edits a
 Bambu profile, so "back to normal" is always just leaving the change out. The list itself is data/bambu_settings.json,
-made by scripts/bambu_settings.py. Settings that run code or describe hardware are not in it and are refused.
+made by scripts/bambu_settings.mjs. Settings that run code or describe hardware are not in it and are refused.
 "fins" are the snap-off fins' own settings (data/fin_settings.json). They shape the model and never reach the slicer.
 """
 from __future__ import annotations

@@ -31,7 +31,7 @@ SILENT = 90                                 # seconds without an answer before t
 KINDS = ", ".join(("application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json",
                    "application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"))
 LABEL = "org.opencontainers.image."
-NOTES = "bambuly.notes"                     # which version brought which entry of the changelog. bin/version.py writes it
+NOTES = "bambuly.notes"                     # which version brought which entry of the changelog. bin/version.mjs writes it
 VERSION = r"\d{4}\.\d{1,2}\.\d{1,6}"
 
 

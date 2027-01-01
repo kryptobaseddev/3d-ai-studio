@@ -9,7 +9,7 @@ const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = dirname(dirname(HER
 const URL_ = 'https://kryptobaseddev.github.io/bambuly/'
 const WORD = { new: 'New', better: 'Better', fixed: 'Fixed' }
 const FILES = {
-  'docs/pictures': ['chat.webp', 'templates.webp', 'template.webp', 'library.webp', 'plate.webp', 'filament.webp', 'phone.webp'],
+  'docs/pictures': ['chat.webp', 'templates.webp', 'template.webp', 'library.webp', 'plate.webp', 'printer.webp', 'filament.webp', 'guide.webp', 'agents.webp', 'phone.webp'],
   'brand/identity': ['lockup-on-light.svg', 'lockup-on-dark.svg'],
   'brand/fonts': ['outfit-latin-wght-normal.woff2', 'Outfit-OFL.txt'],
   'web/public': ['icon.svg', 'icon-180.png', 'share.jpg'],

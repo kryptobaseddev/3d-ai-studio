@@ -14,7 +14,7 @@ worked for them. Both live in one store, `knowledge.db` in the settings folder, 
 | `materials.json` | each filament: what it is for, what to watch, scores from 0 to 3; the uses to choose by; special kinds such as silk |
 | `pairs.json` | what happens when two plastics meet in one print |
 | `guide.json` | settings and habits, with a verdict: worth it, sometimes, skip it |
-| `lines.json` | the makers' temperatures, speeds and drying (made by `scripts/filament_lines.py`) |
+| `lines.json` | the makers' temperatures, speeds and drying (made by `scripts/filament_lines.mjs`) |
 | `sources.json` | where each of these came from |
 | `about.json` | the version of the knowledge, and what each one brought |
 

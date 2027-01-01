@@ -4,7 +4,7 @@
 colors, hex values, finish, usual empty spool weight, and the barcodes and product numbers known for each color
 (code, then grams on that spool). One color to a row.
 
-- **Don't edit those three.** `scripts/build_filament_catalog.py` rebuilds them.
+- **Don't edit those three.** `scripts/build_filament_catalog.mjs` rebuilds them.
 - **Corrections go in `fixes.json`**: the same shape, in a list. It is laid over the built files by brand, line and
   color name, and adds what is missing. `"drop": true` takes a color out. `stems` are the first four digits of the
   numbers SUNLU puts on spools (02860311Z); a match on them is only ever a suggestion.

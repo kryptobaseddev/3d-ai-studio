@@ -1,4 +1,4 @@
-"""CHANGELOG.md as data, for the app (features/updates.py) and the website (docs/site/build.py, which loads only this file)."""
+"""CHANGELOG.md as data, for the app (features/updates.py) and the website (docs/site/build.mjs, which loads only this file)."""
 from __future__ import annotations
 
 import re

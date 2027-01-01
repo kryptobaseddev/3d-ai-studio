@@ -541,6 +541,8 @@ struct Keeper {
     closed: AtomicBool,
     answered: AtomicBool,
     health: String,
+    every: Duration,
+    wait: Duration,
 }
 
 fn code_of(s: std::process::ExitStatus) -> i32 {
@@ -614,9 +616,9 @@ impl Keeper {
     }
 
     fn watch(&self, child: &Mutex<Child>, over: &AtomicBool) {
-        let (web, mut misses, mut up) = (here(WAIT), 0, false);
+        let (web, mut misses, mut up) = (here(self.wait), 0, false);
         while !over.load(SeqCst) && !self.closed.load(SeqCst) {
-            self.pause(if up { EVERY } else { Duration::from_millis(250) }, over);
+            self.pause(if up { self.every } else { Duration::from_millis(250) }, over);
             if over.load(SeqCst) || self.closed.load(SeqCst) {
                 return;
             }
@@ -703,6 +705,8 @@ pub fn serve(ctx: Ctx, port: u16, out: &Path, host: &str) -> Res<i32> {
         closed: AtomicBool::new(false),
         answered: AtomicBool::new(false),
         health: format!("http{}://127.0.0.1:{port}/health", if tls.is_some() { "s" } else { "" }),
+        every: EVERY,
+        wait: WAIT,
     });
     if let Some(run) = &door.run {
         listen(run, &keeper)?;
@@ -726,5 +730,92 @@ impl App {
             journal::line("server.stopped", &json!({}));
         }
         log::close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::sync::atomic::AtomicUsize;
+
+    /// Looks after a program that only sleeps. Its address answers every call but these.
+    fn keeper(silent: std::ops::Range<usize>) -> Arc<Keeper> {
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let health = format!("http://{}/health", door.local_addr().unwrap());
+        thread::spawn(move || {
+            let mut kept = vec![];
+            for (n, mut call) in door.incoming().flatten().enumerate() {
+                let _ = call.read(&mut [0; 1024]);
+                if silent.contains(&n) {
+                    kept.push(call);
+                } else {
+                    call.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").ok();
+                }
+            }
+        });
+        Arc::new(Keeper {
+            closed: AtomicBool::new(false),
+            answered: AtomicBool::new(false),
+            health,
+            every: Duration::from_millis(50),
+            wait: Duration::from_millis(100),
+        })
+    }
+
+    fn run(keeper: &Arc<Keeper>, script: &'static str) -> (thread::JoinHandle<i32>, Arc<AtomicUsize>) {
+        let (starts, keeper) = (Arc::new(AtomicUsize::new(0)), keeper.clone());
+        let n = starts.clone();
+        let t = thread::spawn(move || {
+            let mut start = || {
+                n.fetch_add(1, SeqCst);
+                Command::new("sh").args(["-c", script]).stdin(Stdio::piped()).spawn()
+            };
+            keeper.run(&mut start).unwrap()
+        });
+        (t, starts)
+    }
+
+    fn until(what: impl Fn() -> bool) {
+        let end = Instant::now() + Duration::from_secs(10);
+        while !what() {
+            assert!(Instant::now() < end, "that never happened");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn a_web_server_that_hangs_is_started_again() {
+        let keeper = keeper(2..2 + MISSES as usize);
+        let (t, starts) = run(&keeper, "exec sleep 60");
+        until(|| starts.load(SeqCst) == 2);
+        keeper.closed.store(true, SeqCst);
+        assert_eq!(t.join().unwrap(), 0);
+    }
+
+    #[test]
+    fn a_few_looks_that_fail_are_not_enough() {
+        let keeper = keeper(2..1 + MISSES as usize);
+        let (t, starts) = run(&keeper, "exec sleep 60");
+        thread::sleep(Duration::from_secs(1));
+        keeper.closed.store(true, SeqCst);
+        assert_eq!((t.join().unwrap(), starts.load(SeqCst)), (0, 1));
+    }
+
+    #[test]
+    fn one_that_will_not_stop_is_stopped() {
+        let keeper = keeper(0..0);
+        let (t, starts) = run(&keeper, "trap '' TERM; while :; do sleep 0.1; done");
+        until(|| keeper.answered.load(SeqCst));
+        let began = Instant::now();
+        keeper.closed.store(true, SeqCst);
+        assert_eq!((t.join().unwrap(), starts.load(SeqCst)), (0, 1));
+        assert!(began.elapsed() < GRACE + Duration::from_secs(3));
+    }
+
+    #[test]
+    fn one_that_never_comes_up_is_given_up() {
+        let (t, starts) = run(&keeper(0..1000), "exit 3");
+        assert_eq!((t.join().unwrap(), starts.load(SeqCst)), (3, 1));
     }
 }
