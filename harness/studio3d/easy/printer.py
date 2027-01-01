@@ -266,7 +266,7 @@ def control(name: str, action: str, value=None) -> dict:
     elif action == "dry":
         _dry(l, s, value)
     else:
-        raise ValueError("choose pause, resume, cancel, speed, light or dry")
+        raise ValueError("choose pause, resume, cancel, skip, speed, light or dry")
     return {"done": action, "value": value, "text": "The printer confirmed it."}
 
 

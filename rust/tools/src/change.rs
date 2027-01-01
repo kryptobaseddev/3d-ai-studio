@@ -3,7 +3,7 @@
 use crate::{
     Build, P, Part, Said,
     inside::shrink,
-    kit::{C, M, ball, bore, bx, circle, cone, cone_of, cyl, join, join_flat, rect, soft, steps},
+    kit::{C, M, ball, bore, bx, circle, cone, cone_of, cyl, join, join_flat, poly, rect, soft, steps},
     painted, play, short,
     space::{self, V, dot},
     svg,
@@ -345,29 +345,156 @@ pub struct Halves {
     pub pegs: usize,
 }
 
-/// Cuts the parts of one object in two across an axis, with holes for loose pegs of this width.
-pub fn halves(mut solids: Vec<M>, axis: usize, at: f64, peg: Option<f64>) -> Said<Halves> {
-    let mut pegs = 0;
-    if let Some(d) = peg {
-        let face = join_flat(solids.iter().map(|s| slice_at(s, axis, at)));
-        let spots = peg_spots(&face, d);
-        if spots.is_empty() {
-            return Err("the cut face is too thin for pegs. Cut without them".into());
-        }
-        pegs = spots.len();
-        let holes = join(spots.into_iter().map(|q| peg_hole(d, 0.25, axis, at, q)));
-        solids = solids.into_iter().map(|s| s - holes.clone()).collect();
-    }
-    let side = |way: f64| {
+/// What holds the two halves of a cut together.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Joint {
+    Flat,
+    /// loose pegs of this width, and a hole for half of each in both halves
+    Pegs(f64),
+    /// pins on the lower half that click into the upper one
+    Snap,
+    /// a tongue on the lower half that the upper one slides over
+    Dovetail,
+}
+
+/// Cuts the parts of one object in two across an axis. The axis points from the low half to the high one.
+pub fn halves(solids: Vec<M>, axis: usize, at: f64, joint: Joint) -> Said<Halves> {
+    let face = || join_flat(solids.iter().map(|s| slice_at(s, axis, at)));
+    let side = |way: f64, from: &[M]| -> Vec<M> {
         let mut front = [0.0; 3];
         front[axis] = way;
-        solids.iter().map(|s| s.trim(front, way * at)).collect()
+        from.iter().map(|s| s.trim(front, way * at)).collect()
     };
-    Ok(Halves {
-        low: side(-1.0),
-        high: side(1.0),
-        pegs,
-    })
+    let (mut pegs, mut add, mut gone) = (0, None, None);
+    match joint {
+        Joint::Flat => {}
+        Joint::Pegs(d) => {
+            let spots = peg_spots(&face(), d);
+            if spots.is_empty() {
+                return Err("the cut face is too thin for pegs. Cut without them".into());
+            }
+            pegs = spots.len();
+            let holes = join(spots.into_iter().map(|q| peg_hole(d, 0.25, axis, at, q)));
+            let solids: Vec<M> = solids.iter().map(|s| s.clone() - holes.clone()).collect();
+            return Ok(Halves {
+                low: side(-1.0, &solids),
+                high: side(1.0, &solids),
+                pegs,
+            });
+        }
+        Joint::Snap => {
+            let face = face();
+            let rest = far(&solids, axis) - at;
+            let Some((d, spots)) = [8.0, 6.0, 5.0]
+                .into_iter()
+                .filter(|d| rest > d * SNAP_LONG + 2.0)
+                .map(|d| (d, peg_spots(&face, d)))
+                .find(|(_, s)| !s.is_empty())
+            else {
+                return Err("there is no room for snap pins at this cut. They need about 9 mm across and 11 mm above it".into());
+            };
+            let put = |m: &M| join(spots.iter().map(|q| upright(m, axis, at, *q)));
+            add = Some(put(&snap_pin(d, 0.0)));
+            gone = Some(put(&snap_pin(d, 0.15)));
+        }
+        Joint::Dovetail => {
+            let [x0, y0, x1, y1] = face().bounds();
+            // across the longer side, so that it slides the short way
+            let (wide, along) = if x1 - x0 >= y1 - y0 {
+                ((x0, x1), 1)
+            } else {
+                ((y0, y1), 0)
+            };
+            let (w, rest) = (wide.1 - wide.0, far(&solids, axis) - at);
+            let deep = (w * 0.2).clamp(2.0, 10.0).min(rest * 0.5);
+            if w < 10.0 || deep < 1.5 {
+                return Err("the cut face is too small for a dovetail. It needs about 10 mm across and 3 mm above it".into());
+            }
+            let mid = f64::midpoint(wide.0, wide.1);
+            let tongue = |fit: f64| dovetail(w * 0.3, deep, fit, axis, along, at, mid);
+            add = Some(tongue(0.0));
+            gone = Some(tongue(0.12));
+        }
+    }
+    let (mut low, mut high) = (side(-1.0, &solids), side(1.0, &solids));
+    if let (Some(add), Some(gone)) = (add, gone) {
+        if joint == Joint::Snap {
+            // the pins grow out of the thickest part there, whatever it was cut from
+            let deepest = |q: &M| (q.clone() ^ add.clone()).volume();
+            let best = (0..solids.len()).max_by(|a, b| deepest(&solids[*a]).total_cmp(&deepest(&solids[*b])));
+            if let Some(b) = best {
+                low[b] = join([low[b].clone(), add]);
+            }
+        } else {
+            for (l, s) in low.iter_mut().zip(&solids) {
+                *l = join([l.clone(), s.clone() ^ add.clone()]);
+            }
+        }
+        high = high.into_iter().map(|h| h - gone.clone()).collect();
+    }
+    Ok(Halves { low, high, pegs })
+}
+
+/// How far the solids reach along an axis.
+fn far(solids: &[M], axis: usize) -> f64 {
+    let ends = solids.iter().filter(|s| !s.is_empty()).map(|s| s.bounds()[axis + 3]);
+    ends.fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// Something that stands on the cut, turned the way the axis points.
+fn upright(m: &M, axis: usize, at: f64, q: [f64; 2]) -> M {
+    let [j, k] = [[1, 2], [0, 2], [0, 1]][axis];
+    let mut c = [0.0; 3];
+    (c[axis], c[j], c[k]) = (at, q[0], q[1]);
+    let [a, e] = [[0.0, 90.0], [-90.0, 0.0], [0.0, 0.0]][axis];
+    m.turn(a, e, 0.0).at(c[0], c[1], c[2])
+}
+
+/// How long a snap pin is, for each mm of its width.
+const SNAP_LONG: f64 = 1.3;
+
+/// A split pin with a soft ridge near its end, or with `fit` the hole it clicks into. It starts a little inside the lower half.
+fn snap_pin(d: f64, fit: f64) -> M {
+    let (r, long) = (d / 2.0 + fit, d * SNAP_LONG + fit);
+    let (ridge, mid) = (d * 0.06, d * SNAP_LONG * 0.7);
+    let root = if fit > 0.0 { 0.0 } else { -0.4 };
+    let end = if fit > 0.0 { r } else { r - d * 0.14 };
+    let outline = [
+        (0.0, root),
+        (r, root),
+        (r, mid - d * 0.14),
+        (r + ridge, mid - fit),
+        (r + ridge, mid + fit),
+        (r, mid + d * 0.14),
+        (end, long),
+        (0.0, long),
+    ];
+    let pin = poly(&outline).revolve(360.0);
+    if fit > 0.0 {
+        return pin;
+    }
+    // the gap lets the two sides bend toward each other
+    let low = long * 0.2;
+    pin - bx(d * 0.26, d * 2.0, long, 0.0).up(low)
+}
+
+/// A tongue that is wider at its end, lying across the cut.
+fn dovetail(neck: f64, deep: f64, fit: f64, axis: usize, along: usize, at: f64, mid: f64) -> M {
+    let flare = deep * 0.45;
+    let (n, t, top) = (neck / 2.0 + fit, neck / 2.0 + flare + fit, deep + fit);
+    let [j, k] = [[1, 2], [0, 2], [0, 1]][axis];
+    let (across, slide) = if along == 1 { (j, k) } else { (k, j) };
+    let mut all = vec![];
+    for (half, up) in [(n, 0.0), (t, top)] {
+        for x in [-half, half] {
+            for y in [-5000.0, 5000.0] {
+                let mut p = [0.0; 3];
+                (p[axis], p[across], p[slide]) = (at + up, mid + x, y);
+                all.push(p);
+            }
+        }
+    }
+    M::hull_points(&all)
 }
 
 /// Room for half a peg on both sides of a cut.
@@ -812,4 +939,54 @@ pub fn split_colors(p: &P) -> Said<Build> {
         warnings: warn,
         ..Build::of(parts)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cut(axis: usize, joint: Joint) -> (M, M) {
+        let size = [[40.0, 30.0, 20.0], [30.0, 40.0, 20.0], [30.0, 20.0, 40.0]][axis];
+        let body = bx(size[0], size[1], size[2], 0.0).at(100.0, 200.0, 0.0);
+        let at = [100.0, 200.0, 20.0][axis];
+        let mut h = halves(vec![body], axis, at, joint).expect("a cut");
+        (h.low.remove(0), h.high.remove(0))
+    }
+
+    fn lifted(m: &M, axis: usize, by: f64) -> M {
+        let mut c = [0.0; 3];
+        c[axis] = by;
+        m.at(c[0], c[1], c[2])
+    }
+
+    #[test]
+    fn joints_fit_and_hold() {
+        for axis in 0..3 {
+            for joint in [Joint::Snap, Joint::Dovetail] {
+                let (low, high) = cut(axis, joint);
+                let clash = |by: f64| (low.clone() ^ lifted(&high, axis, by)).volume();
+                assert_eq!((low.pieces(), high.pieces()), (1, 1), "axis {axis}");
+                assert!(low.volume() > 12_050.0 && high.volume() < 11_950.0, "axis {axis}");
+                assert!(clash(0.0) < 0.01, "axis {axis}: they don't fit, {}", clash(0.0));
+                assert!(clash(1.5) > 0.5, "axis {axis}: nothing holds them, {}", clash(1.5));
+                assert!(clash(30.0) < 0.01);
+            }
+        }
+    }
+
+    #[test]
+    fn a_dovetail_slides_the_short_way() {
+        let (low, high) = cut(2, Joint::Dovetail);
+        for by in [3.0, 11.0, 25.0] {
+            assert!((low.clone() ^ high.at(0.0, by, 0.0)).volume() < 0.01);
+        }
+        assert!((low ^ high.at(3.0, 0.0, 0.0)).volume() > 1.0);
+    }
+
+    #[test]
+    fn no_room_is_said() {
+        let thin = bx(4.0, 4.0, 40.0, 0.0);
+        assert!(halves(vec![thin.clone()], 2, 20.0, Joint::Snap).is_err());
+        assert!(halves(vec![thin], 2, 20.0, Joint::Dovetail).is_err());
+    }
 }

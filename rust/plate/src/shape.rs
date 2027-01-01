@@ -9,7 +9,7 @@ use crate::{
 use std::collections::HashMap;
 use studio3d_ready::solid::{Sets, Solid};
 use studio3d_spools::{Fail, Res, no, py::round};
-use studio3d_tools::{M, halves, loose_peg};
+use studio3d_tools::{Joint, M, halves, loose_peg};
 
 /// A part that isn't kept yet.
 #[derive(Clone)]
@@ -155,19 +155,21 @@ fn again(desk: &Desk, name: String, mut new: Vec<New>, old: &[New]) -> Res<Objec
     object(desk, &named(name), &new)
 }
 
+/// how wide loose pegs are, in mm
+pub const PEG: f64 = 5.0;
+
 pub struct Cut<'a> {
     pub axis: usize,
     /// where, on the plate
     pub at: f64,
     pub keep: &'a str,
-    pub pegs: bool,
+    pub joint: Joint,
 }
 
 pub fn cut(desk: &Desk, o: &Object, how: &Cut) -> Res<Vec<Object>> {
-    const PEG: f64 = 5.0;
     let old = world(desk, o)?;
     let solids = old.iter().map(solid).collect::<Res<Vec<_>>>()?;
-    let made = halves(solids, how.axis, how.at, how.pegs.then_some(PEG)).map_err(Fail::Value)?;
+    let made = halves(solids, how.axis, how.at, how.joint).map_err(Fail::Value)?;
     let words = [["left", "right"], ["front", "back"], ["bottom", "top"]][how.axis];
     let mut new = vec![];
     for (side, half, word) in [("low", &made.low, words[0]), ("high", &made.high, words[1])] {

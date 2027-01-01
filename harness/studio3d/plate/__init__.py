@@ -39,7 +39,7 @@ size {object, percent | longest_mm | mm: [x, y, z] with null to keep one}
 copy {object, count}; fill {object}: as many as fit; remove {object}; rename {object, name}; arrange {gap}
 color {object, part, color}: a whole part. paint {object, part, color, where}: where is {"all": true}, {"side": "top"}, {"from_mm": 2, "to_mm": 4} above the plate, or {"at": [x, y, z], "radius": 5}; color "none" takes paint off
 supports {object, part, mark: here|avoid|none, where}: where the slicer's supports go or never go; seam takes the same. settings {object, process: {key: value, or null for the usual}}: print settings for this model only, such as wall_loops or sparse_infill_density
-cut {object, axis, at, keep: both|low|high, pegs}: `at` is mm from its low, left or front side
+cut {object, axis, at, keep: both|low|high, joint: none|pegs|snap|dovetail}: `at` is mm from its low, left or front side. pegs are loose, snap pins click in, a dovetail slides together
 split {object}: loose pieces become objects; join {objects: [...]}: they become parts of one
 A color is a loaded slot [unit, slot], "#rrggbb", or its number on the plate."""
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,80}")

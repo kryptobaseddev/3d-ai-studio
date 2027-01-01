@@ -7,6 +7,7 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - New: **Paint supports and seams.** Show where supports should go, where they never should, and where the seam belongs.
 - New: **Leave one out.** When one model fails during a print, stop only that one and let the rest finish. Agents can do it too, and the chat asks you first.
 - New: Pick several models at once to move, copy, set or remove them. See inside a model, measure between two points, and paint through thin walls.
+- New: **Joints when you cut a model.** Snap pins that click together, or a dovetail that slides, beside the loose pegs.
 - Better: Print settings are at hand when you get a plate ready.
 - Fixed: Programs that ask the app in a wrong way get a clear answer instead of a web page.
 

@@ -145,9 +145,10 @@ function Lay({ hold: { run, busy }, one: o }: Props & { one: Thing }) {
   return <><p role="status">Tap the side that goes on the plate.</p><div className="acts"><Act icon={<MagicWand size={20} aria-hidden />} busy={busy} onClick={() => void run({ do: "lay", object: o.id, side: "best" })}>Best way up</Act></div></>;
 }
 
+const JOINTS = [["none", "Flat cut"], ["pegs", "Loose pegs"], ["snap", "Snap pins"], ["dovetail", "Dovetail"]];
 const WAYS = { z: "Level", x: "Left to right", y: "Front to back" } as const;
 function CutIt({ hold: { run, busy }, one: o, cut, setCut, pick }: Props & { one: Thing }) {
-  const [pegs, setPegs] = useState(false), [keep, setKeep] = useState<"both" | "low" | "high">("both"), size = dims(o), key = o.id + o.turn + o.size;
+  const [joint, setJoint] = useState("none"), [keep, setKeep] = useState<"both" | "low" | "high">("both"), size = dims(o), key = o.id + o.turn + o.size;
   useEffect(() => { setCut({ axis: "z", at: round(dims(o)[2] / 2) }); return () => setCut(null); }, [key]);         // eslint-disable-line react-hooks/exhaustive-deps
   if (!cut) return null;
   const most = size["xyz".indexOf(cut.axis)], names = { z: ["bottom", "top"], x: ["left", "right"], y: ["front", "back"] }[cut.axis];
@@ -155,8 +156,8 @@ function CutIt({ hold: { run, busy }, one: o, cut, setCut, pick }: Props & { one
     <div className="choices small"><div>{(Object.keys(WAYS) as Cut["axis"][]).map((a) => <label key={a}><input type="radio" name="way" checked={cut.axis === a} onChange={() => setCut({ axis: a, at: round(size["xyz".indexOf(a)] / 2) })} /><span>{WAYS[a]}</span></label>)}</div></div>
     <div className="slide"><input type="range" aria-label="Where to cut" min={0.2} max={round(most - 0.2, 2)} step={0.1} value={cut.at} onChange={(e) => setCut({ ...cut, at: +e.target.value })} /><Num label="At" unit="mm" value={cut.at} min={0.2} max={most - 0.2} set={(at) => setCut({ ...cut, at })} /></div>
     <div className="choices small"><div>{([["both", "Keep both"], ["low", `Only ${names[0]}`], ["high", `Only ${names[1]}`]] as const).map(([k, l]) => <label key={k}><input type="radio" name="keep" checked={keep === k} onChange={() => setKeep(k)} /><span>{l}</span></label>)}</div></div>
-    <div className="last">{keep === "both" ? <Switch label="Pegs" checked={pegs} onChange={setPegs} /> : <span />}
-    <Button kind="main" icon={<Scissors size={20} aria-hidden />} busy={busy} onClick={() => void run({ do: "cut", object: o.id, axis: cut.axis, at: cut.at, keep, pegs: pegs && keep === "both" }).then((p) => { if (p) pick(null); })}>Cut</Button></div>
+    {keep === "both" && <div className="choices small" role="group" aria-label="What holds the halves together"><div>{JOINTS.map(([k, l]) => <label key={k}><input type="radio" name="joint" checked={joint === k} onChange={() => setJoint(k)} /><span>{l}</span></label>)}</div></div>}
+    <div><Button kind="main" icon={<Scissors size={20} aria-hidden />} busy={busy} onClick={() => void run({ do: "cut", object: o.id, axis: cut.axis, at: cut.at, keep, joint: keep === "both" ? joint : "none" }).then((p) => { if (p) pick(null); })}>Cut</Button></div>
   </>;
 }
 

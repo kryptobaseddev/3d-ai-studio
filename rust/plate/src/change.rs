@@ -4,7 +4,7 @@ use crate::{
     add::{add, arrange, color, for_one, hex, loaded},
     files::{self, tidy_name},
     place::{self, V},
-    shape::{self, Cut, New},
+    shape::{self, Cut, New, PEG},
     store::{Color, Desk, GAP, MARKS, MOST, MOST_COLORS, Object, Part, Plate, hold, new_id},
 };
 use serde_json::{Value, json};
@@ -13,6 +13,7 @@ use studio3d_spools::{
     Fail, Res, no,
     py::{Obj, or_text, repr, text, truthy},
 };
+use studio3d_tools::Joint;
 
 const ALL: [&str; 20] = [
     "add", "move", "turn", "lay", "size", "mirror", "copy", "fill", "remove", "rename", "arrange", "color", "paint",
@@ -410,7 +411,15 @@ fn cut(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op) -> Res<()> {
     let (lo, hi) = desk.around(&p.objects[i])?;
     let at = lo[k] + between(&op.need("at")?, 0.0, hi[k] - lo[k])?;
     let keep = op.maybe("keep").unwrap_or_else(|| "both".into());
-    let pegs = op.maybe("pegs").is_some_and(|v| truthy(&v));
+    let pegs = op.maybe("pegs").is_some_and(|v| truthy(&v)); // what it was called before there were others
+    let joint = match op.maybe("joint").as_ref().map(or_text).as_deref() {
+        None | Some("") if pegs => Joint::Pegs(PEG),
+        None | Some("" | "none") => Joint::Flat,
+        Some("pegs") => Joint::Pegs(PEG),
+        Some("snap") => Joint::Snap,
+        Some("dovetail") => Joint::Dovetail,
+        _ => return no("joint is none, pegs, snap or dovetail"),
+    };
     let Some(keep) = keep.as_str().filter(|k| ["both", "low", "high"].contains(k)) else {
         return no("keep is both, low or high");
     };
@@ -421,7 +430,7 @@ fn cut(desk: &Desk, p: &mut Plate, i: usize, op: &mut Op) -> Res<()> {
         axis: k,
         at,
         keep,
-        pegs,
+        joint,
     };
     let new = shape::cut(desk, &p.objects[i], &how)?;
     let free = ids(new.iter().skip(1));

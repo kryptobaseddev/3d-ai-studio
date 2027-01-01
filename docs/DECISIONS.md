@@ -50,7 +50,7 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Pick several models at once: move, copy, line up, set, remove | Built |
 | Paint through thin walls, see inside a model, measure between two points | Built |
 | Several plates in one project | Open |
-| Dovetail and snap joints when cutting | Open |
+| Dovetail and snap joints when cutting | Built. Try it: how tight they sit needs a real print |
 | Layer height that changes with the shape | Open |
 | Gap fill when painting, and a view of parts taken apart | Open |
 
