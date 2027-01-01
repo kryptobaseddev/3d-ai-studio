@@ -1,4 +1,4 @@
-//! Templates as a file to pass on, and out of one that somebody made. Twin of `share` and `bring_in` in templates/__init__.py.
+//! Templates as a file to pass on, and out of one that somebody made.
 
 use crate::{
     Draft, Me, broken, list, picture,

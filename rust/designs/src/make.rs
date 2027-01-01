@@ -1,4 +1,4 @@
-//! Building a design and writing its files. Twin of `make`, `hand_over` and `folder_of` in tools/core.py.
+//! Building a design and writing its files.
 
 use crate::{
     Me, broken,

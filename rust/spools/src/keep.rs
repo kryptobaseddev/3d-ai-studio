@@ -1,4 +1,4 @@
-//! Files that are whole at every moment, whatever stops the app or the power (`harness/studio3d/keep.py`).
+//! Files that are whole at every moment, whatever stops the app or the power.
 
 use std::{
     fs::{self, File, OpenOptions},

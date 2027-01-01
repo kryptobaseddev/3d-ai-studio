@@ -1,5 +1,5 @@
-//! The design tools (`harness/studio3d/tools`), group by group. What a tool is called and asks for is still kept in Python;
-//! the settings that get here have been read and checked there.
+//! The design tools, group by group. What a tool is called and asks for is in `harness/studio3d/tools/tools.json`; the settings that get
+//! here have been read and checked (`forms`).
 
 mod areas;
 mod cases;

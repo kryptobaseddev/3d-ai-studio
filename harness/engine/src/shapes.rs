@@ -1,4 +1,4 @@
-//! A recipe's shapes as exact solids. Same words as templates/recipe.py, plus round, bevel and hollow.
+//! A recipe's shapes as exact solids. The words are in templates/GUIDE.md.
 use crate::flat::{self, Corner, R, v};
 use crate::sums::{Names, Val, fill_in, work_out};
 use serde_json::Value;

@@ -10,7 +10,7 @@ colors, hex values, finish, usual empty spool weight, and the barcodes and produ
   numbers SUNLU puts on spools (02860311Z); a match on them is only ever a suggestion.
 - A person's own additions can go in `filament-catalog.json` in the app's config folder, same shape again. Codes they
   teach the app by scanning live in their `spools.db`.
-- Temperatures and drying are not here. They come from `easy/brands.py`.
+- Temperatures and drying are not here. They come from `data/print_tables.json`.
 - Two-colour spools for which the source gives only one average color get plain colors from the words in their name.
 
 Data: [Open Filament Database](https://openfilamentdatabase.org) (© 2025 SimplyPrint ApS and contributors) and

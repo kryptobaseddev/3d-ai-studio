@@ -2,7 +2,7 @@
 name = "bambuly-engine"
 version = "0.1.0"
 edition = "2024"
-description = "Bambuly's template recipes to exact solids, STEP and 3MF. No Python, no C++."
+description = "Bambuly's template recipes to exact solids, STEP and 3MF. No C++."
 license = "MIT"
 publish = false
 

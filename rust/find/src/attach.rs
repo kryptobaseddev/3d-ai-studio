@@ -1,7 +1,7 @@
-//! Files a person puts in a chat, and models found on other sites (maker/incoming.py).
+//! Files a person puts in a chat, and models found on other sites.
 //!
-//! A model goes where every other model goes, `_uploads/NAME`, and `_attached/ID.json` points to it. A zip with several
-//! models waits in Find's folder until one is chosen.
+//! A model goes where every other model goes, `_uploads/NAME`, and `_attached/ID.json` points to it. A zip with several models waits in
+//! Find's folder until one is chosen.
 
 use crate::{Place, broken, inbox::Part};
 use regex::bytes::Regex;

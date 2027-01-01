@@ -1,6 +1,5 @@
-//! Sculta and Blender with no window: fetched and set up by the app, and run one short job at a time, each as a program of its own.
-//! Twin of harness/studio3d/maker/engines/__init__.py. What runs inside them (`sculta_job.mjs`, `blender_job.py`, and `allowed.py`,
-//! which says what a Blender script may do) is there too.
+//! Sculta and Blender with no window: fetched and set up by the app, and run one short job at a time, each as a program of its own. What
+//! runs inside them (`sculta_job.mjs`, `blender_job.py`, and `allowed.py`, which says what a Blender script may do) is there too.
 
 use crate::{
     setup::{self, Setup, State},
@@ -516,7 +515,6 @@ mod tests {
             config: env::temp_dir(),
             db: PathBuf::new(),
             bambu: None,
-            python: None,
         };
         ready(&ctx, "blender").then_some(ctx)
     }

@@ -1,4 +1,8 @@
-//! Clearing out files that came in and are not needed any more (find/tidy.py, which says what may go).
+//! Clearing out files that came in and are not needed any more.
+//!
+//! Two kinds: files still waiting in _find/added and 3D files attached to a chat, and models in _uploads that nothing in the app mentions.
+//! The first are cleared by themselves after STUDIO3D_KEEP_DAYS days (30; 0 turns it off). The second go only when a person presses Clear,
+//! because someone may still want them. Nothing from the last day is ever touched.
 
 use crate::EXTS;
 use serde_json::Value;

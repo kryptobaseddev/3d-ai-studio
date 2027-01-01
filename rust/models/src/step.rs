@@ -1,4 +1,4 @@
-//! A shape as a STEP file, which CAD programs open as a solid. Every triangle becomes a flat face. Twin of harness/studio3d/step.py.
+//! A shape as a STEP file, which CAD programs open as a solid. Every triangle becomes a flat face.
 
 use std::{collections::HashMap, fmt::Write as _};
 use studio3d_ready::{

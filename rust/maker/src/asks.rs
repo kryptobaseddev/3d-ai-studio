@@ -1,4 +1,4 @@
-//! Yes or no questions only the person can answer (maker/asks.py). Each is bound to a digest of exactly what would be done.
+//! Yes or no questions only the person can answer. Each is bound to a digest of exactly what would be done.
 
 use serde_json::{Value, json};
 use std::{

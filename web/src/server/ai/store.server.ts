@@ -8,7 +8,7 @@ import { everyones, guard, mine } from "../rows.server";
 /**
  * What was said in each chat. Only whole rounds are saved (Claude's turn with every tool answer), and nothing already
  * saved is edited: Claude refuses its own earlier thinking if the words before it changed. Models, pictures and cards
- * live in the Python engine.
+ * live in the engine.
  */
 let db: DatabaseSync | undefined;
 function open() {

@@ -61,7 +61,7 @@ function relay(from: ReadableStream<Uint8Array>) {
   });
 }
 
-/** Leave a line in the activity log. The engine keeps it, and only what its table (harness/studio3d/journal.py) allows: a code and a few fixed words or
+/** Leave a line in the activity log. The engine keeps it, and only what its table (harness/studio3d/app/log.json) allows: a code and a few fixed words or
  * numbers, never a message. Whoever calls this doesn't wait for it, and doesn't hear when it fails. */
 export function report(code: string, fields: Record<string, string | number> = {}, who?: Person) {
   const what = { body: { code, fields }, signal: AbortSignal.timeout(5000) };

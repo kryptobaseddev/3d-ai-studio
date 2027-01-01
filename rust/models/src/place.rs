@@ -34,17 +34,6 @@ fn config() -> PathBuf {
     base.join("studio3d")
 }
 
-/// The Python that still runs scripts, and the commands that have not moved.
-fn python(root: &Path) -> PathBuf {
-    let ours = [
-        set("STUDIO3D_PYTHON"),
-        env::var_os("HOME").map(|h| Path::new(&h).join(".local/share/studio3d/venv/bin/python")),
-        Some(root.join(".venv/bin/python")),
-    ];
-    let there = ours.into_iter().flatten().find(|p| p.is_file());
-    there.unwrap_or_else(|| "python3".into())
-}
-
 pub fn ctx() -> Res<Ctx> {
     let Some(root) = root() else {
         return no("the app's own files were not found. Set STUDIO3D_HOME to the folder that has `harness` in it");
@@ -59,7 +48,6 @@ pub fn ctx() -> Res<Ctx> {
         db: set("STUDIO3D_SPOOLS_DB").unwrap_or_else(|| config.join("spools.db")),
         data: root.join("harness/studio3d"),
         bambu: bambu.into_iter().flatten().find(|d| d.is_dir()),
-        python: Some(python(&root)),
         config,
     })
 }

@@ -94,7 +94,7 @@ impl Tables {
     }
 }
 
-/// `sorted(d)` as Python prints it
+/// The keys in order, in square brackets and single quotes
 pub fn names(d: &Value) -> String {
     let mut k: Vec<Value> = d.as_object().into_iter().flatten().map(|(k, _)| json!(k)).collect();
     k.sort_by(|a, b| a.as_str().cmp(&b.as_str()));

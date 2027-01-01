@@ -1,4 +1,4 @@
-//! The small pictures on the cards. Twin of `small_picture` in templates/__init__.py.
+//! The small pictures on the cards.
 
 use image::{ImageReader, Rgba, RgbaImage, imageops};
 use std::io::Cursor;

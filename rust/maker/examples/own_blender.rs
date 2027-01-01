@@ -13,7 +13,6 @@ fn main() {
             .expect("set STUDIO3D_CONFIG to a folder of its own"),
         db: PathBuf::new(),
         bambu: None,
-        python: None,
     };
     let said = match word(1).as_str() {
         "add-on" => Ok(blender::add_on(&ctx)),

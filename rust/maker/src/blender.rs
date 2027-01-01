@@ -1,5 +1,5 @@
-//! The person's own Blender, with its window: whether it is there, putting the add-on in, and whether it answers. It talks to the
-//! add-on by itself; what runs inside Blender is ours too (maker/engines/window.py and add_on.py).
+//! The person's own Blender, with its window: whether it is there, putting the add-on in, and whether it answers. It talks to the add-on by
+//! itself; what runs inside Blender is ours too.
 
 use crate::{
     engines::{self, Folder, clean, find},

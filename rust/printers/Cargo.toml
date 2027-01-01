@@ -7,7 +7,7 @@ publish.workspace = true
 description = "The connection to a printer: finding it, what it reports, commands, sending files, and its camera."
 
 [dependencies]
-# OpenSSL itself, built in: the same library the Python version proved on a real H3C and A1.
+# OpenSSL itself, built in: the library that was proved on a real H3C and A1.
 openssl = { version = "0.10", features = ["vendored"] }
 regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }

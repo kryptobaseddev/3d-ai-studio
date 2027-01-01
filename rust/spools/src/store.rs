@@ -69,8 +69,8 @@ impl From<Connection> for Db {
     }
 }
 
-/// A whole copy of a database that Rust keeps, while others may be writing to it. Never copy one with another SQLite in the same
-/// program (Python's): the two don't see each other's locks.
+/// A whole copy of a database that Rust keeps, while others may be writing to it. Never copy one with another SQLite in the
+/// same program: the two don't see each other's locks.
 pub fn copy(from: &Path, to: &Path) -> Res<()> {
     let (a, mut b) = (Connection::open(from)?, Connection::open(to)?);
     a.busy_timeout(Duration::from_secs(30))?;

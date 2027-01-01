@@ -20,7 +20,7 @@ const SERVICES: [(&str, &str, &str); 3] = [
     ("meshy", "MESHY_API_KEY", "msy_"),
     ("thingiverse", "THINGIVERSE_TOKEN", ""),
 ];
-/// For when Claude's list can't be read; maker/keys.py and chat.server.ts have the same.
+/// For when Claude's list can't be read; chat.server.ts has the same.
 const KNOWN: (&str, &str) = ("claude-opus-5-6", "Claude Opus 5.6");
 const HOUR: Duration = Duration::from_secs(3600);
 

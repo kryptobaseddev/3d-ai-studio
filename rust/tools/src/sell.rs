@@ -1,4 +1,4 @@
-//! Prices, and the words for a shop. These give answers, not models. Twin of `tools/sell.py`.
+//! Prices, and the words for a shop. These give answers, not models.
 
 use crate::{
     P, Said,

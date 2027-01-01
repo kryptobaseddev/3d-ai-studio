@@ -514,7 +514,7 @@ fn petals(n: usize, deep: f64, w: f64, h: f64, stretch: bool) -> Profile {
     curve(2 * n, f, w, h, stretch)
 }
 
-/// A named outline, filled to w x d. The same drawings as shapes.py; some are more than one piece.
+/// A named outline, filled to w x d. Some are more than one piece.
 pub fn named(kind: &str, w: f64, d: Option<f64>) -> R<Vec<Profile>> {
     let h = d.unwrap_or(w);
     let bar = |x: f64, y: f64, x2: f64, y2: f64, d: f64| Ink::limb((x, y, d), (x2, y2, d));

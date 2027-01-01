@@ -1,4 +1,4 @@
-//! Flat drawings (SVG) to shapes. Twin of the second half of `tools/pictures.py`.
+//! Flat drawings (SVG) to shapes.
 
 use crate::{
     Said,

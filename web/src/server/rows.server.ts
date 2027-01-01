@@ -9,8 +9,8 @@ import type { DatabaseSync } from "node:sqlite";
  *   mine(db, who.id, () => db.prepare("update main.chats ...").run(...))     changes name the table itself; somebody else's row stops the whole statement
  *   everyones(db, () => ...)                                                  for the app's own work, such as sending what is due
  *
- * A query outside both is refused. Reading main.<table> goes around the view, so don't: tests/test_rows.py looks for it.
- * The Library has the same in Python: harness/studio3d/shelf/store.py.
+ * A query outside both is refused. Reading main.<table> goes around the view, so don't: tests/rows.test.mjs looks for it.
+ * The Library has the same in Rust: rust/shelf.
  */
 const EVERYONE = Symbol("everyone");
 const now = new WeakMap<DatabaseSync, string | typeof EVERYONE | undefined>();

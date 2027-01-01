@@ -1,5 +1,4 @@
-//! Reading what a person or an agent filled in. Twin of `Param.read` and `numbers` in `tools/core.py` and `shapes.py`,
-//! and of `read` in `tools/onto.py`. A setting is described by the same words as in Python: name, type, label, min, max.
+//! Reading what a person or an agent filled in. A setting is described by the same words everywhere: name, type, label, min, max.
 
 use crate::{Said, short};
 use serde_json::{Map, Value, json};
@@ -50,7 +49,7 @@ pub fn endings(kind: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-/// A value as Python writes it, which is how people see it in a message.
+/// A value as people see it in a message.
 fn shown(v: &Value, quoted: bool) -> String {
     match v {
         Value::Null => "None".into(),

@@ -1,6 +1,5 @@
-//! One call: any model file to a print that is turned, supported, tuned, checked, sliced and written down as plan.json.
-//!
-//! Twin of `prepare` and `prepare_plate` in harness/studio3d/easy/pipeline.py. Nothing is ever sent to a printer here.
+//! One call: any model file to a print that is turned, supported, tuned, checked, sliced and written down as plan.json. Nothing is ever
+//! sent to a printer here.
 
 mod colored;
 mod folder;
@@ -19,7 +18,7 @@ use studio3d_spools::{
 pub use folder::{keep_laid, laid_out, slugify};
 pub use single::{lines_of, load, pose};
 
-/// What was asked, by Python's names. Beside those of `prepare`: `wants`, the single settings a design asks for; `own`, the
+/// What was asked, by name. Beside those of `prepare`: `wants`, the single settings a design asks for; `own`, the
 /// rules the person wrote down; and where the fin engine is: `node`, `script`, `names`.
 pub struct Ask<'a> {
     pub ctx: &'a Ctx,
@@ -30,7 +29,7 @@ pub struct Ask<'a> {
     log: Option<Value>,
 }
 
-/// Runs one of these by its Python name. The answer: {plan, log} or {kind, why, log}.
+/// Runs one of these by its name. The answer: {plan, log} or {kind, why, log}.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let colored = match name {
         "pipeline.prepare" => false,

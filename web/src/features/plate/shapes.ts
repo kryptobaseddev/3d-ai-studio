@@ -93,7 +93,7 @@ export function clashes(p: Plate): Set<string> {
 }
 
 /** Where the tower for color changes will stand: undefined when none is needed, null when there is no room. The engine
- * (easy/colors.py, room) picks the spot the same way when it slices. */
+ * (room in rust/ready) picks the spot the same way when it slices. */
 export function tower(p: Plate): { x: number; y: number; size: number } | null | undefined {
   const parts = p.objects.flatMap((o) => o.parts);
   const colors = new Set(parts.map((q) => q.color)).size + (parts.some((q) => q.paint) ? 1 : 0);

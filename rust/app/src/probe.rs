@@ -13,7 +13,7 @@ fn said(r: Result<Value, String>) -> Res {
     r.map_err(studio3d_spools::Fail::Runtime)
 }
 
-/// Answers `name` with its values in order, in Python's own order.
+/// Answers `name` with its values in this order.
 pub fn probe(app: &Arc<App>, name: &str, given: &[Value]) -> Res {
     let v = |i: usize| given.get(i).unwrap_or(&Value::Null);
     let text = |i: usize| or_text(v(i));

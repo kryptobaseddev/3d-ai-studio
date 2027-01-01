@@ -1,4 +1,4 @@
-//! Claude looks at one camera picture before a print. A second pair of eyes: it never starts or stops anything. Twin of maker/look.py.
+//! Claude looks at one camera picture before a print. A second pair of eyes: it never starts or stops anything.
 
 use crate::data;
 use serde_json::{Value, json};

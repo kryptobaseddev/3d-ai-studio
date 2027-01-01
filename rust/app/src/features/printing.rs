@@ -158,8 +158,8 @@ fn home(desk: &Desk) -> Res {
 
 fn jobs(desk: &Desk) -> Res<Vec<Value>> {
     let me = desk.me()?;
-    let custom = |made: Option<Obj>| origin::adjustable(desk.ctx(), &me, made).map(Some);
-    Ok(listed(&desk.prints(), &custom)?.unwrap_or_default())
+    let custom = |made: Option<Obj>| origin::adjustable(desk.ctx(), &me, made);
+    listed(&desk.prints(), &custom)
 }
 
 fn delete(desk: &Desk, d: &Obj) -> Res {

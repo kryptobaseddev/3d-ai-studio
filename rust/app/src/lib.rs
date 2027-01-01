@@ -1,7 +1,6 @@
 //! The app behind the web server. Every address the screens ask is one line in a module of `features`, and so is every tool of an outside
-//! agent. What they do is in the other parts, which `studio3d_chat::call` knows by name; this says who may do it and in what words.
-//!
-//! The Python version in harness/studio3d/app is the reference the tests compare against. How it all fits: docs/APP.md.
+//! agent. What they do is in the other parts, which `studio3d_chat::call` knows by name; this says who may do it and in what words. How it
+//! all fits: docs/APP.md.
 
 pub mod agents;
 mod auth;

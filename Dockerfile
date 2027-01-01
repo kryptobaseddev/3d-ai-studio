@@ -16,20 +16,14 @@ RUN mkdir -p /out/node_modules && cp -rL node_modules/srvx /out/node_modules/ &&
 
 FROM node:22-slim AS node
 
-# The Rust part, built for the machine the image is for. Only the finished package goes into the image.
-FROM rust:1-slim AS rust
-FROM python:3.14 AS native
-COPY --from=rust /usr/local/rustup /usr/local/rustup
-COPY --from=rust /usr/local/cargo /usr/local/cargo
-ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
+# The engine and its helpers, built for the machine the image is for. Only the finished programs go into the image.
+FROM rust:1 AS rust
 # cmake builds the library that joins and cuts shapes (rust/shape)
-RUN pip install --no-cache-dir "maturin>=1.9,<2" "cmake>=3.28,<5"
+RUN apt-get update && apt-get install -y --no-install-recommends cmake && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY rust/ rust/
 COPY harness/engine/ harness/engine/
-COPY harness/native/ harness/native/
 COPY harness/plate-core/ harness/plate-core/
-RUN maturin build --release --locked --manifest-path harness/native/Cargo.toml --out /wheels
 RUN cargo build --release --locked --manifest-path rust/Cargo.toml
 
 # Bambu Studio 02.09.02.62 (AGPL-3.0, github.com/bambulab/BambuStudio), unpacked by the LinuxServer.io project.
@@ -51,7 +45,7 @@ FROM ubuntu:26.04
 ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      python3 python3-venv ca-certificates openssl ffmpeg tini libstdc++6 libatomic1 \
+      ca-certificates openssl ffmpeg tini libstdc++6 libatomic1 \
       fontconfig fonts-dejavu-core fonts-dancingscript fonts-comfortaa fonts-lobster fonts-open-sans \
       $([ "$TARGETARCH" = amd64 ] && echo libgtk-3-0t64 libsm6 libxi6 libxfixes3 libxrender1 libxkbcommon0 libwebkit2gtk-4.1-0 libgl1 libegl1 libsecret-1-0 libhwy1t64 \
         libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 libgstreamer-gl1.0-0 libopengl0) \
@@ -62,23 +56,16 @@ COPY --from=studio /opt/bambustudio /opt/bambustudio
 COPY docker/BAMBU-STUDIO-LICENSE /opt/bambustudio/LICENSE
 COPY docker/BAMBU-STUDIO-SOURCE /opt/bambustudio/SOURCE
 WORKDIR /app
-COPY harness/requirements.txt harness/requirements.txt
-COPY --from=native /wheels /tmp/wheels
-RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir -r harness/requirements.txt /tmp/wheels/*.whl
-# Its own environment: it needs an older mcp package than the app.
-RUN python3 -m venv /opt/blender-link && /opt/blender-link/bin/pip install --no-cache-dir mcp-for-blender==2.7.1 \
-    && ln -s /opt/blender-link/bin/mcp-for-blender /usr/local/bin/
 COPY . .
 RUN [ "$TARGETARCH" != amd64 ] || ln -s /app/docker/bambu-studio /usr/local/bin/bambu-studio
 COPY --from=web /out web/
-COPY --from=native /src/rust/target/release/studio3d /src/rust/target/release/studio3d-engine /src/rust/target/release/studio3d-updater rust/target/release/
+COPY --from=rust /src/rust/target/release/studio3d /src/rust/target/release/studio3d-updater rust/target/release/
 COPY --from=version /version.json ./
 RUN mkdir -p /data/config /data/work /library/models /library/templates && chown -R ubuntu:ubuntu /data
 USER ubuntu
 ENV HOME=/home/ubuntu \
     XDG_CONFIG_HOME=/data/config \
     PATH=/app/bin:/usr/local/bin:/usr/bin:/bin \
-    PYTHONUNBUFFERED=1 \
     STUDIO3D_APP_OUT=/data/work \
     STUDIO3D_MODELS=/library/models \
     STUDIO3D_TEMPLATES=/library/templates \

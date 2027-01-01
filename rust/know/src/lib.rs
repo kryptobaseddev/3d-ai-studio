@@ -1,7 +1,5 @@
-//! What the app knows about printing. The knowledge is plain JSON in docs/knowledge, so it can be read, corrected and
-//! extended without touching code. This is only the reasoning: measure a model, find the rules that fit, rank the filament.
-//!
-//! There is no Python version. Without Rust, prints get the settings of their goal, as before.
+//! What the app knows about printing. The knowledge is plain JSON in docs/knowledge, so it can be read, corrected and extended without
+//! touching code. This is only the reasoning: measure a model, find the rules that fit, rank the filament.
 
 mod advise;
 mod choose;
@@ -17,7 +15,7 @@ use studio3d_spools::{
     py::{Obj, at, int, or_text},
 };
 
-/// The functions of know.py by name, with their arguments by name.
+/// The functions of this part by name, with their arguments by name.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let v = |k: &str| at(a, k);
     Some(match name {

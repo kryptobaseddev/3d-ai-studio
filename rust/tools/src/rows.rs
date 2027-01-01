@@ -1,9 +1,9 @@
-//! Setting the pieces of a design side by side on the plate. Twin of `lay_out` in `tools/core.py`.
+//! Setting the pieces of a design side by side on the plate.
 
 use crate::space::{V, sub};
 
 const GAP: f64 = 6.0;
-/// How wide each printer's plate is, in mm (easy/settings.py, PRINTERS).
+/// How wide each printer's plate is, in mm.
 const WIDE: [f64; 2] = [330.0, 256.0];
 
 struct Group<'a> {

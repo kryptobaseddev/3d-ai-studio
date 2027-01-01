@@ -1,5 +1,4 @@
 //! The files of a finished design: an STL for each piece, a color 3MF for Bambu Studio, a GLB for the screen and a picture.
-//! Twin of `tools/export.py`.
 
 use crate::{
     Said,

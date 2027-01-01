@@ -712,7 +712,7 @@ fn touches(t: &[f64], boxes: &[Vec<f64>], bed: &[f64]) -> bool {
         || boxes.iter().any(|b| x < b[2] && x2 > b[0] && y < b[3] && y2 > b[1])
 }
 
-/// Runs one of these by its Python name.
+/// Runs one of these by its name.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let get = |k: &str| studio3d_spools::py::at(a, k);
     let numbers = |v: &Value| -> Vec<f64> { v.as_array().into_iter().flatten().filter_map(float).collect() };

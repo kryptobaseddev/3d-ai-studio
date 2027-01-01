@@ -1,5 +1,4 @@
-//! Photos and files a person adds. Twin of `attach` and `attachment` in maker/tools.py. A photo is shrunk and turned upright, and what
-//! the camera wrote into it, such as the place, is gone.
+//! Photos and files a person adds. A photo is shrunk and turned upright, and what the camera wrote into it, such as the place, is gone.
 
 use image::{
     DynamicImage, ImageDecoder, ImageReader, Rgb, RgbImage, RgbaImage, codecs::jpeg::JpegEncoder, imageops::FilterType,

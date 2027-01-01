@@ -143,7 +143,7 @@ export async function search(who: Person, question: string, limit = 5): Promise<
   return got.flatMap(({ id, kind, d }) => (d ? [{ id, kind, ...(kind === "memory" ? { text: d.text } : kind === "note" ? { title: d.name, text: d.body } : { name: d.name, when: d.when, set: d.set, why: d.why }) }] : []));
 }
 
-// ---- for agents outside the app, whose tools run in the engine (app/features/knowledge.py)
+// ---- for agents outside the app, whose tools run in the engine (rust/app/src/features/knowledge.rs)
 
 const Ask = z.discriminatedUnion("do", [
   z.object({ do: z.literal("list"), question: z.string().optional() }),

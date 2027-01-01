@@ -1,5 +1,5 @@
-//! What there is to make: the built-in tools and every template a person can use, all described the same way.
-//! Twin of the first half of harness/studio3d/tools/core.py. The built-in ones are listed in `tools/tools.json`.
+//! What there is to make: the built-in tools and every template a person can use, all described the same way. The built-in ones are listed
+//! in `tools/tools.json`.
 
 use crate::{Me, templates};
 use serde_json::{Value, json};

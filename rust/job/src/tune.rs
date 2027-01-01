@@ -1,4 +1,4 @@
-//! Settings fitted to one part. Twin of `tune` in harness/studio3d/know.py.
+//! Settings fitted to one part.
 
 use crate::Ask;
 use serde_json::{Value, json};

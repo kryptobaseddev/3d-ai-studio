@@ -1,4 +1,4 @@
-//! A model whose surface is broken, rebuilt from the room it takes up. Twin of `remesh` in tools/shapes.py.
+//! A model whose surface is broken, rebuilt from the room it takes up.
 
 use studio3d_ready::solid::Solid;
 use studio3d_tools::M;

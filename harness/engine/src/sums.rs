@@ -1,4 +1,4 @@
-//! Small sums in a recipe, such as "width + 2 * wall". Read by hand, never run: the same words as recipe.py allows.
+//! Small sums in a recipe, such as "width + 2 * wall". Read by hand, never run: only what stands here is understood.
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -29,7 +29,7 @@ impl Val {
         match self {
             Val::Text(t) => t.clone(),
             Val::Bool(b) => if *b { "True" } else { "False" }.into(),
-            // like Python's "g": six significant digits
+            // six significant digits
             Val::Num(x) if *x == 0.0 => "0".into(),
             Val::Num(x) => {
                 let digits = (5 - x.abs().log10().floor() as i32).clamp(0, 12) as usize;
@@ -362,7 +362,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sums_match_python() {
+    fn sums_are_written_short() {
         let mut n = Names::new();
         n.insert("a".into(), Val::Num(7.0));
         n.insert("closed".into(), Val::Bool(true));

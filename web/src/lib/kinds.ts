@@ -1,4 +1,4 @@
-/** What people can hear about, for the server and the screen alike. The engine notices most of it (harness/studio3d/notices.py). */
+/** What people can hear about, for the server and the screen alike. The engine notices most of it (rust/printers/src/notices.rs). */
 export const KINDS = {
   finished: { group: "prints", needs: "prints" }, stopped: { group: "prints", needs: "prints" }, paused: { group: "prints", needs: "prints" },
   started: { group: "prints", needs: "prints" }, layer: { group: "prints", needs: "prints" }, percent: { group: "prints", needs: "prints" }, minutes: { group: "prints", needs: "prints" },

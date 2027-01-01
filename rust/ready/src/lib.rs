@@ -1,4 +1,4 @@
-//! Getting a model ready to print, one part at a time. What is still Python: docs/APP.md.
+//! Getting a model ready to print, one part at a time.
 
 pub mod colors;
 pub mod hull;
@@ -20,7 +20,7 @@ use studio3d_spools::{
     py::{Obj, at, float, int, text},
 };
 
-/// Runs one function by its Python name (`harness/studio3d/easy`). None when it is not one of these.
+/// Runs one function by its name. None when it is not one of these.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let get = |k| at(a, k);
     let path = |k| text(get(k));

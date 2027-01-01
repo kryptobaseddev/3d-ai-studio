@@ -1,4 +1,4 @@
-//! Draws shaded triangles with hidden surfaces removed. Same sums as `picture` in tools/export.py.
+//! Draws shaded triangles with hidden surfaces removed.
 
 type P = [f64; 3];
 

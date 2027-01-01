@@ -1,7 +1,5 @@
 //! The chat: what Claude and other agents can do to a model, a print, a printer or the filament, one step at a time. The conversation
 //! itself is in the web server. This stands on every other part, so it also knows them all by name.
-//!
-//! The Python version in harness/studio3d/maker is the reference the tests compare against.
 
 pub mod attach;
 mod data;
@@ -25,7 +23,7 @@ use studio3d_spools::{
 };
 use work::{Desk, Work};
 
-/// Runs one function of any part, by its Python name.
+/// Runs one function of any part, by its name.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
     own(ctx, name, a)
         .or_else(|| studio3d_find::call(ctx, name, a))
@@ -36,7 +34,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
         .or_else(|| studio3d_maker::call(ctx, name, a))
         .or_else(|| studio3d_plate::call(ctx, name, a))
         .or_else(|| studio3d_printers::call(ctx, name, a))
-        .or_else(|| studio3d_prints::call(&ctx.data, name, a))
+        .or_else(|| studio3d_prints::call(name, a))
         .or_else(|| studio3d_ready::call(ctx, name, a))
         .or_else(|| studio3d_shelf::call(ctx, name, a))
         .unwrap_or_else(|| studio3d_settings::call(ctx, name, a))

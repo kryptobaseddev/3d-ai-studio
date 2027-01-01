@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-/** Set by `studio3d app serve`, which starts this server and the Python engine together. */
+/** Set by `studio3d app serve`, which starts this server and the engine together. */
 export const engineUrl = () => process.env.ENGINE_URL ?? "http://127.0.0.1:8766";
 export const engineSecret = () => process.env.ENGINE_SECRET ?? "";
 export const configDir = () => { const d = process.env.APP_CONFIG ?? join(homedir(), ".config", "studio3d"); mkdirSync(d, { recursive: true }); return d; };

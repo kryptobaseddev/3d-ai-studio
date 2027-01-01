@@ -1,5 +1,4 @@
-//! From a tool and its settings to solids on the plate. Twin of `run`, `build` and `lay_out` in tools/core.py and of
-//! `build` in templates/recipe.py.
+//! From a tool and its settings to solids on the plate.
 
 use crate::{
     Me,
@@ -190,7 +189,7 @@ fn recipe(ctx: &Ctx, r: &Value, p: &Obj) -> Res<Built> {
         .map_err(Fail::Value)
 }
 
-/// The shapes the older engine doesn't know (EXACT_ONLY in templates/recipe.py).
+/// The shapes the older engine doesn't know.
 const ONLY_EXACT: [&str; 3] = ["round", "bevel", "hollow"];
 
 fn uses(x: &Value, op: &str) -> bool {

@@ -1,5 +1,5 @@
-//! What the app knows about printing, as JSON: the files in docs/knowledge that ship with it, or a newer version of them that the
-//! web server took in through AKB (web/src/server/knowledge) and wrote down for us. harness/studio3d/know.py reads it the same way.
+//! What the app knows about printing, as JSON: the files in docs/knowledge that ship with it, or a newer version of them that the web
+//! server took in through AKB (web/src/server/knowledge) and wrote down for us.
 
 use crate::{Ctx, Fail, Res};
 use serde_json::Value;

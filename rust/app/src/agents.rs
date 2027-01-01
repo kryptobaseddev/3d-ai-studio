@@ -1,8 +1,8 @@
-//! The MCP server: everything outside agents can do here. Twin of app/agents.py.
+//! The MCP server: everything outside agents can do here.
 //!
-//! What the tools are called, say and take is in app/tools.json, which scripts/print_tables.py writes; what they do is in `features`.
-//! The app serves them at /mcp to agents with a key; `studio3d mcp` serves the same list to an agent on this computer. The 2026-07-28
-//! protocol and the older ones with a handshake both work.
+//! What the tools are called, say and take is in app/tools.json; what they do is in `features`. The app serves them at /mcp to agents with
+//! a key; `studio3d mcp` serves the same list to an agent on this computer. The 2026-07-28 protocol and the older ones with a handshake
+//! both work.
 
 use crate::{
     App, Desk, Heads, Reply,
@@ -950,7 +950,6 @@ mod tests {
             config: dir.0.join("config"),
             data: PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/studio3d")),
             bambu: None,
-            python: None,
         };
         fs::create_dir_all(&ctx.config).unwrap();
         let app = App::new(ctx, &dir.0.join("out"), None, None).unwrap();

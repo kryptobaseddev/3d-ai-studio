@@ -1,4 +1,4 @@
-//! What the tools are built from (`harness/studio3d/tools/shapes.py`). Millimeters, z up. Solids sit on z=0 unless said otherwise.
+//! What the tools are built from. Millimeters, z up. Solids sit on z=0 unless said otherwise.
 
 use crate::Said;
 use manifold3d::{CrossSection, FillRule, JoinType, Manifold};
@@ -841,7 +841,7 @@ pub fn polar_flat(c: &C, n: usize) -> Vec<C> {
     (0..n).map(|i| c.turn(360.0 * i as f64 / n as f64)).collect()
 }
 
-// ---- names.py
+// ---- names
 
 /// One solid outline behind loose letters; bridges any that still float free.
 pub fn backing(c: &C, margin: f64) -> C {

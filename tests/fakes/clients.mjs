@@ -1,4 +1,4 @@
-// Loaded into the web server by tests/test_connect.py: the pages where agents describe themselves, without the internet.
+// Loaded into the web server by tests/connect.test.mjs: the pages where agents describe themselves, without the internet.
 import dns from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";

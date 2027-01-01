@@ -1,5 +1,5 @@
-//! A template's recipe as triangles from the start, for what the exact engine (harness/engine) can't build.
-//! Twin of `by_triangles` in `templates/recipe.py`. A recipe is read here, never run: templates come from strangers.
+//! A template's recipe as triangles from the start, for what the exact engine (harness/engine) can't build. A recipe is read here, never
+//! run: templates come from strangers.
 
 use crate::{
     Build, Part, Said,

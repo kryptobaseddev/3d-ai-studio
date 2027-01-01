@@ -1,4 +1,4 @@
-//! What the chat works with (docs/MAKER.md). The Python version in harness/studio3d/maker is the reference the tests compare against.
+//! What the chat works with (docs/MAKER.md).
 
 pub mod asks;
 pub mod blender;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 use studio3d_spools::{Ctx, Res, must, py::Obj};
 
-/// The Python function of this name, for the parts of the app that are still Python.
+/// Runs one function of this part by its name.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let word = |k: &str| a.get(k).and_then(Value::as_str);
     let needs = |k: &str| must(a, k).map(|v| v.as_str().unwrap_or_default());

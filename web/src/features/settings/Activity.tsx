@@ -32,7 +32,7 @@ const day = (s: number) => {
 };
 const clock = (s: number) => new Date(s * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
-/** What went wrong and what happened, newest first. The engine decides who sees what (harness/studio3d/journal.py). */
+/** What went wrong and what happened, newest first. The engine decides who sees what (rust/app/src/log.rs). */
 export function Activity({ search }: { search: Search }) {
   const navigate = useNavigate();
   const show = (s: Search) => void navigate({ to: "/settings/activity", search: { ...search, ...s }, replace: true, resetScroll: false });

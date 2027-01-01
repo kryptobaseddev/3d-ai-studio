@@ -27,7 +27,7 @@ pub fn now() -> f64 {
 static TAKEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static FREED: Condvar = Condvar::new();
 
-/// The turn for slicing and making designs, for the whole app. Python's own `Workspace.lock` takes this one too.
+/// The turn for slicing and making designs, for the whole app.
 pub const WORK: &str = "work";
 
 /// Takes the turn of this name, waiting at most so many seconds. Whoever takes it gives it back with `free`.

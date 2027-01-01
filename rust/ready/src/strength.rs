@@ -112,7 +112,7 @@ fn ways(hull: Option<&Hull>) -> Vec<V> {
     all
 }
 
-/// Three directions at right angles, the first of them `a`. Python's trimesh finds the same ones, so a part lies on the plate
+/// Three directions at right angles, the first of them `a`. trimesh, which the first version used, finds the same ones, so a part lies on the plate
 /// the same way.
 fn frame(a: &V) -> [V; 3] {
     let rest = a[1].hypot(a[2]);

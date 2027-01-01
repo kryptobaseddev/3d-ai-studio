@@ -1,5 +1,4 @@
-//! One chat's folder of versions: v1, v2 and so on, each a model with its files, its check and how it was made. Twin of the first
-//! half of `Work` in maker/tools.py.
+//! One chat's folder of versions: v1, v2 and so on, each a model with its files, its check and how it was made.
 
 use crate::{
     call,
@@ -165,7 +164,7 @@ impl Work {
         self.emit(json!({"type": "working", "text": text.into()}));
     }
 
-    /// Another part of the app, by the name Python knows it by, for this person.
+    /// Another part of the app, by its name, for this person.
     pub fn ask(&self, name: &str, args: Value) -> Res {
         let mut a = match args {
             Value::Object(a) => a,
@@ -457,7 +456,7 @@ impl Work {
 
     // ---- getting it ready
 
-    /// Runs the job that makes a print ready, as `prepare` or `prepare_plate` in easy/pipeline.py. Never prints.
+    /// Runs the job that makes a print ready, as `prepare` or `prepare_plate`. Never prints.
     pub fn job(&self, name: &str, a: Value) -> Res {
         let _turn = Turn::of(WORK);
         self.job_now(name, a)

@@ -1,5 +1,14 @@
-//! What people keep: who owns each model and template, who may see it, and where its files are. Twin of
-//! harness/studio3d/shelf/store.py, which explains the rules. Only this opens library.db and the folder beside it.
+//! What people keep: who owns each model and template, who may see it, and where its files are. Only this opens library.db and the folder
+//! beside it.
+//!
+//! Every item has a random id for good, so names can change and repeat, and sharing changes one field and moves no files. `owner` may pass
+//! to someone else; `maker` never does. A model or a template's shape is written once into <id>/v<version>/; only the words on a template
+//! change in place. `who` is always a person's sign-in id. Nothing here knows about folders on a NAS or about browsers.
+//!
+//! `with(ctx, One(who), …)` sees and changes only what that person may: `items` and `marks` are then filtered views in front of the tables,
+//! and a trigger stops a change to somebody else's row, whatever a query says. Changes name the table itself (`main.items`). `Everyone` is
+//! for what goes across people, and stands only where the rule is checked beside it. web/src/server/rows.server.ts does the same for chats
+//! and accounts.
 
 pub mod files;
 
@@ -525,7 +534,7 @@ pub fn rename(ctx: &Ctx, old: &str, new: &str) -> Res<()> {
     })
 }
 
-/// Runs one function by its Python name (`harness/studio3d/shelf/store.py`). None when it is not one of these.
+/// Runs one function by its name. None when it is not one of these.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let name = name.strip_prefix("shelf.")?;
     let get_ = |k| at(a, k);
@@ -567,7 +576,6 @@ mod tests {
             config: config.clone(),
             data: config.clone(),
             bambu: None,
-            python: None,
         };
         let put = "insert into main.items (id, kind, owner, maker, name, made, changed, visibility) values (?, 'model', ?, ?, 'x', 1, 1, ?)";
         for (id, who, seen) in [("a", "ann", "private"), ("b", "ben", "private"), ("c", "ben", "shared")] {

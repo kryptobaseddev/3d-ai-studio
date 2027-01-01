@@ -1,4 +1,4 @@
-//! Shapes made of triangles, for the chat and the design tools (`harness/studio3d/maker/{measure,shape}.py`).
+//! Shapes made of triangles, for the chat and the design tools.
 
 pub mod fins;
 pub mod kernel;

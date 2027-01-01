@@ -1,5 +1,4 @@
-//! Searching what is known, by its words. Twin of harness/studio3d/kb.py: short texts from the guides that ship with the app
-//! and from the knowledge, ranked by how rare the words of the question are (BM25). It needs no network.
+//! Searching what is known, by its words. It needs no network.
 
 use crate::{list, read};
 use serde_json::{Value, json};

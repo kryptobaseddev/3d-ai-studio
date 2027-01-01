@@ -9,7 +9,7 @@ type Answer = { type: "result"; error: boolean; content: ({ type: "text"; text: 
 type News = { type: string; call: string } | Answer;
 
 /**
- * Claude's tools, as the Python engine lists them. They run there too. A tool that costs money, or that stops or heats a
+ * Claude's tools, as the engine lists them. They run there too. A tool that costs money, or that stops or heats a
  * printer, waits inside the engine until a signed-in person has said yes, so nothing in this file or in the browser's
  * copy of the chat can skip that.
  */

@@ -1,5 +1,5 @@
-//! The geometry behind words.py: `_geo(name, …)`. Shapes are kept here, and a script only holds their numbers. Round shapes have
-//! the same corners as in the Python version, so a saved model keeps its form.
+//! The geometry behind words.py: `_geo(name, …)`. Shapes are kept here, and a script only holds their numbers. Round shapes have the
+//! corners they always had, so a saved model keeps its form.
 
 use serde_json::{Value, json};
 use std::{cell::OnceCell, f64::consts::TAU, fs, path::PathBuf, rc::Rc};

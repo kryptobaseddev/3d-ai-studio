@@ -1,4 +1,4 @@
-//! Any model a plate can take, as objects made of parts. Everything in mm. Twin of plate/files.py.
+//! Any model a plate can take, as objects made of parts. Everything in mm.
 
 use crate::{
     paint::{short, turned_over},

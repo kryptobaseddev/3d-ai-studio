@@ -14,7 +14,7 @@ use std::{
     f64::consts::{PI, TAU},
 };
 
-/// Room on each printer's plate, in mm (easy/settings.py, PRINTERS).
+/// Room on each printer's plate, in mm.
 const BEDS: [(&str, V); 2] = [("a1", [256.0, 256.0, 256.0]), ("h3c", [330.0, 320.0, 325.0])];
 
 /// Which way right, up and out are for a picture on a side of the model.

@@ -10,7 +10,7 @@ import { refusal, type Person } from "./rights";
 import { everyones, mine as theirOwn } from "./rows.server";
 
 /**
- * Notifications, on the devices people turned them on for. The engine notices what happened (harness/studio3d/notices.py), except for chats and
+ * Notifications, on the devices people turned them on for. The engine notices what happened (rust/printers/src/notices.rs), except for chats and
  * sign-ins (notices.server.ts); this decides who hears it and sends it. A device belongs to a login: signed out or blocked, it hears nothing. Rights are
  * looked at when it is sent. What is about a print goes to whoever started it in the app, or else to everyone who may use the printers.
  */

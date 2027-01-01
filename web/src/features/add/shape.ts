@@ -28,7 +28,7 @@ export async function shapes(path: string, body?: unknown, signal?: AbortSignal)
   })) };
 }
 
-/** The same rule as `frame` in tools/onto.py: up is up on walls, and away from you on flat tops. */
+/** The same rule as `frame` in rust/tools/src/onto.rs: up is up on walls, and away from you on flat tops. */
 export function frame(out: P3, turn: number): [Vector3, Vector3, Vector3] {
   const n = new Vector3(...out).normalize();
   const u = Math.abs(n.z) > 0.95 ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1);

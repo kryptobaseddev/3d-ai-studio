@@ -1,4 +1,4 @@
-//! The rest of the workshop, for the chat: ready-made designs, printers, filament and prints. Twin of maker/shop.py.
+//! The rest of the workshop, for the chat: ready-made designs, printers, filament and prints.
 //!
 //! Nothing here can start a print. `ask_to_print` leaves a ticket that only a signed-in person's button approves.
 

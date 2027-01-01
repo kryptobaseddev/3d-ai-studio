@@ -16,7 +16,7 @@ fn now() -> f64 {
         .map_or(0.0, |d| d.as_secs_f64())
 }
 
-/// Runs one function by its Python name (`harness/studio3d/notices.py`, `spools/track.py`). None when it is not one of these.
+/// Runs one function by its name. None when it is not one of these.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     if let Some(name) = name.strip_prefix("notices.") {
         return told::call(ctx, name, a);

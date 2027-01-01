@@ -1,26 +1,10 @@
 #!/usr/bin/env bash
-# studio3d — the command line.
-#
-# The Rust one (rust/cli) where it is built. STUDIO3D_RUST=0 goes back to Python, which is found here:
-#   1. ~/.local/share/studio3d/venv, which older installs made
-#   2. .venv beside this folder
-#   3. system python3 (assumes deps already importable)
+# studio3d: the app and everything it can do, from the command line. It is the program in rust/cli.
 set -euo pipefail
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUST="${ROOT}/rust/target/release/studio3d"
-if [ -x "${RUST}" ] && [ "${STUDIO3D_RUST:-1}" != "0" ]; then
-  exec "${RUST}" "$@"
+if [ ! -x "${RUST}" ]; then
+  echo "It isn't built yet. With Rust (https://rustup.rs) and cmake installed: cargo build --release --manifest-path \"${ROOT}/rust/Cargo.toml\"" >&2
+  exit 1
 fi
-DATA_VENV="${HOME}/.local/share/studio3d/venv/bin/python"
-
-if [ -x "${DATA_VENV}" ]; then
-  PY="${DATA_VENV}"
-elif [ -x "${ROOT}/.venv/bin/python" ]; then
-  PY="${ROOT}/.venv/bin/python"
-else
-  PY="python3"
-fi
-
-export PYTHONPATH="${ROOT}/harness:${PYTHONPATH:-}"
-exec "${PY}" -m studio3d.cli "$@"
+exec "${RUST}" "$@"

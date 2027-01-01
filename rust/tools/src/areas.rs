@@ -1,4 +1,4 @@
-//! From a picture to outlines, color areas and heights. Twin of `tools/pictures.py`; the sums follow scipy and scikit-image.
+//! From a picture to outlines, color areas and heights. The sums follow scipy and scikit-image.
 
 use crate::{
     Said,

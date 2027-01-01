@@ -1,5 +1,4 @@
-//! Has a model script from the chat run, in a program of its own that can't touch the computer: `studio3d script-job FOLDER`, which is
-//! rust/script. In Python: harness/studio3d/sandbox.py.
+//! Has a model script from the chat run, in a program of its own that can't touch the computer: `studio3d script-job FOLDER` (rust/script).
 
 use crate::{Draft, broken};
 use serde_json::{Value, json};

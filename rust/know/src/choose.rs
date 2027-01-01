@@ -4,7 +4,7 @@ use crate::{list, read};
 use serde_json::{Value, json};
 use studio3d_spools::{Ctx, Fail, Res, no, py::or_text, store};
 
-/// What this app can get ready to print (easy/settings.py, MATERIALS).
+/// What this app can get ready to print.
 const HERE: [&str; 6] = ["PLA", "PLA-CF", "PETG", "PETG-CF", "ABS", "ASA"];
 
 /// `material` is what they have in mind now, `need_g` how much the print takes. `model` is the kind of printer: the A1 is open, and

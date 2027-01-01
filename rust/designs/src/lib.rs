@@ -1,8 +1,7 @@
-//! Designs: the list of what can be made, making one, and the templates and models people keep. Twin of
-//! harness/studio3d/tools/core.py, templates/__init__.py, shelf/__init__.py, shelf/carry.py and origin.py.
+//! Designs: the list of what can be made, making one, and the templates and models people keep.
 //!
-//! Nothing in a template or a model file from outside is ever run as code. A template with a script can only be made here, from
-//! a model in the chat, and runs shut away in a program of its own (script.rs).
+//! Nothing in a template or a model file from outside is ever run as code. A template with a script can only be made here, from a model in
+//! the chat, and runs shut away in a program of its own (script.rs).
 
 mod again;
 mod build;
@@ -75,7 +74,7 @@ fn json_of(path: &Path) -> Res<Obj> {
     serde_json::from_slice(&body).map_err(broken)
 }
 
-/// Runs one function by its Python name. None when it is not one of these.
+/// Runs one function by its name. None when it is not one of these.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     if !["core.", "templates.", "shelf.", "carry.", "origin.", "script."]
         .iter()

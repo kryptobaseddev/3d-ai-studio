@@ -1,7 +1,4 @@
 //! Filament: what a person owns, where it is, how much is left, and what the makers sell.
-//!
-//! The web server's calls reach this through the Rust engine (`web`), the rest of the app through Python (`call`).
-//! Both see the same file. The Python version in harness/studio3d/spools is the reference the tests compare against.
 
 pub mod ams;
 pub mod catalog;
@@ -28,12 +25,10 @@ pub struct Ctx {
     pub data: PathBuf,
     /// Bambu Studio's own profiles, where it is installed
     pub bambu: Option<PathBuf>,
-    /// what runs a script from the chat
-    pub python: Option<PathBuf>,
 }
 
 impl Ctx {
-    /// {"db": ..., "config": ..., "data": ..., "bambu": ... or null}, as harness/studio3d/spools/rust.py writes it.
+    /// {"db": ..., "config": ..., "data": ..., "bambu": ... or null}.
     pub fn from_json(v: &Value) -> Option<Self> {
         let path = |k: &str| v[k].as_str().map(PathBuf::from);
         Some(Self {
@@ -41,7 +36,6 @@ impl Ctx {
             config: path("config")?,
             data: path("data")?,
             bambu: path("bambu"),
-            python: path("python"),
         })
     }
 }
@@ -165,7 +159,7 @@ fn used(ctx: &Ctx, d: &Obj) -> Res {
     store::use_(ctx, must(d, "spool")?, must(d, "grams")?, at(d, "job"), at(d, "note"))
 }
 
-/// The Python functions by name, with their arguments by name.
+/// The functions of this part by name, with their arguments by name.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
     let empty = Obj::new();
     let dict = |k: &str| at(a, k).as_object().unwrap_or(&empty);

@@ -1,5 +1,5 @@
-//! The notices that still have to be sent, and what is known about each printer: twin of the lower half of
-//! harness/studio3d/notices.py. All of it is in one file, so a restart neither loses a notice nor sends one twice.
+//! The notices that still have to be sent, and what is known about each printer. All of it is in one file, so a restart neither loses a
+//! notice nor sends one twice.
 
 use crate::now;
 use serde_json::{Value, json};
@@ -200,7 +200,7 @@ fn asks(ctx: &Ctx, d: &mut Kept, a: &Obj) -> Res<()> {
     let title = match get("job") {
         j if truthy(j) => {
             let job = Obj::from_iter([("job_dir".into(), get("still")["folder"].clone())]);
-            let about = studio3d_prints::call(&ctx.data, "about.read", &job)
+            let about = studio3d_prints::call("about.read", &job)
                 .unwrap_or_else(|| Err(Fail::Broken("about.read is gone".into())))?;
             cut(&text(&about["name"]))
         }
@@ -254,7 +254,7 @@ fn waiting(ctx: &Ctx) -> Res {
     Ok(left.into())
 }
 
-/// By the names in notices.py. None when it is not one of these.
+/// By name. None when it is not one of these.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let get = |k| at(a, k);
     let done = |r: Res<()>| r.map(|()| Value::Null);
