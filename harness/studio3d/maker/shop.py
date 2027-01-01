@@ -118,7 +118,8 @@ TOOLS = [
         "printer": {**STR, "description": "for a new plate: a saved printer's name, or its model"},
         "ops": {"type": "array", "maxItems": 100, "items": {"type": "object"}}}),
     _t("plate_ready", "Slice a build plate in its colors and make a print of it. Never prints: ask_to_print is next.",
-       {"id": STR, "goal": {"type": "string", "enum": list(settings.GOALS)}}, ["id"]),
+       {"id": STR, "goal": {"type": "string", "enum": list(settings.GOALS)},
+        "changes": {"type": "object", "description": 'print settings for the whole plate, like {"process": {"wall_loops": 4}}. Left out, the ones chosen for it before stay'}}, ["id"]),
     _t("ask_to_print", "Put a job from get_ready_to_print in front of the person with a Print button. It never starts a print "
        "itself. If it can't, it says why. Tell them any `warning`.",
        {"job": STR, "printer": STR, "unit": {"type": "integer"},
@@ -369,9 +370,9 @@ def plate(work, id=None, source=None, printer="h3c", ops=()):
     return [{"type": "text", "text": json.dumps(now)}, picture(shown)]
 
 
-def plate_ready(work, id, goal="everyday"):
+def plate_ready(work, id, goal="everyday", changes=None):
     work.emit(type="working", text="Getting the plate ready to print")
-    return work._made_ready(plates.ready(work, id, goal))
+    return work._made_ready(plates.ready(work, id, goal, changes))
 
 
 # ---- filament

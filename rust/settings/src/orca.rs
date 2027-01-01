@@ -11,6 +11,13 @@ pub(crate) fn words(t: &Value, kind: &str, d: Obj) -> Obj {
         // where it starts from another number than Bambu Studio, such as how much it flushes between colors
         out.extend(t["usual"].as_object().cloned().unwrap_or_default());
     }
+    out.extend(told(t, d));
+    out
+}
+
+/// The same settings by its names and values, and nothing else. It is all that one model on a plate needs.
+pub(crate) fn told(t: &Value, d: Obj) -> Obj {
+    let mut out = Obj::new();
     for (k, v) in d {
         let new = &t["values"][&k];
         let one = |v: &Value| new.get(text(v)).unwrap_or(v).clone();
@@ -62,6 +69,13 @@ mod tests {
         }
         assert_eq!(want["flush_multiplier"], "1");
         assert_eq!(Value::from(d), want);
+    }
+
+    #[test]
+    fn one_model_gets_only_its_own() {
+        let d = json!({"top_one_wall_type": "not apply", "wall_loops": "3"});
+        let d = told(&table(), d.as_object().cloned().unwrap_or_default());
+        assert_eq!(Value::from(d), json!({"only_one_wall_top": "0", "wall_loops": "3"}));
     }
 
     #[test]

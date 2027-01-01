@@ -230,6 +230,18 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
             return no("with several colors, every model needs the same layer height. Put it back to usual for each model");
         }
     }
+    if with == slice::Kind::Orca {
+        let mut lost = vec![];
+        for o in &mut plate.settings {
+            lost.extend(studio3d_settings::not_in_orca(ask.ctx, &json!({"process": o}))?);
+            *o = studio3d_settings::one_in_orca(ask.ctx, std::mem::take(o))?;
+        }
+        lost.sort();
+        lost.dedup();
+        if !lost.is_empty() {
+            notes.push(format!("OrcaSlicer doesn't have these settings of single models: {}.", lost.join(", ")));
+        }
+    }
     plate.write(&dir.file("plate.3mf"), by, false)?;
     dir.stl("print.stl", &mesh)?;
     let split = by_color(&plate, [0.0; 3]);

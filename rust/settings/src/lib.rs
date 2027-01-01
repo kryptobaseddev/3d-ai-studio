@@ -129,6 +129,11 @@ pub fn not_in_orca(ctx: &Ctx, changes: &Value) -> Res<Vec<String>> {
     Ok(lost.iter().map(|(kind, key)| options::name_of(&t, kind, key)).collect())
 }
 
+/// Settings for one model on a plate, in OrcaSlicer's words.
+pub fn one_in_orca(ctx: &Ctx, process: Obj) -> Res<Obj> {
+    Ok(orca::told(&tables(ctx)?.orca, process))
+}
+
 /// What a setting is called, and its unit.
 pub fn named(ctx: &Ctx, kind: &str, key: &str) -> Res<(String, String)> {
     let t = tables(ctx)?;

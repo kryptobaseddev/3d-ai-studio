@@ -37,7 +37,7 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Leave one failed model out and finish the rest | Built. Try it |
 | Follow active prints on a screen of their own | Live |
 | Look through the files on the printer, and timelapse | Open |
-| OrcaSlicer as a second slicer, and H3C support in OrcaSlicer itself | Open, in work |
+| OrcaSlicer as a second slicer | Built for the A1. The H3C follows once OrcaSlicer itself can slice for it, which is in work there |
 | Ask before the bed is used: is the plate on and empty? | Live. Try it |
 
 ## The build plate, as in Bambu Studio's Prepare
@@ -88,7 +88,7 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Asked for | State |
 |---|---|
 | Everything Bambuly does is open to agents over MCP: 102 tools, with names, search and health for each connection | Live |
-| The terminal and MCP offer the same | Open, in work: 10 commands have no tool, about 60 tools no command |
+| The terminal and MCP offer the same | Built: one list behind both, in its own pull request |
 | The same rules for every address: sign-in, rights, plain errors | Live. Built: a wrong kind of request gets a clear answer |
 | All of it in Rust, no Python | Built: the app runs without Python. Open: deleting it |
 
