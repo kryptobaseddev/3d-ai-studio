@@ -34,10 +34,10 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Prints in several colors, with what the colors cost | Live. Try it with more than one color |
 | Snap-off fins with several colors, or on a build plate | Live. Try it: no real print yet |
 | Start, pause, stop, speed, light, drying, camera, problems explained | Live on the H3C. Try it on the A1 |
-| Leave one failed model out and finish the rest | Built. Try it |
+| Leave one failed model out and finish the rest | Live. Try it |
 | Follow active prints on a screen of their own | Live |
 | Look through the files on the printer, and timelapse | Live. Tried with the pretend printer |
-| OrcaSlicer as a second slicer | Built for the A1. The H3C follows once OrcaSlicer itself can slice for it, which is in work there |
+| OrcaSlicer as a second slicer | Live for the A1. The H3C follows once OrcaSlicer itself can slice for it, which is in work there |
 | Ask before the bed is used: is the plate on and empty? | Live. Try it |
 
 ## The build plate, as in Bambu Studio's Prepare
@@ -45,12 +45,12 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 |---|---|
 | Move, turn, size, lay flat, mirror, copy, fill, arrange, lock, cut with pegs, split, join, undo | Live |
 | Paint colors with a brush, by side, by height, by part | Live |
-| Print settings for one model | Built |
-| Paint where supports go or never go, and where the seam goes | Built |
-| Pick several models at once: move, copy, line up, set, remove | Built |
-| Paint through thin walls, see inside a model, measure between two points | Built |
+| Print settings for one model | Live |
+| Paint where supports go or never go, and where the seam goes | Live |
+| Pick several models at once: move, copy, line up, set, remove | Live |
+| Paint through thin walls, see inside a model, measure between two points | Live |
 | Several plates in one project | Live |
-| Dovetail and snap joints when cutting | Built. Try it: how tight they sit needs a real print |
+| Dovetail and snap joints when cutting | Live. Try it: how tight they sit needs a real print |
 | Layer height that changes with the shape | Live |
 | Gap fill when painting, and a view of parts taken apart | Live |
 
@@ -88,9 +88,9 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Asked for | State |
 |---|---|
 | Everything Bambuly does is open to agents over MCP: 102 tools, with names, search and health for each connection | Live |
-| The terminal and MCP offer the same | Built: one list behind both, `studio3d use`, and plain web calls at `/api/v1` with the same list |
-| The same rules for every address: sign-in, rights, plain errors | Live. Built: a wrong kind of request gets a clear answer |
-| All of it in Rust, no Python | Built: the Python code is deleted. Only the few lines that run inside Blender are Python, because Blender takes nothing else |
+| The terminal and MCP offer the same | Live: one list behind both, `studio3d use`, and plain web calls at `/api/v1` with the same list |
+| The same rules for every address: sign-in, rights, plain errors | Live. A wrong kind of request gets a clear answer |
+| All of it in Rust, no Python | Live: the Python code is deleted. Only the few lines that run inside Blender are Python, because Blender takes nothing else |
 
 ## Accounts, settings and care
 | Asked for | State |
