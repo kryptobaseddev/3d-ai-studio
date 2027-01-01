@@ -199,7 +199,7 @@ def three(path):
 def test_colored_plates(both, tmp_path):
     p = tmp_path / "three.3mf"
     three(p)
-    same(*both(pipeline.prepare, p, material="PETG", brand="SUNLU PETG"))
+    same(*both(pipeline.prepare, p, material="PETG", brand="SUNLU PETG", fins=False))      # under several colors only Rust stands fins
     same(*both(pipeline.prepare, p, one_color=True))
     fil = [{"color": c, "material": "PLA", "filament": None, "slot": [0, i]} for i, c in enumerate(["#ff0000", "#00ff00", "#0000ff"])]
     for k in ({"arrange": True}, {"arrange": False}, {"arrange": True, "printer": "a1", "goal": "strong"}):
@@ -241,7 +241,7 @@ def test_sliced_and_noted(both, tmp_path, monkeypatch):
             (tmp_path / "do.json").write_text(json.dumps({"info": INFO.format(1, 3.456), "text": text, "runs": [how], "log": str(log)}))
             lines.clear()
             log.unlink(missing_ok=True)
-            a, b = older(both(pipeline.prepare, path, do_slice=True))
+            a, b = older(both(pipeline.prepare, path, do_slice=True, fins=path == one))
             assert b["slice"]["sliced"] == (how == 20) and lines[0] == lines[1] and len(lines) == 2, lines
             for x in (a, b):                                      # the zips hold the time they were made
                 for n in ("print.gcode.3mf",):

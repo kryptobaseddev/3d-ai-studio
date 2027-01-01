@@ -1,10 +1,13 @@
 """What only the Rust build plate does: settings for one model, and painted supports and seams."""
 import re
+import shutil
 import zipfile
+from pathlib import Path
 
 import pytest
 import trimesh
 
+import studio3d
 from studio3d import plate as plates
 from studio3d import rust
 from studio3d.easy import settings
@@ -124,3 +127,26 @@ def test_a_file_with_several_plates(plate, tmp_path):
             out.writestr(n, text)
     p = plates.start(str(tmp_path), "file:two.3mf", "h3c")
     assert [x["models"] for x in p["plates"]] == [1, 1] and len(p["objects"]) == 1
+
+
+def test_fins_stand_under_each_model(plate, tmp_path):
+    """A fin is part of its model in the file, wherever the model stands and however it is turned."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    arm = trimesh.util.concatenate([trimesh.creation.box((10, 20, 30)), trimesh.creation.box((50, 20, 5), trimesh.transformations.translation_matrix((0, 0, 17.4)))])
+    arm.export(str(tmp_path / "_uploads" / "arm.stl"))
+    id = plates.start(str(tmp_path), "file:arm.stl", "h3c")["id"]
+    o = plates.change(str(tmp_path), id, [{"do": "turn", "axis": "z", "degrees": 30}])["objects"][0]["id"]
+    made = plates._to_slice(str(tmp_path), id, None)
+    vendor = Path(studio3d.__file__).parent / "easy"
+    plan = rust.ask("pipeline.prepare_plate", {
+        "path": made["path"], "filaments": made["filaments"], "printer": "h3c", "goal": "everyday", "name": "arm", "out": str(tmp_path), "fins": True,
+        "do_slice": False, "node": node, "script": str(vendor / "vendor" / "support-fins.mjs"), "names": str(vendor.parent / "data" / "fin_settings.json")})["plan"]
+    assert plan["fins"]["fins"] > 0 and any("snap-off" in n for n in plan["notes"]), plan["notes"]
+    with zipfile.ZipFile(tmp_path / plan["job"] / "plate.3mf") as z:
+        assert z.read("Metadata/model_settings.config").decode().count("Snap-off fins") == 1
+    both, alone = trimesh.load(tmp_path / plan["job"] / "plate.3mf", force="mesh"), trimesh.load(made["path"], force="mesh")
+    assert both.volume > alone.volume and both.bounds[0][2] == pytest.approx(0, abs=.01) and both.bounds[1][2] == pytest.approx(alone.bounds[1][2], abs=.01)
+    assert (abs(both.bounds - alone.bounds)[:, :2] < 4).all()
+    assert o

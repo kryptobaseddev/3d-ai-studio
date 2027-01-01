@@ -5,6 +5,7 @@
 mod colored;
 mod folder;
 mod single;
+mod stand;
 mod tune;
 
 use serde_json::{Value, json};

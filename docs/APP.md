@@ -153,6 +153,10 @@ metadata on the object in the 3MF. Painted "here" means supports only there.
 sliced, and they go into the 3MF as `Metadata/layer_heights_profile.txt`. With several colors every model gets the same heights, because Bambu Studio's
 tower needs that.
 
+Snap-off fins on a plate: `rust/job/src/stand.rs` asks the fin engine for each model that hangs over and puts its fins into the 3MF as a part of that
+model (`Plate::stand`), in its own filament. A model whose fins hold too little, or stand in something else, gets `enable_support` of its own. Only Rust
+does this; the Python version still turns on Bambu's supports.
+
 Several plates for one thing: each is a plate of its own; they share `project` (the id of the first) and have a number in `page`. The changes `plate`,
 `send` and `arrange` with `more_plates` work across them (`rust/plate/src/pages.rs`), and all plates they touch are saved or none. Each is sliced and
 printed on its own.

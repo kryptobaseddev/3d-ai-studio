@@ -10,6 +10,7 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - New: **Joints when you cut a model.** Snap pins that click together, or a dovetail that slides, beside the loose pegs.
 - New: **Several plates for one thing.** Add more plates, move models between them, and Arrange starts a new plate when one is full. A file with several plates opens as several plates.
 - New: **Layer heights that follow the shape.** Thin layers where a model is round, thick ones on straight walls, or both. Find it in a model's settings on the plate.
+- New: **Snap-off fins on build plates and in prints with several colors.** Each model that hangs over gets its own. Where fins don't fit, only that model gets Bambu's supports.
 - New: **Files on the printer.** Look through the prints, timelapses and recordings on its USB drive or memory card, save them, or delete them.
 - New: Fill small gaps in your painting with one tap, and take a model's parts apart to see how they fit.
 - Better: Print settings are at hand when you get a plate ready.

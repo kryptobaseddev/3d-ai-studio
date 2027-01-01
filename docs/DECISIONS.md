@@ -32,7 +32,7 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Snap-off fins that are easy to remove, placed by the app or by hand | Live. Try it: no real print with fins yet |
 | PETG without strings | Live settings. Try it: the cooler test print has no result yet |
 | Prints in several colors, with what the colors cost | Live. Try it with more than one color |
-| Snap-off fins with several colors, or on a build plate | Open. Bambu's own supports are used there |
+| Snap-off fins with several colors, or on a build plate | Built, pull request 94. Try it: no real print yet |
 | Start, pause, stop, speed, light, drying, camera, problems explained | Live on the H3C. Try it on the A1 |
 | Leave one failed model out and finish the rest | Built. Try it |
 | Follow active prints on a screen of their own | Live |
