@@ -61,3 +61,66 @@ def test_the_slicer_gets_all_of_it(plate, tmp_path):
     with zipfile.ZipFile(made["path"]) as z:
         text = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".model"))
     assert re.search(r'paint_supports="4', text) and "paint_seam" not in text
+
+
+def test_small_gaps_in_the_paint(plate):
+    def paint(*ops):
+        return plate(*ops)["objects"][0]["parts"][0]["paint"]
+    x, y = plate({"do": "rename", "name": "tower"})["objects"][0]["at"]
+
+    def spot(r, color):
+        return {"do": "paint", "color": color, "where": {"at": [x, y, 40], "radius": r}}
+    whole = paint(spot(5, "#0000ff"))
+    holed = paint(spot(1, "none"))
+    assert holed != whole and paint({"do": "gaps", "mm2": 0.5}) == holed
+    assert paint({"do": "gaps", "mm2": 6}) not in (holed, None)
+    assert not paint({"do": "gaps", "mm2": 500})
+
+
+def test_layers_that_follow_the_shape(plate, tmp_path):
+    a = plate({"do": "copy"})["objects"][0]["id"]
+    made = plate({"do": "layers", "object": a, "how": "both"})["objects"]
+    assert made[0]["layers"] == "both" and not made[1].get("layers")
+    assert "even, smooth" in no(plate, {"do": "layers", "object": a, "how": "odd"})
+    assert plate({"do": "copy", "object": a})["objects"][-1]["layers"] == "both"
+    assert [o.get("layers") for o in plates._to_slice(str(tmp_path), plate.id, None)["objects"]] == ["both", None, "both"]
+    assert not plate({"do": "layers", "object": a, "how": "even"})["objects"][0].get("layers")
+
+
+def test_several_plates_for_one_thing(plate, tmp_path):
+    a, b = (o["id"] for o in plate({"do": "copy"}, {"do": "color", "object": "tower", "color": "#ff0000"})["objects"])
+    first = plate({"do": "paint", "object": b, "color": "#0000ff", "where": {"side": "top"}}, {"do": "send", "object": b, "to": "new"})
+    assert [(p["number"], p["models"]) for p in first["plates"]] == [(1, 1), (2, 1)] and len(first["objects"]) == 1
+    two = plates.get(str(tmp_path), first["plates"][1]["id"]) if hasattr(plates, "get") else plates.shown(str(tmp_path), first["plates"][1]["id"])
+    assert two["objects"][0]["id"] == b and two["name"].endswith(", plate 2")
+    # colors keep what they look like where the numbers differ
+    plates.change(str(tmp_path), two["id"], [{"do": "color", "object": b, "color": "#00ff00"}, {"do": "send", "object": b, "to": 1}])
+    now = plates.shown(str(tmp_path), plate.id)
+    assert {o["id"]: now["colors"][o["parts"][0]["color"] - 1]["color"] for o in now["objects"]} == {a: "#ff0000", b: "#00ff00"}
+    assert "number of another plate" in no(plate, {"do": "send", "object": a, "to": 9})
+    # all or nothing, also on the other plate
+    no(plate, {"do": "send", "object": a, "to": 2}, {"do": "explode"})
+    assert [p["models"] for p in plates.shown(str(tmp_path), plate.id)["plates"]] == [2, 0]
+
+
+def test_what_finds_no_place_goes_to_more_plates(plate):
+    a, b = (o["id"] for o in plate({"do": "add", "source": "file:tower.stl"})["objects"])
+    big = [{"do": "size", "object": o, "mm": [200, 200, None]} for o in (a, b)]
+    assert "not everything fits" in no(plate, *big, {"do": "arrange"})
+    two = plate(*big, {"do": "arrange", "more_plates": True})
+    assert [p["models"] for p in two["plates"]] == [1, 1]
+    assert "too big" in no(plate, {"do": "size", "mm": [400, 400, None]}, {"do": "arrange", "more_plates": True})
+
+
+def test_a_file_with_several_plates(plate, tmp_path):
+    path = plates._to_slice(str(tmp_path), plate({"do": "copy"}) and plate.id, None)["path"]
+    with zipfile.ZipFile(path) as z, zipfile.ZipFile(tmp_path / "_uploads" / "two.3mf", "w") as out:
+        ids = re.findall(r'<item objectid="(\d+)"', z.read("3D/3dmodel.model").decode())
+        for n in z.namelist():
+            text = z.read(n)
+            if n.endswith("model_settings.config"):
+                each = "".join(f'<plate><metadata key="plater_id" value="{i + 1}"/><model_instance><metadata key="object_id" value="{o}"/></model_instance></plate>' for i, o in enumerate(ids))
+                text = text.replace(b"</config>", each.encode() + b"</config>")
+            out.writestr(n, text)
+    p = plates.start(str(tmp_path), "file:two.3mf", "h3c")
+    assert [x["models"] for x in p["plates"]] == [1, 1] and len(p["objects"]) == 1

@@ -47,6 +47,8 @@ pub struct Thing {
     pub palette: Vec<String>,
     /// print settings of its own, as the file has them
     pub settings: Obj,
+    /// which plate of its file it stands on
+    pub plate: usize,
 }
 
 pub fn read(path: &Path) -> Res<Vec<Thing>> {
@@ -454,6 +456,16 @@ pub fn read_3mf(path: &Path, palette: Option<Vec<String>>) -> Res<Vec<Thing>> {
         }
     }
 
+    let mut on: HashMap<String, usize> = HashMap::new();
+    for (n, plate) in settings.descendants().filter(|n| n.has_tag_name("plate")).enumerate() {
+        let held = plate
+            .children()
+            .filter(|c| c.has_tag_name("model_instance"))
+            .flat_map(|c| c.children());
+        for m in held.filter(|m| m.attribute("key") == Some("object_id")) {
+            on.entry(m.attribute("value").unwrap_or_default().into()).or_insert(n);
+        }
+    }
     let mut out = vec![];
     for it in top.descendants().filter(is("item")) {
         if it.attribute("printable") == Some("0") {
@@ -473,6 +485,7 @@ pub fn read_3mf(path: &Path, palette: Option<Vec<String>>) -> Res<Vec<Thing>> {
             parts,
             palette: r.palette.clone(),
             settings: r.settings.get(id).cloned().unwrap_or_default(),
+            plate: on.get(id).copied().unwrap_or(0),
         });
     }
     if out.is_empty() {

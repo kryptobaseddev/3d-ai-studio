@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUUpLeft, ArrowUUpRight, ArrowsClockwise, ArrowsOutCardinal, BoundingBox, CornersOut, CubeTransparent, Eye, PaintBrush, Printer, Resize, Ruler, Scissors, SquareHalfBottom, TextT } from "@phosphor-icons/react";
+import { ArrowsOutLineVertical, ArrowLeft, ArrowUUpLeft, ArrowUUpRight, ArrowsClockwise, ArrowsOutCardinal, BoundingBox, CornersOut, CubeTransparent, Eye, PaintBrush, Printer, Resize, Ruler, Scissors, SquareHalfBottom, TextT } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -52,7 +52,7 @@ function Editor({ first }: { first: Plate }) {
   const { live } = useLive(plate.printer.name ?? undefined);
   const loaded = (live?.filaments ?? []).filter((s) => s.loaded && s.color);
   const chosen = plate.objects.filter((o) => picks.includes(o.id)), one = chosen.length === 1 && !several ? chosen[0] : undefined;
-  const [inside, setInside] = useState<number | null>(null), [ruler, setRuler] = useState<V3[] | null>(null);
+  const [inside, setInside] = useState<number | null>(null), [apart, setApart] = useState(0), [ruler, setRuler] = useState<V3[] | null>(null);
   const tall = Math.max(1, ...plate.objects.map((o) => dims(o)[2]));
   const far = ruler?.length === 2 ? Math.hypot(...ruler[0].map((n, k) => n - ruler[1][k])) : null;
   const [tip, setTip] = useState(false), [full, setFull] = useState(false);
@@ -101,10 +101,12 @@ function Editor({ first }: { first: Plate }) {
         <Button kind="main" icon={<Printer size={20} aria-hidden />} disabled={!plate.objects.length} onClick={() => setSheet("print")}>Print</Button>
       </header>
       <div className="plate-view">
-        <Suspense fallback={<div className="plate-stage" />}><Stage plate={plate} tool={tool} picks={picks} inside={inside} ruler={ruler} measure={(at) => setRuler((r) => (r?.length === 1 ? [...r, at] : [at]))} paint={paint} cut={cut} bad={bad} pick={pick} ask={() => setTip(true)} edit={hold.edit} look={look} /></Suspense>
+        <Suspense fallback={<div className="plate-stage" />}><Stage plate={plate} tool={tool} picks={picks} inside={inside} apart={tool === "move" ? apart : 0} ruler={ruler} measure={(at) => setRuler((r) => (r?.length === 1 ? [...r, at] : [at]))} paint={paint} cut={cut} bad={bad} pick={pick} ask={() => setTip(true)} edit={hold.edit} look={look} /></Suspense>
+        {(plate.plates?.length ?? 0) > 1 && <nav className="pages" aria-label="Plates">{plate.plates!.map((p) => <Link key={p.id} to="/plate/$id" params={{ id: p.id }} replace aria-current={p.id === plate.id ? "page" : undefined} aria-label={`Plate ${p.number}`} title={`Plate ${p.number}`}>{p.number}</Link>)}</nav>}
         <div className="views"><button type="button" aria-label="Show the models" title="Show the models" onClick={() => turn("all")}><CornersOut size={20} aria-hidden /></button><button type="button" aria-label="Show the whole plate" title="Show the whole plate" onClick={() => turn("plate")}><BoundingBox size={20} aria-hidden /></button><button type="button" aria-label="Look from above" title="Look from above" onClick={() => turn("top")}><Eye size={20} aria-hidden /></button>
-          <button type="button" aria-label="See inside" title="See inside" aria-pressed={inside !== null} onClick={() => setInside(inside === null ? tall / 2 : null)}><CubeTransparent size={20} aria-hidden /></button><button type="button" aria-label="Measure" title="Measure" aria-pressed={!!ruler} onClick={() => setRuler(ruler ? null : [])}><Ruler size={20} aria-hidden /></button></div>
+          <button type="button" aria-label="See inside" title="See inside" aria-pressed={inside !== null} onClick={() => { setApart(0); setInside(inside === null ? tall / 2 : null); }}><CubeTransparent size={20} aria-hidden /></button>{plate.objects.some((o) => o.parts.length > 1) && <button type="button" aria-label="Take the parts apart" title="Take the parts apart" aria-pressed={apart > 0 && tool === "move"} onClick={() => { setInside(null); setTool("move"); setApart(apart > 0 && tool === "move" ? 0 : 0.5); }}><ArrowsOutLineVertical size={20} aria-hidden /></button>}<button type="button" aria-label="Measure" title="Measure" aria-pressed={!!ruler} onClick={() => setRuler(ruler ? null : [])}><Ruler size={20} aria-hidden /></button></div>
         {inside !== null && <input className="plate-inside" type="range" aria-label="Show up to this height" min={0} max={tall} step={0.1} value={Math.min(inside, tall)} onChange={(e) => setInside(+e.target.value)} />}
+        {apart > 0 && tool === "move" && <input className="plate-inside" type="range" aria-label="How far apart" min={0.05} max={1} step={0.05} value={apart} onChange={(e) => setApart(+e.target.value)} />}
         {ruler && <p className="plate-note plain" role="status">{far !== null ? <><b>{far.toFixed(1)} mm</b> ({ruler[0].map((n, k) => Math.abs(n - ruler[1][k]).toFixed(1)).join(" x ")})</> : ruler.length ? "Tap the second point" : "Tap two points on a model"}</p>}
         {tip && !ruler && <p className="plate-note plain" role="status">The printer builds this tower to keep the colors clean</p>}
         {!tip && !ruler && (wrong.length > 0 || full || hold.error || write.error) && <p className="plate-note" role="status">{hold.error ?? write.error ?? (wrong.length === 0 ? "No room for the tower that keeps colors clean" : wrong.length === 1 ? `${wrong[0]} doesn't fit there` : `${wrong.slice(0, 2).join(" and ")} are in each other's way`)}</p>}

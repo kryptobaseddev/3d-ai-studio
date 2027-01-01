@@ -391,7 +391,9 @@ pub fn halves(solids: Vec<M>, axis: usize, at: f64, joint: Joint) -> Said<Halves
                 .map(|d| (d, peg_spots(&face, d)))
                 .find(|(_, s)| !s.is_empty())
             else {
-                return Err("there is no room for snap pins at this cut. They need about 9 mm across and 11 mm above it".into());
+                return Err(
+                    "there is no room for snap pins at this cut. They need about 9 mm across and 11 mm above it".into(),
+                );
             };
             let put = |m: &M| join(spots.iter().map(|q| upright(m, axis, at, *q)));
             add = Some(put(&snap_pin(d, 0.0)));
@@ -408,7 +410,9 @@ pub fn halves(solids: Vec<M>, axis: usize, at: f64, joint: Joint) -> Said<Halves
             let (w, rest) = (wide.1 - wide.0, far(&solids, axis) - at);
             let deep = (w * 0.2).clamp(2.0, 10.0).min(rest * 0.5);
             if w < 10.0 || deep < 1.5 {
-                return Err("the cut face is too small for a dovetail. It needs about 10 mm across and 3 mm above it".into());
+                return Err(
+                    "the cut face is too small for a dovetail. It needs about 10 mm across and 3 mm above it".into(),
+                );
             }
             let mid = f64::midpoint(wide.0, wide.1);
             let tongue = |fit: f64| dovetail(w * 0.3, deep, fit, axis, along, at, mid);

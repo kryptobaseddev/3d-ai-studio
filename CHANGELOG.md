@@ -8,6 +8,10 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - New: **Leave one out.** When one model fails during a print, stop only that one and let the rest finish. Agents can do it too, and the chat asks you first.
 - New: Pick several models at once to move, copy, set or remove them. See inside a model, measure between two points, and paint through thin walls.
 - New: **Joints when you cut a model.** Snap pins that click together, or a dovetail that slides, beside the loose pegs.
+- New: **Several plates for one thing.** Add more plates, move models between them, and Arrange starts a new plate when one is full. A file with several plates opens as several plates.
+- New: **Layer heights that follow the shape.** Thin layers where a model is round, thick ones on straight walls, or both. Find it in a model's settings on the plate.
+- New: **Files on the printer.** Look through the prints, timelapses and recordings on its USB drive or memory card, save them, or delete them.
+- New: Fill small gaps in your painting with one tap, and take a model's parts apart to see how they fit.
 - Better: Print settings are at hand when you get a plate ready.
 - Fixed: Programs that ask the app in a wrong way get a clear answer instead of a web page.
 

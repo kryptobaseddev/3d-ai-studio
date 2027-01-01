@@ -8,6 +8,8 @@ export interface Painter {
   band(along: V, from: number, to: number, color: number): void;
   fill(face: number, at: V, degrees: number, color: number): void;
   facing(way: V, degrees: number, color: number): void;
+  /** Spots smaller than this many mm2 take the color around them. Gives back how many there were. */
+  gaps(most: number): number;
   triangle(face: number, color: number): void;
   all(color: number): void;
   swap(to: number[]): void;

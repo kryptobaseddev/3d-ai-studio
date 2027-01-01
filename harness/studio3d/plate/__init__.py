@@ -36,11 +36,12 @@ add {source, count}: source is print:JOB, design:NAME or file:UPLOAD
 move {object, x, y}: its middle, in mm from the plate's front left corner
 turn {object, axis: x|y|z, degrees}; lay {object, side: best|top|bottom|front|back|left|right}: that side goes down; mirror {object, axis}
 size {object, percent | longest_mm | mm: [x, y, z] with null to keep one}
-copy {object, count}; fill {object}: as many as fit; remove {object}; rename {object, name}; arrange {gap}
-color {object, part, color}: a whole part. paint {object, part, color, where}: where is {"all": true}, {"side": "top"}, {"from_mm": 2, "to_mm": 4} above the plate, or {"at": [x, y, z], "radius": 5}; color "none" takes paint off
-supports {object, part, mark: here|avoid|none, where}: where the slicer's supports go or never go; seam takes the same. settings {object, process: {key: value, or null for the usual}}: print settings for this model only, such as wall_loops or sparse_infill_density
+copy {object, count}; fill {object}: as many as fit; remove {object}; rename {object, name}; arrange {gap, more_plates: true}: with more_plates, what doesn't fit goes to new plates
+color {object, part, color}: a whole part. paint {object, part, color, where}: where is {"all": true}, {"side": "top"}, {"from_mm": 2, "to_mm": 4} above the plate, or {"at": [x, y, z], "radius": 5}; color "none" takes paint off. gaps {object, part, mm2}: painted or bare spots smaller than that take the color around them
+supports {object, part, mark: here|avoid|none, where}: where the slicer's supports go or never go; seam takes the same. settings {object, process: {key: value, or null for the usual}}: print settings for this model only, such as wall_loops or sparse_infill_density. layers {object, how: even|smooth|quick|both}: layer heights that follow the shape, thin on slopes (smooth), thick on straight walls (quick)
 cut {object, axis, at, keep: both|low|high, joint: none|pegs|snap|dovetail}: `at` is mm from its low, left or front side. pegs are loose, snap pins click in, a dovetail slides together
 split {object}: loose pieces become objects; join {objects: [...]}: they become parts of one
+plate {}: one more empty plate for the same thing. send {objects: [...], to: "new" or a plate's number}: models move to another plate; `plates` lists them, and each is printed on its own
 A color is a loaded slot [unit, slot], "#rrggbb", or its number on the plate."""
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,80}")
 _KEY = re.compile(r"[a-z0-9]{6,40}")

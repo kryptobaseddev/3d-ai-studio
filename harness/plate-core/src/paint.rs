@@ -159,6 +159,17 @@ impl Node {
         }
     }
 
+    /// New colors for its leaves, in the order `leaves` gives them.
+    fn give(&mut self, colors: &mut impl Iterator<Item = u8>) {
+        match self {
+            Node::Leaf(c) => *c = colors.next().unwrap_or(*c),
+            Node::Split { kids, .. } => {
+                kids.iter_mut().for_each(|k| k.give(colors));
+                self.join();
+            }
+        }
+    }
+
     fn any(&self, test: &impl Fn(u8) -> bool) -> bool {
         match self {
             Node::Leaf(c) => test(*c),
@@ -481,6 +492,112 @@ impl Painter {
         (at, colors)
     }
 
+    /// Spots smaller than `most` mm2 get the color that is around most of them. Gives back how many there were.
+    pub fn gaps(&mut self, most: f32) -> usize {
+        type Side = [[u32; 3]; 2];
+        // -0 and 0 are the same place
+        let name = |p: V| p.map(|x| (x + 0.0).to_bits());
+        let side = |a: V, b: V| -> Side {
+            if name(a) < name(b) {
+                [name(a), name(b)]
+            } else {
+                [name(b), name(a)]
+            }
+        };
+        let (mut all, mut color): (Vec<Tri>, Vec<u8>) = (vec![], vec![]);
+        for i in 0..self.f.len() {
+            self.node(i).leaves(&self.tri(i), &mut |t, c| {
+                all.push(*t);
+                color.push(c);
+            });
+        }
+        let (mut sides, mut corners): (HashMap<Side, Vec<usize>>, std::collections::HashSet<_>) = Default::default();
+        for (i, t) in all.iter().enumerate() {
+            for e in 0..3 {
+                sides.entry(side(t[e], t[(e + 1) % 3])).or_default().push(i);
+                corners.insert(name(t[e]));
+            }
+        }
+        // what lies beside what, and how long they touch. A side can have smaller triangles on the other side of it
+        let mut touch: Vec<(usize, usize, f32)> = vec![];
+        for (i, t) in all.iter().enumerate() {
+            let mut todo: Vec<(V, V)> = (0..3).map(|e| (t[e], t[(e + 1) % 3])).collect();
+            while let Some((a, b)) = todo.pop() {
+                let there = sides.get(&side(a, b)).into_iter().flatten().filter(|j| **j != i);
+                let long = dot(sub(a, b), sub(a, b)).sqrt();
+                let had = touch.len();
+                touch.extend(there.map(|j| (i, *j, long)));
+                let m = mix(a, b);
+                if touch.len() == had && name(m) != name(a) && name(m) != name(b) && corners.contains(&name(m)) {
+                    todo.extend([(a, m), (m, b)]);
+                }
+            }
+        }
+        let mut spot: Vec<usize> = (0..all.len()).collect();
+        fn top(spot: &mut [usize], mut i: usize) -> usize {
+            while spot[i] != i {
+                spot[i] = spot[spot[i]];
+                i = spot[i];
+            }
+            i
+        }
+        for &(i, j, _) in touch.iter().filter(|(i, j, _)| color[*i] == color[*j]) {
+            let (a, b) = (top(&mut spot, i), top(&mut spot, j));
+            spot[a] = b;
+        }
+        let of: Vec<usize> = (0..all.len()).map(|i| top(&mut spot, i)).collect();
+        let mut area = vec![0.0f32; all.len()];
+        for (i, t) in all.iter().enumerate() {
+            let k = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+            area[of[i]] += dot(k, k).sqrt() / 2.0;
+        }
+        let mut round: HashMap<(usize, usize), f32> = HashMap::new();
+        for &(i, j, long) in &touch {
+            let (a, b) = (of[i], of[j]);
+            if a != b && area[a] < most {
+                // seen from both sides when both are as small, which changes nothing
+                *round.entry((a, b)).or_default() += long;
+                if area[b] < most {
+                    *round.entry((b, a)).or_default() += long;
+                }
+            } else if a != b && area[b] < most {
+                *round.entry((b, a)).or_default() += long;
+            }
+        }
+        // the smallest first, so specks inside a spot go with it; a spot takes what its neighbor has by then
+        let mut near: HashMap<usize, Vec<(usize, f32)>> = HashMap::new();
+        for ((a, b), long) in round {
+            near.entry(a).or_default().push((b, long));
+        }
+        let mut small: Vec<(usize, Vec<(usize, f32)>)> = near.into_iter().collect();
+        small.sort_by(|a, b| area[a.0].total_cmp(&area[b.0]).then(a.0.cmp(&b.0)));
+        let mut new: HashMap<usize, u8> = HashMap::new();
+        let mut done = 0;
+        for (a, beside) in small {
+            let mut per = [0.0f32; 256];
+            for (b, long) in beside {
+                per[*new.get(&b).unwrap_or(&color[b]) as usize] += long;
+            }
+            let best = (0..256).max_by(|x, y| per[*x].total_cmp(&per[*y])).unwrap() as u8;
+            if best != color[a] {
+                new.insert(a, best);
+                done += 1;
+            }
+        }
+        if done > 0 {
+            let mut colors = (0..all.len())
+                .map(|i| *new.get(&of[i]).unwrap_or(&color[i]))
+                .collect::<Vec<_>>()
+                .into_iter();
+            for i in 0..self.f.len() {
+                let mut n = self.node(i);
+                n.give(&mut colors);
+                self.put(i, n);
+            }
+        }
+        done
+    }
+
     /// Painted area per color in mm2, unpainted first.
     pub fn areas(&self) -> Vec<f32> {
         let mut out = vec![0.0f32; 1];
@@ -647,6 +764,29 @@ impl Cells {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_spots_take_the_color_around_them() {
+        let mut p = cube();
+        let top = (0..p.f.len()).find(|&i| p.n[i][2] > 0.9).unwrap();
+        let all = p.areas()[0];
+        p.dab(top, [6.0, 10.0, 20.0], 5.0, 2, false);
+        let big = p.areas()[2];
+        p.dab(top, [6.0, 10.0, 20.0], 1.0, 0, false); // a hole in it
+        p.dab(top, [16.0, 10.0, 20.0], 1.0, 3, true); // and a speck beside it
+        assert_eq!(p.gaps(1.0), 0);
+        assert_eq!(p.gaps(5.0), 2);
+        let now = p.areas();
+        assert!(
+            (now[2] - big).abs() < 0.01 && now.get(3).is_none_or(|a| *a == 0.0),
+            "{now:?} {big}"
+        );
+        assert!((now[0] + now[2] - all).abs() < 0.05);
+        assert_eq!(p.gaps(200.0), 1);
+        assert_eq!(p.save(), "");
+        // what is all there is stays, however small
+        assert_eq!(p.gaps(1e6), 0);
+    }
 
     fn cube() -> Painter {
         let v = (0..8)

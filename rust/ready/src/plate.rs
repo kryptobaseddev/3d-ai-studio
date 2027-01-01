@@ -174,6 +174,8 @@ pub struct Plate {
     gone: Vec<Range<usize>>,
     /// print settings for each thing on the plate, by their place in it; none are taken from a file
     pub settings: Vec<Obj>,
+    /// layer heights that follow the shape, for each thing on the plate that has them
+    pub heights: Vec<crate::layers::Heights>,
 }
 
 struct Thing {
@@ -405,6 +407,7 @@ impl Plate {
             items,
             gone,
             settings: vec![],
+            heights: vec![],
         })
     }
 
@@ -445,6 +448,9 @@ impl Plate {
             put(name, &changed(text, edits))?;
         }
         put(PARTS, &self.config(one))?;
+        if let Some(heights) = crate::layers::file(self) {
+            put("Metadata/layer_heights_profile.txt", &heights)?;
+        }
         z.finish().map(drop).map_err(broken)
     }
 

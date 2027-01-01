@@ -149,6 +149,18 @@ A model on the plate may have `settings` of its own (`options.for_one` refuses t
 `supports` and `seam` paint (mark 1: here, mark 2: never). They are kept and written the way colors are: `paint_supports`, `paint_seam`, and
 metadata on the object in the 3MF. Painted "here" means supports only there.
 
+`layers` on a model (`smooth`, `quick`, `both`) makes its layer heights follow its shape. `rust/ready/src/layers.rs` works them out when the plate is
+sliced, and they go into the 3MF as `Metadata/layer_heights_profile.txt`. With several colors every model gets the same heights, because Bambu Studio's
+tower needs that.
+
+Several plates for one thing: each is a plate of its own; they share `project` (the id of the first) and have a number in `page`. The changes `plate`,
+`send` and `arrange` with `more_plates` work across them (`rust/plate/src/pages.rs`), and all plates they touch are saved or none. Each is sliced and
+printed on its own.
+
+Files on the printer: `GET /api/printer/files`, `GET /api/printer/file` and `POST /api/printer/files/delete` (`rust/printers/src/files.rs`), over the same
+FTPS door that sends prints. Only files in its print, timelapse and recording folders. Nothing is deleted while it prints. Agents can list them
+(`printer_files`); deleting is for a person at the page.
+
 Leaving one model out: when a print starts, its models and their numbers are noted (`models.json` beside it). `GET /api/printer/models` and
 `printer_status` show them, and the control `skip` stops them for good. It works with 2 to 64 models on a plate.
 

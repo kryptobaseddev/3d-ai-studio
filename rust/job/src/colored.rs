@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use std::fs;
 use studio3d_ready::{
     colors,
+    layers::{self, Heights},
     plate::Plate,
     slice::{self, Colored, Job},
     solid::Solid,
@@ -128,6 +129,67 @@ fn settings_of_each(ask: &Ask, own: &Value, count: usize, everywhere: bool, fila
     own.iter().map(one).collect()
 }
 
+/// How thick the layers of each thing are at each height, where they follow its shape.
+#[allow(clippy::too_many_arguments)]
+fn heights(
+    ask: &Ask,
+    own: &Value,
+    plate: &Plate,
+    parts: &[Solid],
+    preset: &Obj,
+    filament: &Value,
+    same: bool,
+    low: f64,
+) -> Res<Vec<Heights>> {
+    let Some(own) = own.as_array().filter(|o| o.len() == plate.groups.len()) else {
+        return Ok(vec![]);
+    };
+    let how: Vec<Option<&str>> = own.iter().map(|o| o["layers"].as_str()).collect();
+    let Some(any) = how.iter().flatten().next() else {
+        return Ok(vec![]);
+    };
+    let setup = json!({"printer": ask.get("printer"), "material": filament["material"], "goal": ask.get("goal"), "brand": filament["filament"]});
+    let ends = ask.settings("options.layers", json!({"s": setup}))?;
+    let ends = [0, 1].map(|i| ends[i].as_f64().unwrap_or(0.2));
+    let number = |v: &Value| text(v).parse::<f64>().ok().filter(|n| *n > 0.0);
+    let usual = preset["layer_mm"].as_f64().unwrap_or(0.2);
+    let first = number(
+        at(preset, "process")
+            .get("initial_layer_print_height")
+            .unwrap_or(&Value::Null),
+    )
+    .unwrap_or(0.2);
+    let stands = |g: &std::ops::Range<usize>| -> Vec<Solid> {
+        parts[g.clone()]
+            .iter()
+            .map(|s| moved(&s.points, &s.faces, [0.0, 0.0, -low]))
+            .collect()
+    };
+    if same {
+        // the tower grows with them, so there can be only one way
+        let all = layers::follow(&stands(&(0..parts.len())), any, usual, first, ends);
+        let high = |g| around(&stands(g)).1[2];
+        return Ok(plate.groups.iter().map(|g| layers::up_to(&all, high(g))).collect());
+    }
+    let each = plate
+        .groups
+        .iter()
+        .zip(&how)
+        .enumerate()
+        .map(|(i, (g, how))| match how {
+            Some(how) => {
+                let usual = plate
+                    .settings
+                    .get(i)
+                    .and_then(|o| number(o.get("layer_height")?))
+                    .unwrap_or(usual);
+                layers::follow(&stands(g), how, usual, first, ends)
+            }
+            None => vec![],
+        });
+    Ok(each.collect())
+}
+
 pub fn prepare(ask: &mut Ask) -> Res<Obj> {
     ask.designed_for();
     ready(ask)
@@ -220,14 +282,36 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
         own => own.clone(),
     };
     plate.settings = settings_of_each(ask, &own, plate.groups.len(), everywhere, &kept[main])?;
-    if plate.settings.iter().any(|o| o.get("support_type").is_some_and(|t| t == "tree(manual)")) {
+    if plate
+        .settings
+        .iter()
+        .any(|o| o.get("support_type").is_some_and(|t| t == "tree(manual)"))
+    {
         notes.push("Where you painted supports on a model, it gets them only there.".to_string());
     }
     if used.len() > 1 {
         let height = |o: &Obj| o.get("layer_height").map(text);
         let usual = presets[main]["layer_mm"].as_f64().map(studio3d_spools::py::short);
         if plate.settings.iter().filter_map(height).any(|h| Some(h) != usual) {
-            return no("with several colors, every model needs the same layer height. Put it back to usual for each model");
+            return no(
+                "with several colors, every model needs the same layer height. Put it back to usual for each model",
+            );
+        }
+    }
+    plate.heights = heights(
+        ask,
+        &own,
+        &plate,
+        &parts,
+        &presets[main],
+        &kept[main],
+        used.len() > 1,
+        lo[2] - by[2],
+    )?;
+    if plate.heights.iter().any(|h| !h.is_empty()) {
+        notes.push("Layer heights follow the shape.".to_string());
+        if used.len() > 1 {
+            notes.push("With several colors every model gets the same heights, because of the tower that keeps the colors clean.".to_string());
         }
     }
     if with == slice::Kind::Orca {
@@ -239,7 +323,10 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
         lost.sort();
         lost.dedup();
         if !lost.is_empty() {
-            notes.push(format!("OrcaSlicer doesn't have these settings of single models: {}.", lost.join(", ")));
+            notes.push(format!(
+                "OrcaSlicer doesn't have these settings of single models: {}.",
+                lost.join(", ")
+            ));
         }
     }
     plate.write(&dir.file("plate.3mf"), by, false)?;

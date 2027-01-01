@@ -44,6 +44,7 @@ export async function start(wasm) {
         dab: (face, [x, y, z], r, color, through = false) => c.dab(id, face, x, y, z, r, color, through ? 1 : 0),
         band: ([x, y, z], from, to, color) => c.band(id, x, y, z, from, to, color),
         fill: (face, [x, y, z], degrees, color) => c.fill(id, face, x, y, z, degrees, color),
+        gaps: (most) => c.gaps(id, most),
         facing: ([x, y, z], degrees, color) => c.facing(id, x, y, z, degrees, color),
         triangle: (face, color) => c.triangle(id, face, color),
         all: (color) => c.all(id, color),

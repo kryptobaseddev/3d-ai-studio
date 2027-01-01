@@ -1,5 +1,5 @@
 .p-list { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); align-items: start; }
-.p-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.p-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; } .card > .p-head { flex-wrap: wrap; } .card > .p-head > div { flex: 1 1 150px; } .card > .p-head > .row { flex-wrap: nowrap; }
 .p-head > div { min-width: 0; overflow-wrap: anywhere; }
 .job { overflow-wrap: anywhere; font-weight: 600; }
 .cam { width: 100%; aspect-ratio: 16/9; object-fit: contain; border-radius: var(--r); background: #0c0e11; }
@@ -17,3 +17,4 @@
 .mine-list { display: grid; gap: 10px; }
 @media (min-width: 900px) { .running.watch:has(.eye) { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; align-items: center; } .mine-list { grid-template-columns: repeat(2, 1fr); } }
 .leave-out { width: 100%; max-height: 260px; } .leave-out > :first-child { fill: light-dark(#dfe2e7, #1f2327); } .leave-out .on { fill: light-dark(#9aa2ae, #69717c); cursor: pointer; } .leave-out .out { fill: var(--accent); cursor: pointer; } .leave-out .gone { fill: none; stroke: light-dark(#9aa2ae, #69717c); stroke-dasharray: 4 3; }
+.p-files { display: grid; } .p-files li { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; align-items: center; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); } .p-files li:first-child { border: 0; } .p-files div { display: grid; } .p-files b { font-weight: 500; overflow-wrap: anywhere; } .p-files small { color: var(--soft); } .p-files .btn { padding: 0; min-height: 44px; }

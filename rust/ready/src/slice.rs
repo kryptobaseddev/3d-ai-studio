@@ -247,7 +247,9 @@ pub fn objects(path: &Path) -> Vec<Value> {
 fn labels(path: &Path) -> Option<Vec<Value>> {
     let flat: Value = serde_json::from_str(&inside(path, "Metadata/plate_1.json")?).ok()?;
     let mut z = ZipArchive::new(File::open(path).ok()?).ok()?;
-    let mut lines = BufReader::new(z.by_name("Metadata/plate_1.gcode").ok()?).lines().map_while(Result::ok);
+    let mut lines = BufReader::new(z.by_name("Metadata/plate_1.gcode").ok()?)
+        .lines()
+        .map_while(Result::ok);
     let ids: Vec<i64> = lines
         .by_ref()
         .take(200)

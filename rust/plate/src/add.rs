@@ -3,6 +3,7 @@
 use crate::{
     broken,
     files::{self, tidy_name},
+    pages,
     paint::{self, Mesh, ONE, code, short},
     place::{self, V},
     shape::{New, object},
@@ -160,12 +161,15 @@ pub fn start(desk: &Desk, source: Option<&str>, printer: &str, name: Option<&str
         from: source.map(String::from),
         rev: 0,
         changed: 0.0,
+        project: None,
+        page: None,
     };
     let mut name = name.map(String::from);
     let _one = hold();
+    let mut which = vec![];
     if let Some(source) = source {
         let have = loaded(desk, p.printer.name.as_deref());
-        add(desk, &mut p, source, &have)?;
+        which = add(desk, &mut p, source, &have)?;
         if p.objects.len() > 1 && name.is_none() {
             // several pieces: call it after the whole, not after the first
             name = locate(desk, source)?[2].as_str().map(String::from);
@@ -178,6 +182,9 @@ pub fn start(desk: &Desk, source: Option<&str>, printer: &str, name: Option<&str
     }
     let short: String = slugify(&p.name).chars().take(50).collect();
     p.id = format!("{short}-{}", &new_id()[..6]);
+    for o in pages::apart(desk, &mut p, &which)? {
+        desk.save(o)?;
+    }
     desk.save(p)
 }
 
@@ -269,13 +276,14 @@ pub fn for_one(desk: &Desk, p: &Plate, color: usize, own: &Obj) -> Res<Obj> {
     }
 }
 
-/// Puts a model on the plate. Returns nothing: the new objects are the last ones.
-pub fn add(desk: &Desk, p: &mut Plate, source: &str, have: &[Value]) -> Res<()> {
+/// Puts a model on the plate; the new objects are the last ones. Gives back which plate of its file each stood on.
+pub fn add(desk: &Desk, p: &mut Plate, source: &str, have: &[Value]) -> Res<Vec<usize>> {
     let (got, name) = objects(desk, source)?;
     if p.objects.len() + got.len() > MOST {
         return no(format!("a plate can hold {MOST} objects"));
     }
     let many = got.len();
+    let which = got.iter().map(|g| g.plate).collect();
     let mut new = vec![];
     for (i, g) in got.into_iter().enumerate() {
         let mut parts = vec![];
@@ -355,7 +363,7 @@ pub fn add(desk: &Desk, p: &mut Plate, source: &str, have: &[Value]) -> Res<()> 
         // laid out for another plate, or something stands there
         arrange(desk, p, &new_ids, GAP)?;
     }
-    Ok(())
+    Ok(which)
 }
 
 /// Finds places for these, around the others. Returns the ones that found none; those stay where they were.

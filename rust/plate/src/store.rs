@@ -17,7 +17,10 @@ use std::{
 };
 use studio3d_designs::Me;
 use studio3d_prints::json_file;
-use studio3d_spools::{Ctx, Fail, Res, keep, no, py::{Obj, round}};
+use studio3d_spools::{
+    Ctx, Fail, Res, keep, no,
+    py::{Obj, round},
+};
 use uuid::Uuid;
 
 /// mm between objects when the app places them
@@ -80,6 +83,9 @@ pub struct Object {
     /// print settings of its own, by Bambu's names
     #[serde(default, skip_serializing_if = "Obj::is_empty")]
     pub settings: Obj,
+    /// layers that follow its shape: smooth, quick or both
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<String>,
 }
 
 impl Object {
@@ -127,6 +133,12 @@ pub struct Plate {
     pub rev: i64,
     #[serde(default)]
     pub changed: f64,
+    /// the plates that belong together share this: the id of the first
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// its number among them
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<i64>,
 }
 
 /// One person's folder.
@@ -270,12 +282,29 @@ impl Desk<'_> {
         Ok(m)
     }
 
+    /// The plates that belong to this one, itself too: [id, number], in order.
+    pub fn pages(&self, p: &Plate) -> Vec<(String, i64)> {
+        let Some(project) = &p.project else {
+            return vec![(p.id.clone(), 1)];
+        };
+        let names = fs::read_dir(self.root()).into_iter().flatten().flatten();
+        let ids = names
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| !n.starts_with('_'));
+        let of = |id: String| self.load(&id).ok().filter(|o| o.project.as_ref() == Some(project));
+        let mut all: Vec<_> = ids.filter_map(of).map(|o| (o.id, o.page.unwrap_or(1))).collect();
+        all.sort_by_key(|a| a.1);
+        all
+    }
+
     fn row(&self, id: &str) -> Res {
         let p = self.load(id)?;
-        Ok(
-            json!({"id": id, "name": p.name, "printer": p.printer.model, "objects": p.objects.len(), "changed": p.changed,
-                  "job": p.job}),
-        )
+        let mut row = json!({"id": id, "name": p.name, "printer": p.printer.model, "objects": p.objects.len(), "changed": p.changed,
+                  "job": p.job});
+        if let Some(project) = &p.project {
+            (row["project"], row["number"]) = (project.clone().into(), p.page.into());
+        }
+        Ok(row)
     }
 
     pub fn every(&self) -> Vec<Value> {
@@ -387,6 +416,9 @@ impl Desk<'_> {
                 "parts": parts.collect::<Vec<_>>()});
             if !o.settings.is_empty() {
                 one["settings"] = o.settings.clone().into();
+            }
+            if let Some(how) = &o.layers {
+                one["layers"] = how.clone().into();
             }
             objects.push(one);
         }

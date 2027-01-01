@@ -1,8 +1,11 @@
-import { AlignCenterHorizontal, AlignCenterVertical, ArrowClockwise, ArrowCounterClockwise, Checks, CirclesThreePlus, Copy, Eraser, FlipHorizontal, GridNine, LockSimple, LockSimpleOpen, MagicWand, PaintBrushBroad, PaintBucket, PencilSimple, Plus, Prohibit, PuzzlePiece, Scissors, SelectionPlus, SlidersHorizontal, Stack, Trash, Cube } from "@phosphor-icons/react";
+import { AlignCenterHorizontal, AlignCenterVertical, ArrowClockwise, ArrowCounterClockwise, Checks, CirclesThree, CirclesThreePlus, Copy, Eraser, FlipHorizontal, GridNine, LockSimple, LockSimpleOpen, MagicWand, PaintBrushBroad, PaintBucket, PencilSimple, Plus, Prohibit, PuzzlePiece, Scissors, SelectionPlus, SlidersHorizontal, Stack, StackPlus, Trash, Cube } from "@phosphor-icons/react";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Quaternion, Vector3 } from "three";
 import type { Slot } from "../../lib/schemas";
-import { Button, Sheet, Switch } from "../../ui";
+import { api } from "../../lib/api";
+import { useAction } from "../../lib/hooks";
+import { Button, ErrorNote, Sheet, Switch } from "../../ui";
 import { Inside, none } from "../prints/Tune";
 import { along, dims, MARKED } from "./shapes";
 import type { Hold } from "./state";
@@ -33,11 +36,14 @@ const Act = ({ icon, children, ...p }: { icon: ReactNode; children: string; busy
   <button type="button" className={p.danger ? "act bad" : "act"} disabled={p.disabled || p.busy} aria-pressed={p.pressed} onClick={p.onClick}>{icon}<span>{children}</span></button>);
 
 function Everything({ hold, pick, add, loaded, choose }: Props) {
-  const { plate, run, busy } = hold;
+  const { plate, run, busy } = hold, go = useNavigate();
+  const drop = useAction(async () => { await api("/api/plates/delete", { id: plate.id }); await go({ to: "/plate/$id", params: { id: plate.plates!.find((p) => p.id !== plate.id)!.id }, replace: true }); });
   return <>
     <div className="acts">
       <Act icon={<Plus size={20} aria-hidden />} onClick={add}>Add</Act>
-      <Act icon={<GridNine size={20} aria-hidden />} busy={busy} disabled={!plate.objects.length} onClick={() => void run({ do: "arrange" })}>Arrange</Act>
+      <Act icon={<GridNine size={20} aria-hidden />} busy={busy} disabled={!plate.objects.length} onClick={() => void run({ do: "arrange", more_plates: true })}>Arrange</Act>
+      <Act icon={<StackPlus size={20} aria-hidden />} busy={busy} onClick={() => void run({ do: "plate" }).then((p) => { const last = p?.plates?.at(-1); if (last) void go({ to: "/plate/$id", params: { id: last.id } }); })}>New plate</Act>
+      {!plate.objects.length && (plate.plates?.length ?? 0) > 1 && <Act icon={<Trash size={20} aria-hidden />} danger busy={drop.busy} onClick={() => void drop.run()}>Remove plate</Act>}
       {plate.objects.length > 1 && <Act icon={<SelectionPlus size={20} aria-hidden />} onClick={() => choose([], true)}>Pick several</Act>}
     </div>
     <ul className="things" aria-label="On the plate">{plate.objects.map((o) => <li key={o.id}><button type="button" onClick={() => pick(o.id)}><span className="dots" aria-hidden>{[...new Set(o.parts.map((q) => q.color))].slice(0, 4).map((c) => <i key={c} className="swatch" style={{ background: plate.colors[c - 1]?.color }} />)}</span><b>{o.name}</b><small>{dims(o).map((n) => Math.round(n)).join(" x ")}</small></button></li>)}</ul>
@@ -65,14 +71,16 @@ const Swatch = ({ c, on, onClick }: { c: PlateColor; on?: boolean; onClick: () =
 };
 
 /** Settings that only hold for these models. */
+const HEIGHTS = [["even", "Even"], ["smooth", "Smoother slopes"], ["quick", "Quicker walls"], ["both", "Both"]] as const;
 function Own({ hold: { plate, edit }, all, onClose }: { hold: Hold; all: Thing[]; onClose: () => void }) {
   const c = plate.colors[(all[0].parts[0]?.color ?? 1) - 1], ids = new Set(all.map((o) => o.id));
   return <Sheet wide title={all.length > 1 ? `Settings for ${all.length} models` : `Settings for ${all[0].name}`} onClose={onClose}>
+    <div className="choices small" role="group" aria-label="Layer heights"><b>Layer heights</b><div>{HEIGHTS.map(([k, l]) => <label key={k}><input type="radio" name="layers" checked={(all[0].layers ?? "even") === k} onChange={() => edit((o) => (ids.has(o.id) ? { ...o, layers: k === "even" ? undefined : k } : o))} /><span>{l}</span></label>)}</div></div>
     <Inside each setup={{ printer: plate.printer.model, material: c?.material ?? "PLA", goal: "everyday", brand: c?.filament ?? null }} changes={{ ...none, process: all[0].settings ?? {} }}
       onChange={({ process }) => edit((o) => (ids.has(o.id) ? { ...o, settings: process } : o))} /></Sheet>;
 }
 const Settings = ({ hold, all }: { hold: Hold; all: Thing[] }) => {
-  const [open, setOpen] = useState(false), n = Object.keys(all[0]?.settings ?? {}).length;
+  const [open, setOpen] = useState(false), n = Object.keys(all[0]?.settings ?? {}).length + (all[0]?.layers ? 1 : 0);
   return <><Act icon={<SlidersHorizontal size={20} aria-hidden />} disabled={!all.length} pressed={n > 0} onClick={() => setOpen(true)}>{n ? `${n} changed` : "Settings"}</Act>{open && <Own hold={hold} all={all} onClose={() => setOpen(false)} />}</>;
 };
 
@@ -86,6 +94,7 @@ function Several({ hold, chosen: all, choose, copy, pick }: Props) {
     <div className="acts">
       <Act icon={<Copy size={20} aria-hidden />} busy={busy} disabled={!all.length} onClick={() => copy(all)}>Copy</Act>
       <Settings hold={hold} all={all} />
+      <Send hold={hold} ids={[...ids]} done={() => choose([], false)} />
       <Act icon={<AlignCenterVertical size={20} aria-hidden />} disabled={few} onClick={() => line(0)}>In a column</Act>
       <Act icon={<AlignCenterHorizontal size={20} aria-hidden />} disabled={few} onClick={() => line(1)}>In a row</Act>
       <Act icon={<PuzzlePiece size={20} aria-hidden />} busy={busy} disabled={few} onClick={() => void run({ do: "join", objects: [...ids] }).then((p) => { if (p) choose([], false); })}>Join</Act>
@@ -94,6 +103,16 @@ function Several({ hold, chosen: all, choose, copy, pick }: Props) {
     </div>
     <ul className="things" aria-label="On the plate">{plate.objects.map((o) => <li key={o.id}><button type="button" aria-pressed={ids.has(o.id)} onClick={() => pick(o.id)}><b>{o.name}</b><small>{dims(o).map((n) => Math.round(n)).join(" x ")}</small></button></li>)}</ul>
   </>;
+}
+
+/** To another plate of the same thing. */
+function Send({ hold: { plate, run, busy, error }, ids, done }: { hold: Hold; ids: string[]; done: () => void }) {
+  const [open, setOpen] = useState(false), others = plate.plates?.filter((p) => p.id !== plate.id) ?? [];
+  const go = (to: number | "new") => void run({ do: "send", objects: ids, to }).then((p) => { if (p) { setOpen(false); done(); } });
+  return <><Act icon={<StackPlus size={20} aria-hidden />} disabled={!ids.length} onClick={() => setOpen(true)}>To plate</Act>
+    {open && <Sheet title="Move to" onClose={() => setOpen(false)}><div className="stack">
+      {others.map((p) => <button key={p.id} type="button" className="found" disabled={busy} onClick={() => go(p.number)}><GridNine size={24} aria-hidden /><span><b>Plate {p.number}</b><small>{p.models} {p.models === 1 ? "model" : "models"}</small></span></button>)}
+      <button type="button" className="found" disabled={busy} onClick={() => go("new")}><Plus size={24} aria-hidden /><span><b>A new plate</b></span></button><ErrorNote>{error}</ErrorNote></div></Sheet>}</>;
 }
 
 function One({ hold, one: o, pick, choose }: Props & { one: Thing }) {
@@ -111,6 +130,7 @@ function One({ hold, one: o, pick, choose }: Props & { one: Thing }) {
       <Act icon={<PuzzlePiece size={20} aria-hidden />} busy={busy} onClick={() => void run({ do: "split", object: me })}>Split</Act>
       <Act icon={o.locked ? <LockSimple size={20} aria-hidden /> : <LockSimpleOpen size={20} aria-hidden />} pressed={!!o.locked} onClick={() => set((x) => ({ ...x, locked: !x.locked }))}>Lock</Act>
       <Settings hold={hold} all={[o]} />
+      <Send hold={hold} ids={[me]} done={() => pick(null)} />
       {hold.plate.objects.length > 1 && <Act icon={<SelectionPlus size={20} aria-hidden />} onClick={() => choose([me], true)}>Pick more</Act>}
       <Act icon={<Trash size={20} aria-hidden />} danger onClick={() => { change((p) => ({ ...p, objects: p.objects.filter((x) => x.id !== me) })); pick(null); }}>Remove</Act>
     </div>
@@ -161,7 +181,7 @@ function CutIt({ hold: { run, busy }, one: o, cut, setCut, pick }: Props & { one
   </>;
 }
 
-const BRUSHES: [Brush, string, ReactNode][] = [["brush", "Brush", <PaintBrushBroad key="b" size={20} aria-hidden />], ["fill", "Side", <PaintBucket key="f" size={20} aria-hidden />], ["layers", "Layers", <Stack key="l" size={20} aria-hidden />], ["part", "Part", <Cube key="p" size={20} aria-hidden />]];
+const BRUSHES: [Brush, string, ReactNode][] = [["brush", "Brush", <PaintBrushBroad key="b" size={20} aria-hidden />], ["fill", "Side", <PaintBucket key="f" size={20} aria-hidden />], ["layers", "Layers", <Stack key="l" size={20} aria-hidden />], ["part", "Part", <Cube key="p" size={20} aria-hidden />], ["gaps", "Gaps", <CirclesThree key="g" size={20} aria-hidden />]];
 const LAYERS: [Layer, string][] = [["paint", "Colors"], ["supports", "Supports"], ["seam", "Seam"]];
 const WHAT = { paint: "", supports: "Paint where supports must go, or never go.", seam: "The seam is the faint line where each layer starts." };
 function Paint({ hold: { plate, change }, paint, setPaint, loaded }: Props) {
@@ -186,6 +206,7 @@ function Paint({ hold: { plate, change }, paint, setPaint, loaded }: Props) {
     {paint.brush === "brush" && <Switch label="Paint through" help="Also paints the other side and inside of thin walls, like a ball." checked={paint.through} onChange={(through) => set({ through })} />}
     {paint.brush === "fill" && <div className="slide"><input type="range" aria-label="Stop at corners sharper than" min={1} max={180} value={paint.degrees} onChange={(e) => set({ degrees: +e.target.value })} /><Num label="Corner" unit="°" digits={0} min={1} max={180} value={paint.degrees} set={(degrees) => set({ degrees })} /></div>}
     {paint.brush === "layers" && <Heights />}
+    {paint.brush === "gaps" && <><div className="slide"><input type="range" aria-label="Spots smaller than" min={0.5} max={50} step={0.5} value={paint.gap ?? 4} onChange={(e) => set({ gap: +e.target.value })} /><Num label="Up to" unit="mm²" value={paint.gap ?? 4} min={0.1} max={1000} set={(gap) => set({ gap })} /></div><p className="soft">Tap a model. Small spots take the color around them.</p></>}
     {adding && <Sheet title="Another color" onClose={() => setAdding(false)}><Choose now={{ ...(plate.colors[0] ?? { material: "PLA" }), color: "#2a9d8f", slot: null, filament: null }} loaded={[]} done={(c) => { pour(c); setAdding(false); }} /></Sheet>}
   </>;
 }

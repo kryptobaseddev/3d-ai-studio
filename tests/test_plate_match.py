@@ -37,7 +37,7 @@ class Sides:
             try:
                 got.append(do(on, self.out(on)))
             except (ValueError, OSError, KeyError) as e:
-                e = ValueError(str(e).replace("supports, seam, settings, ", "")) if on and isinstance(e, ValueError) else e       # what only Rust can do
+                e = ValueError(str(e).replace("gaps, supports, seam, settings, layers, ", "").replace(", send, plate", "")) if on and isinstance(e, ValueError) else e       # what only Rust can do
                 got.append(f"{'ValueError' if isinstance(e, ValueError) else type(e).__name__}: {ID.sub("some object", str(e))}")
         return got
 

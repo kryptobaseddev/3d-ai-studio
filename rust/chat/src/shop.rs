@@ -412,7 +412,11 @@ fn use_printer(w: &Work, a: &Value) -> Res<Blocks> {
             let named: Vec<String> = named.map(|o| or_text(&o["name"])).collect();
             Some(format!(
                 "Stop printing {} on {name} and go on with the rest? This can't be undone.",
-                if named.is_empty() { "that model".into() } else { named.join(" and ") }
+                if named.is_empty() {
+                    "that model".into()
+                } else {
+                    named.join(" and ")
+                }
             ))
         }
         "dry" if a["value"] != "stop" => Some(format!(

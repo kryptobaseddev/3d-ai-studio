@@ -83,6 +83,7 @@ pub fn object(desk: &Desk, name: &str, parts: &[New]) -> Res<Object> {
         upload: None,
         locked: false,
         settings: Default::default(),
+        layers: None,
     })
 }
 
@@ -180,7 +181,7 @@ pub fn cut(desk: &Desk, o: &Object, how: &Cut) -> Res<Vec<Object>> {
         let parts: Vec<New> = there.map(|(s, w)| New::of(s, &w.name, w.color)).collect();
         if !parts.is_empty() {
             let mut half = again(desk, format!("{}, {word}", o.name), parts, &old)?;
-            half.settings = o.settings.clone();
+            (half.settings, half.layers) = (o.settings.clone(), o.layers.clone());
             new.push(half);
         }
     }
@@ -265,7 +266,7 @@ pub fn split(desk: &Desk, o: &Object) -> Res<Vec<Object>> {
     }
     let one = |(i, q)| {
         let mut n = object(desk, &named(format!("{} {}", o.name, i + 1)), std::slice::from_ref(q))?;
-        n.settings = o.settings.clone();
+        (n.settings, n.layers) = (o.settings.clone(), o.layers.clone());
         Ok(n)
     };
     pieces.iter().enumerate().map(one).collect()
@@ -297,7 +298,7 @@ pub fn swap(desk: &Desk, o: &Object, mut new: Vec<New>) -> Res<Object> {
         remark(&mut new[0], &old)?;
     }
     let mut n = object(desk, &o.name, &new)?;
-    n.settings = o.settings.clone();
+    (n.settings, n.layers) = (o.settings.clone(), o.layers.clone());
     (n.id, n.turn) = (o.id.clone(), o.turn);
     // its middle can be elsewhere now; the old part should not move
     let mid = place::middle(&place::ends(new.iter().flat_map(|q| &q.v)));

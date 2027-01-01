@@ -2,6 +2,7 @@
 
 pub mod colors;
 pub mod hull;
+pub mod layers;
 pub mod open;
 pub mod orca;
 pub mod plate;

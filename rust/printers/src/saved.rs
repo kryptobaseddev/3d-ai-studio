@@ -1,7 +1,7 @@
 //! The printers a person saved, and the one live connection to each.
 
 use crate::{
-    camera, controls,
+    camera, controls, files,
     link::{Link, Printer},
     state, tickets,
     tls::Identity,
@@ -106,6 +106,8 @@ impl Printers {
             "control" => self
                 .link(&name_)
                 .and_then(|l| controls::control(self, &name_, &l, &text(get("action")), get("value"))),
+            "files" => self.link(&name_).and_then(|l| files::list(&l)),
+            "delete_files" => self.link(&name_).and_then(|l| files::delete(&l, get("paths"))),
             "models" => self.link(&name_).map(|l| controls::models(self, &name_, &l)),
             "hands_on" => controls::hands_on(self, &name_, &text(get("action")), get("value")),
             "set_filament" => controls::set_filament(self, &name_, a),

@@ -36,7 +36,7 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Start, pause, stop, speed, light, drying, camera, problems explained | Live on the H3C. Try it on the A1 |
 | Leave one failed model out and finish the rest | Built. Try it |
 | Follow active prints on a screen of their own | Live |
-| Look through the files on the printer, and timelapse | Open |
+| Look through the files on the printer, and timelapse | Built, pull request 94. Tried with the pretend printer |
 | OrcaSlicer as a second slicer | Built for the A1. The H3C follows once OrcaSlicer itself can slice for it, which is in work there |
 | Ask before the bed is used: is the plate on and empty? | Live. Try it |
 
@@ -49,10 +49,10 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Paint where supports go or never go, and where the seam goes | Built |
 | Pick several models at once: move, copy, line up, set, remove | Built |
 | Paint through thin walls, see inside a model, measure between two points | Built |
-| Several plates in one project | Open |
+| Several plates in one project | Built, pull request 94 |
 | Dovetail and snap joints when cutting | Built. Try it: how tight they sit needs a real print |
-| Layer height that changes with the shape | Open |
-| Gap fill when painting, and a view of parts taken apart | Open |
+| Layer height that changes with the shape | Built, pull request 94 |
+| Gap fill when painting, and a view of parts taken apart | Built, pull request 94 |
 
 ## Models and designs
 | Asked for | State |

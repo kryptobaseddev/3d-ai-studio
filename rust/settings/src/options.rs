@@ -308,14 +308,16 @@ fn whole_print(key: &str) -> bool {
         "z_direction_outwall_speed_continuous",
     ];
     let starts = key != "initial_layer_flow_ratio" && STARTS.iter().any(|s| key.starts_with(s));
-    starts
-        || ONES.contains(&key)
-        || key.ends_with("_acceleration")
-        || key.ends_with("_jerk")
+    starts || ONES.contains(&key) || key.ends_with("_acceleration") || key.ends_with("_jerk")
 }
 
 /// Settings for one model on a plate, ready for the slicer. One that is the usual value is kept: the rest of the plate may
 /// have another.
+pub fn layers(s: &Setup) -> Res {
+    let (lo, hi) = s.limits("process", "layer_height")?;
+    Ok(json!([lo, hi]))
+}
+
 pub fn for_one(s: &Setup, process: &Value) -> Res<Obj> {
     let mut out = Obj::new();
     for (key, v) in process.as_object().into_iter().flatten() {

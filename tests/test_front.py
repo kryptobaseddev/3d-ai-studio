@@ -12,6 +12,7 @@ import zipfile
 import pytest
 
 from conftest import HOME
+from newer import older
 from studio3d.app import front
 from studio3d.app.server import App
 from studio3d.app.web import Feature, Response
@@ -83,7 +84,7 @@ def same(both, *a, **k):
 def meant(answer):
     """What it says, whatever the order, and with 20 the same as 20.0: a browser can't tell them apart."""
     status, head, body = answer
-    return status, head, json.loads(body) if head.get("content-type") == "application/json" and body else body
+    return status, head, older(json.loads(body)) if head.get("content-type") == "application/json" and body else body
 
 
 def routes():

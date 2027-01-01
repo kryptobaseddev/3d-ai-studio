@@ -1,7 +1,7 @@
 import { Grid, Line, OrbitControls } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { DoubleSide, FrontSide, Group, Mesh, MeshStandardMaterial, Plane, Quaternion, Raycaster, Shape as Outline, Vector2, Vector3, type Intersection, type PerspectiveCamera } from "three";
+import { Box3, DoubleSide, FrontSide, Group, Mesh, MeshStandardMaterial, Plane, Quaternion, Raycaster, Shape as Outline, Vector2, Vector3, type Intersection, type PerspectiveCamera } from "three";
 import { acceleratedRaycast } from "three-mesh-bvh";
 import type { OrbitControls as Controls } from "three-stdlib";
 import { box, dims, MARKED, newPaint, paintText, partColors, place, shape, shapes, Skin, tower } from "./shapes";
@@ -12,7 +12,7 @@ export interface StageProps {
   /** `more` adds it to what is picked, or takes it out. */
   pick: (id: string | null, more?: boolean) => void;
   /** Nothing above this height is shown, to see inside. */
-  inside: number | null;
+  inside: number | null; apart: number;
   /** The points tapped to measure between; null when not measuring. */
   ruler: V3[] | null;
   measure: (at: V3) => void;
@@ -26,6 +26,7 @@ export type V3 = [number, number, number];
 interface Seen { mesh: Mesh; group: Group; skin: Skin; o: Thing; part: number }
 type Seeing = Map<string, Seen>;
 const UP = new Vector3(0, 0, 1);
+const ZERO = new Vector3();
 const LAYER = 0.2;
 
 export default function Stage(p: StageProps) {
@@ -74,8 +75,8 @@ function Things(p: Hands) {
   const spot = useMemo(() => (here.length === plate.objects.length ? tower(plate) : undefined), [plate, loaded]), tall = here.reduce((n, o) => Math.max(n, dims(o)[2]), 1);         // eslint-disable-line react-hooks/exhaustive-deps
   useCamera(p, here, loaded);
   return <>
-    {here.map((o) => <One key={o.id} o={o} plate={plate} seeing={seeing.current} layer={layer} clip={clip} />)}
-    {here.filter((o) => picks.includes(o.id) || bad.has(o.id)).map((o) => <Edges key={o.id} o={o} color={bad.has(o.id) ? "#ff4d5e" : "#ff642b"} />)}
+    {here.map((o) => <One key={o.id} o={o} plate={plate} seeing={seeing.current} layer={layer} clip={clip} apart={p.apart} />)}
+    {!p.apart && here.filter((o) => picks.includes(o.id) || bad.has(o.id)).map((o) => <Edges key={o.id} o={o} color={bad.has(o.id) ? "#ff4d5e" : "#ff642b"} />)}
     {spot && <mesh name="tower" position={[spot.x, spot.y, tall / 2]}><boxGeometry args={[spot.size, spot.size, tall]} /><meshBasicMaterial color="#aeb6c2" transparent opacity={0.32} depthWrite={false} /></mesh>}
     {p.ruler && <Ruler at={p.ruler} />}
     {one && tool === "turn" && <Around o={one} />}
@@ -92,15 +93,25 @@ function Ruler({ at }: { at: V3[] }) {
     {at.length === 2 && <Line points={at} color="#ff642b" lineWidth={3} depthTest={false} transparent renderOrder={5} raycast={() => null} />}</>;
 }
 
-interface Look { layer: Layer; clip: Plane[] | null }
-function One({ o, plate, seeing, ...look }: { o: Thing; plate: Plate; seeing: Seeing } & Look) {
+interface Look { layer: Layer; clip: Plane[] | null; move?: Vector3 }
+/** How far each part moves away from the middle of its model, so one sees how they fit. The lowest stays on the plate. */
+function apartBy(o: Thing, much: number): Vector3[] | undefined {
+  if (!much || o.parts.length < 2) return;
+  const ends = o.parts.map((q) => { const b = new Box3(), c = shapes.get(q.shape)!.corners; for (let i = 0; i < c.length; i += 3) b.expandByPoint(new Vector3(c[i], c[i + 1], c[i + 2])); return b; });
+  const all = ends.reduce((a, b) => a.union(b), new Box3()).getCenter(new Vector3()), turn = new Quaternion(...o.turn), size = new Vector3(...o.size), high = dims(o)[2];
+  const go = ends.map((b, i) => { const v = b.getCenter(new Vector3()).sub(all).multiply(size); return (v.length() < 0.3 ? new Vector3(0, 0, high * i) : v.applyQuaternion(turn)).multiplyScalar(much * 2); });
+  const low = Math.min(...go.map((v) => v.z));
+  return go.map((v) => { v.z -= low; return v.applyQuaternion(turn.clone().invert()).divide(size); });
+}
+function One({ o, plate, seeing, apart, ...look }: { o: Thing; plate: Plate; seeing: Seeing; apart: number } & Look) {
+  const go = useMemo(() => apartBy(o, apart), [o, apart]);
   const group = useRef<Group>(null);
   const at = place(o);
   useLayoutEffect(() => { const g = group.current!; g.position.copy(at); g.quaternion.set(...o.turn); g.scale.set(...o.size); });
-  return <group ref={group}>{o.parts.map((q, i) => <Piece key={`${i}-${q.shape}`} o={o} part={i} plate={plate} group={group} seeing={seeing} {...look} />)}</group>;
+  return <group ref={group}>{o.parts.map((q, i) => <Piece key={`${i}-${q.shape}`} o={o} part={i} plate={plate} group={group} seeing={seeing} {...look} move={go?.[i]} />)}</group>;
 }
 
-function Piece({ o, part, plate, group, seeing, layer, clip }: { o: Thing; part: number; plate: Plate; group: RefObject<Group | null>; seeing: Seeing } & Look) {
+function Piece({ o, part, plate, group, seeing, layer, clip, move }: { o: Thing; part: number; plate: Plate; group: RefObject<Group | null>; seeing: Seeing } & Look) {
   const q = o.parts[part], mesh = useRef<Mesh>(null), { invalidate } = useThree();
   const [skin, setSkin] = useState<Skin>();
   useEffect(() => { const s = new Skin(shapes.get(q.shape)!); setSkin(s); return () => s.close(); }, [q.shape]);
@@ -123,7 +134,7 @@ function Piece({ o, part, plate, group, seeing, layer, clip }: { o: Thing; part:
   useEffect(() => { for (const m of [paint, over]) { m.clippingPlanes = clip; m.side = clip ? DoubleSide : FrontSide; m.needsUpdate = true; } invalidate(); }, [clip, paint, over, invalidate]);
   useEffect(() => () => { paint.dispose(); over.dispose(); }, [paint, over]);
   if (!skin) return null;
-  return <><mesh ref={mesh} geometry={skin.base} material={paint} raycast={acceleratedRaycast} /><mesh geometry={skin.over} material={over} raycast={() => null} /></>;
+  return <><mesh ref={mesh} position={move ?? ZERO} geometry={skin.base} material={paint} raycast={acceleratedRaycast} /><mesh position={move ?? ZERO} geometry={skin.over} material={over} raycast={() => null} /></>;
 }
 
 /** The box around an object, as short lines at its corners. */
@@ -208,10 +219,10 @@ function useHands(props: Hands, seeing: RefObject<Seeing>) {
     const inside = (h: Hit, p = h.point) => p.clone().sub(h.on.group.position).applyQuaternion(h.on.group.quaternion.clone().invert()).toArray();
     /** Where it was tapped, or the corner right beside that. */
     const corner = (h: Hit, x: number, y: number): V3 => {
-      const b = gl.domElement.getBoundingClientRect(), at = h.on.mesh.geometry.getAttribute("position"), g = h.on.group;
+      const b = gl.domElement.getBoundingClientRect(), at = h.on.mesh.geometry.getAttribute("position");
       let best = h.point, near = 14;
       for (let k = 0; k < 3; k++) {
-        const p = new Vector3().fromBufferAttribute(at, h.faceIndex! * 3 + k).applyMatrix4(g.matrixWorld), s = p.clone().project(camera);
+        const p = new Vector3().fromBufferAttribute(at, h.faceIndex! * 3 + k).applyMatrix4(h.on.mesh.matrixWorld), s = p.clone().project(camera);
         const far = Math.hypot(((s.x + 1) / 2) * b.width + b.left - x, ((1 - s.y) / 2) * b.height + b.top - y);
         if (far < near) { near = far; best = p; }
       }
@@ -250,6 +261,7 @@ function useHands(props: Hands, seeing: RefObject<Seeing>) {
       if (paint.brush === "brush") dab(h);
       if (paint.brush === "layers") layers(from);
       if (paint.brush === "fill") { open(h.on).fill(face(h), inside(h), paint.degrees, color); soon(); }
+      if (paint.brush === "gaps") { family.forEach((on) => open(on).gaps(paint.gap ?? 4)); soon(); }
       if (paint.brush === "part" && layer !== "paint") { open(h.on).all(color); soon(); }
       return {
         move: (m) => {

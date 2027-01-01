@@ -8,6 +8,7 @@ import { duration } from "../../lib/text";
 import { Button, Choices, Empty, ErrorNote, Field, Page, Sheet, Skeleton, Switch } from "../../ui";
 import { CameraView } from "./CameraView";
 import { ConnectPrinter } from "./Connect";
+import { Files } from "./Files";
 import { Hands } from "./Hands";
 import { useLive } from "./live";
 import { PrintButtons, Problems, Progress } from "./Running";
@@ -42,7 +43,7 @@ function Card({ printer: p, materials }: { printer: Saved; materials: string[] }
   return (
     <section className="card" aria-label={p.name}>
       <header className="p-head"><div><h2>{p.name}</h2><p className="soft">Bambu Lab {p.model.toUpperCase()}{s && `, ${s.state_text.toLowerCase()}`}</p></div>
-        {may("prints") && <Button icon={<Camera size={20} />} aria-pressed={camera} onClick={() => setCamera(!camera)}>{camera ? "Hide camera" : "Camera"}</Button>}</header>
+        {may("prints") && <span className="row">{s && <Files name={p.name} />}<Button icon={<Camera size={20} />} aria-pressed={camera} onClick={() => setCamera(!camera)}>{camera ? "Hide camera" : "Camera"}</Button></span>}</header>
       {camera && <CameraView name={p.name} />}
       {error && <ErrorNote>{error}</ErrorNote>}
       {!s && !error && <Skeleton rows={2} height={56} />}

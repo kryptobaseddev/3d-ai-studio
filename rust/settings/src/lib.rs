@@ -44,6 +44,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
             options::listing(&Setup::new(ctx, &t, here)?, v("changes"), want).map(Value::from)
         }
         "options.for_one" => options::for_one(&Setup::new(ctx, &t, here)?, v("process")).map(Value::from),
+        "options.layers" => options::layers(&Setup::new(ctx, &t, here)?),
         "options.saved" => options::saved(ctx).map(Value::from),
         "options.save" => {
             let ask = Ask {

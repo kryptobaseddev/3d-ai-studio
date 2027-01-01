@@ -358,9 +358,13 @@ pub fn to_slice(desk: &Desk, id: &str, changes: &Value) -> Res {
             let b = desk.mesh(q)?.painter(ONE, &desk.paint_in(&q.supports)?)?;
             here |= b.areas().get(1).is_some_and(|a| *a > 0.0);
         }
-        own.push(json!({"process": o.settings, "supports": here}));
+        let mut one = json!({"process": o.settings, "supports": here});
+        if let Some(how) = &o.layers {
+            one["layers"] = how.clone().into();
+        }
+        own.push(one);
     }
-    let plain = |o: &Value| o["supports"] == false && !truthy(&o["process"]);
+    let plain = |o: &Value| o["supports"] == false && !truthy(&o["process"]) && o["layers"].is_null();
     let own = if own.iter().all(plain) { Value::Null } else { own.into() };
     let mut out = json!({"plate": p, "path": path, "filaments": filaments, "into": into, "changes": changes});
     if !own.is_null() {
