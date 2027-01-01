@@ -53,3 +53,19 @@ test('counts merges and finds what each brought', (t) => {
   const short = run(join(tmp, 's'))
   assert(short.status !== 0 && short.stderr.includes('whole history')) // a wrong number is worse than none
 })
+
+test('the image keeps the number that was worked out for it', (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'version-'))
+  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  const step = /AS version\n(?:COPY .*\n)RUN ((?:.*\\\n)*.*)/.exec(readFileSync(join(ROOT, 'Dockerfile'), 'utf8'))[1]
+  const rev = 'a'.repeat(40), made = { revision: rev, at: '2027-01-30T10:00:00Z', version: '2027.1.5', notes: {} }
+  const image = (said) => {
+    writeFileSync(join(tmp, 'HEAD'), `${rev}\n`)
+    writeFileSync(join(tmp, 'version.json'), JSON.stringify(said)) // as bin/version.mjs writes it
+    const r = spawnSync('sh', ['-c', step.replaceAll('/src', tmp).replaceAll('/version.json', join(tmp, 'out.json'))], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    return JSON.parse(readFileSync(join(tmp, 'out.json'), 'utf8'))
+  }
+  assert.deepEqual(image(made), made)
+  assert.equal(image({ ...made, revision: 'b'.repeat(40) }).version, undefined) // that of another commit
+})
