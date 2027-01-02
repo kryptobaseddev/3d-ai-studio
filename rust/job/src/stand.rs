@@ -81,7 +81,7 @@ pub fn stand_fins(ask: &Ask, plate: &mut Plate, parts: &[Solid], by: [f64; 3], b
             let ends = around(from_ref(&w));
             let on = (0..2).all(|k| ends.0[k] + by[k] >= 0.0 && ends.1[k] + by[k] <= bed[k]);
             let free = on && taken.iter().enumerate().all(|(j, t)| j == i || apart(&ends, t));
-            (free && plate.stand(i, w)).then(|| {
+            (free && plate.stand(i, w, false)).then(|| {
                 let t = &mut taken[i];
                 *t = (
                     [0, 1, 2].map(|k| t.0[k].min(ends.0[k])),

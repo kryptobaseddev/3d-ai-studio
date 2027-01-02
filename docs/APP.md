@@ -162,7 +162,15 @@ sliced, and they go into the 3MF as `Metadata/layer_heights_profile.txt`. With s
 tower needs that.
 
 Snap-off fins on a plate: `rust/job/src/stand.rs` asks the fin engine for each model that hangs over and puts its fins into the 3MF as a part of that
-model (`Plate::stand`), in its own filament. A model whose fins hold too little, or stand in something else, gets `enable_support` of its own. 
+model (`Plate::stand`), in its own filament. A model whose fins hold too little, or stand in something else, gets `enable_support` of its own. What holds
+itself is not counted as an overhang (`rust/shape/src/spans.rs`): an underside between two walls up to 12 mm apart, and a lip up to 1 mm wide.
+
+The brim that peels off: `rust/job/src/brim.rs` decides which models get one, `rust/shape/src/brim.rs` draws it. That is every model whose `brim_type` is
+`outer_only`, and with `auto_brim` the ones that would sway: height² × half the width of the foot ÷ its second moment of area, above 12 mm⁻¹. It is a ring
+one layer high, 0.4 mm away from the part, with a point 0.6 mm wide about every 5 mm that just touches it, and it stays out of holes, other models and the
+edge of the plate. It goes into the 3MF as a part of the model with one wall and no gaps, and the model itself gets `no_brim`. With more walls or as one
+shape with the model, Bambu Studio swallows the points. Our setting `brim_points` 0 leaves the slicer's solid brim. No slicer has such a brim (checked
+2027-01-02). A print in one color with this brim is sliced from `print-brim.3mf`.
 
 Several plates for one thing: each is a plate of its own; they share `project` (the id of the first) and have a number in `page`. The changes `plate`,
 `send` and `arrange` with `more_plates` work across them (`rust/plate/src/pages.rs`), and all plates they touch are saved or none. Each is sliced and

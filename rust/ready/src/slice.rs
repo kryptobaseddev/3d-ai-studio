@@ -554,13 +554,13 @@ fn name(job: &Job, out: &Path) -> Res<()> {
     name_printer(out, code.as_str().unwrap_or_default())
 }
 
-/// Slices the job's one model in one filament.
-pub fn one(job: &Job, preset: &Value) -> Res {
+/// Slices the job's one model, which is this file, in one filament.
+pub fn one(job: &Job, model: &Path, preset: &Value) -> Res {
     let Some((slicer, filament)) = ready(job, preset)? else {
         return Ok(no_slicer(job.with));
     };
     let out = slicer.dir.join("print.gcode.3mf");
-    let text = match slicer.go(&slicer.dir.join("print.stl"), &[filament], &out, "1", job.seconds) {
+    let text = match slicer.go(&absolute(model).map_err(broken)?, &[filament], &out, "1", job.seconds) {
         Ok(text) => text,
         Err(why) => return Ok(slicer.failed(&why)),
     };
@@ -726,7 +726,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         with: Kind::named(get("slicer")).ok().flatten().unwrap_or(Kind::Bambu),
     };
     Some(match name {
-        "pipeline.slice_job" => one(&job, get("preset")),
+        "pipeline.slice_job" => one(&job, &dir.join("print.stl"), get("preset")),
         "pipeline.slice_plate" => {
             let spot = get("spot");
             let c = Colored {

@@ -1,8 +1,8 @@
 //! A model in one color.
 
 use crate::{
-    Ask, colored,
-    folder::{Folder, asked, laid_out},
+    Ask, brim, broken, colored,
+    folder::{Folder, asked, item, laid_out},
     object, sides, strings,
     tune::tune,
 };
@@ -18,6 +18,8 @@ use studio3d_spools::{
 use studio3d_tools::files;
 
 const MOST_OWN: usize = 60;
+/// This much, in mm², may hang over without the printer's own supports.
+const LITTLE: f64 = 10.0;
 type Line = [[f64; 3]; 2];
 
 /// The shape in a file, mended where it has holes, and what a person should know about it.
@@ -140,7 +142,8 @@ fn hold(ask: &Ask, s: &Solid, preset: &mut Obj, engine: &fins::Engine, bare: boo
     match fins::best(s, engine) {
         Ok(made) => {
             facts = object(made.facts);
-            if at(&facts, "covered").as_f64().unwrap_or(1.0) < 0.5 {
+            let bare = at(&facts, "uncovered_mm2").as_f64().unwrap_or(0.0);
+            if at(&facts, "covered").as_f64().unwrap_or(1.0) < 0.5 && bare > LITTLE {
                 own_supports = Some(
                     "Fins can't hold most of this overhang, so Bambu's own supports are on. Pull them off after printing.",
                 );
@@ -231,6 +234,29 @@ fn placed(
     Ok(good)
 }
 
+/// The print with its peel-off brim, in a file of its own because the brim needs other settings than the part.
+const BRIMMED: &str = "print-brim.3mf";
+
+/// Writes that file when the settings ask for an outer brim. Gives back the brim, with the model around the middle of the plate.
+fn brimmed(dir: &Folder, model: &Solid, bed: &[f64; 3], preset: &Obj) -> Res<Option<Solid>> {
+    if !matches!(
+        at(preset, "process")["brim_type"].as_str(),
+        Some("outer_only" | "auto_brim")
+    ) {
+        return Ok(None);
+    }
+    let (path, by) = (dir.file(BRIMMED), [bed[0] / 2.0, bed[1] / 2.0, 0.0]);
+    let file = std::fs::File::create(&path).map_err(broken)?;
+    files::color_3mf(&[item(model, "", "")], &dir.said, file).map_err(Fail::Broken)?;
+    let mut plate = plate::Plate::read(&path)?;
+    if brim::stand(&mut plate, std::slice::from_ref(model), by, bed, preset) == 0 {
+        std::fs::remove_file(&path).map_err(broken)?;
+        return Ok(None); // the slicer's own, then
+    }
+    plate.write(&path, by, false)?;
+    Ok(plate.fins.pop().map(|f| f.solid))
+}
+
 fn flat(v: &Value) -> Vec<f64> {
     match v {
         Value::Array(a) => a.iter().flat_map(flat).collect(),
@@ -265,7 +291,14 @@ pub fn prepare(ask: &mut Ask) -> Res<Obj> {
     let bare = ask.no_supports(&dir.was);
     dir.start(
         &ask.path,
-        &["print.gcode.3mf", "ticket.json", "fins.stl", "print.glb", "plate.3mf"],
+        &[
+            "print.gcode.3mf",
+            "ticket.json",
+            "fins.stl",
+            "print.glb",
+            "plate.3mf",
+            BRIMMED,
+        ],
     )?;
     let how = lay(ask, &mut mesh, ask.yes("orient") && !laid, bed, &mut notes)?;
 
@@ -328,6 +361,12 @@ pub fn prepare(ask: &mut Ask) -> Res<Obj> {
     if sides(&model).iter().zip(bed).any(|(e, b)| *e > b) {
         return no("the part with its fins is too big for this printer");
     }
+    let edge = brimmed(&dir, &model, &bed, &preset)?;
+    let to_slice = dir.file(if edge.is_some() { BRIMMED } else { "print.stl" });
+    if edge.is_some() {
+        notes.push(brim::NOTE.into());
+    }
+    let model = edge.map_or_else(|| model.clone(), |e| together(&[model.clone(), e]));
     let named = text(ask.get("material")).to_uppercase();
     let report = ask.check(&mesh, &named, &bed, mesh.pieces());
     dir.stl("print.stl", &model)?;
@@ -350,6 +389,7 @@ pub fn prepare(ask: &mut Ask) -> Res<Obj> {
                 seconds: 300.0,
                 with,
             },
+            &to_slice,
             &settings,
         )
     })?;

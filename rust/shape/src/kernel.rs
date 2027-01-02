@@ -1,6 +1,6 @@
 //! Joining and cutting closed shapes. The one place that knows which library does it.
 
-use manifold3d::Manifold;
+use manifold3d::{CrossSection, FillRule, JoinType, Manifold};
 use studio3d_ready::solid::{Face, Solid};
 
 pub struct Body(Manifold);
@@ -51,6 +51,11 @@ impl Body {
         Self(self.0.simplify(off))
     }
 
+    /// What a flat cut at this height shows.
+    pub fn cut(&self, z: f64) -> Flat {
+        Flat(self.0.slice_to_cross_section(z))
+    }
+
     pub fn volume(&self) -> f64 {
         self.0.volume()
     }
@@ -65,6 +70,73 @@ impl Body {
             points: points.chunks_exact(wide.max(3)).map(|p| [p[0], p[1], p[2]]).collect(),
             faces: faces.as_chunks::<3>().0.iter().map(|f| f.map(|i| i as i64)).collect(),
         }
+    }
+}
+
+/// A flat drawing.
+#[derive(Clone)]
+pub struct Flat(CrossSection);
+
+impl Flat {
+    pub fn empty() -> Self {
+        Self(CrossSection::empty())
+    }
+
+    /// The area inside these lines, whichever way they turn.
+    pub fn of(line: &[[f64; 2]]) -> Self {
+        Self(CrossSection::from_simple_polygon_with_fill_rule(
+            line,
+            FillRule::EvenOdd,
+        ))
+    }
+
+    pub fn all(parts: &[Self]) -> Self {
+        let parts: Vec<CrossSection> = parts.iter().map(|p| p.0.clone()).collect();
+        Self(CrossSection::batch_union(&parts))
+    }
+
+    pub fn shared(&self, other: &Self) -> Self {
+        Self(self.0.intersection(&other.0))
+    }
+
+    pub fn without(&self, other: &Self) -> Self {
+        Self(self.0.difference(&other.0))
+    }
+
+    /// Wider all round by this much, with round corners. Below zero: narrower.
+    pub fn grow(&self, by: f64) -> Self {
+        Self(self.0.offset(by, JoinType::Round, 2.0, 48))
+    }
+
+    /// Fewer corners, none of them further than this from the real line.
+    pub fn simpler(&self, off: f64) -> Self {
+        Self(self.0.simplify(off))
+    }
+
+    /// Without its holes.
+    pub fn filled(&self) -> Self {
+        Self::all(&self.lines().iter().map(|l| Self::of(l)).collect::<Vec<_>>())
+    }
+
+    pub fn pieces(&self) -> Vec<Self> {
+        self.0.decompose().into_iter().map(Self).collect()
+    }
+
+    pub fn area(&self) -> f64 {
+        self.0.area()
+    }
+
+    pub fn has(&self, [x, y]: [f64; 2]) -> bool {
+        self.0.winding_number(x, y) != 0
+    }
+
+    pub fn lines(&self) -> Vec<Vec<[f64; 2]>> {
+        self.0.to_polygons()
+    }
+
+    /// `h` high, from the plate.
+    pub fn raised(&self, h: f64) -> Body {
+        Body(Manifold::extrude(&self.0, h))
     }
 }
 

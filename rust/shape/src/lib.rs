@@ -1,5 +1,6 @@
 //! Shapes made of triangles, for the chat and the design tools.
 
+pub mod brim;
 pub mod fins;
 pub mod kernel;
 mod measure;
@@ -7,6 +8,7 @@ mod mend;
 mod picture;
 pub mod raster;
 mod rebuild;
+mod spans;
 
 pub use measure::{compare, sizes};
 pub use mend::{join, make_solid, one_piece};

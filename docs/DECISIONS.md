@@ -33,6 +33,8 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | PETG without strings | Live settings. Try it: the cooler test print has no result yet |
 | Prints in several colors, with what the colors cost | Live. Try it with more than one color |
 | Snap-off fins with several colors, or on a build plate | Live. Try it: no real print yet |
+| A brim that touches a part only at small points, so it peels off like the fins | Live. Try it: no real print yet |
+| No supports in screw holes, notches and short bridges | Live. Try it on the hinge test |
 | Start, pause, stop, speed, light, drying, camera, problems explained | Live on the H3C. Try it on the A1 |
 | Leave one failed model out and finish the rest | Live. Try it |
 | Follow active prints on a screen of their own | Live |

@@ -311,14 +311,11 @@ fn first_color(o: &Object) -> usize {
 
 /// The settings a ready-made design asks for, under whatever the person chose.
 fn designed_for(desk: &Desk, source: &str, changes: &Value) -> Res<Value> {
-    let [made, _, _] = crate::add::locate(desk, source)?;
-    let tool = made["design"]["tool"].as_str().unwrap_or_default();
-    let tool = studio3d_designs::tool(desk.ctx, tool)?;
-    let Some(t) = tool.filter(|t| !t.print_with.is_empty() && desk.ctx.bambu.is_some()) else {
+    let mut process = crate::add::asked_by(desk, source)?;
+    if process.is_empty() {
         return Ok(changes.clone());
-    };
+    }
     let mut all: Obj = changes.as_object().cloned().unwrap_or_default();
-    let mut process = t.print_with.clone();
     let own = all.get("process").and_then(Value::as_object).cloned();
     process.extend(own.unwrap_or_default());
     all.insert("process".into(), process.into());

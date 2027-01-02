@@ -15,7 +15,10 @@ use std::{
     sync::{Arc, LazyLock},
 };
 use studio3d_designs::Me;
-use studio3d_ready::open::{MOST, MOST_USES};
+use studio3d_ready::{
+    open::{MOST, MOST_USES},
+    plate,
+};
 use studio3d_spools::{
     Ctx, Fail, Res, no,
     py::{Obj, or_text},
@@ -429,6 +432,14 @@ pub fn read_3mf(path: &Path, palette: Option<Vec<String>>) -> Res<Vec<Thing>> {
                             value.trim().parse().map_err(|_| bad())?
                         };
                         r.filament.insert(key.clone(), n);
+                    }
+                    Some("name") if el != ob && [plate::FINS, plate::BRIM].contains(&value) => {
+                        // made for that one print; the next makes its own
+                        r.modifiers.insert(key.clone());
+                        if value == plate::BRIM {
+                            let own = r.settings.entry(id.clone()).or_default();
+                            own.insert("brim_type".into(), "outer_only".into());
+                        }
                     }
                     Some("name") => drop(r.called.insert(key.clone(), value.into())),
                     Some(k) if el == ob => {

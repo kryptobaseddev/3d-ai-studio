@@ -276,12 +276,25 @@ pub fn for_one(desk: &Desk, p: &Plate, color: usize, own: &Obj) -> Res<Obj> {
     }
 }
 
+/// The settings a ready-made design asks for.
+pub fn asked_by(desk: &Desk, source: &str) -> Res<Obj> {
+    let [made, _, _] = locate(desk, source)?;
+    let tool = studio3d_designs::tool(desk.ctx, made["design"]["tool"].as_str().unwrap_or_default())?;
+    let tool = tool.filter(|_| desk.ctx.bambu.is_some());
+    Ok(tool.map(|t| t.print_with.clone()).unwrap_or_default())
+}
+
 /// Puts a model on the plate; the new objects are the last ones. Gives back which plate of its file each stood on.
 pub fn add(desk: &Desk, p: &mut Plate, source: &str, have: &[Value]) -> Res<Vec<usize>> {
     let (got, name) = objects(desk, source)?;
     if p.objects.len() + got.len() > MOST {
         return no(format!("a plate can hold {MOST} objects"));
     }
+    // a plate started from a design has what it asks for on the whole plate; beside other models it keeps that to itself
+    let asks = match p.from.as_deref() {
+        Some(from) if from == source => Obj::new(),
+        _ => asked_by(desk, source).unwrap_or_default(),
+    };
     let many = got.len();
     let which = got.iter().map(|g| g.plate).collect();
     let mut new = vec![];
@@ -345,7 +358,9 @@ pub fn add(desk: &Desk, p: &mut Plate, source: &str, have: &[Value]) -> Res<Vec<
             format!("{n} {}", i + 1)
         };
         let mut o = object(desk, &n, &parts)?;
-        o.settings = known(desk, p, o.parts.first().map_or(1, |q| q.color), &g.settings);
+        let mut own = asks.clone();
+        own.extend(g.settings);
+        o.settings = known(desk, p, o.parts.first().map_or(1, |q| q.color), &own);
         new.push(o);
     }
     let mut ends = place::ends([]);

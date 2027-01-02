@@ -2,6 +2,11 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 20:27 A brim that peels off, and fewer supports
+- New: **A brim that touches the part only at small points.** It holds tall parts to the plate like a normal brim, and peels off like a snap-off fin. Tall parts on a small foot get it by themselves, and choosing Outer only under Brim type gives it to any model. To get the solid brim back, turn off "Brim that peels off" in the print settings, with the snap-off fins.
+- Fixed: **No supports where none are needed.** Roofs of screw holes, notches and other short bridges print fine through the air, and so do tiny lips. They no longer get fins or Bambu's own supports.
+- Fixed: **A design keeps its own settings beside other models.** When you add one to a plate that already has models, such as the pen case with its 4 walls and no supports, it now brings them along.
+
 ## 2027-01-02 19:59 No fins stuck in screw holes
 - Fixed: **Snap-off fins in screw holes and nut pockets.** When a hole went right through a part, such as a hinge, Bambuly could put a fin inside it that nobody could get out again. Those holes now stay empty.
 
