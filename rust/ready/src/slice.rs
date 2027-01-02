@@ -5,6 +5,7 @@ use crate::{
     orca,
     plate::Plate,
     program::{ask, run, tail},
+    steps::{self, Step, Turn},
 };
 use regex::Regex;
 use serde_json::{Value, json};
@@ -44,7 +45,7 @@ pub fn weight(material: &str) -> f64 {
     WEIGHS.iter().find(|(m, _)| *m == material).map_or(1.24, |w| w.1)
 }
 
-fn broken(e: impl std::fmt::Display) -> Fail {
+pub(crate) fn broken(e: impl std::fmt::Display) -> Fail {
     Fail::Broken(e.to_string())
 }
 
@@ -322,17 +323,30 @@ pub fn name_printer(path: &Path, code: &str) -> Res<()> {
     if code.is_empty() || !info.contains(&empty) {
         return Ok(());
     }
+    drop(z);
+    let named = info.replace(&empty, &format!("{blank}{code}\""));
+    replace(path, |name, out| {
+        if name == SLICE_INFO {
+            out.write_all(named.as_bytes())?;
+        }
+        Ok(name == SLICE_INFO)
+    })
+}
+
+/// Writes a zip again with some of its files new. `with` says whether it wrote one; the others are copied as they are.
+pub(crate) fn replace(path: &Path, with: impl Fn(&str, &mut dyn Write) -> std::io::Result<bool>) -> Res<()> {
+    let mut z = ZipArchive::new(File::open(path).map_err(broken)?).map_err(broken)?;
     let mut new = path.as_os_str().to_owned();
     new.push(".new");
     let mut out = ZipWriter::new(File::create(&new).map_err(broken)?);
     for i in 0..z.len() {
         let f = z.by_index_raw(i).map_err(broken)?;
-        if f.name().is_ok_and(|n| n == SLICE_INFO) {
+        let name = f.name().map(|n| n.to_string()).unwrap_or_default();
+        let mut text = vec![];
+        if with(&name, &mut text).map_err(broken)? {
             drop(f);
-            out.start_file(SLICE_INFO, SimpleFileOptions::default())
-                .map_err(broken)?;
-            out.write_all(info.replace(&empty, &format!("{blank}{code}\"")).as_bytes())
-                .map_err(broken)?;
+            out.start_file(name, SimpleFileOptions::default()).map_err(broken)?;
+            out.write_all(&text).map_err(broken)?;
         } else {
             out.raw_copy_file(f).map_err(broken)?;
         }
@@ -565,11 +579,23 @@ pub fn one(job: &Job, model: &Path, preset: &Value) -> Res {
         Err(why) => return Ok(slicer.failed(&why)),
     };
     name(job, &out)?;
+    steps::put(&out, &advance(job, preset).into_iter().collect::<Vec<_>>())?;
     let mut made = Obj::new();
     made.insert("sliced".into(), json!(true));
     made.extend(said(&text, preset["material"].as_str().unwrap_or_default()));
     made.extend(slicer.did(&out, false));
     Ok(made.into())
+}
+
+/// Bambu Studio's command line leaves a person's own flow dynamics number out of the file. OrcaSlicer writes it itself.
+fn advance(job: &Job, preset: &Value) -> Option<Step> {
+    let f = &preset["filament"];
+    let n = |k: &str| float(f[k].get(0).unwrap_or(&f[k]));
+    (job.with != Kind::Orca && n("enable_pressure_advance") == Some(1.0)).then_some(())?;
+    Some(Step {
+        from: 0.0,
+        turn: Turn::Advance(n("pressure_advance")?),
+    })
 }
 
 /// `boxes` are the places of the parts, `spot` the free one for the small tower that keeps the colors clean.
@@ -581,6 +607,8 @@ pub struct Colored<'a> {
     pub spot: Option<[f64; 2]>,
     /// the settings of each thing on the plate, where it has its own
     pub own: &'a [Obj],
+    /// what a test print changes on its way up
+    pub steps: &'a [Step],
 }
 
 /// Slices the job's plate in several colors, exactly as laid out. Then once more in one color, to say what the colors cost.
@@ -632,13 +660,25 @@ pub fn colored(job: &Job, c: &Colored) -> Res {
         }
     };
     name(job, &out)?;
+    let used = usage(&out, 1)?;
+    // one number holds for the whole file, so not with several filaments
+    let first = advance(job, c.main).filter(|_| {
+        used.len() == 1
+            && !c
+                .steps
+                .iter()
+                .any(|s| s.from == 0.0 && matches!(s.turn, Turn::Advance(_)))
+    });
+    steps::put(
+        &out,
+        &first.into_iter().chain(c.steps.iter().copied()).collect::<Vec<_>>(),
+    )?;
     let material = c.main["material"].as_str().unwrap_or_default();
     let mut made = Obj::new();
     made.insert("sliced".into(), json!(true));
     made.extend(said(&text, material));
     made.extend(slicer.did(&out, !tower.is_empty()));
-    let grams = usage(&out, 1)?;
-    let grams = grams.iter().map(|u| {
+    let grams = used.iter().map(|u| {
         (
             u["filament"].to_string(),
             json!(round(float(&u["grams"]).unwrap_or(0.0), 2)),
@@ -736,6 +776,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
                 hues: get("hues"),
                 boxes: get("boxes").as_array().into_iter().flatten().map(numbers).collect(),
                 spot: truthy(spot).then(|| numbers(spot)).and_then(|s| s.try_into().ok()),
+                steps: &[],
             };
             colored(&job, &c)
         }

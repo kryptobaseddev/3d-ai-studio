@@ -2,6 +2,7 @@
 
 mod brands;
 mod build;
+mod measured;
 mod options;
 pub mod orca;
 mod profiles;
@@ -17,7 +18,10 @@ use studio3d_spools::{
 
 /// The functions of this part by name, with their arguments by name. A name that isn't here belongs to the filament records.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
-    if !["options.", "settings.", "brands."].iter().any(|p| name.starts_with(p)) {
+    if !["options.", "settings.", "brands.", "measured."]
+        .iter()
+        .any(|p| name.starts_with(p))
+    {
         return studio3d_spools::call(ctx, name, a);
     }
     let v = |k: &str| at(a, k);
@@ -56,6 +60,10 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
         "options.undo" => options::undo(ctx, v("name")),
         "options.forget" => options::forget(ctx, v("name")).map(|()| Value::Null),
         "options.recall" => options::recall(ctx, v("name")),
+        "measured.all" => measured::all(ctx, &t),
+        "measured.keep" => measured::keep(ctx, &t, a),
+        "measured.undo" => measured::undo(ctx, v("key")),
+        "measured.forget" => measured::forget(ctx, v("key")),
         "settings.build" => {
             let ask = Ask {
                 printer: v("printer_key"),
@@ -80,7 +88,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Res {
         "brands.in_slot" => {
             let empty = Obj::new();
             let slot = v("slot").as_object().unwrap_or(&empty);
-            brands::in_slot(ctx, &or_text(v("tag")), slot, v("spool").as_object()).map(|n| json!(n))
+            brands::in_slot(ctx, &or_text(v("tag")), None, slot, v("spool").as_object()).map(|n| json!(n))
         }
         _ => studio3d_spools::call(ctx, name, a),
     }

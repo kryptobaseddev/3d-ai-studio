@@ -2,7 +2,12 @@
 
 use crate::{advise::named, list, read};
 use serde_json::{Value, json};
-use studio3d_spools::{Ctx, Res, no, py::or_text};
+use studio3d_spools::{
+    Ctx, Res,
+    machines::{Flow, machine},
+    no,
+    py::or_text,
+};
 
 /// The coolest and hottest any speed asks for.
 fn span(line: &Value) -> Value {
@@ -27,7 +32,33 @@ pub fn guide(ctx: &Ctx) -> Res {
     };
     materials["pairs"] = every("pairs")?;
     materials["settings"] = every("guide")?;
+    materials["problems"] = every("problems")?;
+    materials["care"] = every("care")?;
+    let mut printers = every("printers")?;
+    for p in printers.as_array_mut().into_iter().flatten() {
+        if let Some(m) = machine(&or_text(&p["id"])) {
+            for (k, v) in json!({"name": m.name, "nozzle_max": m.nozzle_max, "bed_max": m.bed_max, "open": m.open, "starts": m.place.is_some(),
+                "measures": m.measures.iter().map(|x| x.words()).collect::<Vec<_>>(), "flow": if m.flow == Flow::Auto { "itself" } else { "tower" }})
+                .as_object()
+                .into_iter()
+                .flatten()
+            {
+                p[k] = v.clone();
+            }
+            p["bed"] = choices_bed(ctx, m.key)?;
+        }
+    }
+    materials["printers"] = printers;
+    materials["parts"] = every("parts")?;
     Ok(materials)
+}
+
+fn choices_bed(ctx: &Ctx, key: &str) -> Res {
+    let all = studio3d_settings::choices(ctx, "printers")?;
+    Ok(all
+        .into_iter()
+        .find(|(k, _)| k == key)
+        .map_or(Value::Null, |(_, p)| p["bed"].clone()))
 }
 
 /// Carbon fiber in it doesn't change what it sticks to.

@@ -17,6 +17,7 @@ use studio3d_ready::{
     plate::{self, Plate},
     slice::{self, Colored, Job},
     solid::Solid,
+    steps::{Step, Turn},
 };
 use studio3d_shape::{fins, only, together};
 use studio3d_spools::{
@@ -191,6 +192,26 @@ fn heights(
     Ok(each.collect())
 }
 
+/// What a test print changes on its way up: `[{"from": mm, "heat": °C}]` or `"advance"`, each within what the filament allows.
+fn steps(ask: &Ask, given: &Value, filament: &Value) -> Res<Vec<Step>> {
+    let setup = json!({"printer": ask.get("printer"), "material": filament["material"], "goal": ask.get("goal"), "brand": filament["filament"]});
+    let mut out = vec![];
+    for s in given.as_array().into_iter().flatten() {
+        let (key, turn) = match (s["heat"].as_i64(), s["advance"].as_f64()) {
+            (Some(c), None) => (json!({"nozzle_temperature": c}), Turn::Heat(c)),
+            (None, Some(k)) => (json!({"pressure_advance": k}), Turn::Advance(k)),
+            _ => return no("a step changes the heat or the flow dynamics"),
+        };
+        ask.settings("options.check", json!({"s": setup, "changes": {"filament": key}}))?;
+        let Some(from) = s["from"].as_f64().filter(|z| (0.0..1000.0).contains(z)) else {
+            return no("a step starts at a height");
+        };
+        out.push(Step { from, turn });
+    }
+    out.sort_by(|a, b| a.from.total_cmp(&b.from));
+    Ok(out)
+}
+
 pub fn prepare(ask: &mut Ask) -> Res<Obj> {
     ask.designed_for();
     ready(ask)
@@ -252,6 +273,11 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
         Value::Null => at(&dir.was, "asked")["objects"].clone(),
         own => own.clone(),
     };
+    let by_height = match ask.get("by_height") {
+        Value::Null => at(&dir.was, "asked")["by_height"].clone(),
+        new => new.clone(),
+    };
+    let steps = steps(ask, &by_height, &kept[used[0] - 1])?;
     let everywhere = or_text(&presets[used[0] - 1]["process"]["enable_support"]) == "1";
     plate.settings = settings_of_each(ask, &own, plate.groups.len(), everywhere, &kept[used[0] - 1])?;
     let mut finned = Finned::default();
@@ -425,6 +451,7 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
                 boxes,
                 spot,
                 own: &plate.settings,
+                steps: &steps,
             },
         )
     })?;
@@ -439,6 +466,9 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     );
     if truthy(&own) {
         wanted.insert("objects".into(), own);
+    }
+    if truthy(&by_height) {
+        wanted.insert("by_height".into(), by_height);
     }
     if with == slice::Kind::Orca {
         wanted.insert("slicer".into(), with.key().into());

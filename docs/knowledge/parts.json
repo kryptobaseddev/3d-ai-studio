@@ -1,0 +1,14 @@
+[
+{"id": "nozzle", "name": "Nozzle", "say": "The metal tip the melted plastic comes out of. It wears, and it is where a clog sits.", "sources": ["guide-book"]},
+{"id": "hotend", "name": "Hotend", "say": "The heated part that holds the nozzle and melts the filament.", "sources": ["guide-book"]},
+{"id": "extruder", "name": "Extruder", "say": "Two toothed wheels that push the filament into the hotend. When it clicks, they slip.", "sources": ["guide-book"]},
+{"id": "plate", "name": "Build plate", "say": "The steel sheet you print on. Magnets hold it. Take it off and bend it to free a print.", "sources": ["guide-book"]},
+{"id": "bed", "name": "Heated bed", "say": "What the plate lies on. It warms the plate so the first layer holds.", "sources": ["guide-book"]},
+{"id": "gantry", "name": "Gantry", "say": "The rods and belts that carry the print head from side to side.", "sources": ["guide-book"]},
+{"id": "ams", "name": "AMS", "say": "The box that holds several spools and feeds the one a print asks for. The AMS lite is open, the AMS and AMS 2 Pro are closed and keep filament dry for longer, the AMS HT holds one spool and can dry it, and the AMS 3H of the H3C feeds a hotend of its own from each slot.", "sources": ["guide-book"]},
+{"id": "tube", "name": "Feed tube", "say": "The smooth tube the filament slides through. Each end has to be pushed all the way in.", "sources": ["guide-book"]},
+{"id": "buffer", "name": "Buffer", "say": "A small box in the tube after the AMS. It takes up slack, so the AMS and the print head can pull at different speeds.", "sources": ["guide-book"]},
+{"id": "lidar", "name": "Lidar", "say": "A laser in the head of the X1C that looks at the first layer and measures flow. Dust on its window makes it complain.", "sources": ["guide-book"]},
+{"id": "desiccant", "name": "Drying beads", "say": "Small bags or beads in a closed AMS that soak up damp. Change or bake them when they are full.", "sources": ["guide-book"]},
+{"id": "slicer", "name": "Slicer", "say": "The program that turns a model into layers and movements. Bambuly runs it for you.", "sources": ["guide-book"]}
+]

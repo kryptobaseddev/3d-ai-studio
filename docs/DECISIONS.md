@@ -43,6 +43,8 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Look through the files on the printer, and timelapse | Live. Tried with the pretend printer |
 | OrcaSlicer as a second slicer | Live for the A1. The H3C follows once OrcaSlicer itself can slice for it, which is in work there |
 | Print a file that is sliced already, as it is | Done in the app, for agents and in the terminal. Tried with the pretend printer |
+| One button that sets up a printer or a filament: test prints one after another, followed by the app, the person says what came out, and the settings follow | Built for ten printers, sliced with the real slicer. Try it: no test has been printed for real |
+| A list of the supported printers with what they can do: H3C, A1, A1 mini, A2L, P1P, P1S, P2S, X1C, H2S, P3C | Built. Prints start from the app on the H3C and A1 only |
 | Ask before the bed is used: is the plate on and empty? | Live. Try it |
 
 ## The build plate, as in Bambu Studio's Prepare
@@ -90,12 +92,13 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | SUNLU, ELEGOO and Bambu Lab catalog with named colors and weights | Live |
 | Add by barcode, product code or NFC; several at once; storage places; stock counts; labels | Live. Try the barcode and NFC on a phone |
 | Filament used is counted by itself, and an unknown spool is asked about | Live |
+| Settings measured for a filament are kept for it, on each printer, with undo | Built |
 | Which filament suits what, and which stick together | Live |
 
 ## Agents, terminal and API
 | Asked for | State |
 |---|---|
-| Everything Bambuly does is open to agents over MCP: 118 tools, with names, search and health for each connection | Live |
+| Everything Bambuly does is open to agents over MCP: 125 tools, with names, search and health for each connection | Live |
 | The terminal and MCP offer the same | Live: one list behind both, `studio3d use`, and plain web calls at `/api/v1` with the same list |
 | The same rules for every address: sign-in, rights, plain errors | Live. A wrong kind of request gets a clear answer |
 | All of it in Rust, no Python | Live: the Python code is deleted. Only the few lines that run inside Blender are Python, because Blender takes nothing else |
@@ -110,6 +113,7 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Version check, Update button, one off switch; current and next version in Settings; What's new by version | Live. Try it: an update that fails and goes back |
 | Nightly backups and restore; safe restarts; works at home without internet | Live |
 | Print knowledge with sources, kept in AKB, updated without a new version | Live. Try it: a real knowledge update |
+| What to do when a print goes wrong, with what helped before, and care for each printer with what is due | Built |
 | Updates at a set hour | Later, offered and not chosen |
 
 ## Website and project

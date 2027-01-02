@@ -2,7 +2,7 @@
 
 use crate::{list, read};
 use serde_json::{Value, json};
-use studio3d_spools::{Ctx, Fail, Res, no, py::or_text, store};
+use studio3d_spools::{Ctx, Fail, Res, machines::machine, no, py::or_text, store};
 
 /// What this app can get ready to print.
 const HERE: [&str; 6] = ["PLA", "PLA-CF", "PETG", "PETG-CF", "ABS", "ASA"];
@@ -15,7 +15,7 @@ pub fn choose(ctx: &Ctx, want: &Value, printer: &Value, need_g: &Value, material
         let all: Vec<&str> = list(&know["uses"]).filter_map(|u| u["id"].as_str()).collect();
         return no(format!("choose one of {}", all.join(", ")));
     };
-    let open = or_text(model).eq_ignore_ascii_case("a1");
+    let open = machine(&or_text(model)).is_some_and(|m| m.open);
     let an_open_printer = json!("an open printer");
     let score = |m: &Value, t: &str| m["traits"][t].as_i64().unwrap_or(0);
     let mut kinds: Vec<Value> = list(&know["materials"])

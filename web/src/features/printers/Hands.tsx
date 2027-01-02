@@ -1,10 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import type { Live, Saved } from "../../lib/schemas";
+import { optimize } from "../optimize/data";
 import { Button, Choices, ErrorNote, Field, Sheet } from "../../ui";
-
-const HEAT = { nozzle: 300, bed: { a1: 100, h3c: 120 } } as const;
 
 /** What you would do on the printer's own screen: heat, fans, move, load. Only while nothing prints. */
 export function Hands({ p, s }: { p: Saved; s: Live }) {
@@ -19,7 +19,7 @@ export function Hands({ p, s }: { p: Saved; s: Live }) {
     setSaid((await api<{ text: string }>("/api/printer/hands-on", { name: p.name, action, value })).text);
   });
   const move = (axis: string, way: number) => void act.run("move", { axis, mm: way * Number(step) });
-  const a1 = p.model.startsWith("a1");
+  const { data } = useQuery(optimize), m = data?.machines.find((x) => x.key === p.model);
   const heat = (part: "nozzle" | "bed", value: string, set: (v: string) => void, max: number) => (
     <div className="row heat">
       <Field label={part === "nozzle" ? "Nozzle °C" : "Bed °C"}>{(id) => <input id={id} type="number" inputMode="numeric" min={0} max={max} value={value} onChange={(e) => set(e.target.value)} />}</Field>
@@ -31,9 +31,9 @@ export function Hands({ p, s }: { p: Saved; s: Live }) {
   return (
     <details><summary>More controls</summary>
       <div className="stack">
-        {heat("nozzle", nozzle, setNozzle, HEAT.nozzle)}
-        {heat("bed", bed, setBed, a1 ? HEAT.bed.a1 : HEAT.bed.h3c)}
-        {!a1 && <Choices label="Fan" value={fan} onChange={setFan} options={[["part", "Part"], ["side", "Side"], ["chamber", "Chamber"]].map(([value, label]) => ({ value, label }))} />}
+        {heat("nozzle", nozzle, setNozzle, m?.nozzle_max ?? 300)}
+        {heat("bed", bed, setBed, m?.bed_max ?? 80)}
+        {m && !m.open && <Choices label="Fan" value={fan} onChange={setFan} options={[["part", "Part"], ["side", "Side"], ["chamber", "Chamber"]].map(([value, label]) => ({ value, label }))} />}
         <div className="row">{[["Fan off", 0], ["Half", 50], ["Full", 100]].map(([label, percent]) => <Button key={label} busy={act.busy} onClick={() => void act.run("fan", { fan, percent })}>{label}</Button>)}</div>
         <Choices label="Move by" value={step} onChange={setStep} options={[{ value: "1", label: "1 mm" }, { value: "10", label: "10 mm" }]} />
         <div className="moves">{(["X", "Y", "Z"] as const).flatMap((a) => [-1, 1].map((w) => <Button key={a + w} busy={act.busy} onClick={() => move(a, w)}>{a} {w < 0 ? "\u2212" : "+"}</Button>))}</div>

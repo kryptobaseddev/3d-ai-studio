@@ -234,8 +234,16 @@ struct Script {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Ours {
-    A1,
     H3c,
+    A1,
+    A1m,
+    A2l,
+    P1p,
+    P1s,
+    P2s,
+    P3c,
+    X1c,
+    H2s,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -332,8 +340,16 @@ enum ProfileDo {
 impl Ours {
     fn key(self) -> &'static str {
         match self {
-            Self::A1 => "a1",
             Self::H3c => "h3c",
+            Self::A1 => "a1",
+            Self::A1m => "a1m",
+            Self::A2l => "a2l",
+            Self::P1p => "p1p",
+            Self::P1s => "p1s",
+            Self::P2s => "p2s",
+            Self::P3c => "p3c",
+            Self::X1c => "x1c",
+            Self::H2s => "h2s",
         }
     }
 }

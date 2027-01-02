@@ -14,9 +14,11 @@ pub fn shipped(ctx: &Ctx, name: &str) -> PathBuf {
     ctx.data.join("../../docs/knowledge").join(format!("{name}.json"))
 }
 
-/// One part of it: rules, materials, pairs, guide, sources or lines.
+/// One part of it: rules, materials, pairs, guide, sources, lines, problems, care or printers.
 pub fn known(ctx: &Ctx, name: &str) -> Res<Value> {
-    if let Some(mut k) = fs::read(kept(ctx)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+    if let Some(mut k) = fs::read(kept(ctx))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         && number(&k["version"]) >= number(&read(ctx, "about")?["news"][0]["version"])
         && !k["files"][name].is_null()
     {

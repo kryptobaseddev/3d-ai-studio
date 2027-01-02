@@ -21,7 +21,9 @@ use std::{
 };
 use studio3d_ready::{colors::far, slice::objects};
 use studio3d_spools::{
-    Ctx, Fail, Res, journal, keep, no,
+    Ctx, Fail, Res, journal, keep,
+    machines::machine,
+    no,
     py::{int, or_text, text, truthy},
 };
 
@@ -33,11 +35,7 @@ const PENDING: &str = "waiting for a person to approve it on the local page";
 
 /// Where each model looks for a file we sent.
 fn place(model: &str) -> Option<&'static str> {
-    match model {
-        "a1" => Some("file:///sdcard/"),
-        "h3c" => Some("ftp:///"),
-        _ => None,
-    }
+    machine(model)?.place
 }
 
 fn denied<T>(why: impl Into<String>) -> Res<T> {
@@ -378,7 +376,7 @@ pub fn request(me: &Arc<Printers>, name: &str, job: &Path, slot: &Value, slots: 
     let p = me.get(name)?;
     let model = text(&p["model"]);
     if place(&model).is_none() {
-        let m = model.to_uppercase();
+        let m = machine(&model).map_or_else(|| model.to_uppercase(), |m| m.name.into());
         return denied(format!(
             "starting prints on the {m} is not supported; use 'Open in Bambu Studio'"
         ));

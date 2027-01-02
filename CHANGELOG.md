@@ -2,6 +2,15 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 20:57 Set up a printer or a filament with one button
+- New: **Optimize.** Press it on a printer, a loaded slot or a spool. Bambuly makes one small test print after another, follows it, asks what came out and sets what follows from it: temperature, flow, speed, strings, first layer, exact size and overhangs. You can stop and go on days later. Each test still waits for your yes.
+- New: **What was measured is kept** for that filament on that printer, and every later print uses it by itself. Undo the last one or forget all of it on the same page.
+- New: **Ten printers**: H3C, A1, A1 mini, A2L, P1P, P1S, P2S, X1C, H2S and P3C. Starting a print from Bambuly works on the H3C and A1. For the others you save the file and print it yourself.
+- New: **Problems in the print guide**: 31 things that go wrong and what to try first. Say what helped, and Bambuly remembers it.
+- New: **Care on each printer**: what to clean, check and grease, how often, and what is due.
+- New: The print guide also has each printer with its limits, and what its parts are called.
+- New: Agents can do all of this too, apart from making a printer measure itself.
+
 ## 2027-01-02 20:30 Hinges and latches tested before you print
 - New: **Agents and the chat can test a hinge, snap or latch before it is printed.** They open and close it 10,000 times on paper, on 2,000 slightly different pretend prints, and say what breaks first, where, and which size fixes it. It uses no AI and takes about a second. It is an estimate, so print a small test piece first.
 - New: **They can swing a lid open** and find where it would hit, rub or catch.

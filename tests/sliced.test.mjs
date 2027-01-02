@@ -31,7 +31,7 @@ test('a file that does not fit or can not be trusted is refused, and nothing is 
     const r = await app.ask('pipeline.sliced', { path: home.write('x.gcode.3mf', data), out, ...more }).then((p) => p, (e) => ({ why: e.message }))
     assert.match(r.why ?? JSON.stringify(r), words)
   }
-  await no(sliced({ printer: 'P1S' }), /sliced for the P1S/)
+  await no(sliced({ printer: 'X1E' }), /sliced for the X1E/)
   await no(sliced({ code: 'N2S' }), /two different printers/)
   await no(sliced({ more: { 'Metadata/project_settings.config': '{"printer_model": "Bambu Lab A1"}' } }), /two different printers/)
   await no(sliced({ nozzle: '0.6' }), /0\.6 mm nozzle/)

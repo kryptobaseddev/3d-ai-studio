@@ -204,6 +204,7 @@ cargo build --release --manifest-path rust/Cargo.toml     # needs cmake and a C+
 | `chat`, `maker` | The chat's tools and room; keys, Meshy, Sculta, Blender, setting up OrcaSlicer |
 | `printers`, `follow` | The connection to a printer; following prints, filament and notifications |
 | `job`, `ready`, `settings`, `know` | Getting a model ready to print; files, colors, direction and slicing; print settings; what Bambuly knows |
+| `calibrate` | Setting up a printer or a filament with test prints: what each prints, and what each answer changes (docs/CALIBRATE.md) |
 | `plate` | The build plate. Painting and packing are in `harness/plate-core` |
 | `prints`, `shelf`, `spools`, `find` | My Prints, the Library's records, filament, model sites |
 | `designs`, `tools`, `script`, `shape`, `models` | Making designs, the 96 tools, scripts, joining and measuring shapes, and the commands for one model file |

@@ -155,7 +155,7 @@ pub struct Easy {
     pub action: EasyDo,
     /// A model file, words to search for, a job's folder or a printer's name
     target: Option<String>,
-    /// h3c or a1; for request-print the saved printer's name
+    /// the model, such as h3c; for request-print the saved printer's name
     #[arg(long, default_value = "h3c")]
     printer: String,
     #[arg(long, default_value = "PLA")]

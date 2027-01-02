@@ -1,0 +1,17 @@
+[package]
+name = "studio3d-calibrate"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Optimizing a printer or a filament, one test print at a time: which comes next, its model, and what an answer changes."
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+studio3d-settings = { path = "../settings" }
+studio3d-spools = { path = "../spools" }
+studio3d-tools = { path = "../tools" }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true

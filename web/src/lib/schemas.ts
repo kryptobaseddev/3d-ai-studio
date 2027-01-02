@@ -19,7 +19,7 @@ export const Live = z.object({
 });
 export type Live = z.infer<typeof Live>;
 
-export const Saved = z.object({ name: z.string(), model: z.string(), allow_start: z.boolean() });
+export const Saved = z.object({ name: z.string(), model: z.string(), called: z.string().nullish(), starts: z.boolean().default(true), allow_start: z.boolean() });
 export type Saved = z.infer<typeof Saved>;
 export const printers = load("/api/printers", z.object({ printers: z.array(Saved), materials: z.array(z.string()) }));
 

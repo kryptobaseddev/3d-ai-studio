@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod journal;
 pub mod keep;
 pub mod known;
+pub mod machines;
 pub mod py;
 pub mod store;
 mod tags;

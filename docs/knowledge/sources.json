@@ -43,5 +43,12 @@
 "press-latch": {"name": "Firgelli: how compression latches work", "kind": "people", "url": "https://www.firgelliauto.com/blogs/mechanisms/compression-latch"},
 "pip-latch": {"name": "ConceivablyEngineering: draw latch that prints in place", "kind": "people", "url": "https://www.printables.com/model/130254-sturdy-print-in-place-draw-latch"},
 "spring-prints": {"name": "Hackaday: the trouble with printed springs", "kind": "people", "url": "https://hackaday.com/2026/04/27/the-challenges-of-3d-printing-reliable-springs/"},
-"joint-tester": {"name": "Bambuly's own joint tester: an estimate, no real prints", "kind": "slices", "url": null}
+"joint-tester": {"name": "Bambuly's own joint tester: an estimate, no real prints", "kind": "slices", "url": null},
+"guide-book": {"name": "The Bambu Lab Beginner's Survival Guide, a book for the A1, P1, P2S and X1", "kind": "people", "url": null},
+"bambu-flow": {"name": "Bambu Lab: flow rate calibration", "kind": "maker", "url": "https://wiki.bambulab.com/en/software/bambu-studio/calibration_flow_rate"},
+"bambu-pa": {"name": "Bambu Lab: flow dynamics calibration", "kind": "maker", "url": "https://wiki.bambulab.com/en/software/bambu-studio/calibration_pa"},
+"bambu-a1-care": {"name": "Bambu Lab: looking after an A1", "kind": "maker", "url": "https://wiki.bambulab.com/en/a1/maintenance/basic-maintenance"},
+"bambu-x1-care": {"name": "Bambu Lab: looking after an X1", "kind": "maker", "url": "https://wiki.bambulab.com/en/x1/maintenance/basic-maintenance"},
+"bambu-p2s": {"name": "Bambu Lab: P2S questions and answers", "kind": "maker", "url": "https://wiki.bambulab.com/en/p2s/manual/p2s-faq"},
+"bambuhub-care": {"name": "BambuHub: when to look after which printer", "kind": "people", "url": "https://bambuhub.net/tools/maintenance"}
 }

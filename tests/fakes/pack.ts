@@ -4,4 +4,4 @@ import { bundleDigest } from "../../web/node_modules/@cleocode/akb-core/dist/ind
 import { type Files, toBundle } from "../../web/src/server/knowledge/pack.ts";
 
 const b = toBundle(JSON.parse(readFileSync(0, "utf8")) as Files, process.argv[2]!, "Made for a test.");
-process.stdout.write(JSON.stringify({ ...b, digest: bundleDigest(b), bambuly: { format: Number(process.argv[3] ?? 1) } }));
+process.stdout.write(JSON.stringify({ ...b, digest: bundleDigest(b), bambuly: { format: Number(process.argv[3] ?? 2) } }));
