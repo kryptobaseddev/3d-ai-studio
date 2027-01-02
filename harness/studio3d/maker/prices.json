@@ -1,0 +1,11 @@
+{
+"about": "What Claude costs, in dollars per million tokens: read, written to its cache for 5 minutes or an hour, read from the cache, and answered. A search is dollars each. From https://platform.claude.com/docs/en/about-claude/pricing, checked 2027-01-02.",
+"models": {
+"claude-opus-5-6": {"in": 4, "write": 5, "hour": 8, "cached": 0.2, "out": 20},
+"claude-opus-5-5": {"in": 4, "write": 5, "hour": 8, "cached": 0.2, "out": 20},
+"claude-opus-5": {"in": 5, "write": 6.25, "hour": 10, "cached": 0.5, "out": 25},
+"claude-opus-4-8": {"in": 5, "write": 6.25, "hour": 10, "cached": 0.5, "out": 25}
+},
+"newer": "claude-opus-5-6",
+"search": 0.01
+}

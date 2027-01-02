@@ -28,12 +28,12 @@ function open() {
 /** Everything here is one person's. Nothing reads or changes chats and memories without saying whose. */
 export const own = <T,>(person: string, work: (db: DatabaseSync) => T): T => mine(open(), person, () => work(open()));
 
-export interface ChatRow { chat: string; title: string; at: number; usd: number }
+export interface ChatRow { chat: string; title: string; at: number }
 
 export const loadChat = (id: string, person: string) => own(person, (db) => {
-  const r = db.prepare("select messages, usd from chats where id=?").get(id) as { messages: string; usd: number } | undefined;
+  const r = db.prepare("select messages from chats where id=?").get(id) as { messages: string } | undefined;
   if (!r && everyones(db, () => db.prepare("select 1 from chats where id=?").get(id))) throw new Error("unknown chat");      // somebody else's
-  return { known: !!r, usd: r?.usd ?? 0, messages: r ? (JSON.parse(r.messages) as ModelMessage[]) : [] };
+  return { known: !!r, messages: r ? (JSON.parse(r.messages) as ModelMessage[]) : [] };
 });
 /** Makes it when it is new. Somebody else's stays theirs, and counts as unknown. */
 export const startChat = (id: string, person: string, title: string) => own(person, (db) => {
@@ -49,8 +49,14 @@ export const doing = (id: string, person: string): Doing | null => own(person, (
   const r = db.prepare("select doing from chats where id=?").get(id) as { doing: string | null } | undefined;
   return r?.doing ? (JSON.parse(r.doing) as Doing) : null;
 });
-export const addCost = (id: string, person: string, usd: number) => own(person, (db) => void db.prepare("update main.chats set usd=usd+? where id=?").run(usd, id));
+/** `usd` is what older versions added up. It moves to the engine's list of costs once (costs.server.ts), and nothing adds to it now. */
+export function costsToMove() {
+  const db = open();
+  if ((db.prepare("pragma user_version").get() as { user_version: number }).user_version > 0) return null;
+  return everyones(db, () => db.prepare("select id, person, title, at, usd from chats where usd>0").all()) as unknown as { id: string; person: string; title: string; at: number; usd: number }[];
+}
+export const costsMoved = () => open().exec("pragma user_version=1");
 /** Everything a removed person said, and what was remembered about them. */
 export const forgetPerson = (person: string) => own(person, (db) => { for (const t of ["chats", "memories"]) db.prepare(`delete from main.${t} where person=?`).run(person); });
 export const listChats = (person: string) =>
-  own(person, (db) => db.prepare("select id as chat, title, at, usd from chats order by at desc limit 60").all() as unknown as ChatRow[]);
+  own(person, (db) => db.prepare("select id as chat, title, at from chats order by at desc limit 60").all() as unknown as ChatRow[]);

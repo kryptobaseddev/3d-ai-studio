@@ -1,18 +1,17 @@
 import { CaretRight, Desktop, DeviceMobile, DownloadSimple, Gift, ListBullets } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useRouteContext, useRouter } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Link, Navigate, useRouteContext } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { load } from "../../lib/api";
-import { changePassword, signOut, startPairing } from "../../lib/auth";
+import { changePassword, startPairing } from "../../lib/auth";
 import { useAction, useMay } from "../../lib/hooks";
 import { waiting } from "../../lib/install";
-import { kept } from "../../lib/kept";
-import { turnOff } from "../../lib/notify";
 import { installed } from "../../lib/place";
 import { Button, ErrorNote, Field } from "../../ui";
 import { Connect, Slicers } from "../chat/Connect";
 import { FindSettings } from "../find/Connect";
+import { useLeave } from "./AccountMenu";
 import { Memory } from "./Memory";
 import { Kept } from "./Kept";
 import { Knowledge } from "./Knowledge";
@@ -80,12 +79,10 @@ function Phone() {
 
 function Me() {
   const { me } = useRouteContext({ from: "/_app" });
-  const router = useRouter();
-  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [v, setV] = useState({ now: "", next: "" });
   const save = useAction(async () => { await changePassword(v.now, v.next); setOpen(false); setV({ now: "", next: "" }); });
-  const leave = useAction(async () => { await turnOff().catch(() => {}); await signOut(); await kept.forget(); qc.clear(); await router.invalidate(); });
+  const leave = useLeave();
   const box = (k: keyof typeof v, label: string, help?: string) => <Field label={label} help={help}>{(id, h) =>
     <input id={id} aria-describedby={h} type="password" autoComplete={k === "now" ? "current-password" : "new-password"} required minLength={k === "next" ? 8 : undefined} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />}</Field>;
   return (

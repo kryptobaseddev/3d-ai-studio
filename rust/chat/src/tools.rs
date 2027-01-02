@@ -14,7 +14,7 @@ use std::{
 };
 use studio3d_designs::{list, origin, script};
 use studio3d_job::{keep_laid, laid_out, slugify};
-use studio3d_maker::{engines, extras, keys, meshy};
+use studio3d_maker::{costs, engines, extras, keys, meshy};
 use studio3d_spools::{
     Fail, Res, no,
     py::{Obj, at, or_text, repr, text, truthy},
@@ -638,6 +638,25 @@ impl Work {
         )
     }
 
+    /// Writes down what was just started at Meshy.
+    fn spent(&self, what: &str, about: &str, task: Option<&str>, n: f64, sure: bool) {
+        let mark = fs::read(self.dir.join("agent.json")).ok();
+        let mark: Value = mark.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let (chat, agent) = (&*self.desk.chat, mark["agent"].as_str());
+        costs::credits(
+            &self.ctx,
+            &costs::Use {
+                what,
+                chat,
+                about,
+                agent,
+            },
+            task,
+            n,
+            sure,
+        );
+    }
+
     /// The pictures made in this chat.
     fn pictures(&self) -> Vec<String> {
         let all = fs::read_to_string(self.dir.join("pictures.txt")).unwrap_or_default();
@@ -692,6 +711,13 @@ impl Work {
             let task = or_text(&meshy::start(&self.ctx, file.as_deref(), said)?);
             self.emit(json!({"type": "task", "task": task})); // kept, so a restart can't lose what was paid for
             note_in(&self.dir.join("meshy-tasks.txt"), &task)?;
+            self.spent(
+                "shape",
+                said.unwrap_or_default(),
+                Some(&task),
+                data::cost(&self.ctx, "sculpt")? as f64,
+                false,
+            );
             task
         };
         let last = Cell::new(-25);
@@ -753,6 +779,13 @@ impl Work {
             let first = first.map(|f| f.to_string_lossy().into_owned());
             let task = or_text(&meshy::start_picture(&self.ctx, said, first.as_deref())?);
             self.emit(json!({"type": "task", "task": task}));
+            self.spent(
+                "picture",
+                &brief,
+                Some(&task),
+                data::cost(&self.ctx, "picture")? as f64,
+                false,
+            );
             task
         };
         let got = meshy::wait_picture(&self.ctx, &task, &|| self.line.stopped()).map_err(|e| with_task(e, &task))?;
@@ -840,7 +873,19 @@ impl Work {
         }
         self.doing(format!("Working in {title}"));
         let _paying = paid.map(|_| meshy::Paying::start()).transpose()?;
-        let got = extras::call(&self.ctx, service, tool, inputs)?;
+        let had = paid.and_then(|_| meshy::balance(&self.ctx).as_f64());
+        let got = extras::call(&self.ctx, service, tool, inputs);
+        if let Some(cost) = paid {
+            // these tools don't say what they took, so the balance does, unless something else was paid for meanwhile
+            let most = extras::most(cost);
+            let took = had.zip(meshy::balance(&self.ctx).as_f64()).map(|(a, b)| a - b);
+            match took.filter(|n| *n > 0.0 && (*n <= most || cost.ends_with("more"))) {
+                Some(n) => self.spent(tool, "", None, n, true),
+                None if got.is_ok() => self.spent(tool, "", None, most, false),
+                None => {}
+            }
+        }
+        let got = got?;
         Ok(match got {
             Value::Array(all) => all,
             one => vec![words(&one)],

@@ -6,7 +6,7 @@ path, with a stand-in for Claude; build the screens first), `tests/paid.test.mjs
 
 | File in `web/src/server/ai/` | What it does |
 |---|---|
-| `chat.server.ts` | one message to Claude and back: model, effort, cost, errors in plain words, stop, picking up an answer again |
+| `chat.server.ts` | one message to Claude and back: model, effort, what it used, errors in plain words, stop, picking up an answer again |
 | `tools.server.ts` | asks the engine which tools exist and runs them there, passing on progress and questions |
 | `store.server.ts` | the conversations, per person, in `chats.db` in the settings folder |
 

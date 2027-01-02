@@ -84,6 +84,7 @@ pub fn route(r: &Request, asked: &str, private: bool) -> Said {
                 }
                 auth.forget(&gone)?;
                 crate::log::forget(&gone);
+                studio3d_maker::costs::forget(desk.ctx(), &gone)?;
                 app.ask("notices.forget", json!({"home": gone}))?;
                 Ok(json!({"gone": true}))
             }),

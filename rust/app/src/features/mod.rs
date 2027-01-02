@@ -6,6 +6,7 @@
 mod account;
 mod add;
 pub mod backups;
+mod costs;
 mod designs;
 mod files;
 mod find;
@@ -41,10 +42,11 @@ use studio3d_spools::{
 /// Which area an address belongs to, and its answer.
 pub fn route(r: &Request, private: bool) -> Option<(&'static str, Res<Reply>)> {
     type Route = fn(&Request, &str, bool) -> Said;
-    const ALL: [(&str, Route); 21] = [
+    const ALL: [(&str, Route); 22] = [
         ("account", account::route),
         ("add", add::route),
         ("backups", backups::route),
+        ("costs", costs::route),
         ("designs", designs::route),
         ("find", find::route),
         ("knowledge", knowledge::route),
@@ -78,9 +80,10 @@ fn alive(_: &Request, asked: &str, private: bool) -> Said {
 /// Runs a tool. None: there is none by that name.
 pub fn tool(c: &Call, name: &str, a: &Obj) -> Option<Res<Out>> {
     type Run = fn(&Call, &str, &Obj) -> Option<Res<Out>>;
-    const ALL: [Run; 19] = [
+    const ALL: [Run; 20] = [
         add::tool,
         backups::tool,
+        costs::tool,
         designs::tool,
         files::tool,
         find::tool,

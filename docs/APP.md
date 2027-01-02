@@ -344,6 +344,19 @@ each one holds; `Frame.tsx` draws the list, the tabs and `Pane`, the frame of on
 of its own. A page below a section, such as `/settings/activity`, is a route of its own, named in `UNDER` in `sections.ts`. `/notifications`, `/log` and
 `/whats-new` lead to where those pages are now, because notifications that were sent earlier still point there.
 
+## Costs
+
+Every paid call to Claude or Meshy is one line in `costs.db`, in the settings folder. Only `rust/maker/src/costs.rs` opens it. Screens: `web/src/features/costs/`. Agents: `costs_get`.
+
+- **Claude** doesn't say what a call cost. Dollars come from the tokens it reports and the list prices in `harness/studio3d/maker/prices.json`. A model that isn't in there is counted at the price of `newer`
+  and marked as a guess (`sure` is 0), so add each new Opus to that file. The web server calls Claude too (the chat, Find), and hands what it used to `/private/costs` through `spent()` in
+  `web/src/server/costs.server.ts`. All steps of one answer are one line. An answer that is stopped halfway may be counted too low, because Claude sends the final count last.
+- **Meshy** is in credits, never in dollars: what one is worth depends on the plan. A line starts with what the task should take and is corrected with `consumed_credits` once Meshy says so, also for tasks
+  nobody waited for. Its tools for agents don't say, so there the balance before and after decides.
+- **Something new that costs money** must write its line where the call is made: `costs::note_claude`, `costs::credits` or `spent()`. Failing to write one never stops the work.
+- **Whose:** everyone sees their own. An admin also sees everybody's sums, but never what they were about. When an account is removed its amounts stay, without a name.
+- The accounts at Claude and Meshy have their own reports, which also count use outside this app. Claude's needs a key that can manage the whole organization, so we don't ask for one; the page links to it.
+
 ## Notifications
 
 A device is turned on in Settings, Notifications. What people hear about is chosen there too (`/settings/notifications`). Tests: `tests/notices.test.mjs`.

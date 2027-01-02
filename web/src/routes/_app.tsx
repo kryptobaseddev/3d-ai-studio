@@ -1,11 +1,10 @@
-import { GearSix } from "@phosphor-icons/react";
 import { createFileRoute, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { brand } from "../lib/api";
 import { Dock } from "../features/chat/Dock";
 import { useDock } from "../features/chat/dockState";
-import { UpdateDot } from "../features/settings/Updates";
+import { AccountMenu } from "../features/settings/AccountMenu";
 import { LivePill } from "../features/printers/LivePill";
 import { nav } from "../nav";
 import { Away } from "../lib/Away";
@@ -78,7 +77,7 @@ function Shell() {
   useEffect(() => { document.documentElement.toggleAttribute("data-away", !!away); }, [away]);
   const on = (t: (typeof nav)[number]) => [t.to!, ...(t.also ?? [])].some((b) => path === b || (b !== "/" && path.startsWith(`${b}/`)));
   const here = nav.find(on), settings = path.startsWith("/settings");
-  useEffect(() => { const t = path === "/printing" ? "Printing" : settings ? "Settings" : here && here.to !== "/" ? here.title : ""; document.title = t ? `${t} - ${brand.name}` : brand.name; }, [here, path, settings]);
+  useEffect(() => { const t = path === "/printing" ? "Printing" : settings ? "Settings" : path === "/costs" ? "Costs" : here && here.to !== "/" ? here.title : ""; document.title = t ? `${t} - ${brand.name}` : brand.name; }, [here, path, settings]);
 
   return (
     <>
@@ -93,7 +92,7 @@ function Shell() {
           ))}
         </nav>
         <div className="top-end"><LivePill here={path === "/printing"} />
-        <Link to="/settings" className="gear" aria-current={settings ? "page" : undefined}><GearSix size={24} aria-hidden /><span className="sr">Settings</span><UpdateDot /></Link></div>
+          <AccountMenu here={settings || path === "/costs"} /></div>
       </header>
       <Away />
       <main id="main" key={`${me.id} ${here?.to ?? (settings ? "/settings" : path)}`}><Outlet /></main>

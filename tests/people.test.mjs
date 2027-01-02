@@ -262,4 +262,24 @@ it('the update and going back keep what people may do', async (t) => {
   assert.deepEqual([(await h.person(ben.id)).may, (await h.person(cat.id)).may], [['prints', 'filament', 'settings', 'share', 'agents'], ['filament', 'credits']])
 })
 
+it('everyone sees their own costs, and an admin the sums', async (t) => {
+  const h = await open(t), { me } = h, ben = await h.add(), { id } = ben
+  const db = new DatabaseSync(join(h.home.config, 'costs.db'))
+  await ben.ok('/api/costs') // makes the table
+  const add = db.prepare("insert into costs(at, home, service, what, chat, about, ref, usd, credits) values(?,?,?,?,?,?,?,?,?)")
+  add.run(1000, id, 'claude', 'chat', 'c1', 'a secret', 'r1', 0.5, 0)
+  add.run(2000, 'main', 'meshy', 'shape', 'c2', 'a dog', 'r2', 0, 20)
+  db.close()
+  const sums = async (who, q = '') => { const { total } = await who.ok(`/api/costs${q}`); return [total.usd, total.credits] }
+  assert.deepEqual([await sums(ben), await sums(me), await sums(me, '?who=all'), await sums(me, '?who=all&from=1500')], [[0.5, 0], [0, 20], [0.5, 20], [0, 20]])
+  assert.deepEqual([await ben.code('/api/costs?who=all'), await ben.code('/api/costs/entries?who=all'), await ben.code('/api/costs?from=x')], [400, 400, 400])
+  const all = (await me.ok('/api/costs/entries?who=all')).entries
+  assert.deepEqual(all.map((e) => [e.home, e.about]), [['main', 'a dog'], [id, null]]) // what it was about is theirs
+  const agent = await h.agent(ben), got = JSON.parse((await agent('costs_get', { project: 'c1' })).content[0].text)
+  assert.deepEqual([got.total.usd, got.entries[0].about], [0.5, 'a secret'])
+  assert.equal((await agent('costs_get', { month: 'May' })).isError, true)
+  await me.ok('/api/auth/people/remove', { id })
+  assert.deepEqual([await sums(me, '?who=all'), (await me.ok('/api/costs?who=all')).people.map((p) => p.home)], [[0.5, 20], ['', 'main']])
+})
+
 it.go()

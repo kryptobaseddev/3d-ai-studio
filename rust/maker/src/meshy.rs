@@ -2,6 +2,7 @@
 //! a `Paying` is held, after a yes. <https://docs.meshy.ai/en/api/v2/image-to-3d>
 
 use crate::{
+    costs,
     engines::Folder,
     keys,
     web::{self, Lost},
@@ -220,6 +221,12 @@ fn finished(ctx: &Ctx, task: &str, progress: &dyn Fn(i64), stopped: &dyn Fn() ->
     let mut misses = 0;
     loop {
         let t = look(ctx, task)?;
+        if matches!(
+            t["status"].as_str(),
+            Some("SUCCEEDED" | "FAILED" | "CANCELED" | "EXPIRED")
+        ) {
+            costs::settle(ctx, task, &t);
+        }
         misses = if t.is_null() { misses + 1 } else { 0 };
         if misses > 5 {
             return sorry("Meshy stopped answering. Nothing is lost: continue the same task later.");

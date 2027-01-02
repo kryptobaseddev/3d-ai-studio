@@ -40,6 +40,7 @@ commands and the agents' tools at once. There is no Python, except the short fil
 ## Rules for every change
 - What people notice goes in `CHANGELOG.md`, in the same pull request, in plain words. Never write a version number: `bin/version.mjs` makes them.
 - **Restarts:** the app may be killed at any moment. Write files with `keep`, start other programs with `program`, never repeat a printer command, paid step or chat tool by itself (docs/APP.md, "Restarts").
+- **Costs:** whatever calls Claude or spends Meshy credits writes a line (`maker/src/costs.rs`; docs/APP.md, "Costs"). Prices are in `maker/prices.json`.
 - **The activity log:** what goes to stderr also gets a `journal::line(code, …)`. Codes and fields come from `app/log.json` and there is no free text, so nothing private can be written.
 - **Notifications:** `printers/src/notices.rs` decides what to tell, `follow/src/told.rs` keeps it, `web/src/lib/kinds.ts` lists the kinds (docs/APP.md, "Notifications").
 - **Filament:** never guess an unnamed spool; ask. Temperatures belong to `settings/src/brands.rs`, not the catalog (`spools/catalog/`, built by `scripts/build_filament_catalog.mjs`, corrections in `fixes.json`).

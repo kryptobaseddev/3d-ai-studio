@@ -38,7 +38,7 @@ function Open({ id, again }: { id: string; again: () => void }) {
       <section className="talk" aria-label="Chat">
         <div className="talk-top"><Link to="/" className="btn quiet"><NotePencil size={20} /><span>New design</span></Link><Using /></div>
         <Lines chat={chat} pick={(v) => setPicked(v === now?.version ? null : v)} />
-        <Composer label="Ask for a change" placeholder="Ask for a change, like: make it taller" draft={id} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
+        <Composer label="Ask for a change" placeholder="Ask for a change, like: make it taller" draft={id} chat={id} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
       </section>
       {now && <aside className="stage" aria-label="Model">{!big && view}
         <Options m={now} chat={chat} /></aside>}

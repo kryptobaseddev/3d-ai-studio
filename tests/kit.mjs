@@ -25,13 +25,14 @@ export async function until(f, seconds = 10, said = () => '') {
 /** No test may touch the real saved printers, keys or profiles, or reach the real Claude or Meshy. */
 export function folder(t) {
   const tmp = mkdtempSync(join(tmpdir(), 'bambuly-test-'))
-  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  const home = { tmp, stop: null }
+  t.after(async () => { await home.stop?.(); rmSync(tmp, { recursive: true, force: true }) }) // not while the app may still write in it
   const config = join(tmp, 'cfg', 'studio3d'), env = { ...process.env, STUDIO3D_HOME: ROOT, STUDIO3D_CONFIG: join(tmp, 'cfg'), STUDIO3D_MESHY_URL: 'http://127.0.0.1:9', STUDIO3D_BBL_PROFILES: BAMBU }
   for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'MESHY_API_KEY', 'STUDIO3D_BAMBU']) delete env[k]
   mkdirSync(config, { recursive: true })
   const write = (name, v) => { const p = join(tmp, name); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, typeof v === 'string' || v instanceof Uint8Array ? v : JSON.stringify(v)); return p }
   const read = (name) => JSON.parse(readFileSync(join(tmp, name), 'utf8'))
-  return { tmp, config, env, write, read, places: { db: join(config, 'spools.db'), config, data: join(ROOT, 'harness/studio3d'), bambu: BAMBU } }
+  return Object.assign(home, { config, env, write, read, places: { db: join(config, 'spools.db'), config, data: join(ROOT, 'harness/studio3d'), bambu: BAMBU } })
 }
 
 /** The app's own functions by name, one question at a time. */
@@ -98,7 +99,8 @@ export class Site {
     const s = new Site()
     Object.assign(s, { home, port: await freePort(), log: join(home.tmp, 'log'), env: { ...home.env, ...more }, cookies: new Map() })
     s.base = `http://127.0.0.1:${s.port}`
-    t.after(() => s.stop())
+    home.stop = () => s.stop()
+    t.after(home.stop)
     await s.start()
     return s
   }

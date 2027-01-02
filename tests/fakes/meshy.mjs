@@ -29,7 +29,7 @@ export async function start(t) {
     if (q.url === '/openapi/v2/balance') return mine ? a.json({ balance: 100 }) : a.json({}, 401)
     if (q.url === '/openapi/v2/tasks/task-1' && mine) {
       const done = ++m.polls % 2 === 0, output = m.orders.at(-1)[0].endsWith('-to-image') ? { image_urls: [`${m.url}/p.png`] } : { model_urls: { glb: `${m.url}/m.glb` } }
-      return a.json({ id: 'task-1', status: done ? 'SUCCEEDED' : 'IN_PROGRESS', progress: 50, output: done ? output : null })
+      return a.json({ id: 'task-1', status: done ? 'SUCCEEDED' : 'IN_PROGRESS', progress: 50, output: done ? output : null, consumed_credits: done ? 15 : null })
     }
     if (q.headers.authorization) return a.json({ error: 'the key was sent to where the files are' }, 500)
     if (q.url === '/p.png') return a.bytes(PHOTO)

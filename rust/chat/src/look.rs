@@ -2,7 +2,7 @@
 
 use crate::data;
 use serde_json::{Value, json};
-use studio3d_maker::{keys, web};
+use studio3d_maker::{costs, keys, web};
 use studio3d_spools::{
     Ctx, Res, no,
     py::{or_text, truthy},
@@ -12,7 +12,8 @@ pub fn plate(ctx: &Ctx, jpeg: &str) -> Res {
     let Some(key) = keys::get(ctx, "claude")? else {
         return no("add a Claude key in Settings first");
     };
-    let body = json!({"model": keys::model(&key)["id"], "max_tokens": 4000, "messages": [{"role": "user", "content": [
+    let model = keys::model(&key)["id"].take();
+    let body = json!({"model": model, "max_tokens": 4000, "messages": [{"role": "user", "content": [
         {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": jpeg}},
         {"type": "text", "text": data::chat(ctx)?["look"]}]}]});
     let base = std::env::var("ANTHROPIC_BASE_URL").unwrap_or_else(|_| "https://api.anthropic.com".into());
@@ -27,6 +28,10 @@ pub fn plate(ctx: &Ctx, jpeg: &str) -> Res {
         _ => return no(format!("Claude couldn't look right now ({code})")),
     }
     let got: Value = serde_json::from_slice(&got).unwrap_or_default(); // then it counts as unsure
+    let u = &got["usage"];
+    let used = json!({"model": model, "in": u["input_tokens"], "write": u["cache_creation_input_tokens"], "cached": u["cache_read_input_tokens"],
+                      "out": u["output_tokens"]});
+    costs::note_claude(ctx, &json!({"what": "camera", "used": [used]}));
     let all = got["content"]
         .as_array()
         .into_iter()

@@ -9,6 +9,7 @@ description = "What the chat works with: the person's keys, Claude's model list,
 [dependencies]
 base64 = "0.23"
 flate2 = "1"
+rusqlite = { version = "0.44", features = ["bundled", "functions"] }
 rustix = { version = "1", features = ["fs"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11"

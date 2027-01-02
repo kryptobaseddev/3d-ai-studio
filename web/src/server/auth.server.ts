@@ -13,6 +13,7 @@ import { z } from "zod";
 import brand from "../../../harness/studio3d/app/brand.json";
 import { connecting } from "./connect.server";
 import { authSecret, configDir, origin, secure } from "./env.server";
+import { moveOld } from "./costs.server";
 import { browser } from "../lib/text";
 import { prepareLogins, seen } from "./logins.server";
 import { prepareNotices, signedIn } from "./notices.server";
@@ -85,6 +86,7 @@ function open() {
     prepareLogins(db);
     settle(db);
     prepareRoles(db);
+    moveOld(db);
     return { auth, db };
   })());
 }

@@ -2,6 +2,7 @@
 
 pub mod asks;
 pub mod blender;
+pub mod costs;
 pub mod engines;
 pub mod extras;
 pub mod keys;
@@ -78,6 +79,6 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
             word("to").unwrap_or_default().as_ref(),
             a.get("most").and_then(Value::as_u64).unwrap_or(0),
         ),
-        _ => return None,
+        _ => return costs::call(ctx, name, a),
     })
 }

@@ -2,6 +2,13 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 07:23 See what Claude and Meshy cost
+- New: **Costs** shows what you spend with Claude, in dollars, and with Meshy, in credits. See any month day by day, by chat and by kind, and open every single cost for its model and tokens. An admin can also see what everyone together spent.
+- New: **The coins under a chat** show what that chat has cost so far.
+- New: **Your own menu at the top right** replaces the gear: Costs with this month's sum, Settings, and Sign out.
+- New: Agents can look up your costs too.
+- New: What your chats cost before this version is included, as one sum for each chat. Claude doesn't say what a call cost, so dollars are estimated from its list prices.
+
 ## 2027-01-02 05:30 Clearer settings in the chat
 - Fixed: **Choices in models from the chat can be read again.** Dropdowns and choice buttons, in the chat and beside the model, had no text, and picking one did nothing. Models you already have are fixed too.
 - Better: **The model stays in view while you change it.** Only the settings scroll, on computers and phones, and Print stays at hand below them.
