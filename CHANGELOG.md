@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-01 22:30 Large templates behave the same everywhere
+- Fixed: A template with very many steps could work on a slow computer and be refused on a fast one, or the other way round. Now the limit counts the same everywhere.
+
 ## 2027-01-01 21:30 Bambuly runs without Python
 - Better: **Bambuly's engine is now all Rust.** The older Python code is gone, and the download is smaller. Your prints, models, filament and settings stay as they are.
 - New: **The terminal can do everything an agent can.** `studio3d use` lists every tool, explains it and runs it. Prints and paid steps still wait for your yes.

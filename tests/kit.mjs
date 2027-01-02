@@ -26,7 +26,7 @@ export async function until(f, seconds = 10, said = () => '') {
 export function folder(t) {
   const tmp = mkdtempSync(join(tmpdir(), 'bambuly-test-'))
   t.after(() => rmSync(tmp, { recursive: true, force: true }))
-  const config = join(tmp, 'cfg', 'studio3d'), env = { ...process.env, STUDIO3D_HOME: ROOT, STUDIO3D_CONFIG: join(tmp, 'cfg'), STUDIO3D_MESHY_URL: 'http://127.0.0.1:9' }
+  const config = join(tmp, 'cfg', 'studio3d'), env = { ...process.env, STUDIO3D_HOME: ROOT, STUDIO3D_CONFIG: join(tmp, 'cfg'), STUDIO3D_MESHY_URL: 'http://127.0.0.1:9', STUDIO3D_BBL_PROFILES: BAMBU }
   for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'MESHY_API_KEY', 'STUDIO3D_BAMBU']) delete env[k]
   mkdirSync(config, { recursive: true })
   const write = (name, v) => { const p = join(tmp, name); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, typeof v === 'string' || v instanceof Uint8Array ? v : JSON.stringify(v)); return p }
