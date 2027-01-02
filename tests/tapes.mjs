@@ -179,6 +179,7 @@ class Play {
 
   // ---- steps
   async put(e) {
+    const now = Date.now() / 1000 // one for all, or files of the same age change places
     for (const f of e.put) {
       if (/\.db-(shm|wal|journal)$/.test(f.at)) continue // one that was open
       const at = this.now(f.at)
@@ -200,7 +201,7 @@ class Play {
         writeFileSync(at, b)
         chmodSync(at, f.mode)
         for (const [k, v] of Object.entries(f.from ?? {})) await this.question({ note: `user.xdg.${k}.url`, at, is: [...Buffer.from(v, 'latin1')] })
-        if ('age' in f) { const t = Date.now() / 1000 - f.age; utimesSync(at, t, t) }
+        if ('age' in f) { const t = now - f.age; utimesSync(at, t, t) }
       }
     }
     for (const g of e.gone ?? []) rmSync(this.now(g), { recursive: true, force: true })
