@@ -2,7 +2,7 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
-## 2027-01-02 22:30 Set up a printer or a filament with one button
+## 2027-01-02 20:57 Set up a printer or a filament with one button
 - New: **Optimize.** Press it on a printer, a loaded slot or a spool. Bambuly makes one small test print after another, follows it, asks what came out and sets what follows from it: temperature, flow, speed, strings, first layer, exact size and overhangs. You can stop and go on days later. Each test still waits for your yes.
 - New: **What was measured is kept** for that filament on that printer, and every later print uses it by itself. Undo the last one or forget all of it on the same page.
 - New: **Ten printers**: H3C, A1, A1 mini, A2L, P1P, P1S, P2S, X1C, H2S and P3C. Starting a print from Bambuly works on the H3C and A1. For the others you save the file and print it yourself.
