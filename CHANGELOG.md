@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 19:59 No fins stuck in screw holes
+- Fixed: **Snap-off fins in screw holes and nut pockets.** When a hole went right through a part, such as a hinge, Bambuly could put a fin inside it that nobody could get out again. Those holes now stay empty.
+
 ## 2027-01-02 19:50 Find every chat again
 - Fixed: **Chats are easy to recognize.** A chat was listed under your first words or the first file you added, so it could be called "part-3.stl". It now has its model's name, with your first words below it.
 - New: **All your chats in one list**, with search. Open it from Home, from a chat, or with the clock button in the chat beside any page. Nothing is removed from it by itself, and restarts and updates don't touch it.
