@@ -66,6 +66,12 @@ pub fn is_chat(id: &str) -> bool {
     id.len() <= 48 && id.bytes().next().is_some_and(plain) && id.bytes().all(|b| plain(b) || b == b'-')
 }
 
+/// A name as it is kept: one line, and not too long.
+fn short(name: &str) -> String {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    words.join(" ").chars().take(60).collect()
+}
+
 pub fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -212,11 +218,8 @@ impl Work {
     pub fn keep(&self, mut s: Solid, k: Kept) -> Res {
         let v = self.versions().last().map_or(1, |v| v + 1);
         let folder = self.dir.join(format!("v{v}"));
-        let was = if v > 1 {
-            self.info(None)?["opened"].take()
-        } else {
-            Value::Null
-        };
+        let mut before = if v > 1 { self.info(None)? } else { Value::Null };
+        let was = before["opened"].take();
         shape::save(&self.ctx, &mut s, &folder)?;
         for (n, from) in &k.files {
             fs::copy(from, folder.join(n))?;
@@ -235,7 +238,12 @@ impl Work {
         if let Some(from) = self.hand.get() {
             more.insert("by_hand".into(), from.into());
         }
-        let name: String = k.name.chars().take(60).collect();
+        let mut name = short(&k.name);
+        let given = before["given"].take();
+        if truthy(&given) && (name == text(&given) || name == text(&before["name"])) {
+            name = text(&before["name"]); // it was given another name, and whoever builds on may still use the old one
+            more.insert("given".into(), given);
+        }
         let notes: Vec<String> = k.notes.into_iter().flatten().filter(|n| !n.is_empty()).collect();
         let sliders = if k.sliders.is_null() { json!([]) } else { k.sliders };
         let mut info = json!({"version": v, "name": name, "how": k.how, "pieces": k.pieces, "notes": notes, "sliders": sliders, "check": check});
@@ -247,6 +255,24 @@ impl Work {
         let mut card = self.card(&info)?;
         card["type"] = "model".into();
         self.emit(card);
+        Ok(info)
+    }
+
+    /// Gives the model another name. Its next versions keep it, also when they come with the name it had.
+    pub fn call_it(&self, name: &str) -> Res {
+        let name = short(name);
+        if name.is_empty() {
+            return no("give it a name");
+        }
+        let mut info = self.info(None)?;
+        if info["name"] != *name {
+            if !truthy(&info["given"]) {
+                info["given"] = info["name"].take();
+            }
+            info["name"] = name.into();
+            let body = serde_json::to_string_pretty(&info).map_err(shape::broken)?;
+            keep::write(&self.folder(&info).join("info.json"), body, keep::USUAL)?;
+        }
         Ok(info)
     }
 
@@ -363,7 +389,7 @@ impl Work {
     /// What Claude gets to see of a version: its facts and its pictures.
     pub fn show(&self, info: &Value, more: Obj) -> Res<Vec<Value>> {
         let mut seen = info.as_object().cloned().unwrap_or_default();
-        for k in ["sliders", "design"] {
+        for k in ["sliders", "design", "given"] {
             seen.shift_remove(k);
         }
         seen.insert("file".into(), json!(self.path(info)));

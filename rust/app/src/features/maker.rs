@@ -108,15 +108,25 @@ fn file(r: &Request) -> Res<Reply> {
     Ok(Reply::File(path, if save { h.save(name) } else { h }))
 }
 
-/// The newest picture of every chat's model.
-fn previews(desk: &Desk) -> Res {
+/// Every chat's model: its name, its newest picture, when it was made, and whether another agent made it. One that can't be read
+/// must not hide the others.
+fn models(desk: &Desk) -> Value {
     let mut out = json!({});
     for id in projects(desk) {
-        if let Some(v) = Work::with(&chat(desk, &id)?)?.versions().last() {
-            out[&id] = format!("/api/maker/file?chat={id}&name=v{v}/preview.png").into();
+        let one = || {
+            let w = Work::with(&chat(desk, &id)?)?;
+            let info = w.info(None)?;
+            let at = w.path(&info).metadata()?.modified()?.duration_since(UNIX_EPOCH);
+            Ok::<_, Fail>(
+                json!({"name": info["name"], "preview": format!("/api/maker/file?chat={id}&name=v{}/preview.png", text(&info["version"])),
+                    "at": at.unwrap_or_default().as_secs_f64(), "agent": w.dir.join(MARK).exists()}),
+            )
+        };
+        if let Ok(m) = one() {
+            out[&id] = m;
         }
     }
-    Ok(json!({"previews": out}))
+    out
 }
 
 fn projects(desk: &Desk) -> Vec<String> {
@@ -227,7 +237,7 @@ fn get(r: &Request, what: &str) -> Res<Reply> {
     let root = desk.maker();
     match what {
         "status" => keys::status(ctx),
-        "previews" => previews(desk),
+        "models" => Ok(json!({"models": models(desk)})),
         "asks" => asks::pending(&root).map(|a| json!({"asks": a})),
         "adjustable" => adjustable(desk, r.q("from"), !r.q("check").is_empty()),
         "made" => chat(desk, r.q("chat")).map(|c| json!({"events": room::made(&c)})),
@@ -259,6 +269,13 @@ fn post(r: &Request, what: &str) -> Res {
         "adjust" => {
             let values = need(&d, "params")?.as_object().cloned().unwrap_or_default();
             room::by_hand(&the_chat()?, |w| w.by_hand(&values))
+        }
+        "name" => {
+            let c = the_chat()?;
+            let Some(_turn) = Turn::now(room::turn_of(&c)) else {
+                return no("still working on the last message; wait or press stop");
+            };
+            Ok(json!({"name": Work::with(&c)?.call_it(&or_text(need(&d, "name")?))?["name"]}))
         }
         "open" => open(desk, &d),
         "stop" => {
@@ -380,6 +397,7 @@ fn facts(c: &Call, w: &Work, info: &Value) -> Res {
     if let Some(o) = out.as_object_mut() {
         o.shift_remove("design");
         o.shift_remove("by_hand");
+        o.shift_remove("given");
     }
     let stem = slugify(&or_text(&info["name"]));
     let stem = if stem.is_empty() { "model" } else { &stem };

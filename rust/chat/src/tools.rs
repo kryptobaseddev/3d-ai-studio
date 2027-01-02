@@ -139,6 +139,7 @@ impl Work {
                 json!({"type": "text", "text": guide(self, &or_text(&a["engine"]), said("topic"))?}),
             ]),
             "set_sliders" => self.show(&self.adjust(&object(a["values"].clone()))?, Obj::new()),
+            "name_model" => one(json!({"name": self.call_it(&or_text(&a["name"]))?["name"]})),
             "open_model" => self.look_at(said("source")),
             "measure_model" => {
                 let now = self.info(None)?;
