@@ -2,6 +2,12 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 19:50 Find every chat again
+- Fixed: **Chats are easy to recognize.** A chat was listed under your first words or the first file you added, so it could be called "part-3.stl". It now has its model's name, with your first words below it.
+- New: **All your chats in one list**, with search. Open it from Home, from a chat, or with the clock button in the chat beside any page. Nothing is removed from it by itself, and restarts and updates don't touch it.
+- New: **Rename a chat and its model**, in that list or by asking in the chat. Prints you already made keep their own names.
+- Better: The chat and other agents follow rules for naming models: two to four plain words for what the thing is, like "Travel pen case", and the same name from version to version.
+
 ## 2027-01-02 07:23 See what Claude and Meshy cost
 - New: **Costs** shows what you spend with Claude, in dollars, and with Meshy, in credits. See any month day by day, by chat and by kind, and open every single cost for its model and tokens. An admin can also see what everyone together spent.
 - New: **The coins under a chat** show what that chat has cost so far.

@@ -58,5 +58,9 @@ export function costsToMove() {
 export const costsMoved = () => open().exec("pragma user_version=1");
 /** Everything a removed person said, and what was remembered about them. */
 export const forgetPerson = (person: string) => own(person, (db) => { for (const t of ["chats", "memories"]) db.prepare(`delete from main.${t} where person=?`).run(person); });
+/** Another title. False when it isn't theirs, or nothing was said in it yet. */
+export const nameChat = (id: string, person: string, title: string) =>
+  own(person, (db) => !!db.prepare("select 1 from chats where id=?").get(id) && !!db.prepare("update main.chats set title=? where id=?").run(title, id).changes);
+/** Newest first. Chats are never cleaned up by themselves, and this must not hide any: the page searches them. */
 export const listChats = (person: string) =>
-  own(person, (db) => db.prepare("select id as chat, title, at from chats order by at desc limit 60").all() as unknown as ChatRow[]);
+  own(person, (db) => db.prepare("select id as chat, title, at from chats order by at desc limit 1000").all() as unknown as ChatRow[]);
