@@ -3,6 +3,7 @@
 
 mod colored;
 mod folder;
+mod given;
 mod single;
 mod stand;
 mod tune;
@@ -31,9 +32,10 @@ pub struct Ask<'a> {
 
 /// Runs one of these by its name. The answer: {plan, log} or {kind, why, log}.
 pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
-    let colored = match name {
-        "pipeline.prepare" => false,
-        "pipeline.prepare_plate" => true,
+    let make: fn(&mut Ask) -> Res<Obj> = match name {
+        "pipeline.prepare" => single::prepare,
+        "pipeline.prepare_plate" => colored::prepare,
+        "pipeline.sliced" => given::keep,
         "pipeline.pose" => return Some(pose_of(a)),
         _ => return None,
     };
@@ -44,12 +46,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
         a: a.clone(),
         log: None,
     };
-    let made = if colored {
-        colored::prepare(&mut ask)
-    } else {
-        single::prepare(&mut ask)
-    };
-    Some(Ok(match made {
+    Some(Ok(match make(&mut ask) {
         Ok(plan) => json!({"plan": plan, "log": ask.log}),
         Err(e) => {
             let (kind, why) = said(e);

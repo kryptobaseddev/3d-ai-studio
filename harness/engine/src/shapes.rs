@@ -382,7 +382,7 @@ impl<'a> Run<'a> {
 
     /// `make`, unless the same shape was made a moment ago: for the last hook, or before a slider moved something else.
     fn remembered(&mut self, n: &Value, op: &str, depth: usize) -> R<Option<Brep>> {
-        static LAST: Mutex<VecDeque<(String, Option<Brep>)>> = Mutex::new(VecDeque::new());
+        static LAST: Mutex<VecDeque<(String, Option<Brep>, usize)>> = Mutex::new(VecDeque::new());
         let shelf = || LAST.lock().unwrap_or_else(|x| x.into_inner());
         let mut key = String::new();
         let mut sums = vec![];
@@ -407,15 +407,19 @@ impl<'a> Run<'a> {
             .map(|w| format!("{w}:{:?};", self.names[*w]))
             .collect::<String>();
         key += &values;
-        let found = shelf().iter().find(|x| x.0 == key).map(|x| x.1.clone());
-        if let Some(s) = found {
+        let found = shelf()
+            .iter()
+            .find(|x| x.0 == key)
+            .map(|x| (x.1.clone(), x.2));
+        if let Some((s, steps)) = found {
+            self.steps += steps; // it counts as if it were made again, or the limit would depend on how fast the computer is
             return Ok(s);
         }
-        let clock = Instant::now();
+        let (clock, before) = (Instant::now(), self.steps);
         let s = self.make(n, op, depth)?;
         if clock.elapsed() > Duration::from_millis(5) {
             let mut all = shelf();
-            all.push_front((key, s.clone()));
+            all.push_front((key, s.clone(), self.steps - before));
             all.truncate(48);
         }
         Ok(s)

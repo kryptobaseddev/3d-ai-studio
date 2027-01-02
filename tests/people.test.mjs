@@ -170,7 +170,7 @@ it("nobody becomes admin by signing up with the admin's address", async (t) => {
 })
 
 const OPEN = `designs/use account/agent/allow account/agent/check account/agent/remove account/agent/rename add/look add/done add/open fins/place fins/try find/add find/fetch find/link find/temp/clear find/use job/edit jobs/delete jobs/hide
-  library/use prints/tune plates/start plates/paint plates/save plates/change plates/upload plates/ready plates/delete
+  library/use prints/tune plates/start plates/paint plates/save plates/change plates/upload plates/ready plates/delete prints/sliced
   maker/* prepare report/delete report/look shelf/add shelf/copy shelf/delete shelf/edit shelf/keep shelf/mark shelf/share shelf/use print-settings print-settings/check print/refuse templates/bring templates/delete templates/edit templates/mark templates/save
   tools/make tools/piece tools/upload upload v1/tools/*`.split(/\s+/)
 

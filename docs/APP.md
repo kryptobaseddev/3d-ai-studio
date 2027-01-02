@@ -135,6 +135,16 @@ filaments)` prints one as it is laid out (`arrange=True` centers it); `prepare` 
 `colors`, `color_cost` and `tower` (the spot of the slicer's small tower). `printer.match` gives each color a loaded slot of its own, the nearest
 color first, and the approval card lets a person change it. Files we write name their colors in `Metadata/bambuly.config`.
 
+## Printing a file that is sliced already
+
+A 3MF with `Metadata/plate_N.gcode` and no model in it, from Bambu Studio or OrcaSlicer, is printed as it is. `rust/ready/src/given.rs` reads it and trusts
+nothing: the printer must be the same in the moves and in both lists beside them, the nozzle 0.4 mm, the filaments the same everywhere, and the moves must fit their
+checksum. `rust/job/src/given.rs` (`pipeline.sliced`) copies it unchanged into a print of its own, never over another one. Its plan has `ready_sliced`, the `plate`
+to print, and always `colors`, so a person matches every filament to a slot on the approval card. From there it is a print like any other, with the same ticket and
+yes. It has no model, so `prints::can_change` refuses everything that would need one. The page sends it to `POST /api/prints/sliced`, agents have `print_sliced`,
+and the terminal `studio3d easy sliced FILE`, then `easy request-print FOLDER --filament 1=32,0`, which only asks.
+An agent that may start prints by itself still has to ask for these: nobody here checked the moves, and they can do anything the printer can.
+
 ## The build plate
 
 `/plate/ID` is the editor: arrange, turn, size, cut and paint before a print. Open a model on it with `/plate?from=print:JOB`, `design:NAME` or
@@ -463,7 +473,7 @@ node --test --test-name-pattern "fins" tests/tapes.test.mjs
   gave the same answers, so they hold what was true of both. `tests/tapes.test.mjs` plays them again. When you change something on purpose, run that one with `TAPES_ACCEPT=1`, look at what
   changed, and commit it. Names and times that differ every time are marked and not compared.
 - `tests/models.br` has shapes with their sizes for the design tools and scripts, used by `models.test.mjs`.
-- Many need Bambu Studio's settings: `/opt/bambustudio` or `STUDIO3D_BBL_PROFILES=…/profiles/BBL`. Without it, or without Docker, Sculta or Blender, those are skipped.
+- Many need Bambu Studio's settings files, not the program: `STUDIO3D_BBL_PROFILES=…/resources/profiles/BBL`, or they are looked for in `/opt/bambustudio`. Tests bring their own stand-in for the slicer. Without the files, or without Docker, Sculta or Blender, those are skipped.
 - `node docker/check.mjs IMAGE` uses a finished image the way a person does.
 
 ## The two slicers

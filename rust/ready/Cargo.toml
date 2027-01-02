@@ -8,6 +8,7 @@ description = "Getting a model ready to print: its colors and places on the plat
 
 [dependencies]
 base64 = "0.23"
+md-5 = "0.11"
 parry3d-f64 = "0.31"
 rayon = "1.12"
 regex = "1"

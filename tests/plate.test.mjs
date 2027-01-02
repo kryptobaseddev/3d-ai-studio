@@ -1,6 +1,6 @@
 // The build plate: settings and layers for one model, painted supports and seams, several plates, and fins. What else it does is in the recorded tests.
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { box, stl } from './fakes/solids.mjs'
@@ -8,7 +8,7 @@ import { unzip, zip } from './fakes/zip.mjs'
 import { Asker, ROOT, folder, says } from './kit.mjs'
 import { BAMBU } from './tapes.mjs'
 
-const it = (name, go) => test(name, { concurrency: true, skip: BAMBU ? false : "needs Bambu Studio's settings" }, go)
+const it = (name, go) => test(name, { concurrency: true, skip: existsSync(BAMBU) ? false : "needs Bambu Studio's settings" }, go)
 const no = (did, words) => assert.rejects(did, says('value', words))
 
 async function plate(t, { file = 'tower.stl', body = stl(box(20, 20, 40, [-10, -10, -20])) } = {}) {
@@ -122,4 +122,15 @@ it('fins stand under each model, wherever it stands and however it is turned', a
   near(both.low[2], 0, 0.01)
   near(both.high[2], alone.high[2], 0.01)
   for (const i of [0, 1]) { near(both.low[i], alone.low[i], 4); near(both.high[i], alone.high[i], 4) }
+})
+
+it('a snap joint gets fins under its pin, and none in the hole', async (t) => {
+  const { a, out, change, slice } = await plate(t, { file: 'bar.stl', body: stl(box(32, 16, 14)) }), data = join(ROOT, 'harness/studio3d')
+  await change({ do: 'cut', axis: 'x', at: 16, keep: 'both', joint: 'snap' })
+  const made = await slice()
+  const { plan } = await a.ask('pipeline.prepare_plate', { path: made.path, filaments: made.filaments, printer: 'h3c', goal: 'everyday', name: 'bar', out, fins: true, do_slice: false,
+    node: process.execPath, script: join(data, 'easy/vendor/support-fins.mjs'), names: join(data, 'data/fin_settings.json') })
+  const config = String(unzip(readFileSync(join(out, plan.job, 'plate.3mf')))['Metadata/model_settings.config'])
+  assert.equal(config.split('Snap-off fins').length, 2, 'only the half with the pin has fins')
+  assert(!config.includes('enable_support'), 'and no supports either')
 })

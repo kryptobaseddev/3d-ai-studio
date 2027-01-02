@@ -82,6 +82,14 @@ fn free(out: &Path, slug: &str, path: &Path) -> Res<String> {
 }
 
 impl Folder {
+    /// One that never takes the place of another print, whatever its name.
+    pub fn fresh(ask: &Ask) -> Res<Self> {
+        let mut f = Self::of(ask)?;
+        f.slug = free(&ask.out, &slugify(&f.said), &ask.path)?;
+        f.dir = ask.out.join(&f.slug);
+        Ok(f)
+    }
+
     pub fn of(ask: &Ask) -> Res<Self> {
         let (into, name) = (or_text(ask.get("into")), or_text(ask.get("name")));
         let mut said = about::first_name(&ask.path, Some(&name));

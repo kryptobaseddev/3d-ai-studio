@@ -116,6 +116,11 @@ pub fn open(path: &Path) -> Said<Solid> {
         return no("that isn't a kind of file this app can open");
     }
     let soup = if name.ends_with(".3mf") {
+        if crate::given::is(path) {
+            return no(
+                "that file is sliced already, so there is no model in it to change. Print it as it is, or add the model itself",
+            );
+        }
         threemf(path)
     } else {
         if fs::metadata(path).map_err(|e| e.to_string())?.len() > BIG {

@@ -700,7 +700,7 @@ mod tests {
     use clap::CommandFactory;
 
     /// Each command, and the agents' tool that does the same. The other way round needs no list: `studio3d use` runs every tool there is.
-    const SAME: [(&str, &str); 47] = [
+    const SAME: [(&str, &str); 48] = [
         ("gen-script", "build_model"),
         ("run-script", "build_model"),
         ("validate", "model_check"),
@@ -738,6 +738,7 @@ mod tests {
         ("maker attach", "file_send"),
         ("maker use", "use_tool"),
         ("easy prepare", "print_prepare"),
+        ("easy sliced", "print_sliced"),
         ("easy settings", "settings_list"),
         ("easy downloads", "files_list"),
         ("easy open", "print_open"),

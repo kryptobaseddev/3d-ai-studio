@@ -1,6 +1,7 @@
 //! Getting a model ready to print, one part at a time.
 
 pub mod colors;
+pub mod given;
 pub mod hull;
 pub mod layers;
 pub mod open;
@@ -26,6 +27,7 @@ pub fn call(ctx: &Ctx, name: &str, a: &Obj) -> Option<Res> {
     let path = |k| text(get(k));
     let numbers = |v: &Value| -> Vec<f64> { v.as_array().into_iter().flatten().filter_map(float).collect() };
     Some(match name {
+        "given.is" => Ok(given::is(Path::new(&path("path"))).into()),
         "colors.several" => Ok(json!(plate::several(&path("path")))),
         "colors.clean" => colors::clean(get("color")).map(Value::from),
         "colors.far" => colors::far(get("a"), get("b")).map(Value::from),
