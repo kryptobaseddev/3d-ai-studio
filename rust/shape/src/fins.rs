@@ -301,7 +301,16 @@ fn in_reach(s: &Solid, walls: Solid) -> (Option<Solid>, i64) {
         };
         let to: Vec<Option<f64>> = (0..8).map(wall).collect();
         let narrow = (0..4).any(|i| to[i].zip(to[i + 4]).is_some_and(|(a, b)| a + b <= NARROW));
-        narrow && to.iter().flatten().count() >= 5
+        // a screw hole goes right through, so there is no wall at its ends: a near floor and roof show it instead
+        let end = |z: f64| {
+            mesh.cast_local_ray(
+                &Ray::new(Vector::new(from[0], from[1], from[2]).into(), Vector::new(0.0, 0.0, z)),
+                NARROW,
+                false,
+            )
+        };
+        let covered = || end(1.0).zip(end(-1.0)).is_some_and(|(a, b)| a + b <= NARROW);
+        narrow && (to.iter().flatten().count() >= 5 || covered())
     };
     let all = fins.len();
     fins.retain(|(_, lo, hi)| !shut_in(lo, hi));
@@ -562,6 +571,23 @@ mod tests {
         let (left, gone) = in_reach(&hole(8.0), inside.clone());
         assert_eq!((left.is_none(), gone), (true, 1));
         // a hand fits in here, and the roof is too wide for a bridge
-        assert_eq!(in_reach(&hole(30.0), inside).1, 0);
+        assert_eq!(in_reach(&hole(30.0), inside.clone()).1, 0);
+        // a nut pocket at the end of a screw hole: open to the front, and a way out at the back
+        let through = together(&[
+            slab([-20.0, 0.0, 0.0], [20.0, 20.0, 4.0]),
+            slab([-20.0, 0.0, 4.0], [-4.0, 20.0, 12.0]),
+            slab([4.0, 0.0, 4.0], [20.0, 20.0, 12.0]),
+            slab([-20.0, 0.0, 12.0], [20.0, 20.0, 16.0]),
+        ]);
+        let (left, gone) = in_reach(&through, inside);
+        assert_eq!((left.is_none(), gone), (true, 1));
+        // under a high roof between two posts it can be taken out
+        let high = together(&[
+            slab([-20.0, 0.0, 0.0], [20.0, 20.0, 4.0]),
+            slab([-20.0, 5.0, 4.0], [-4.0, 7.0, 40.0]),
+            slab([4.0, 5.0, 4.0], [20.0, 7.0, 40.0]),
+            slab([-20.0, 0.0, 40.0], [20.0, 20.0, 44.0]),
+        ]);
+        assert_eq!(in_reach(&high, slab([-0.5, 2.0, 4.2], [0.5, 10.0, 39.8])).1, 0);
     }
 }

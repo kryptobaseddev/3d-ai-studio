@@ -2,6 +2,9 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 19:59 No fins stuck in screw holes
+- Fixed: **Snap-off fins in screw holes and nut pockets.** When a hole went right through a part, such as a hinge, Bambuly could put a fin inside it that nobody could get out again. Those holes now stay empty.
+
 ## 2027-01-02 07:23 See what Claude and Meshy cost
 - New: **Costs** shows what you spend with Claude, in dollars, and with Meshy, in credits. See any month day by day, by chat and by kind, and open every single cost for its model and tokens. An admin can also see what everyone together spent.
 - New: **The coins under a chat** show what that chat has cost so far.
