@@ -16,7 +16,9 @@ use std::{
     time::{Duration, Instant},
 };
 use studio3d_spools::{
-    Ctx, Fail, Res, keep, no,
+    Ctx, Fail, Res, keep,
+    machines::machine,
+    no,
     py::{self, Obj, at, text, truthy},
 };
 
@@ -183,6 +185,9 @@ impl Printers {
         if [&name, &model, &host, &serial, &code].iter().any(|v| v.is_empty()) {
             return no("fill in every printer field");
         }
+        if machine(&model).is_none_or(|m| !m.slices) {
+            return no("that printer isn't one this app gets prints ready for yet");
+        }
         let one = json!({"model": model.to_lowercase(), "host": host, "serial": serial, "access_code": code,
                          "allow_start": truthy(at(a, "allow_start"))});
         self.change(|ps| {
@@ -208,7 +213,12 @@ impl Printers {
         let ps = self.all()?;
         Ok(ps
             .iter()
-            .map(|(n, p)| json!({"name": n, "model": p["model"], "allow_start": p.get("allow_start").unwrap_or(&json!(false))}))
+            .map(|(n, p)| {
+                // not every printer we know can be told to start yet, whatever was saved
+                let m = machine(&text(&p["model"]));
+                let starts = m.is_some_and(|m| m.place.is_some());
+                json!({"name": n, "model": p["model"], "called": m.map(|m| m.name), "starts": starts, "allow_start": starts && truthy(&p["allow_start"])})
+            })
             .collect())
     }
 

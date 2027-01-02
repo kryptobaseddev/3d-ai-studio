@@ -16,14 +16,10 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use studio3d_spools::{Res, no, py};
+use studio3d_spools::{Res, machines, no, py};
 
 fn by_serial(serial: &str) -> Option<&'static str> {
-    match serial.get(..3)? {
-        "32X" => Some("h3c"),
-        "039" => Some("a1"),
-        _ => None,
-    }
+    machines::by_serial(serial).filter(|m| m.slices).map(|m| m.key)
 }
 
 /// The certificate's own name. The issuer's comes first, so the last one that looks like a serial wins.
@@ -55,7 +51,7 @@ pub fn identify(host: &str, port: u16, timeout: Duration, reach: Duration) -> Op
     s.connect().ok()?;
     let serial = serial(&s.ssl().peer_certificate()?.to_der().ok()?)?;
     let model = by_serial(&serial);
-    let name = model.map_or_else(|| "Bambu printer".into(), str::to_uppercase);
+    let name = machines::by_serial(&serial).map_or("Bambu printer", |m| m.name);
     Some(
         json!({"name": name, "serial": serial, "host": host, "model": model, "model_code": serial[..3], "network_mode": null}),
     )

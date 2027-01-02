@@ -2,15 +2,17 @@
 //! listed here keeps Bambu's own tuning.
 
 use crate::{
-    brands,
+    brands, measured,
     options::{self, Setup},
     orca,
-    profiles::{self, Tables, first, given, names, own, stock},
+    profiles::{self, Tables, first, given, named, names, own, stock},
 };
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 use studio3d_spools::{
-    Ctx, Fail, Res, no,
+    Ctx, Fail, Res,
+    machines::machine,
+    no,
     py::{Obj, at, float, or_text, repr, short, text, truthy},
 };
 
@@ -51,13 +53,13 @@ pub fn build(ctx: &Ctx, t: &Tables, ask: Ask, changes: &Value) -> Res<Obj> {
         ));
     };
     let tag = or_text(&p["tag"]);
-    let (n_proc, n_fil) = (count(p, "process_variants"), count(p, "filament_variants"));
+    let n_proc = count(p, "process_variants");
     let layer = g["layer"].as_f64().unwrap_or(0.2);
 
     let name = format!("Easy {} {mat} {tag}", or_text(&g["label"]));
     let mut process = object(json!({
         "from": "User", "name": name, "version": t.print["version"], "print_settings_id": name,
-        "inherits": format!("{} @BBL {tag}", or_text(&p["layers"][layer.to_string()])),
+        "inherits": format!("{} @BBL {}", or_text(&p["layers"][layer.to_string()]), if pk == "p1s" { "X1C" } else { &tag }),
         "print_extruder_variant": p["process_variants"], "print_extruder_id": many("1", n_proc),
         "wall_loops": text(&g["walls"]), "sparse_infill_density": g["infill"],
         // grid infill crosses itself on every layer and the nozzle can catch on it
@@ -80,40 +82,56 @@ pub fn build(ctx: &Ctx, t: &Tables, ask: Ask, changes: &Value) -> Res<Obj> {
     let maker = brands::find(ctx, &brand, &mat)?;
     // Bambu's own: its profile, untouched
     let exact = match (&maker, &ctx.bambu) {
-        (None, Some(base)) => own(base, &tag)?.profile(&brand, &mat).map(String::from),
+        (None, Some(base)) => own(base, &tag, p["alias"].as_str())?
+            .profile(&brand, &mat)
+            .map(String::from),
         _ => None,
     };
     let maker_line = maker.as_ref().map(|m| or_text(at(m, "line")));
     let parent = m["parent"]
         .as_str()
         .or_else(|| m["parent"][pk].as_str())
-        .unwrap_or_default();
+        .map_or_else(|| format!("Generic {mat}"), String::from);
     let parent = maker_line
         .as_deref()
         .and_then(|l| brands::kin(t, &mat, l))
-        .unwrap_or(parent);
+        .map_or(parent, String::from);
     let known = match (&maker, &exact) {
         (Some(m), _) => format!("{} {}", or_text(at(m, "brand")), or_text(at(m, "line"))),
         (_, Some(e)) => e.split(" @").next().unwrap_or(e).into(),
         _ => String::new(),
     };
+    let base = ctx.bambu.as_deref();
+    let Some(inherits) = exact.clone().or_else(|| named(base, "filament", p, &parent)) else {
+        return no(format!("{} can't print {mat}", called(p)));
+    };
+    // on a few printers Bambu's general filaments have one column where the others have one for each kind of nozzle
+    let variants = base
+        .and_then(|b| stock(b, "filament", &inherits).ok())
+        .map(|d| at(&d, "filament_extruder_variant").clone())
+        .filter(Value::is_array)
+        .unwrap_or_else(|| p["filament_variants"].clone());
+    let n_fil = variants.as_array().map_or(1, Vec::len);
     let fname = format!("Easy {} {tag}", if known.is_empty() { &mat } else { &known });
     let mut filament = object(json!({
         "from": "User", "name": fname, "version": t.print["version"], "filament_settings_id": [fname],
-        "inherits": exact.clone().unwrap_or_else(|| format!("{parent} @BBL {tag}")),
-        "filament_extruder_variant": p["filament_variants"],
+        "inherits": inherits,
+        "filament_extruder_variant": variants,
     }));
     if exact.is_none() {
-        for (k, v) in m[pk].as_object().into_iter().flatten() {
+        let tuned = m.get(pk).unwrap_or(&m[or_text(&p["like"])]);
+        for (k, v) in tuned.as_object().into_iter().flatten() {
             filament.insert(k.clone(), v.as_str().map_or_else(|| v.clone(), |v| many(v, n_fil)));
         }
     }
 
     let mut notes = vec![or_text(&g["why"])];
+    let mut notes_of = vec![];
     if let Some(f) = &maker {
         let said = Match {
             t,
             pk,
+            like: p["like"].as_str().unwrap_or(pk),
             mat: &mat,
             layer,
             n_fil,
@@ -145,9 +163,44 @@ pub fn build(ctx: &Ctx, t: &Tables, ask: Ask, changes: &Value) -> Res<Obj> {
             "Dry {mat} at {c}°C for {hours} hours first. Damp filament strings whatever the settings.{place}"
         ));
     }
+    let name = if known.is_empty() { &brand } else { &known };
+    let measured = measured::of(ctx, pk, &mat, name)?;
+    for kind in ["process", "filament"] {
+        let to = if kind == "process" { &mut process } else { &mut filament };
+        let variants = if kind == "process" {
+            "print_extruder_variant"
+        } else {
+            "filament_extruder_variant"
+        };
+        let n = count(&json!(to), variants);
+        let from = base
+            .and_then(|b| stock(b, kind, &text(at(to, "inherits"))).ok())
+            .unwrap_or_default();
+        for (k, v) in measured.get(kind).and_then(Value::as_object).into_iter().flatten() {
+            let mut v = v.clone();
+            // a goal that goes slower for its looks still does
+            if let (true, Some(slow), Some(can)) = (k == "outer_wall_speed", g["slow_outer"].as_f64(), float(&v)) {
+                v = json!(short(slow.min(can)));
+            }
+            let usual = from
+                .get(k)
+                .filter(|s| s.is_array())
+                .cloned()
+                .unwrap_or_else(|| t.all[kind][k]["stock"][or_text(&p["like"])].clone());
+            to.insert(k.clone(), options::shaped(&usual, &v, n));
+            notes_of.push(format!(
+                "{} {}",
+                options::name_of(t, kind, k),
+                options::say(t, kind, k, &v)
+            ));
+        }
+    }
+    if !notes_of.is_empty() {
+        notes.push(format!("From your test prints: {}.", notes_of.join(", ")));
+    }
     let mut preset = object(
         json!({"material": mat, "process": process, "filament": filament, "layer_mm": g["layer"],
-                                   "notes": [], "known": given(&json!(known))}),
+                                   "notes": [], "known": given(&json!(known)), "measured": measured, "dry": d}),
     );
     if changes.as_object().is_some_and(|c| c.values().any(truthy)) {
         let got = options::apply(&Setup::new(ctx, t, ask)?, &mut preset, changes)?;
@@ -167,6 +220,12 @@ pub fn build(ctx: &Ctx, t: &Tables, ask: Ask, changes: &Value) -> Res<Obj> {
     Ok(preset)
 }
 
+/// What people call the printer.
+fn called(p: &Value) -> String {
+    let tag = or_text(&p["tag"]);
+    machine(&tag).map_or(tag, |m| format!("The {}", m.name))
+}
+
 fn object(v: Value) -> Obj {
     match v {
         Value::Object(o) => o,
@@ -177,6 +236,8 @@ fn object(v: Value) -> Obj {
 struct Match<'a> {
     t: &'a Tables,
     pk: &'a str,
+    /// the printer whose numbers hold for this one too
+    like: &'a str,
     mat: &'a str,
     layer: f64,
     n_fil: usize,
@@ -191,12 +252,12 @@ impl Match<'_> {
         let special = flows
             .into_iter()
             .find(|x| x["brand"] == brand.as_str() && x["line"] == line.as_str());
-        let flow = special.map_or(&Value::Null, |x| &x[self.pk]);
+        let flow = special.map_or(&Value::Null, |x| x.get(self.pk).unwrap_or(&x[self.like]));
         for (k, v) in flow.as_object().into_iter().flatten() {
             filament.insert(k.clone(), many(&text(v), n));
         }
         let stock = &t.print["stock_flow"][mat];
-        let stock = stock.get(self.pk).unwrap_or(stock);
+        let stock = stock.get(self.pk).or(stock.get(self.like)).unwrap_or(stock);
         let mut most = float(&flow["filament_max_volumetric_speed"])
             .or(stock.as_f64())
             .unwrap_or(12.0);

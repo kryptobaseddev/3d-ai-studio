@@ -10,6 +10,7 @@ use std::{
     io::{Read, Write},
     time::Duration,
 };
+use studio3d_spools::machines::machine;
 
 const MOST: usize = 10 * 1024 * 1024;
 
@@ -35,7 +36,7 @@ pub fn exactly(w: &mut Wire, n: usize, quiet: &str) -> Result<Vec<u8>, String> {
 pub fn open(link: &Link, model: &str) -> Result<Pictures, String> {
     let p = link.printer();
     let wait = Duration::from_secs(10);
-    if model.starts_with("a1") {
+    if machine(model).is_some_and(|m| m.stills) {
         let mut w = p.wire(CAM, wait)?;
         let mut hello = Vec::with_capacity(80);
         [0x40_u32, 0x3000, 0, 0]

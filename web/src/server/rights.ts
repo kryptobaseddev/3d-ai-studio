@@ -25,6 +25,8 @@ const RULES: [method: "GET" | "POST" | "*", path: string, right: Right | null][]
   ["POST", "/api/print/refuse", null], ["POST", "/api/print/*", "prints"],
   ["POST", "/api/spools/list", null], ["POST", "/api/spools/get", null], ["POST", "/api/spools/find", null], ["POST", "/api/spools/address", null], ["POST", "/api/spools*", "filament"],
   ["POST", "/api/print-settings/save", "settings"], ["POST", "/api/print-settings/undo", "settings"], ["POST", "/api/print-settings/delete", "settings"],
+  // a run sets what later prints use, for everyone. Printing its tests goes through /api/print, and calibrating through /api/printer
+  ["POST", "/api/optimize*", "settings"], ["POST", "/api/problems/tell", null], ["POST", "/api/care/done", "prints"],
   ["POST", "/api/maker/keys", "admin"], ["POST", "/api/maker/test", "admin"], ["POST", "/api/maker/blender", "admin"], ["POST", "/api/maker/engine", "admin"], ["POST", "/api/slicer/*", "admin"],
   ["POST", "/api/find/connect", "admin"],
   ["POST", "/api/account/agent", "agents"],

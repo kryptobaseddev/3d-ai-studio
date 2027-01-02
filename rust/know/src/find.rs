@@ -12,6 +12,7 @@ use std::{
 use studio3d_spools::{
     Ctx, Res,
     known::kept,
+    machines::machine,
     py::{or_text, round, text, truthy},
 };
 
@@ -166,6 +167,57 @@ fn known(ctx: &Ctx, out: &mut Vec<Page>) -> Res<()> {
         add(
             format!("{}: {}", w(g, "group"), w(g, "name")),
             format!("{} {}{keys}{}", w(g, "do"), w(g, "why"), from(g)),
+        );
+    }
+    for p in list(&read(ctx, "problems")?) {
+        let steps = list(&p["steps"])
+            .enumerate()
+            .map(|(i, s)| format!("{}. {} {}", i + 1, w(s, "do"), w(s, "why")));
+        let also: Vec<String> = list(&p["words"]).map(or_text).collect();
+        add(
+            format!("Problem: {}", w(p, "name")),
+            format!(
+                "{} ({}) Try in this order: {}{}",
+                w(p, "looks"),
+                also.join(", "),
+                steps.collect::<Vec<_>>().join(" "),
+                from(p)
+            ),
+        );
+    }
+    let on = |x: &Value| {
+        let names: Vec<&str> = list(&x["printers"])
+            .filter_map(|k| machine(k.as_str()?))
+            .map(|m| m.name)
+            .collect();
+        if names.is_empty() {
+            String::new()
+        } else {
+            format!(" For: {}.", names.join(", "))
+        }
+    };
+    for c in list(&read(ctx, "care")?) {
+        add(
+            format!("Looking after a printer: {}", w(c, "name")),
+            format!("{} {}{}{}", w(c, "do"), w(c, "why"), on(c), from(c)),
+        );
+    }
+    for p in list(&read(ctx, "printers")?) {
+        let Some(m) = machine(&w(p, "id")) else { continue };
+        let feeds: Vec<String> = list(&p["feeds"]).map(or_text).collect();
+        add(
+            format!("Printer: Bambu Lab {}", m.name),
+            format!(
+                "{} Good for: {} {} Nozzle up to {} °C, plate up to {} °C. {}. Filament from: {}.{}",
+                w(p, "about"),
+                w(p, "good_for"),
+                w(p, "watch_out"),
+                m.nozzle_max,
+                m.bed_max,
+                w(p, "moves"),
+                feeds.join(", "),
+                from(p)
+            ),
         );
     }
     Ok(())

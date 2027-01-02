@@ -1,5 +1,6 @@
-import { Minus, PencilSimple, Plus } from "@phosphor-icons/react";
+import { Minus, PencilSimple, Plus, Sliders } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { renderSVG } from "uqr";
 import { api, call } from "../../lib/api";
@@ -14,6 +15,9 @@ type Tag = { url: string; json: object };
 declare global { interface Window { NDEFReader?: new () => { write(m: object): Promise<void> } } }
 
 export const qr = (url: string) => `data:image/svg+xml,${encodeURIComponent(renderSVG(url, { ecc: "M", border: 3 }))}`;
+
+/** "32:4" here is "32-4" in an address, and the holder outside is "ext:254". */
+const slotOf = (s: string) => (s.startsWith("ext:") ? `${s.slice(4)}-0` : s.replace(":", "-"));
 
 function Amount({ title, label, help, onSave }: { title: string; label: string; help?: string; onSave: (g: number) => Promise<unknown> }) {
   const save = useAction(onSave);
@@ -133,6 +137,7 @@ export function Detail({ s, d, act, reload, onClose, onOther, note }: { s: Spool
         {inside && s.guess && <div className="card"><b>This is probably the spool in {placeOf(s, d)}.</b><div className="row"><Button kind="main" disabled={quick.busy} onClick={() => void quick.run("place", { printer: inside.printer, slot: inside.slot })}>Yes, it is</Button><Button onClick={() => onOther?.(inside.printer, inside.slot)}>Another spool</Button></div></div>}
         <div className="row"><Button kind={s.guess ? "plain" : "main"} icon={<PencilSimple size={20} aria-hidden />} onClick={() => edit(true)}>Edit</Button>
           {inside && !s.guess && !s.bambu_tag && <Button onClick={() => onOther?.(inside.printer, inside.slot)}>Another spool is in</Button>}
+          {inside && !s.guess && may("settings") && <Link to="/optimize" search={{ printer: inside.printer, what: "filament", slot: slotOf(inside.slot) }} className="btn plain"><Sliders size={20} aria-hidden /><span>Optimize</span></Link>}
           <Button disabled={quick.busy} onClick={() => void quick.run("dried", {})}>I dried it</Button></div>
         {!s.bambu_tag && slots.length > 0 && <div className="stack"><h3>{inside ? "Move it to" : "Put it in"}</h3>
           {d.printers.map((p) => { const mine = slots.filter((o) => o.p === p); return mine.length > 0 && <div key={p.name} className="stack tight">

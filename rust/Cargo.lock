@@ -3851,6 +3851,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "sha2",
+ "studio3d-calibrate",
  "studio3d-chat",
  "studio3d-designs",
  "studio3d-find",
@@ -3876,6 +3877,17 @@ dependencies = [
  "uuid",
  "zip 9.10.1",
  "zxing-cpp",
+]
+
+[[package]]
+name = "studio3d-calibrate"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "studio3d-settings",
+ "studio3d-spools",
+ "studio3d-tools",
+ "zip 9.10.1",
 ]
 
 [[package]]
@@ -4007,6 +4019,7 @@ name = "studio3d-know"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "studio3d-settings",
  "studio3d-spools",
 ]
 

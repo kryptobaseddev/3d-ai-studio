@@ -42,6 +42,8 @@ import { Route as FilesSplatRouteImport } from './routes/files.$'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat.$chatId'
 import { Route as AppLibraryIndexRouteImport } from './routes/_app/library.index'
 import { Route as AppLibraryIdRouteImport } from './routes/_app/library.$id'
+import { Route as AppOptimizeIndexRouteImport } from './routes/_app/optimize.index'
+import { Route as AppOptimizeIdRouteImport } from './routes/_app/optimize.$id'
 import { Route as AppPlateIndexRouteImport } from './routes/_app/plate.index'
 import { Route as AppPlateIdRouteImport } from './routes/_app/plate.$id'
 import { Route as AppPrintsIndexRouteImport } from './routes/_app/prints.index'
@@ -232,6 +234,16 @@ const AppLibraryIdRoute = AppLibraryIdRouteImport.update({
   path: '/library/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppOptimizeIndexRoute = AppOptimizeIndexRouteImport.update({
+  id: '/optimize/',
+  path: '/optimize/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOptimizeIdRoute = AppOptimizeIdRouteImport.update({
+  id: '/optimize/$id',
+  path: '/optimize/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPlateIndexRoute = AppPlateIndexRouteImport.update({
   id: '/plate/',
   path: '/plate/',
@@ -391,6 +403,7 @@ export interface FileRoutesByFullPath {
   '/files/$': typeof FilesSplatRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/library/$id': typeof AppLibraryIdRoute
+  '/optimize/$id': typeof AppOptimizeIdRoute
   '/plate/$id': typeof AppPlateIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
   '/s/$ref': typeof AppSRefRoute
@@ -410,6 +423,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
   '/library/': typeof AppLibraryIndexRoute
+  '/optimize/': typeof AppOptimizeIndexRoute
   '/plate/': typeof AppPlateIndexRoute
   '/prints/': typeof AppPrintsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
@@ -449,6 +463,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/library/$id': typeof AppLibraryIdRoute
+  '/optimize/$id': typeof AppOptimizeIdRoute
   '/plate/$id': typeof AppPlateIdRoute
   '/prints/$job': typeof AppPrintsJobRoute
   '/s/$ref': typeof AppSRefRoute
@@ -468,6 +483,7 @@ export interface FileRoutesByTo {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/mcp/files/$': typeof McpFilesSplatRoute
   '/library': typeof AppLibraryIndexRoute
+  '/optimize': typeof AppOptimizeIndexRoute
   '/plate': typeof AppPlateIndexRoute
   '/prints': typeof AppPrintsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
@@ -510,6 +526,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/chat/$chatId': typeof AppChatChatIdRoute
   '/_app/library/$id': typeof AppLibraryIdRoute
+  '/_app/optimize/$id': typeof AppOptimizeIdRoute
   '/_app/plate/$id': typeof AppPlateIdRoute
   '/_app/prints/$job': typeof AppPrintsJobRoute
   '/_app/s/$ref': typeof AppSRefRoute
@@ -529,6 +546,7 @@ export interface FileRoutesById {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/mcp_/files/$': typeof McpFilesSplatRoute
   '/_app/library/': typeof AppLibraryIndexRoute
+  '/_app/optimize/': typeof AppOptimizeIndexRoute
   '/_app/plate/': typeof AppPlateIndexRoute
   '/_app/prints/': typeof AppPrintsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
@@ -571,6 +589,7 @@ export interface FileRouteTypes {
     | '/files/$'
     | '/chat/$chatId'
     | '/library/$id'
+    | '/optimize/$id'
     | '/plate/$id'
     | '/prints/$job'
     | '/s/$ref'
@@ -590,6 +609,7 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/mcp/files/$'
     | '/library/'
+    | '/optimize/'
     | '/plate/'
     | '/prints/'
     | '/settings/'
@@ -629,6 +649,7 @@ export interface FileRouteTypes {
     | '/'
     | '/chat/$chatId'
     | '/library/$id'
+    | '/optimize/$id'
     | '/plate/$id'
     | '/prints/$job'
     | '/s/$ref'
@@ -648,6 +669,7 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/mcp/files/$'
     | '/library'
+    | '/optimize'
     | '/plate'
     | '/prints'
     | '/settings'
@@ -689,6 +711,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/chat/$chatId'
     | '/_app/library/$id'
+    | '/_app/optimize/$id'
     | '/_app/plate/$id'
     | '/_app/prints/$job'
     | '/_app/s/$ref'
@@ -708,6 +731,7 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/mcp_/files/$'
     | '/_app/library/'
+    | '/_app/optimize/'
     | '/_app/plate/'
     | '/_app/prints/'
     | '/_app/settings/'
@@ -976,6 +1000,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLibraryIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/optimize/': {
+      id: '/_app/optimize/'
+      path: '/optimize'
+      fullPath: '/optimize/'
+      preLoaderRoute: typeof AppOptimizeIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/optimize/$id': {
+      id: '/_app/optimize/$id'
+      path: '/optimize/$id'
+      fullPath: '/optimize/$id'
+      preLoaderRoute: typeof AppOptimizeIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/plate/': {
       id: '/_app/plate/'
       path: '/plate'
@@ -1196,6 +1234,7 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppChatChatIdRoute: typeof AppChatChatIdRoute
   AppLibraryIdRoute: typeof AppLibraryIdRoute
+  AppOptimizeIdRoute: typeof AppOptimizeIdRoute
   AppPlateIdRoute: typeof AppPlateIdRoute
   AppPrintsJobRoute: typeof AppPrintsJobRoute
   AppSRefRoute: typeof AppSRefRoute
@@ -1203,6 +1242,7 @@ interface AppRouteChildren {
   AppToolsIdRoute: typeof AppToolsIdRoute
   AppToolsManageRoute: typeof AppToolsManageRoute
   AppLibraryIndexRoute: typeof AppLibraryIndexRoute
+  AppOptimizeIndexRoute: typeof AppOptimizeIndexRoute
   AppPlateIndexRoute: typeof AppPlateIndexRoute
   AppPrintsIndexRoute: typeof AppPrintsIndexRoute
   AppSpoolsIndexRoute: typeof AppSpoolsIndexRoute
@@ -1225,6 +1265,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppChatChatIdRoute: AppChatChatIdRoute,
   AppLibraryIdRoute: AppLibraryIdRoute,
+  AppOptimizeIdRoute: AppOptimizeIdRoute,
   AppPlateIdRoute: AppPlateIdRoute,
   AppPrintsJobRoute: AppPrintsJobRoute,
   AppSRefRoute: AppSRefRoute,
@@ -1232,6 +1273,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppToolsIdRoute: AppToolsIdRoute,
   AppToolsManageRoute: AppToolsManageRoute,
   AppLibraryIndexRoute: AppLibraryIndexRoute,
+  AppOptimizeIndexRoute: AppOptimizeIndexRoute,
   AppPlateIndexRoute: AppPlateIndexRoute,
   AppPrintsIndexRoute: AppPrintsIndexRoute,
   AppSpoolsIndexRoute: AppSpoolsIndexRoute,

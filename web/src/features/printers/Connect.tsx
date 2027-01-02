@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api, call } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { Found, printers } from "../../lib/schemas";
+import { optimize } from "../optimize/data";
 import { Button, Choices, ErrorNote, Field, Sheet, Skeleton } from "../../ui";
 
 /** One look at the network, shared by the home and printer screens. */
@@ -60,11 +61,12 @@ export function Code({ p, done, back }: { p: Found; done: () => void; back: () =
     await Promise.all([qc.invalidateQueries({ queryKey: printers.queryKey }), qc.invalidateQueries({ queryKey: ["/api/home"] })]);
     done();
   });
+  const { data: known } = useQuery({ ...optimize, enabled: !p.model }), models = known?.machines.filter((m) => m.slices).map((m) => ({ value: m.key, label: m.name })) ?? [];
   const form = useForm({ defaultValues: { code: "", name: p.name, model: p.model ?? "" }, onSubmit: ({ value }) => save.run(value) });
   return (
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void form.handleSubmit(); }}>
         {!p.model && <form.Field name="model" validators={{ onSubmit: ({ value }) => (value ? undefined : "Choose which printer this is.") }}>{(f) => <>
-          <Choices label="Which printer is it?" value={f.state.value} onChange={f.handleChange} options={[{ value: "h3c", label: "H3C" }, { value: "a1", label: "A1" }]} />
+          <Choices label="Which printer is it?" value={f.state.value} onChange={f.handleChange} options={models} />
           <ErrorNote>{f.state.meta.errors[0]}</ErrorNote></>}</form.Field>}
         <form.Field name="code">{(f) => <Field label="Access code" help="The printer's own password. On its screen: Settings, then WLAN. You type it here once.">
           {(id, h) => <input id={id} aria-describedby={h} required autoFocus value={f.state.value} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => f.handleChange(e.target.value)} />}</Field>}</form.Field>

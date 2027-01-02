@@ -12,6 +12,7 @@ const IDEAS: usize = 3;
 
 /// `file` is the part as it lies. `chosen` are the settings a person or design set, `skip` the rules a person turned off ("*" is all),
 /// `own` are the rules a person or their agent wrote down, which come before what ships.
+/// `measured` are the settings a test print found.
 /// `dropped` settings chosen that are the usual value: a plan doesn't keep those, so the rules about them are turned off for good.
 pub fn advise(ctx: &Ctx, a: &Obj) -> Res {
     let mut known = facts::of_file(at(a, "file"))?;
@@ -21,6 +22,7 @@ pub fn advise(ctx: &Ctx, a: &Obj) -> Res {
         k.extend(m);
     }
     let mut rules: Vec<Value> = list(at(a, "own")).cloned().collect();
+    let own = rules.len();
     rules.extend(list(&read(ctx, "rules")?).cloned());
     let sources = read(ctx, "sources")?;
     let (chosen, dropped) = (at(a, "chosen"), at(a, "dropped"));
@@ -32,7 +34,11 @@ pub fn advise(ctx: &Ctx, a: &Obj) -> Res {
     }
     let off = Value::from(skip.clone());
     let (mut used, mut ideas, mut turned_off, mut set) = (vec![], vec![], vec![], Map::new());
-    for r in rules.iter().filter(|r| fits(&r["when"], &known)) {
+    for (i, r) in rules.iter().enumerate().filter(|(_, r)| fits(&r["when"], &known)) {
+        // a test print knows better than a rule for everyone, but not better than what this person wrote down
+        if i >= own && list(&r["leave"]).any(|k| list(at(a, "measured")).any(|m| m == k)) {
+            continue;
+        }
         if list(&r["leave"]).any(|k| list(chosen).any(|c| c == k) && !list(dropped).any(|d| d == k)) {
             continue;
         }

@@ -5,8 +5,8 @@ import { type Actor, Akb, type Bundle, defineSchema, exportBundle, importBundle,
  * (web/knowledge.ts) and the running server share this, so what was checked when it was made is what is installed.
  */
 
-/** Installed servers read docs/knowledge/pack.json and refuse a format they don't know. Raise it only for a change old versions can't read, and publish that as another file. */
-export const FORMAT = 1;
+/** Installed servers read docs/knowledge/pack.json and refuse a format they don't know. Raise it only for a change old versions can't read: they then stay with what they have until they are updated. 2: problems, care and printers. */
+export const FORMAT = 2;
 export const PACKAGE = "bambuly-print-knowledge";
 
 const text = { type: "string", minLength: 1, maxLength: 2000 }, list = { type: "array", items: { type: "string" } }, yes = { type: "boolean" };
@@ -16,8 +16,11 @@ const span = (minimum: number, maximum: number) => ({ type: ["array", "null"], i
 /** {"process": {...}, "filament": {...}}: Bambu Studio's own names and values. The engine checks them against its list. */
 const values = { type: "object", additionalProperties: { type: "object", additionalProperties: { type: ["string", "number", "boolean", "array"], items: { type: ["string", "number", "boolean"] } } } };
 
+/** The tests in rust/calibrate. */
+const TESTS = ["own", "layer", "size", "reach", "speed", "dry", "heat", "dynamics", "flow", "melt", "strings"];
+
 export const schema: SchemaFile = defineSchema({
-  name: "bambuly", version: "1.0.0", extends: "akb-core",
+  name: "bambuly", version: "1.1.0", extends: "akb-core",
   names: { dates: "allow" },
   kinds: {
     print_rule: {
@@ -48,6 +51,21 @@ export const schema: SchemaFile = defineSchema({
       description: "What a setting or habit does, and whether it is worth it", required: ["name", "do"],
       fields: { order, group: text, name: text, keys: list, do: text, why: text, verdict: { enum: ["yes", "depends", "no"] }, sources },
     },
+    print_problem: {
+      description: "Something that goes wrong, and what to try, likeliest first", required: ["name", "looks", "steps"],
+      fields: {
+        order, group: text, name: text, looks: text, words: list, sources,
+        steps: { type: "array", minItems: 1, items: { type: "object", required: ["do"], additionalProperties: false, properties: { do: text, why: text, test: { enum: TESTS }, set: values, printers: list } } },
+      },
+    },
+    printer_care: {
+      description: "Something to do to look after a printer, and when", required: ["name", "do", "when"],
+      fields: { order, when: { enum: ["new", "moved", "print", "week", "month", "quarter", "worn", "update"] }, name: text, do: text, why: text, days: { type: "integer", minimum: 1, maximum: 1000 }, printers: list, sources },
+    },
+    printer: {
+      description: "A Bambu Lab printer in words", required: ["about"],
+      fields: { order, about: text, good_for: text, watch_out: text, nozzle: text, screen: text, feeds: list, moves: text, sources },
+    },
     knowledge_source: { description: "Where something comes from", required: ["name"], fields: { order, name: text, kind: text, url: { type: ["string", "null"] } } },
     knowledge_version: { description: "Which version of the shipped knowledge this is", required: ["version"], fields: { version: text } },
     memory: { description: "Something to remember about a person", spaces: ["user"], required: ["text"], fields: { text: { type: "string", minLength: 3, maxLength: 240 } } },
@@ -61,13 +79,14 @@ export const APP: Actor = { id: "bambuly", kind: "system", audience: "restricted
 type Row = Record<string, unknown>;
 export interface Files {
   rules: Row[]; pairs: Row[]; guide: Row[]; lines: Row[]; sources: Record<string, Row>;
+  problems: Row[]; care: Row[]; printers: Row[];
   materials: { traits: Record<string, string>; materials: Row[]; kinds: Row[]; uses: Row[] };
 }
-export const NAMES = ["rules", "materials", "pairs", "guide", "sources", "lines"] as const;
+export const NAMES = ["rules", "materials", "pairs", "guide", "sources", "lines", "problems", "care", "printers"] as const;
 
 /** Readable names: AKB searches their words. */
 const slug = (...s: unknown[]) => s.map((x) => String(x).toLowerCase().replace(/\+/g, " plus ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")).join(".");
-const SOURCE = "source.", SOURCED = new Set(["print_rule", "filament", "filament_pair", "print_setting"]);
+const SOURCE = "source.", SOURCED = new Set(["print_rule", "filament", "filament_pair", "print_setting", "print_problem", "printer_care", "printer"]);
 /** AKB takes no version in a title, and "SUNLU PETG 2.0" reads like one. The entry itself has the name in full. */
 const plain = (title: unknown) => String(title).replace(/(\d)\.(\d)/g, "$1 $2");
 
@@ -87,6 +106,9 @@ export function toBundle(f: Files, version: string, say: string): Bundle {
   f.guide.forEach((r, i) => add("print_setting", `setting.${String(r.id)}`, r.name, i, r));
   f.rules.forEach((r, i) => add("print_rule", `rule.${String(r.id)}`, r.name, i, r));
   f.lines.forEach((r, i) => add("filament_line", `line.${slug(r.brand, r.line)}`, `${String(r.brand)} ${String(r.line)}`, i, r));
+  f.problems.forEach((r, i) => add("print_problem", `problem.${String(r.id)}`, r.name, i, r));
+  f.care.forEach((r, i) => add("printer_care", `care.${String(r.id)}`, r.name, i, r));
+  f.printers.forEach((r, i) => add("printer", `printer.${String(r.id)}`, `Bambu Lab ${String(r.id).toUpperCase()}`, i, r));
   entries.push({ key: "about.version", kind: "knowledge_version", title: "Version", audience: "public", data: { version } });
   return { akb: "1.0", package: { name: PACKAGE, version, description: say, locked: true }, entries } as Bundle;
 }
@@ -101,6 +123,7 @@ export function toFiles(b: Pick<Bundle, "entries">): Files {
   const rows = (kind: string) => of(kind).map((x) => x.d), named = (kind: string) => of(kind).map((x) => ({ id: x.id, ...x.d }));
   return {
     rules: named("print_rule"), pairs: rows("filament_pair"), guide: named("print_setting"), lines: rows("filament_line"),
+    problems: named("print_problem"), care: named("printer_care"), printers: named("printer"),
     sources: Object.fromEntries(of("knowledge_source").map((x) => [x.id, x.d])),
     materials: { traits: Object.fromEntries(of("filament_trait").map((x) => [x.id, String(x.d.label)])), materials: of("filament").map((x) => ({ id: x.title, ...x.d })), kinds: rows("filament_look"), uses: named("filament_use") },
   };

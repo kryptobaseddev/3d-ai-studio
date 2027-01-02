@@ -11,6 +11,7 @@ pub mod program;
 pub mod slice;
 pub mod solid;
 mod sources;
+pub mod steps;
 pub mod strength;
 pub mod wrap;
 

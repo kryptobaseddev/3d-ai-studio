@@ -172,7 +172,7 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .875rem/1
 details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 500; }
 details > summary + .stack { padding-top: 8px; }
 details > summary::-webkit-details-marker { display: none; }
-details > summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
+details > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
 details[open] > summary::after { transform: translateY(4px) rotate(225deg); }
 .sheet { width: min(520px, 100%); max-width: none; max-height: min(90dvh, 900px); margin: auto; padding: 0; border: 0; border-radius: var(--R); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); overflow: hidden; }
 .sheet[open] { display: flex; }

@@ -125,8 +125,8 @@ pub fn nozzle_c(steps: &[Value], speed: f64, usual: f64) -> i64 {
 }
 
 /// The filament in a printer's slot, in words, from our own spool list first and then from what the printer read.
-pub fn in_slot(ctx: &Ctx, tag: &str, slot: &Obj, spool: Option<&Obj>) -> Res<Option<String>> {
-    let own = ctx.bambu.as_ref().map(|b| own(b, tag)).transpose()?;
+pub fn in_slot(ctx: &Ctx, tag: &str, also: Option<&str>, slot: &Obj, spool: Option<&Obj>) -> Res<Option<String>> {
+    let own = ctx.bambu.as_ref().map(|b| own(b, tag, also)).transpose()?;
     let own = own.as_deref();
     let material = or_text(at(slot, "material"));
     let exact = |name: &str| own.and_then(|o| o.profile(name, &material));
@@ -165,9 +165,8 @@ pub fn in_slot(ctx: &Ctx, tag: &str, slot: &Obj, spool: Option<&Obj>) -> Res<Opt
 
 /// Add `filament` to each slot we can name. Spools a person has not confirmed don't count.
 pub fn on_printer(ctx: &Ctx, t: &Tables, name: &Value, model: &Value, slots: &Value) -> Res {
-    let tag = t.print["printers"][or_text(model)]["tag"]
-        .as_str()
-        .ok_or_else(|| Fail::Missing(text(model)))?;
+    let p = &t.print["printers"][or_text(model)];
+    let tag = p["tag"].as_str().ok_or_else(|| Fail::Missing(text(model)))?;
     let sure = store::in_slots(ctx, name)?;
     let mut out = vec![];
     for s in slots.as_array().into_iter().flatten().filter_map(Value::as_object) {
@@ -180,7 +179,13 @@ pub fn on_printer(ctx: &Ctx, t: &Tables, name: &Value, model: &Value, slots: &Va
         };
         let filament = if truthy(at(&s, "loaded")) {
             let spool = sure.get(&place).map(|n| store::get(ctx, n)).transpose()?;
-            in_slot(ctx, tag, &s, spool.as_ref().and_then(Value::as_object))?
+            in_slot(
+                ctx,
+                tag,
+                p["alias"].as_str(),
+                &s,
+                spool.as_ref().and_then(Value::as_object),
+            )?
         } else {
             None
         };

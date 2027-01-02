@@ -12,7 +12,9 @@ use crate::{
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf, sync::Arc};
 use studio3d_spools::{
-    Ctx, Fail, Res, keep, no,
+    Ctx, Fail, Res, keep,
+    machines::machine,
+    no,
     py::{Obj, at, or_text, repr, round, short, text, truthy},
 };
 
@@ -71,7 +73,11 @@ impl<'a> Setup<'a> {
     }
 
     fn shipped(&self, kind: &str, key: &str) -> &Value {
-        &self.t.all[kind][key]["stock"][self.tag.to_lowercase()]
+        let stock = &self.t.all[kind][key]["stock"];
+        // Bambu's defaults were read from files made for these two; the others share them
+        stock
+            .get(self.tag.to_lowercase())
+            .unwrap_or(&stock[self.printer["like"].as_str().unwrap_or_default()])
     }
 
     /// What a setting is now, with our tuning.
@@ -144,7 +150,7 @@ impl<'a> Setup<'a> {
                 .ok_or_else(|| Fail::Broken("the filament's profile has no temperature range".into()));
         }
         if key.contains("plate_temp") {
-            let most = if self.tag == "H3C" { 120.0 } else { 100.0 };
+            let most = machine(&self.tag).map_or(80.0, |m| m.bed_max as f64);
             return Ok(stock
                 .filter(|s| *s != 0.0)
                 .map_or((0.0, 0.0), |s| ((s - 15.0).max(0.0), (s + 15.0).min(most))));
@@ -333,6 +339,25 @@ pub fn for_one(s: &Setup, process: &Value) -> Res<Obj> {
     Ok(out)
 }
 
+/// The same values as they were given, each in Bambu's spelling and within its limits, also those that are usual already.
+pub fn cleaned(s: &Setup, changes: &Value) -> Res {
+    let mut out = json!({});
+    for kind in SLICER {
+        for (key, v) in changes[kind].as_object().into_iter().flatten() {
+            out[kind][key] = json!(clean(s, kind, key, v)?);
+        }
+    }
+    Ok(out)
+}
+
+/// A value as Bambu's profile has it: alone, or once for each kind of nozzle.
+pub fn shaped(stock: &Value, v: &Value, n: usize) -> Value {
+    match stock.as_array().map(Vec::len) {
+        None | Some(0) => v.clone(),
+        Some(len) => json!(vec![v; if len == n { n } else { 1 }]),
+    }
+}
+
 struct Checked {
     changes: Obj,
     said: Vec<String>,
@@ -380,7 +405,7 @@ pub fn check(s: &Setup, changes: &Value) -> Res {
     Ok(json!({"changes": c.changes, "said": c.said, "warnings": warnings}))
 }
 
-fn say(t: &Tables, kind: &str, key: &str, v: &Value) -> String {
+pub fn say(t: &Tables, kind: &str, key: &str, v: &Value) -> String {
     let e = &t.all[kind][key];
     if v.is_null() {
         return "automatic".into();
@@ -565,13 +590,13 @@ pub fn apply(s: &Setup, preset: &mut Obj, changes: &Value) -> Res {
     let got = check(s, changes)?;
     preset.insert("fins".into(), got["changes"]["fins"].clone());
     for kind in SLICER {
-        let n = s.printer[format!("{kind}_variants")].as_array().map_or(1, Vec::len);
+        let variants = ["print", "filament"][usize::from(kind == "filament")];
+        let n = preset[kind][format!("{variants}_extruder_variant")]
+            .as_array()
+            .map_or(1, Vec::len);
         for (key, v) in got["changes"][kind].as_object().into_iter().flatten() {
             let stock = s.stock(kind).get(key).unwrap_or(s.shipped(kind, key));
-            preset[kind][key] = match stock.as_array().map(Vec::len) {
-                None | Some(0) => v.clone(),
-                Some(len) => json!(vec![v; if len == n { n } else { 1 }]),
-            };
+            preset[kind][key] = shaped(stock, v, n);
         }
     }
     if let Some(h) = num(&got["changes"]["process"]["layer_height"]) {

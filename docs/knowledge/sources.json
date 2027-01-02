@@ -27,5 +27,12 @@
 "v-hacks": {"name": "Video by @3dprintedmom: print hacks ranked", "kind": "video", "url": null},
 "v-trees": {"name": "Video by @toktikker46: tree supports compared", "kind": "video", "url": null},
 "v-jon": {"name": "Video by @jonprints: support settings", "kind": "video", "url": null},
-"v-types": {"name": "Video by @l3daccessories: filament types", "kind": "video", "url": null}
+"v-types": {"name": "Video by @l3daccessories: filament types", "kind": "video", "url": null},
+"guide-book": {"name": "The Bambu Lab Beginner's Survival Guide, a book for the A1, P1, P2S and X1", "kind": "people", "url": null},
+"bambu-flow": {"name": "Bambu Lab: flow rate calibration", "kind": "maker", "url": "https://wiki.bambulab.com/en/software/bambu-studio/calibration_flow_rate"},
+"bambu-pa": {"name": "Bambu Lab: flow dynamics calibration", "kind": "maker", "url": "https://wiki.bambulab.com/en/software/bambu-studio/calibration_pa"},
+"bambu-a1-care": {"name": "Bambu Lab: looking after an A1", "kind": "maker", "url": "https://wiki.bambulab.com/en/a1/maintenance/basic-maintenance"},
+"bambu-x1-care": {"name": "Bambu Lab: looking after an X1", "kind": "maker", "url": "https://wiki.bambulab.com/en/x1/maintenance/basic-maintenance"},
+"bambu-p2s": {"name": "Bambu Lab: P2S questions and answers", "kind": "maker", "url": "https://wiki.bambulab.com/en/p2s/manual/p2s-faq"},
+"bambuhub-care": {"name": "BambuHub: when to look after which printer", "kind": "people", "url": "https://bambuhub.net/tools/maintenance"}
 }

@@ -14,7 +14,9 @@ use std::{
     time::Duration,
 };
 use studio3d_spools::{
-    Fail, Res, no,
+    Fail, Res,
+    machines::machine,
+    no,
     py::{self, Obj, at, or_text, text, truthy},
 };
 
@@ -256,6 +258,8 @@ pub fn hands_on(me: &Arc<Printers>, name: &str, action: &str, value: &Value) -> 
         return refuse("the printer reports a problem; look at it first");
     }
     let m = Machine::of(&l);
+    let kind = machine(&model);
+    let moves = kind.is_some_and(|m| m.bed_moves);
     let mut said = "The printer confirmed it.".to_string();
     let slots = state::list(&s["filaments"]);
     let change = |f: &Value, target: Value, slot: Value| {
@@ -264,10 +268,9 @@ pub fn hands_on(me: &Arc<Printers>, name: &str, action: &str, value: &Value) -> 
     };
     match action {
         "nozzle" | "bed" => {
-            let most = match (action, model.as_str()) {
-                ("nozzle", _) => NOZZLE_MAX,
-                (_, "h3c") => 120,
-                _ => 100,
+            let most = match action {
+                "nozzle" => NOZZLE_MAX,
+                _ => kind.map_or(80, |m| m.bed_max),
             };
             let Some(v) = value.as_f64().filter(|v| (0.0..=most as f64).contains(v)) else {
                 return no(format!("{action} takes 0 (off) to {most} °C"));
@@ -293,7 +296,7 @@ pub fn hands_on(me: &Arc<Printers>, name: &str, action: &str, value: &Value) -> 
             let Some(percent) = value["percent"].as_f64().filter(|p| n > 0 && (0.0..=100.0).contains(p)) else {
                 return no("fan takes one of ['chamber', 'part', 'side'] and a percent");
             };
-            if n != 1 && model.starts_with("a1") {
+            if n != 1 && moves {
                 return no("this printer has only the part fan");
             }
             if m.airduct {
@@ -316,11 +319,7 @@ pub fn hands_on(me: &Arc<Printers>, name: &str, action: &str, value: &Value) -> 
                 return no("move takes axis X, Y or Z, and 1 or 10 mm either way");
             };
             // on an A1 the bed or the arm moves instead
-            let way = if model.starts_with("a1") && axis != "X" {
-                -mm
-            } else {
-                mm
-            };
+            let way = if moves && axis != "X" { -mm } else { mm };
             if m.knows(38) {
                 let how =
                     json!({"axis": axis, "dir": if way > 0.0 { 1 } else { -1 }, "mode": i64::from(way.abs() >= 10.0)});
@@ -352,8 +351,11 @@ pub fn hands_on(me: &Arc<Printers>, name: &str, action: &str, value: &Value) -> 
             said = "Taking the filament out of the nozzle. This takes a minute or two.".into();
         }
         "calibrate" => {
-            send(&l, "print", "calibration", json!({"option": 1 << 1 | 1 << 2}), LONG)?; // bed level and vibration
-            said = "Calibrating the bed and vibration. Keep the plate on and empty.".into();
+            let parts = kind.map_or(&[][..], |m| m.measures);
+            let option = parts.iter().fold(0, |all, p| all | p.bit());
+            send(&l, "print", "calibration", json!({"option": option}), LONG)?;
+            let words: Vec<&str> = parts.iter().map(|p| p.words()).collect();
+            said = format!("Measuring {}. Keep the plate on and empty.", words.join(", "));
         }
         _ => return no("choose nozzle, bed, fan, home, move, load, unload or calibrate"),
     }
