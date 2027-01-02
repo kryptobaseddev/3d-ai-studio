@@ -478,6 +478,8 @@ fn my_prints(w: &Work, a: &Value) -> Res<Blocks> {
 
 /// The model a print was made from. Older ones kept no copy: then the upload, or the shape that was made to print.
 pub fn source_of(job: &Path, uploads: &Path) -> Res<PathBuf> {
+    let plan = studio3d_prints::json_file(&job.join("plan.json")).unwrap_or_default();
+    studio3d_prints::can_change(&plan)?;
     let model = |p: &Path| {
         let p = p.to_string_lossy().to_lowercase();
         studio3d_prints::EXTS.iter().any(|e| p.ends_with(e))
@@ -490,7 +492,6 @@ pub fn source_of(job: &Path, uploads: &Path) -> Res<PathBuf> {
     if let Some(p) = all.filter(|p| kept(p) && model(p)).min() {
         return Ok(p);
     }
-    let plan = studio3d_prints::json_file(&job.join("plan.json")).unwrap_or_default();
     let source = or_text(at(&plan, "source"));
     if let Some(n) = Path::new(&source).file_name() {
         let old = uploads.join(n);

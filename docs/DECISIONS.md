@@ -38,6 +38,7 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Follow active prints on a screen of their own | Live |
 | Look through the files on the printer, and timelapse | Live. Tried with the pretend printer |
 | OrcaSlicer as a second slicer | Live for the A1. The H3C follows once OrcaSlicer itself can slice for it, which is in work there |
+| Print a file that is sliced already, as it is | Done in the app, for agents and in the terminal. Tried with the pretend printer |
 | Ask before the bed is used: is the plate on and empty? | Live. Try it |
 
 ## The build plate, as in Bambu Studio's Prepare

@@ -400,7 +400,11 @@ pub fn request(me: &Arc<Printers>, name: &str, job: &Path, slot: &Value, slots: 
     }
     let s = ready(me.link(name)?.summary(), &model)?;
     let several = truthy(&plan["colors"]);
-    let chosen = if several {
+    // a file that came here sliced names its filament by a number of its own, also when it is the only one
+    let only = list(&plan["colors"]).len() == 1 && !slot.is_null() && slots.is_null();
+    let chosen = if only {
+        matches(&s, &plan, &json!({text(&plan["colors"][0]["filament"]): slot}))?
+    } else if several {
         matches(&s, &plan, slots)?
     } else {
         vec![choose(&s, &plan["material"], slot)?]
@@ -410,13 +414,23 @@ pub fn request(me: &Arc<Printers>, name: &str, job: &Path, slot: &Value, slots: 
         let f = list(&known["filaments"]).iter().find(|f| spot(f) == *at)?;
         f["filament"].as_str().filter(|n| !n.is_empty()).map(String::from)
     };
+    let ready_sliced = truthy(&plan["ready_sliced"]);
     let mut warnings = vec![];
+    if ready_sliced {
+        warnings.push("This file was sliced somewhere else, and Bambuly can't check its settings. Print it only if you trust where it came from.".to_string());
+        warnings.extend(list(&plan["warnings"]).iter().map(text)); // nobody looked at it here before, so they belong beside the yes
+    }
     if several {
         for (c, m) in list(&plan["colors"]).iter().zip(&chosen) {
             let label = text(&m["label"]);
             if !truthy(&m["near"]) {
+                let wanted = if ready_sliced {
+                    "the color this file was sliced for"
+                } else {
+                    "the color you designed"
+                };
                 warnings.push(format!(
-                    "{label} is not the color you designed. Load the right one, choose another slot, or print it like this."
+                    "{label} is not {wanted}. Load the right one, choose another slot, or print it like this."
                 ));
             }
             if let (Some(has), Some(made)) = (inside(&m["slot"]), c["tuned_for"].as_str().filter(|m| !m.is_empty()))
@@ -443,7 +457,7 @@ pub fn request(me: &Arc<Printers>, name: &str, job: &Path, slot: &Value, slots: 
     openssl::rand::rand_bytes(&mut id).map_err(broke)?;
     let warning = (!warnings.is_empty()).then(|| warnings.join(" "));
     let at = if several { first["slot"].clone() } else { spot(first) };
-    let mut t = json!({"warning": warning, "id": hex(&id), "printer": name, "sha256": sha(&sliced)?, "made": now(), "approved": false,
+    let mut t = json!({"warning": warning, "id": hex(&id), "printer": name, "sha256": sha(&sliced)?, "made": now(), "approved": false, "plate": int(&plan["plate"]).unwrap_or(1),
                        "material": plan["material"], "slot": at, "filament": few(first)});
     let mut out = json!({"ticket": t["id"], "printer": name, "filament": t["filament"]});
     if several {
@@ -499,7 +513,7 @@ pub fn approve(job: &Path, id: &str) -> Res {
 // ---- starting
 
 /// Filament a sliced file will use, (its number, grams), from the slicer's own numbers.
-fn usage(path: &Path) -> Result<Vec<(i64, f64)>, String> {
+fn usage(path: &Path, plate: i64) -> Result<Vec<(i64, f64)>, String> {
     let bad = |e: &dyn std::fmt::Display| format!("that file's slice information can't be read: {e}");
     let mut z = zip::ZipArchive::new(fs::File::open(path).map_err(|e| bad(&e))?).map_err(|e| bad(&e))?;
     let f = z
@@ -515,9 +529,9 @@ fn usage(path: &Path) -> Result<Vec<(i64, f64)>, String> {
         let index = p
             .descendants()
             .find(|m| m.has_tag_name("metadata") && m.attribute("key") == Some("index"));
-        index.and_then(|m| m.attribute("value")).unwrap_or("1") == "1"
+        index.and_then(|m| m.attribute("value")).unwrap_or("1") == plate.to_string()
     });
-    let plate = plate.ok_or("that file has no sliced plate 1")?;
+    let plate = plate.ok_or("that file has no such sliced plate")?;
     let each = |f: roxmltree::Node| {
         let grams = f
             .attribute("used_g")
@@ -541,7 +555,7 @@ fn slot_key(f: &Value) -> String {
 }
 
 /// Tells the filament records which spools this print will use, before it starts, so a restart in between can't lose it.
-fn count(ctx: &Ctx, printer: &Value, title: &Value, sliced: &Path, colored: &[(i64, Value)]) -> Res<()> {
+fn count(ctx: &Ctx, printer: &Value, title: &Value, sliced: (&Path, i64), colored: &[(i64, Value)]) -> Res<()> {
     let fed = |n: i64| {
         colored
             .iter()
@@ -549,7 +563,7 @@ fn count(ctx: &Ctx, printer: &Value, title: &Value, sliced: &Path, colored: &[(i
             .or(colored.first())
             .map_or(String::new(), |(_, f)| slot_key(f))
     };
-    let used: Vec<Value> = usage(sliced)
+    let used: Vec<Value> = usage(sliced.0, sliced.1)
         .map_err(Fail::Broken)?
         .into_iter()
         .map(|(n, g)| json!({"slot": fed(n), "grams": g}))
@@ -587,6 +601,7 @@ fn send(me: &Arc<Printers>, job: &Path, to: &mut Option<String>) -> Res {
     if old(&t) {
         return denied("the approval has expired; ask again");
     }
+    let plate = int(&t["plate"]).unwrap_or(1);
     let sum = sha(&sliced)?;
     if t["sha256"] != sum.as_str() {
         return denied("the print file changed after it was approved; ask again");
@@ -658,7 +673,7 @@ fn send(me: &Arc<Printers>, job: &Path, to: &mut Option<String>) -> Res {
     // a fresh number, or the printer may see a repeat of the last job
     let task = (now() as i64 % 2_000_000_000).to_string();
     let how = json!({
-        "param": "Metadata/plate_1.gcode", "url": format!("{base}{remote}"), "file": remote, "md5": "",
+        "param": format!("Metadata/plate_{plate}.gcode"), "url": format!("{base}{remote}"), "file": remote, "md5": "",
         "project_id": task, "profile_id": "0", "task_id": task, "subtask_id": task, "subtask_name": title,
         "bed_type": "auto", "bed_leveling": true, "auto_bed_leveling": 1, "flow_cali": false, "extrude_cali_flag": 2,
         "vibration_cali": true, "layer_inspect": false, "timelapse": false,
@@ -671,7 +686,7 @@ fn send(me: &Arc<Printers>, job: &Path, to: &mut Option<String>) -> Res {
             eprintln!("filament use will not be counted: {e:?}");
         }
     };
-    told(count(&me.ctx, &t["printer"], &title, &sliced, &colored));
+    told(count(&me.ctx, &t["printer"], &title, (&sliced, plate), &colored));
     note.step("start")?;
     if let Err(why) = l.command("print", "project_file", &how, Duration::from_secs(30)) {
         // a clear no takes it back. Without an answer it may well be printing; no print is ever called nothing
@@ -680,7 +695,7 @@ fn send(me: &Arc<Printers>, job: &Path, to: &mut Option<String>) -> Res {
         }
         return Err(Fail::Printer(why));
     }
-    let models = objects(&sliced);
+    let models = objects(&sliced, plate);
     let sent = json!({"title": title, "task": task, "objects": models});
     // only leaving one of them out needs this
     if let Err(e) = me.note(MODELS, &name, || true, |_| (!models.is_empty()).then_some(sent)) {

@@ -57,7 +57,7 @@ export function Prints({ search }: { search: Search }) {
 
   return (
     <Page title="My prints" action={<div className="row"><Button onClick={() => void navigate({ to: "/plate" })}>Plates</Button>{all.length > 0 && <Button aria-pressed={!!picked} disabled={!rows.length && !picked} onClick={() => setPicked(picked ? undefined : new Set())}>{picked ? "Done" : "Select"}</Button>}<label className="btn main"><Plus size={20} aria-hidden />{up.busy ? "Opening it" : "Open a file"}<ModelInput run={up.run} disabled={up.busy} /></label></div>}>
-      <ErrorNote>{up.error ?? use.error ?? error?.message}</ErrorNote>
+      <ErrorNote>{up.error ?? use.error ?? error?.message}</ErrorNote>{up.sheet}
       {data?.jobs.filter((j) => j.waiting).map((j) => <ApprovePrint key={j.waiting!.ticket} job={j} ask={j.waiting!} done={() => void refetch()} />)}
       {all.length > 0 && <div className="p-tools">
         <label className="p-search"><MagnifyingGlass size={20} aria-hidden /><input type="search" aria-label="Search my prints" placeholder="Search" value={search.q ?? ""} onChange={(e) => set({ q: e.target.value })} /></label>
@@ -90,7 +90,7 @@ function Tile({ r, on, flip, use, busy }: { r: Row; on?: boolean; flip?: () => v
     <b>{r.name}</b>
     <span>{j ? `${j.material}, ${j.printer}` : d!.ready ? "Made by an agent" : plain(d!.issues)[0] ?? "Check before printing"}</span>
     <span>{j ? j.slice.sliced ? j.slice.print_time ?? "Ready to print" : "Finish in Bambu Studio" : ago(r.made)}</span>
-    {j && <Kind adjustable={j.adjustable} />}
+    {j && !j.ready_sliced && <Kind adjustable={j.adjustable} />}
   </>;
   if (flip) return <button type="button" className={on ? "tile picked" : "tile"} aria-pressed={!!on} onClick={flip}>{on ? <CheckCircle className="tick" size={28} weight="fill" aria-hidden /> : <Circle className="tick" size={28} aria-hidden />}{inside}</button>;
   return j ? <Link to="/prints/$job" params={{ job: j.job }} className="tile">{inside}</Link> : <button type="button" className="tile" disabled={busy} onClick={use}>{inside}</button>;

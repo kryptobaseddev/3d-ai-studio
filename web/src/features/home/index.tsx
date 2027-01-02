@@ -54,7 +54,7 @@ export function Home({ start }: { start?: string }) {
         <label className="way"><UploadSimple size={28} aria-hidden /><span><b>{up.busy ? "Opening it" : "Open a file"}</b></span><CaretRight size={20} aria-hidden />
           <ModelInput run={up.run} disabled={up.busy} /></label>
       </section>
-      <ErrorNote>{up.error}</ErrorNote>
+      <ErrorNote>{up.error}</ErrorNote>{up.sheet}
       <Mine />
       <Recent />
       {held && <Sheet title="Connect Claude" onClose={() => setHeld(undefined)}><Connect only="claude" done={() => void begin(held.text, held.files)} /></Sheet>}

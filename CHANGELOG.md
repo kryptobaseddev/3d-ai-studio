@@ -2,6 +2,10 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 03:40 Print a file that is already sliced
+- New: **Open a .gcode.3mf and print it as it is**, from Bambu Studio or OrcaSlicer. Bambuly shows its picture, time and filament, lets you pick the slot for each color, and asks for your yes like any other print. Agents and the terminal can add one too.
+- New: A file for another printer or nozzle size, or one that is damaged, is refused and you are told why. If a file has several plates, you pick one.
+
 ## 2027-01-01 21:30 Bambuly runs without Python
 - Better: **Bambuly's engine is now all Rust.** The older Python code is gone, and the download is smaller. Your prints, models, filament and settings stay as they are.
 - New: **The terminal can do everything an agent can.** `studio3d use` lists every tool, explains it and runs it. Prints and paid steps still wait for your yes.

@@ -74,7 +74,7 @@ function Pick({ downloads }: { downloads: { name: string }[] }) {
     <Page title="Which file?">
       <div className="card">
         <label className="btn main wide"><UploadSimple size={20} aria-hidden />{up.busy ? "Opening it" : "Choose a file"}<ModelInput run={up.run} disabled={up.busy} /></label>
-        <ErrorNote>{up.error}</ErrorNote>
+        <ErrorNote>{up.error}</ErrorNote>{up.sheet}
         {downloads.length > 0 && <><h2>In your Downloads folder</h2><div className="row">{downloads.slice(0, 8).map((d) => <Button key={d.name} onClick={() => void navigate({ to: "/print", search: { download: d.name } })}>{d.name}</Button>)}</div></>}
       </div>
       <PickModel busy={pick.busy} onPick={(id) => void pick.run(id)} />

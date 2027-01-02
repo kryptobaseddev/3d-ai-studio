@@ -109,6 +109,16 @@ fn newest_first(all: &mut [Value]) {
     all.sort_by(|a, b| made(b).total_cmp(&made(a)));
 }
 
+/// One that came here sliced has no model to change.
+pub fn can_change(plan: &Obj) -> Res<()> {
+    if truthy(at(plan, "ready_sliced")) {
+        return no(
+            "this print was sliced before it came here, so it can only be printed as it is. To change it, add the model itself",
+        );
+    }
+    Ok(())
+}
+
 /// Every print, newest first. `custom` says whether a print's model has settings to change.
 pub fn listed(desk: &Desk, custom: &dyn Fn(Option<Obj>) -> Res<bool>) -> Res<Vec<Value>> {
     let mut all = Vec::new();

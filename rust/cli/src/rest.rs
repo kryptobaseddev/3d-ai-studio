@@ -129,6 +129,8 @@ pub struct Tools {
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
 pub enum EasyDo {
     Prepare,
+    /// Take a file that is sliced already, to print as it is
+    Sliced,
     Settings,
     Serve,
     Downloads,
@@ -190,6 +192,12 @@ pub struct Easy {
     /// A slot as unit,slot from `easy filaments`: 0,2
     #[arg(long, value_delimiter = ',')]
     slot: Option<Vec<i64>>,
+    /// request-print: the slot for one filament of a print with several; repeat for more: 1=32,0
+    #[arg(long, value_name = "FILAMENT=UNIT,SLOT")]
+    filament: Vec<String>,
+    /// sliced: which plate, when the file has several
+    #[arg(long)]
+    plate: Option<i64>,
     #[arg(long)]
     name: Option<String>,
     /// Where to save a camera picture
@@ -559,6 +567,22 @@ fn easy(ctx: &Ctx, e: &Easy) -> Res {
                 json!({"desk": desk(ctx, &e.out, "commands")?, "ask": a}),
             )
         }
+        EasyDo::Sliced => {
+            let path = absolute(studio3d_models::check::there(Path::new(target()?))?)?;
+            let a = json!({"path": path, "name": e.name, "plate": e.plate});
+            let plan = ask(
+                ctx,
+                "chat.sliced",
+                json!({"desk": desk(ctx, &e.out, "commands")?, "ask": a}),
+            )?;
+            if plan["job"].is_null() {
+                return no(format!(
+                    "this file has several plates: {}. Say which one with --plate",
+                    plan["plates"]
+                ));
+            }
+            Ok(plan)
+        }
         EasyDo::Settings => {
             let s = json!({"printer": e.printer, "material": e.material, "goal": e.goal, "brand": e.brand});
             let changes = changes(ctx, &e.set)?;
@@ -602,11 +626,25 @@ fn easy(ctx: &Ctx, e: &Easy) -> Res {
                 json!({"name": target()?, "unit": unit, "slot": slot, "material": e.material, "color": color}),
             )
         }
-        EasyDo::RequestPrint => ask(
-            ctx,
-            "printer.request_start",
-            json!({"name": e.printer, "job_dir": absolute(target()?)?, "slot": e.slot, "slots": null}),
-        ),
+        EasyDo::RequestPrint => {
+            let mut slots = json!({});
+            for f in &e.filament {
+                let pair = f.split_once('=').and_then(|(n, at)| {
+                    let at: Option<Vec<i64>> = at.split(',').map(|x| x.trim().parse().ok()).collect();
+                    Some((n.trim(), at.filter(|at| at.len() == 2)?))
+                });
+                let Some((n, at)) = pair else {
+                    return no("give --filament as its number and a slot, for example 1=32,0");
+                };
+                slots[n] = json!(at);
+            }
+            let slots = if e.filament.is_empty() { Value::Null } else { slots };
+            ask(
+                ctx,
+                "printer.request_start",
+                json!({"name": e.printer, "job_dir": absolute(target()?)?, "slot": e.slot, "slots": slots}),
+            )
+        }
         EasyDo::Serve => no("use `studio3d app serve`"),
     }
 }

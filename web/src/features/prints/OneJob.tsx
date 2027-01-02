@@ -59,20 +59,21 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
   }, [j.waiting?.ticket]);
   const changed = j.changes ? count(j.changes) : 0;
   const look = plain([...j.issues, ...j.warnings]);
+  const ready = j.ready_sliced;
   const chosen: [string, ReactNode][] = [
-    ["Kind", <Kind adjustable={j.adjustable} />], ["Printer", j.printer], ...(j.colors ? [["Colors", <span className="hues">{j.colors.map((c) => <span key={c.filament} className="with-swatch"><i className="swatch" style={{ background: c.color }} />{c.grams != null ? `${c.grams < 1 ? c.grams.toFixed(1) : Math.round(c.grams)} g` : ""}</span>)}</span>] as [string, ReactNode]] : []),
-    ["Filament", j.tuned_for || j.material], ["Made for", h?.goals[j.goal]?.label ?? j.goal], ...(j.slice.slicer ? [["Sliced with", j.slice.slicer] as [string, ReactNode]] : []),
+    ["Kind", ready ? "Sliced already" : <Kind adjustable={j.adjustable} />], ["Printer", j.printer], ...(j.colors ? [["Colors", <span className="hues">{j.colors.map((c) => <span key={c.filament} className="with-swatch"><i className="swatch" style={{ background: c.color }} />{c.grams != null ? `${c.grams < 1 ? c.grams.toFixed(1) : Math.round(c.grams)} g` : ""}</span>)}</span>] as [string, ReactNode]] : []),
+    ["Filament", j.tuned_for || j.material], ...(ready ? [] : [["Made for", h?.goals[j.goal]?.label ?? j.goal] as [string, ReactNode]]), ...(j.slice.slicer ? [["Sliced with", j.slice.slicer] as [string, ReactNode]] : []),
     ...(j.fins && (j.fins.fins || j.fins.braces) ? [["Fins", `${[j.fins.fins && `${j.fins.fins} fin${j.fins.fins === 1 ? "" : "s"}`, j.fins.braces && `${j.fins.braces} brace${j.fins.braces === 1 ? "" : "s"}`].filter(Boolean).join(", ")} to snap off`] as [string, ReactNode]] : []),
     ...(j.color_cost?.minutes != null ? [["Color changes", `${j.color_cost.changes}, adding ${j.color_cost.minutes} min and ${j.color_cost.grams?.toFixed(1)} g`] as [string, ReactNode]] : []),
     ...(changed ? [["Settings", `${changed} changed`] as [string, ReactNode]] : [])];
   return (
     <ModelPage back={{ to: "/prints", label: "My prints" }} name={j.name} note={j.note || undefined} actions={[
-      { label: "Edit", icon: <PencilSimple size={20} aria-hidden />, run: () => void navigate({ to: "/print", search: { job: id } }) },
+      ...(ready ? [] : [{ label: "Edit", icon: <PencilSimple size={20} aria-hidden />, run: () => void navigate({ to: "/print", search: { job: id } }) }]),
       { label: j.hidden ? "Show" : "Hide", icon: j.hidden ? <Eye size={20} aria-hidden /> : <EyeSlash size={20} aria-hidden />, busy: tidy.hide.busy, run: () => void tidy.hide.run() },
       { label: "Delete", icon: <Trash size={20} aria-hidden />, danger: true, run: tidy.ask },
       { label: "Export", icon: <Export size={20} aria-hidden />, run: () => setSheet("export") },
       ...(j.fins?.file !== undefined ? [{ label: "Place fins", icon: <Wall size={20} aria-hidden />, run: () => setSheet("fins") }] : [])]}
-      view={<Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/files/${id}/print.${j.colors ? "glb" : "stl"}?view=${j.made}`} kind={j.colors ? "glb" : "stl"} bed={j.printer === "A1" ? 256 : 320} /></Suspense>}>
+      view={ready ? j.files.preview ? <img className="sliced-view" src={`/files/${id}/preview.png?t=${j.made}`} alt={`${j.name} on the plate`} /> : undefined : <Suspense fallback={<div className="viewer-wait" />}><Viewer url={`/files/${id}/print.${j.colors ? "glb" : "stl"}?view=${j.made}`} kind={j.colors ? "glb" : "stl"} bed={j.printer === "A1" ? 256 : 320} /></Suspense>}>
           {tidy.sheet}
           {sheet === "fins" && <Suspense fallback={null}><PlaceFins job={j} onClose={() => setSheet(undefined)} done={refetch} /></Suspense>}
           {j.waiting && <div ref={asked} className="asked"><ApprovePrint job={j} ask={j.waiting} done={refetch} /></div>}
@@ -81,7 +82,7 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
             <dl className="stats">
               {j.slice.print_time && <div><dt>Takes</dt><dd>{j.slice.print_time}</dd></div>}
               {j.slice.filament_g != null && <div><dt>Uses</dt><dd>{Math.round(j.slice.filament_g)} g</dd></div>}
-              <div><dt>Size</dt><dd>{j.size_mm.map((n) => Math.round(n)).join(" x ")} mm</dd></div>
+              {j.size_mm.length === 3 && <div><dt>Size</dt><dd>{j.size_mm.map((n) => Math.round(n)).join(" x ")} mm</dd></div>}
             </dl>
             {!!j.slice.time_parts?.length && <TimeParts parts={j.slice.time_parts} />}
             {look.length > 0 && <ul className="look">{look.map((n) => <li key={n}>{n}</li>)}</ul>}
@@ -98,9 +99,9 @@ function Shown({ j, slot }: { j: Job; slot?: string }) {
           {direct && <div className="print-now">{mine.map((p) => <PrintOn key={p.name} job={j} p={p} want={slot} done={refetch} />)}</div>}
           <section className="card">
             <dl className="chosen">{chosen.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-            <div className="row"><Button icon={<PaintBrush size={20} aria-hidden />} onClick={() => void navigate({ to: "/plate", search: { from: `print:${id}`, printer: j.printer.toLowerCase() } })}>Paint and arrange</Button><ChangeModel from={`print:${id}`} /><SaveToLibrary from={`print:${id}`} /><Button icon={<TextT size={20} />} onClick={() => void navigate({ to: "/add", search: { from: `print:${id}` } })}>Add text or an image</Button><Button icon={<NotePencil size={20} />} onClick={() => setSheet("edit")}>Name and note</Button></div>
+            <div className="row">{!ready && <><Button icon={<PaintBrush size={20} aria-hidden />} onClick={() => void navigate({ to: "/plate", search: { from: `print:${id}`, printer: j.printer.toLowerCase() } })}>Paint and arrange</Button><ChangeModel from={`print:${id}`} /><SaveToLibrary from={`print:${id}`} /><Button icon={<TextT size={20} />} onClick={() => void navigate({ to: "/add", search: { from: `print:${id}` } })}>Add text or an image</Button></>}<Button icon={<NotePencil size={20} />} onClick={() => setSheet("edit")}>Name and note</Button></div>
           </section>
-          <Picked job={j} />
+          {!ready && <Picked job={j} />}
       {sheet === "edit" && <Edit j={j} onClose={() => setSheet(undefined)} />}
       {sheet === "export" && <ExportSheet j={j} onClose={() => setSheet(undefined)} />}
     </ModelPage>
@@ -137,8 +138,8 @@ function ExportSheet({ j, onClose }: { j: Job; onClose: () => void }) {
   const at = (f: string) => `/files/${j.job}/${f}`;
   const rows = [
     ...(j.slice.sliced ? [{ file: "print.gcode.3mf", name: "Print file", kind: "3MF", use: "Ready to print, with these settings" }] : []),
-    { file: "print.stl", name: "3D model", kind: "STL", use: "The shape, for any 3D or slicer app" },
-    { file: "bambu-settings.zip", name: "Print settings", kind: "ZIP", use: "To import into Bambu Studio" }];
+    ...(j.ready_sliced ? [] : [{ file: "print.stl", name: "3D model", kind: "STL", use: "The shape, for any 3D or slicer app" },
+    { file: "bambu-settings.zip", name: "Print settings", kind: "ZIP", use: "To import into Bambu Studio" }])];
   return (
     <Sheet title="Export" onClose={onClose}>
       <div className="stack">{rows.map((r) => <a key={r.file} className="found" href={at(r.file)}><DownloadSimple size={24} aria-hidden /><span><b>{r.name}</b><small>{r.use}</small></span><small className="kind">{r.kind}</small></a>)}</div>
