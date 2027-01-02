@@ -2,6 +2,12 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 05:30 Clearer settings in the chat
+- Fixed: **Choices in models from the chat can be read again.** Dropdowns and choice buttons, in the chat and beside the model, had no text, and picking one did nothing. Models you already have are fixed too.
+- Better: **The model stays in view while you change it.** Only the settings scroll, on computers and phones, and Print stays at hand below them.
+- New: **Undo changes** puts the settings you moved back to what they were, and the card in the chat says when the model is still updating.
+- Better: Sliders show how far along they are, a number of things has a minus and a plus button, and counts no longer say "mm".
+
 ## 2027-01-02 03:40 Print a file that is already sliced
 - New: **Open a .gcode.3mf and print it as it is**, from Bambu Studio or OrcaSlicer. Bambuly shows its picture, time and filament, lets you pick the slot for each color, and asks for your yes like any other print. Agents and the terminal can add one too. These always wait for your yes, also when an agent may start prints by itself.
 - New: A file for another printer or nozzle size, or one that is damaged, is refused and you are told why. If a file has several plates, you pick one.

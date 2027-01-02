@@ -37,17 +37,33 @@
 .working { display: flex; align-items: center; gap: 10px; color: var(--soft); } .working svg { color: var(--accent-ink); }
 .model-line { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 360px; padding: 8px; border: 0; border-radius: var(--R); background: var(--surface); box-shadow: var(--shadow); text-align: left; cursor: pointer; }
 .model-line img { width: 88px; height: 66px; object-fit: contain; background: #fff; border-radius: var(--r); } .model-line span { display: grid; } .model-line small { color: var(--soft); font-size: .9375rem; }
-.stage { min-height: 0; overflow-y: auto; padding: 16px 24px 24px 0; display: grid; gap: 16px; align-content: start; }
+.stage { --under: var(--bg); min-height: 0; padding: 16px 24px 20px 0; display: flex; flex-direction: column; gap: 12px; }
+/* the settings scroll, the model and the buttons stay. With only a few settings the model takes the room that is left */
+.opts { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 16px; align-content: start; padding: 6px 4px; margin: -6px -4px; } .opts:has(.tabs) { padding-top: 0; margin-top: 0; }
+.opts .tabs { position: sticky; top: 0; z-index: 2; box-shadow: 0 0 0 6px var(--under); }
+.opts-do { flex: none; padding-top: 12px; border-top: 1px solid var(--line); } .opts:empty { display: none; }
+.undo { display: inline-flex; align-items: center; gap: 4px; min-height: 42px; margin-left: auto; } .undo .btn { padding: 0 4px; } .undo .soft { display: inline-flex; align-items: center; gap: 6px; } .show .undo { margin-block: -6px; }
+:is(.stage, .sheet-body) > .preview { flex: none; position: relative; }
+.stage > .preview .preview-bar, .sheet-body > .preview .preview-bar { position: absolute; left: 12px; right: 12px; bottom: 12px; pointer-events: none; } .preview-bar > * { pointer-events: auto; }
+.sheet:has(> .sheet-in > .sheet-body > .opts) { height: min(90dvh, 900px); }
+.sheet-body:has(> .opts) { --under: var(--surface); display: flex; flex-direction: column; gap: 12px; overflow: hidden; } .sheet-body > .opts { flex: 1 1 auto; }
+@media (min-width: 900px) {
+  .stage .preview-views { height: clamp(220px, 46dvh, 680px); }
+  .stage:not(:has(.tabs)) > .preview { flex: 1 1 46dvh; min-height: 220px; grid-template-rows: minmax(0, 1fr); } .stage:not(:has(.tabs)) .preview-views { height: auto; }
+}
+@media (max-height: 560px) {                         /* too low to hold both still */
+  .stage { overflow-y: auto; } .sheet-body:has(> .opts) { overflow-y: auto; } .opts { overflow: visible; flex: none !important; } .opts .tabs { position: static; }
+}
 .sliders { display: grid; gap: 8px; }
-.sliders fieldset { border: 0; min-width: 0; display: grid; gap: 14px; } .sliders .pill { justify-self: start; }
+.sliders fieldset { border: 0; min-width: 0; display: grid; gap: 14px; } 
 .plain-shape { display: grid; gap: 10px; justify-items: start; }
 @media (max-width: 899px) {
   .make.with-model { grid-template-columns: minmax(0, 760px); grid-template-rows: auto minmax(0, 1fr); justify-content: center; }
   .stage { order: -1; padding: 8px 24px 0; gap: 6px; overflow: visible; }
   .stage > :not(.preview) { display: none; } .stage .stage-more { display: inline-flex; }
-  .stage .preview-views { height: 27dvh; }
+  .stage .preview-views { height: 27dvh; } .stage > .preview .preview-bar { position: static; }
 }
-@media (max-width: 767px) { .talk { padding: 0 16px 10px; } .stage { padding: 8px 16px 0; } .with-model .talk { grid-template-rows: minmax(0, 1fr) auto; } .with-model .talk-top { display: none; } .with-model .composer textarea:placeholder-shown { min-height: 44px; } .with-model .composer { gap: 0; } .sheet .preview-views { height: 36dvh; } }
+@media (max-width: 767px) { .talk { padding: 0 16px 10px; } .stage { padding: 8px 16px 0; } .with-model .talk { grid-template-rows: minmax(0, 1fr) auto; } .with-model .talk-top { display: none; } .with-model .composer textarea:placeholder-shown { min-height: 44px; } .with-model .composer { gap: 0; } .sheet .preview-views { height: 32dvh; } }
 @media (prefers-reduced-motion: no-preference) { .working svg { animation: turn 2.4s var(--ease) infinite; } .lines > * { animation: enter .3s var(--ease); } }
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (max-width: 767px) { .ideas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 3px 16px; } .ideas button { white-space: nowrap; } }

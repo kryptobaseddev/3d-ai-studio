@@ -27,7 +27,7 @@ fn runner(ctx: &Ctx) -> Option<PathBuf> {
         .filter(|p| p.file_stem().is_some_and(|n| n == "studio3d"));
     me.or_else(|| {
         let target = ctx.data.ancestors().nth(2)?.join("rust/target");
-        let built = ["release", "debug"].map(|d| target.join(d).join("studio3d"));
+        let built = ["tests", "release", "debug"].map(|d| target.join(d).join("studio3d"));
         let when = |p: &PathBuf| fs::metadata(p).and_then(|m| m.modified()).ok();
         built.into_iter().filter(|p| p.is_file()).max_by_key(when)
     })

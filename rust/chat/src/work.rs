@@ -528,6 +528,19 @@ pub fn several(info: &Value) -> bool {
     info["colors"].as_i64().unwrap_or(1) > 1
 }
 
+/// A choice as the form shows it: "single_color" is called "Single color".
+fn named(c: &Value) -> Value {
+    if c.is_object() {
+        return c.clone();
+    }
+    let value = text(c);
+    let mut words = value.replace('_', " ");
+    if let Some(first) = words.chars().next() {
+        words.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
+    }
+    json!({"value": value, "label": words})
+}
+
 /// A script's settings the way the design tools describe theirs, so one form shows both.
 pub fn as_params(sliders: &Value) -> Vec<Obj> {
     let one = |s: &Value| {
@@ -540,7 +553,9 @@ pub fn as_params(sliders: &Value) -> Vec<Obj> {
             );
             p["min"] = s["min"].clone();
             p["max"] = s["max"].clone();
-            p["unit"] = s.get("unit").cloned().unwrap_or_else(|| "mm".into());
+            // a whole number without a unit counts something, like pens; anything else is a size
+            let usual = if kind == "integer" { "" } else { "mm" };
+            p["unit"] = s.get("unit").cloned().unwrap_or_else(|| usual.into());
             p["step"] = if kind == "integer" || hi - lo >= 20.0 {
                 json!(1)
             } else {
@@ -548,11 +563,9 @@ pub fn as_params(sliders: &Value) -> Vec<Obj> {
             };
         }
         if kind == "choice" {
-            p["choices"] = if truthy(&s["choices"]) {
-                s["choices"].clone()
-            } else {
-                json!([])
-            };
+            // Claude gives plain words; the form wants each with the name it shows
+            let all = s["choices"].as_array().into_iter().flatten();
+            p["choices"] = all.map(named).collect();
         }
         match p {
             Value::Object(p) => p,
@@ -570,4 +583,23 @@ pub fn read(s: &Value, v: &Value) -> Res {
     }
     let p = as_params(&json!([s])).remove(0);
     list::value(&list::setting(&p.into())?, v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_has_a_name_to_show_and_a_count_has_no_unit() {
+        let p = as_params(&json!([
+            {"key": "latch", "label": "Latch", "type": "choice", "value": "two_clips", "choices": ["two_clips", "PLA hook"]},
+            {"key": "pens", "label": "Number of pens", "type": "integer", "value": 2, "min": 1, "max": 6},
+            {"key": "width", "label": "Width", "value": 20, "min": 10, "max": 40},
+        ]));
+        assert_eq!(
+            p[0]["choices"],
+            json!([{"value": "two_clips", "label": "Two clips"}, {"value": "PLA hook", "label": "PLA hook"}])
+        );
+        assert_eq!((&p[1]["unit"], &p[2]["unit"]), (&json!(""), &json!("mm")));
+    }
 }

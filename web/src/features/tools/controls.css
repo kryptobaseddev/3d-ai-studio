@@ -8,6 +8,10 @@
 .size label { font-weight: 500; line-height: 1.25; } .size input[type=number] { width: 100%; padding-right: 32px; }
 .amount { position: relative; } .amount small { position: absolute; right: 10px; top: 50%; translate: 0 -50%; color: var(--soft); pointer-events: none; }
 .amount input::-webkit-inner-spin-button { display: none; } .amount input { appearance: textfield; }
+.size input[type=range] { --fill: linear-gradient(90deg, var(--accent) calc(14px + (100% - 28px) * var(--at)), light-dark(#858c97, #69717c) 0); }
+.size input[type=range]::-webkit-slider-runnable-track { background: var(--fill); } .size input[type=range]::-moz-range-track { background: var(--fill); }
+.count { grid-template-columns: minmax(0, 1fr) auto; } .steps { display: flex; gap: 4px; } .size .steps input { width: 56px; padding-inline: 4px; text-align: center; appearance: textfield; } .steps input::-webkit-inner-spin-button { display: none; }
+.steps button { width: 44px; display: grid; place-items: center; border: 0; border-radius: var(--r); background: var(--sunk); cursor: pointer; } .steps button:disabled { opacity: .4; cursor: default; }
 .fonts { display: grid; gap: 4px; min-width: 0; } .fonts b { font-weight: 500; } .fonts .scroll-in > button { font-size: 1.25rem; font-weight: 400; }
 .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); font-size: .9375rem; }
 .swatches { border: 0; min-width: 0; } .swatches legend { padding: 0; margin-bottom: 6px; font-weight: 500; } .swatches legend small { margin-left: 8px; color: var(--soft); font-weight: 400; }
