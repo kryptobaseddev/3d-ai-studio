@@ -13,6 +13,7 @@ and, if it carries load, which way it gets pulled. Choose the rest.
    with its sizes as sliders so they can be changed later.
 2. **Prepare it.** `print_prepare` with printer, material and goal
    (`everyday`, `strong`, `fast`, `pretty`). Pass `pull` when load matters.
+   A file that is sliced already (`.gcode.3mf`) and should be printed as it is: `print_sliced`, then `print_request`.
 3. **Say what happened.** Relay `notes`, `issues` and `fins.warnings` plainly. Look at the picture.
    If `uncovered_mm2` is large, say which area still droops, and redesign or use the slicer's supports there.
 4. **Hand it over.** `print_request` when the printer allows it, else `print_open`, where the person presses Print.

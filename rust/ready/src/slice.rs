@@ -25,7 +25,7 @@ use studio3d_spools::{
 };
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-const SLICE_INFO: &str = "Metadata/slice_info.config";
+pub(crate) const SLICE_INFO: &str = "Metadata/slice_info.config";
 const MOST_INFO: u64 = 5_000_000;
 /// grams in a cubic centimeter
 const WEIGHS: [(&str, f64); 7] = [
@@ -240,14 +240,14 @@ fn inside(path: &Path, name: &str) -> Option<String> {
 /// prints: `[{id, name, box}]`. Nothing when the print has one model, or too many for the printer to tell apart.
 /// The printer goes by the labels in the G-code. The box list beside it has the names but numbers of its own, so the two are
 /// matched by where each model is printed.
-pub fn objects(path: &Path) -> Vec<Value> {
-    labels(path).unwrap_or_default()
+pub fn objects(path: &Path, plate: i64) -> Vec<Value> {
+    labels(path, plate).unwrap_or_default()
 }
 
-fn labels(path: &Path) -> Option<Vec<Value>> {
-    let flat: Value = serde_json::from_str(&inside(path, "Metadata/plate_1.json")?).ok()?;
+fn labels(path: &Path, plate: i64) -> Option<Vec<Value>> {
+    let flat: Value = serde_json::from_str(&inside(path, &format!("Metadata/plate_{plate}.json"))?).ok()?;
     let mut z = ZipArchive::new(File::open(path).ok()?).ok()?;
-    let mut lines = BufReader::new(z.by_name("Metadata/plate_1.gcode").ok()?)
+    let mut lines = BufReader::new(z.by_name(&format!("Metadata/plate_{plate}.gcode")).ok()?)
         .lines()
         .map_while(Result::ok);
     let ids: Vec<i64> = lines
@@ -773,7 +773,7 @@ mod tests {
             z.write_all(body.as_bytes()).unwrap();
         }
         z.finish().unwrap();
-        let found = objects(&path);
+        let found = objects(&path, 1);
         fs::remove_file(&path).unwrap();
         assert_eq!(found[0]["id"], 8);
         assert_eq!(found[0]["name"], "Right");

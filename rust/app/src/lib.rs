@@ -443,6 +443,11 @@ impl Desk {
         self.work()?.job_now("pipeline.prepare", a)
     }
 
+    /// Keeps a file that is sliced already, to be printed as it is.
+    fn keep_sliced(&self, a: Value) -> Res {
+        self.work()?.job_now("pipeline.sliced", a)
+    }
+
     fn prepare_plate(&self, a: Value) -> Res {
         self.work()?.job_now("pipeline.prepare_plate", a)
     }

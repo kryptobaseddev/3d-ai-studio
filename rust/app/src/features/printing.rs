@@ -20,7 +20,7 @@ use studio3d_designs::origin;
 use studio3d_maker::{engines, orca};
 use studio3d_models::place::opener;
 use studio3d_prints::{EXTS, about, designs, edit, hide, listed, picked};
-use studio3d_ready::{program as run, slice};
+use studio3d_ready::{given, program as run, slice};
 use studio3d_shape::fins;
 use studio3d_spools::{
     Ctx, Fail, Res, no,
@@ -239,8 +239,9 @@ fn upload(r: &Request) -> Res {
     if !EXTS.iter().any(|e| name.to_lowercase().ends_with(e)) {
         return no(format!("use one of {}", EXTS.join(", ")));
     }
-    fs::write(r.desk.uploads.join(name), &r.body)?;
-    Ok(json!({"upload": name}))
+    let to = r.desk.uploads.join(name);
+    fs::write(&to, &r.body)?;
+    Ok(json!({"upload": name, "sliced": name.to_lowercase().ends_with(".3mf") && given::is(&to)}))
 }
 
 // ---- getting one ready
@@ -263,6 +264,12 @@ fn prepare(desk: &Desk, mut d: Value) -> Res {
 fn take(d: &mut Value, k: &str) -> Option<String> {
     let v = d.as_object_mut()?.shift_remove(k)?;
     truthy(&v).then(|| text(&v))
+}
+
+/// A file that is sliced already goes to My prints as it is. With several plates and none chosen, the answer is their numbers.
+fn keep_sliced(desk: &Desk, path: &Path, d: &Value) -> Res {
+    let _turn = desk.turn();
+    desk.keep_sliced(json!({"path": path, "name": d["name"], "plate": d["plate"]}))
 }
 
 /// The page names a file; only uploads and finished jobs are ever read.
@@ -445,6 +452,10 @@ pub fn route(r: &Request, asked: &str, private: bool) -> Said {
         }),
         "POST /api/upload" => upload(r),
         "POST /api/prepare" => r.json().and_then(|d| prepare(desk, d)),
+        "POST /api/prints/sliced" => sent(&|d| {
+            let plan = keep_sliced(desk, &desk.upload_path(&text(need(d, "upload")?))?, d)?;
+            Ok(json!({"job": plan["job"], "plates": plan["plates"]}))
+        }),
         "GET /api/prepare" => work::how(&desk.out, r.q("work")),
         "POST /api/prints/tune" => r.json().and_then(|mut d| {
             need(&d, "rule")?;
@@ -694,6 +705,18 @@ pub fn tool(c: &Call, name: &str, a: &Obj) -> Option<Res<Out>> {
     let shown = |plan: Res| plan.and_then(|p| show(c, &p));
     let done = match name {
         "overview" => overview(c),
+        "print_sliced" => {
+            return Some(c.file(&word(a, "file", "")).and_then(|p| {
+                let plan = keep_sliced(desk, &p, &given())?;
+                if plan["job"].is_null() {
+                    return no(format!(
+                        "this file has several plates: {}. Say which one with `plate`",
+                        plan["plates"]
+                    ));
+                }
+                show(c, &plan)
+            }));
+        }
         "print_prepare" => return Some(prepare_for(c, a)),
         "fins_place" if truthy(at(a, "only_try")) => try_fins(desk, &given()).map(|mut r| {
             for w in r["fins"]

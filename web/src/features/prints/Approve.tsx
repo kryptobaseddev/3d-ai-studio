@@ -41,6 +41,8 @@ export function ApprovePrint({ job, ask, done }: { job: Job; ask: Ask; done: () 
 /** Which slot each color comes from. Another choice asks again, so what a person says yes to is always what they see. */
 function SlotForEach({ job, ask, loaded, done }: { job: Job; ask: Ask; loaded: Slot[]; done: () => void }) {
   const all = ask.filaments ?? [];
+  const made = (n: number) => job.colors?.find((c) => c.filament === n)?.material;
+  const mixed = new Set(all.map((m) => made(m.filament))).size > 1;
   const key = (s: number[]) => s.join("-");
   const pick = useAction(async (filament: number, to: string) => {
     const old = all.find((m) => m.filament === filament)!;
@@ -51,9 +53,9 @@ function SlotForEach({ job, ask, loaded, done }: { job: Job; ask: Ask; loaded: S
   return (
     <div className="stack slot-each">
       {all.map((m, i) => {
-        const fits = loaded.filter((s) => s.loaded && s.material?.toUpperCase() === job.colors?.find((c) => c.filament === m.filament)?.material);
+        const fits = loaded.filter((s) => s.loaded && s.material?.toUpperCase() === made(m.filament));
         return <div key={m.filament}><i className="swatch" style={{ background: m.wants }} />
-          <Field label={`Color ${i + 1} from`}>{(id) => <select id={id} disabled={pick.busy} value={key(m.slot)} onChange={(e) => void pick.run(m.filament, e.target.value)}>
+          <Field label={`Color ${i + 1}${mixed ? `, ${made(m.filament)},` : ""} from`}>{(id) => <select id={id} disabled={pick.busy} value={key(m.slot)} onChange={(e) => void pick.run(m.filament, e.target.value)}>
             {(fits.length ? fits : [{ unit: m.slot[0], slot: m.slot[1], label: m.label, filament: null, name: null }]).map((s) => <option key={`${s.unit}-${s.slot}`} value={`${s.unit}-${s.slot}`}>{[s.label, s.filament || s.name].filter(Boolean).join(", ")}</option>)}</select>}</Field>
           <i className="swatch" title="What is loaded" style={{ background: m.color ?? undefined }} /></div>; })}
       <ErrorNote>{pick.error}</ErrorNote>

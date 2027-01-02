@@ -140,11 +140,7 @@ pub fn parse(data: &[u8], sender: &str) -> Option<Value> {
         return None;
     }
     let code = get("devmodel.bambu.com").unwrap_or("");
-    let model = match code {
-        "N10" | "N10-V2" => Some("h3c"),
-        "N2S" => Some("a1"),
-        _ => None,
-    };
+    let model = studio3d_ready::given::model(code);
     let name = get("devname.bambu.com")
         .filter(|s| !s.is_empty())
         .unwrap_or("Bambu printer");

@@ -160,6 +160,7 @@ pub fn locate(out: &Path, reference: &str) -> Res {
             let Some(plan) = json_file(&d.join("plan.json")) else {
                 return gone("print");
             };
+            studio3d_prints::can_change(&plan)?;
             let source = text(at(&plan, "source"));
             let made = json_file(&d.join("origin.json"));
             let mut all: Vec<PathBuf> = fs::read_dir(&d)

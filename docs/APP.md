@@ -135,6 +135,15 @@ filaments)` prints one as it is laid out (`arrange=True` centers it); `prepare` 
 `colors`, `color_cost` and `tower` (the spot of the slicer's small tower). `printer.match` gives each color a loaded slot of its own, the nearest
 color first, and the approval card lets a person change it. Files we write name their colors in `Metadata/bambuly.config`.
 
+## Printing a file that is sliced already
+
+A 3MF with `Metadata/plate_N.gcode` and no model in it, from Bambu Studio or OrcaSlicer, is printed as it is. `rust/ready/src/given.rs` reads it and trusts
+nothing: the printer must be the same in the moves and in both lists beside them, the nozzle 0.4 mm, the filaments the same everywhere, and the moves must fit their
+checksum. `rust/job/src/given.rs` (`pipeline.sliced`) copies it unchanged into a print of its own, never over another one. Its plan has `ready_sliced`, the `plate`
+to print, and always `colors`, so a person matches every filament to a slot on the approval card. From there it is a print like any other, with the same ticket and
+yes. It has no model, so `prints::can_change` refuses everything that would need one. The page sends it to `POST /api/prints/sliced`, agents have `print_sliced`,
+and the terminal `studio3d easy sliced FILE`, then `easy request-print FOLDER --filament 1=32,0`, which only asks.
+
 ## The build plate
 
 `/plate/ID` is the editor: arrange, turn, size, cut and paint before a print. Open a model on it with `/plate?from=print:JOB`, `design:NAME` or

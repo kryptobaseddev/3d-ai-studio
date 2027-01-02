@@ -24,15 +24,18 @@ async function kind(f: File): Promise<string | null> {
 }
 
 const WHY: [RegExp, string][] = [
-  [/\.gcode(\.3mf)?$|\.bgcode$/i, "is already sliced for one printer. Add the model itself, as 3MF or STL."],
+  [/\.b?gcode$/i, "holds only instructions for a printer. Add the 3MF your slicer saves, or the model itself."],
   [/\.(step|stp|iges|igs|f3d|sldprt|scad|blend|fbx|ipt|skp|3ds|dxf)$/i, `is a design program's own file. Save it there as 3MF or STL, then add that.`],
   [/\.(rar|7z|tar|gz)$/i, "is packed in a way that can't be opened here. Unpack it first, or use a zip."],
 ];
 
-/** The file, under a name that says what it is, or an error a person can act on. */
-export async function modelFile(f: File, zip = false): Promise<File> {
+const SLICED = /\.gcode\.3mf$/i;
+
+/** The file, under a name that says what it is, or an error a person can act on. `sliced` also takes a print that is ready for the printer. */
+export async function modelFile(f: File, zip = false, sliced = false): Promise<File> {
   const no = WHY.find(([r]) => r.test(f.name));
   if (no) throw new Error(`${f.name} ${no[1]}`);
+  if (!sliced && SLICED.test(f.name)) throw new Error(`${f.name} is sliced already. Open it under My prints to print it as it is, or add the model itself here.`);
   if (!f.size) throw new Error(`${f.name} is empty. If it is still downloading, wait until it is done.`);
   const is = await kind(f), good = zip ? [...MODELS, ".zip"] : MODELS;
   if (is ? !ends(f.name, [is]) : false) {
