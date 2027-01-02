@@ -29,6 +29,8 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 |---|---|
 | Tuned settings by goal (everyday, strong, fast, pretty), every Bambu setting changeable, saved sets with undo | Live |
 | Turn a part so it is strongest where it is pulled | Live |
+| Hinges turn on M3 screws, no printed pins; hinges that print in place stay an option | The standard in the print guide and for agents. The pen case follows |
+| Hinge, snap and latch designs tested over thousands of openings, without using AI | Built (docs/JOINTS.md). An estimate. Try it: compare with real prints |
 | Snap-off fins that are easy to remove, placed by the app or by hand | Live. Try it: no real print with fins yet |
 | PETG without strings | Live settings. Try it: the cooler test print has no result yet |
 | Prints in several colors, with what the colors cost | Live. Try it with more than one color |
@@ -93,7 +95,7 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 ## Agents, terminal and API
 | Asked for | State |
 |---|---|
-| Everything Bambuly does is open to agents over MCP: 102 tools, with names, search and health for each connection | Live |
+| Everything Bambuly does is open to agents over MCP: 118 tools, with names, search and health for each connection | Live |
 | The terminal and MCP offer the same | Live: one list behind both, `studio3d use`, and plain web calls at `/api/v1` with the same list |
 | The same rules for every address: sign-in, rights, plain errors | Live. A wrong kind of request gets a clear answer |
 | All of it in Rust, no Python | Live: the Python code is deleted. Only the few lines that run inside Blender are Python, because Blender takes nothing else |

@@ -207,6 +207,7 @@ cargo build --release --manifest-path rust/Cargo.toml     # needs cmake and a C+
 | `plate` | The build plate. Painting and packing are in `harness/plate-core` |
 | `prints`, `shelf`, `spools`, `find` | My Prints, the Library's records, filament, model sites |
 | `designs`, `tools`, `script`, `shape`, `models` | Making designs, the 96 tools, scripts, joining and measuring shapes, and the commands for one model file |
+| `joints` | Testing hinges, snaps and latches over thousands of openings (docs/JOINTS.md) |
 | `updater` | The Update button's helper, a program of its own (docs/UPDATES.md) |
 
 - **Tables are data.** `harness/studio3d/**/*.json` holds what is listed: the agents' tools (`app/tools.json`), the chat's (`maker/chat.json`), the design tools (`tools/tools.json`),

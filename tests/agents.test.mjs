@@ -58,6 +58,20 @@ it('the daily list is short, and the rest can be found and used', async (t) => {
   await data('printers_list') // its own name works too
 })
 
+it('a hinge and a latch are tested before they are printed', async (t) => {
+  const { data, wrong } = await agent(t), ask = (name, inputs) => data('use_tool', { name, inputs })
+  const clip = (wall_mm, mouth_mm) => ask('joint_test', { joint: 'clip', pin_mm: 3, hole_mm: 3.3, wall_mm, mouth_mm, wide_mm: 16 }), [thin, thick] = [await clip(1.2, 2.8), await clip(2, 2.7)]
+  assert(thin.verdict === 'good' && thick.verdict === 'fails' && thick.fixes.length && thick.notes.some((n) => n.includes('estimate')), JSON.stringify(thick))
+  // a wall behind a lid that turns on its back edge
+  const lid = (gap) => data('build_model', { project: `lid-${gap * 10}`, name: 'lid', script: `result = union(box(20, 20, 2).translate(0, 11, 1), box(20, 2, 20).translate(0, ${-1 - gap}, 11))` })
+  const swing = (gap) => ask('swing_test', { project: `lid-${gap * 10}`, moving_at: [0, 10, 1], axis_at: [0, gap / 2 - 9.5, 1], axis_along: 'x', open_deg: 80 })
+  await lid(0.5); await lid(3)
+  assert.equal((await swing(0.5)).verdict, 'fails')
+  assert.notEqual((await swing(3)).verdict, 'fails')
+  assert.match(await wrong('use_tool', { name: 'joint_test', inputs: { joint: 'glue' } }), /joint/)
+  assert.match(JSON.stringify(await ask('look_up', { question: 'hinge pins' })), /M3/)
+})
+
 it('mistakes are explained', async (t) => {
   const { data, wrong } = await agent(t)
   assert.match(await wrong('model_check', { model: 1 }), /takes file/)

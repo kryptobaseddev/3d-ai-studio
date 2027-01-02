@@ -3855,6 +3855,7 @@ dependencies = [
  "studio3d-designs",
  "studio3d-find",
  "studio3d-job",
+ "studio3d-joints",
  "studio3d-know",
  "studio3d-maker",
  "studio3d-models",
@@ -3892,6 +3893,7 @@ dependencies = [
  "studio3d-find",
  "studio3d-follow",
  "studio3d-job",
+ "studio3d-joints",
  "studio3d-know",
  "studio3d-maker",
  "studio3d-plate",
@@ -4000,6 +4002,19 @@ dependencies = [
  "studio3d-spools",
  "studio3d-tools",
  "zip 9.10.1",
+]
+
+[[package]]
+name = "studio3d-joints"
+version = "0.1.0"
+dependencies = [
+ "parry3d-f64",
+ "rayon",
+ "serde_json",
+ "spade",
+ "studio3d-ready",
+ "studio3d-shape",
+ "studio3d-spools",
 ]
 
 [[package]]

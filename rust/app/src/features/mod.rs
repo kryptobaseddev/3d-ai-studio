@@ -10,6 +10,7 @@ mod costs;
 mod designs;
 mod files;
 mod find;
+mod joints;
 pub mod knowledge;
 pub mod library;
 mod maker;
@@ -80,13 +81,14 @@ fn alive(_: &Request, asked: &str, private: bool) -> Said {
 /// Runs a tool. None: there is none by that name.
 pub fn tool(c: &Call, name: &str, a: &Obj) -> Option<Res<Out>> {
     type Run = fn(&Call, &str, &Obj) -> Option<Res<Out>>;
-    const ALL: [Run; 20] = [
+    const ALL: [Run; 21] = [
         add::tool,
         backups::tool,
         costs::tool,
         designs::tool,
         files::tool,
         find::tool,
+        joints::tool,
         knowledge::tool,
         library::tool,
         crate::log::tool,

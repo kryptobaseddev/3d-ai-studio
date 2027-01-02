@@ -71,6 +71,11 @@ fn split(s: &Solid) -> Vec<Solid> {
     all.iter().map(|g| only(s, g)).collect()
 }
 
+/// Its loose pieces, each by itself.
+pub fn loose(s: &Solid) -> Vec<Solid> {
+    split(s)
+}
+
 pub fn only(s: &Solid, faces: &[usize]) -> Solid {
     // numbered by first use, so that many small pieces of a big shape stay quick
     let mut to = std::collections::HashMap::new();
