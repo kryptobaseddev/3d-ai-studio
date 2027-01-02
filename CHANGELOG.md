@@ -2,6 +2,10 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 03:20 Snap joints without stuck fins
+- Fixed: When a model cut with snap pins was printed lying down, Bambuly stood a snap-off fin inside the hole for the pin, where nobody could reach it. Such narrow holes are left free now.
+- Better: Snap pins are turned so that fins reach both halves of the pin, whichever way you cut.
+
 ## 2027-01-01 21:30 Bambuly runs without Python
 - Better: **Bambuly's engine is now all Rust.** The older Python code is gone, and the download is smaller. Your prints, models, filament and settings stay as they are.
 - New: **The terminal can do everything an agent can.** `studio3d use` lists every tool, explains it and runs it. Prints and paid steps still wait for your yes.

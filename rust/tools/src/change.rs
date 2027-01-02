@@ -395,9 +395,11 @@ pub fn halves(solids: Vec<M>, axis: usize, at: f64, joint: Joint) -> Said<Halves
                     "there is no room for snap pins at this cut. They need about 9 mm across and 11 mm above it".into(),
                 );
             };
-            let put = |m: &M| join(spots.iter().map(|q| upright(m, axis, at, *q)));
-            add = Some(put(&snap_pin(d, 0.0)));
-            gone = Some(put(&snap_pin(d, 0.15)));
+            // the gap in a pin lies flat, so that fins reach both its sides when the half is printed as it was cut
+            let turn = if axis == 1 { 90.0 } else { 0.0 };
+            let put = |m: M| join(spots.iter().map(|q| upright(&m.turn(0.0, 0.0, turn), axis, at, *q)));
+            add = Some(put(snap_pin(d, 0.0)));
+            gone = Some(put(snap_pin(d, 0.15)));
         }
         Joint::Dovetail => {
             let [x0, y0, x1, y1] = face().bounds();
