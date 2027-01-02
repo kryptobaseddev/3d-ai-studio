@@ -2,6 +2,11 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 20:30 Hinges and latches tested before you print
+- New: **Agents and the chat can test a hinge, snap or latch before it is printed.** They open and close it 10,000 times on paper, on 2,000 slightly different pretend prints, and say what breaks first, where, and which size fixes it. It uses no AI and takes about a second. It is an estimate, so print a small test piece first.
+- New: **They can swing a lid open** and find where it would hit, rub or catch.
+- New: **The print guide has hinges, snaps and latches**: M3 screws as hinge pins, gaps for hinges that print in place, sizes for clips and spring latches, and which way to print them.
+
 ## 2027-01-02 07:23 See what Claude and Meshy cost
 - New: **Costs** shows what you spend with Claude, in dollars, and with Meshy, in credits. See any month day by day, by chat and by kind, and open every single cost for its model and tokens. An admin can also see what everyone together spent.
 - New: **The coins under a chat** show what that chat has cost so far.

@@ -28,6 +28,7 @@ commands and the agents' tools at once. There is no Python, except the short fil
   - `plate/` — the build plate. Painting and packing are `harness/plate-core`, built to `plate/core.wasm` by `bin/build-plate`; the browser runs the same file.
   - `designs/`, `tools/`, `script/`, `shape/`, `models/` — templates, 96 design tools (docs/TOOLS.md), scripts, joining and measuring, and the commands for one model file. How each model was made is
     kept beside it (`designs/src/origin.rs`); any new way of making a file must do that too. Template files are untrusted: never run anything from one.
+  - `joints/` — opens and closes hinges, snaps and latches thousands of times before they are printed. Read docs/JOINTS.md. Its answers are estimates; always say so.
   - `shelf/` — the Library: whose models and templates are whose. It alone opens `library.db`. `spools/` — filament, `follow/` — following prints and notices, `prints/` — My Prints, `find/` — model sites (docs/FIND.md).
   - `updater/` — the Update button's helper, a container of its own and the only part with the Docker socket. The app may only say "fetch", "install", "copy" and "restore" to it. Never give the app or an agent
     more. Anything new that must not be cut off goes in `waiting_for` (`features/updates.rs`). A new version must run with an old `compose.yaml`. Read docs/UPDATES.md.

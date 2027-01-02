@@ -27,5 +27,21 @@
 "v-hacks": {"name": "Video by @3dprintedmom: print hacks ranked", "kind": "video", "url": null},
 "v-trees": {"name": "Video by @toktikker46: tree supports compared", "kind": "video", "url": null},
 "v-jon": {"name": "Video by @jonprints: support settings", "kind": "video", "url": null},
-"v-types": {"name": "Video by @l3daccessories: filament types", "kind": "video", "url": null}
+"v-types": {"name": "Video by @l3daccessories: filament types", "kind": "video", "url": null},
+"petg-life": {"name": "Lab study: PLA and PETG bars pulled thousands of times", "kind": "lab", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11243948/"},
+"asa-life": {"name": "Lab study: ASA, PC and nylon bars pulled thousands of times", "kind": "lab", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12845617/"},
+"layer-pull": {"name": "Lab study: PETG pulled along and across its layers", "kind": "lab", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7918060/"},
+"print-wear": {"name": "Lab study: printed PLA rubbing on steel", "kind": "lab", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12349581/"},
+"relax": {"name": "Lab study: how much force bent plastic sheets lose", "kind": "lab", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9012852/"},
+"snap-guide": {"name": "Bayer: snap-fit joints for plastics", "kind": "maker", "url": "https://fab.cba.mit.edu/classes/S62.12/people/vernelle.noel/Plastic_Snap_fit_design.pdf"},
+"snap-prints": {"name": "JLC3DP: snap-fits for 3D printing", "kind": "people", "url": "https://jlc3dp.com/blog/3d-printed-snap-fit-design"},
+"pip-gaps": {"name": "Sovol: hinges and joints that print in place", "kind": "people", "url": "https://www.sovol3d.com/blogs/news/print-in-place-3d-printing-how-to-design-hinges-joints-and-moving-parts-that-actually-work"},
+"hinge-guide": {"name": "Snapmaker: 3D printed hinges", "kind": "people", "url": "https://blog.snapmaker.com/blog/3d-printed-hinges"},
+"hole-sizes": {"name": "FIRST Tech Challenge: how wide holes print", "kind": "people", "url": "https://ftc-docs.firstinspires.org/en/latest/manufacturing/3d_printing/designing_and_slicing/tolerancing/tolerancing.html"},
+"rugged-box": {"name": "bulbasaur0: storage box with M3 pivots and two kinds of latch", "kind": "people", "url": "https://www.printables.com/model/757297-gridfinity-rugged-storage-box-parametric-and-custo"},
+"draw-latch": {"name": "Firgelli: how draw latches work and fail", "kind": "people", "url": "https://www.firgelliauto.com/blogs/mechanisms/draw-latch"},
+"press-latch": {"name": "Firgelli: how compression latches work", "kind": "people", "url": "https://www.firgelliauto.com/blogs/mechanisms/compression-latch"},
+"pip-latch": {"name": "ConceivablyEngineering: draw latch that prints in place", "kind": "people", "url": "https://www.printables.com/model/130254-sturdy-print-in-place-draw-latch"},
+"spring-prints": {"name": "Hackaday: the trouble with printed springs", "kind": "people", "url": "https://hackaday.com/2026/04/27/the-challenges-of-3d-printing-reliable-springs/"},
+"joint-tester": {"name": "Bambuly's own joint tester: an estimate, no real prints", "kind": "slices", "url": null}
 }

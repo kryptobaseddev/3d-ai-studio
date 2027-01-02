@@ -156,6 +156,16 @@ impl Work {
                 let was = shape::load(&self.path(&self.info(a["version"].as_i64())?))?;
                 one(studio3d_shape::compare(&was, &shape::load(&self.path(&now))?).map_err(Fail::Value)?)
             }
+            "joint_test" => one(studio3d_joints::sizes(&object(a.clone())).map_err(Fail::Value)?),
+            "swing_test" | "bend_test" => {
+                let (s, a) = (shape::load(&self.path(&self.info(None)?))?, object(a.clone()));
+                let said = if name == "swing_test" {
+                    studio3d_joints::swing_in(&s, None, &a)
+                } else {
+                    studio3d_joints::bend(&s, &a)
+                };
+                one(said.map_err(Fail::Value)?)
+            }
             "use_file" => self.use_file(&or_text(&a["file"]), number("longest_mm"), said("inside")),
             "sculpt" => self.sculpt(
                 number("longest_mm").unwrap_or_default(),

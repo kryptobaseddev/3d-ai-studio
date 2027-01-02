@@ -91,6 +91,13 @@ circular_pattern(solid, count, radius=…, axis="z")
   `part - cone(h=0.6, d=base_w+2, d_top=base_w).at(0,0,0.3)` or subtract a 45° ring.
 - Horizontal holes: model a teardrop, not a bare cylinder, or keep ≥ 2 mm.
 - Pins < 5 mm: add a fillet at the base (`+ cone` flare) or avoid.
+- **Hinges, snaps and latches: test the sizes with `joint_test` before modeling, then the file with `swing_test` (lids)
+  and `bend_test` (latches).** They open it 10,000 times and name the size to change. Starting sizes for PETG:
+  - Hinge: M3 screw, 3.4 mm hole, 2 mm around it, 0.4 mm between knuckles, 0.3 mm free at every angle.
+  - Hinge that prints in place: pin 4 mm or more, lying, 0.35 mm gap all around (PLA 0.3).
+  - Snap arm: 20 mm long, 2 mm thick, catch 0.8 mm, root rounded 1 mm, printed on its side.
+  - Clip over an M3 screw: 3.3 mm hole, ring 1.2 mm thick, mouth 2.8 mm. Wider holds better; thicker cracks.
+  - Spring latch: strip 50 x 1.6 mm bent 1 to 1.5 mm, handle 5 to 10 degrees past its center.
 - Round sharp internal corners with `rounded_box`/`hull` to cut stress risers.
 - Finish with `.on_bed()` so the model sits on z=0 for the slicer.
 
