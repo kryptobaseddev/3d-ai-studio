@@ -196,6 +196,17 @@ it('the web server is started again without the engine', async (t) => {
   assert.equal(me.p.exitCode, null)
 })
 
+it('an upload the phone gives up on is not an error', async (t) => {
+  const { me } = await home(t), c = connect(me.port, '127.0.0.1')
+  const before = me.said().length
+  c.write(`POST /api/upload HTTP/1.1\r\nHost: 127.0.0.1:${me.port}\r\nCookie: ${[...me.cookies].map((k) => k.join("=")).join("; ")}\r\nX-App: 1\r\nX-File-Name: ball.stl\r\nContent-Type: application/octet-stream\r\nContent-Length: 1000000\r\n\r\n${'x'.repeat(1000)}`)
+  await rest(1000)
+  c.destroy()
+  await rest(1000)
+  assert(!me.said().slice(before).includes('Error'), me.said())
+  assert.equal((await me.go('/api/jobs')).status, 200)
+})
+
 it('a stop is over in seconds, even when the web server hangs', async (t) => {
   const { me } = await home(t), web = family(me.p.pid).find((p) => p.what.includes('serve.mjs')).pid
   process.kill(web, 'SIGSTOP')
