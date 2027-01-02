@@ -162,7 +162,15 @@ sliced, and they go into the 3MF as `Metadata/layer_heights_profile.txt`. With s
 tower needs that.
 
 Snap-off fins on a plate: `rust/job/src/stand.rs` asks the fin engine for each model that hangs over and puts its fins into the 3MF as a part of that
-model (`Plate::stand`), in its own filament. A model whose fins hold too little, or stand in something else, gets `enable_support` of its own. 
+model (`Plate::stand`), in its own filament. A model whose fins hold too little, or stand in something else, gets `enable_support` of its own. What holds
+itself is not counted as an overhang (`rust/shape/src/spans.rs`): an underside between two walls up to 12 mm apart, and a lip up to 1 mm wide.
+
+The brim that peels off: `rust/job/src/brim.rs` decides which models get one, `rust/shape/src/brim.rs` draws it. That is every model whose `brim_type` is
+`outer_only`, and with `auto_brim` the ones that would sway: height² × half the width of the foot ÷ its second moment of area, above 12 mm⁻¹. It is a ring
+one layer high, 0.4 mm away from the part, with a point 0.6 mm wide about every 5 mm that just touches it, and it stays out of holes, other models and the
+edge of the plate. It goes into the 3MF as a part of the model with one wall and no gaps, and the model itself gets `no_brim`. With more walls or as one
+shape with the model, Bambu Studio swallows the points. Our setting `brim_points` 0 leaves the slicer's solid brim. No slicer has such a brim (checked
+2027-01-02). A print in one color with this brim is sliced from `print-brim.3mf`.
 
 Several plates for one thing: each is a plate of its own; they share `project` (the id of the first) and have a number in `page`. The changes `plate`,
 `send` and `arrange` with `more_plates` work across them (`rust/plate/src/pages.rs`), and all plates they touch are saved or none. Each is sliced and
@@ -196,9 +204,11 @@ cargo build --release --manifest-path rust/Cargo.toml     # needs cmake and a C+
 | `chat`, `maker` | The chat's tools and room; keys, Meshy, Sculta, Blender, setting up OrcaSlicer |
 | `printers`, `follow` | The connection to a printer; following prints, filament and notifications |
 | `job`, `ready`, `settings`, `know` | Getting a model ready to print; files, colors, direction and slicing; print settings; what Bambuly knows |
+| `calibrate` | Setting up a printer or a filament with test prints: what each prints, and what each answer changes (docs/CALIBRATE.md) |
 | `plate` | The build plate. Painting and packing are in `harness/plate-core` |
 | `prints`, `shelf`, `spools`, `find` | My Prints, the Library's records, filament, model sites |
 | `designs`, `tools`, `script`, `shape`, `models` | Making designs, the 96 tools, scripts, joining and measuring shapes, and the commands for one model file |
+| `joints` | Testing hinges, snaps and latches over thousands of openings (docs/JOINTS.md) |
 | `updater` | The Update button's helper, a program of its own (docs/UPDATES.md) |
 
 - **Tables are data.** `harness/studio3d/**/*.json` holds what is listed: the agents' tools (`app/tools.json`), the chat's (`maker/chat.json`), the design tools (`tools/tools.json`),

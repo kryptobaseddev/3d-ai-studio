@@ -1,7 +1,7 @@
 //! Snap-off support fins: everything around the engine that draws them (easy/vendor/support-fins.mjs). The engine is another maker's
 //! JavaScript and is run by Node, as it is.
 
-use crate::{Said, extents, kernel::Body, near, only, shells, sound, split, together};
+use crate::{Said, extents, kernel::Body, near, only, shells, sound, spans, split, together};
 use parry3d_f64::{
     math::Vector,
     query::{PointQuery, Ray, RayCast},
@@ -28,6 +28,8 @@ type Choices = Map<String, Value>;
 const LIMIT: f64 = 50.0;
 /// The engine spaces its walls up to 12 mm apart.
 const REACH: f64 = 6.5;
+/// Less than this, in mm², hangs over by itself.
+const LITTLE: f64 = 1.0;
 const MANY: usize = 100_000;
 const PLACES: usize = 1500;
 
@@ -137,7 +139,7 @@ impl Engine<'_> {
                 .map(|(k, v)| (k.as_str(), v.as_str().unwrap_or_default())),
         );
         let mut out = vec![];
-        for (key, v) in all {
+        for (key, v) in all.into_iter().filter(|(k, _)| !k.starts_with("brim_")) {
             let flag = names[key]["flag"]
                 .as_str()
                 .ok_or_else(|| format!("unknown fin setting {key}"))?;
@@ -213,19 +215,27 @@ pub fn lighter(s: &Solid) -> Option<Solid> {
     (!small.faces.is_empty()).then_some(small)
 }
 
-/// Overhang area, and how much of it has a fin just below or a short bridge away.
+/// Whether this face looks down, flatter than the limit, and doesn't lie on the plate.
+fn flat(c: [&V; 3], limit: f64, low: f64) -> bool {
+    let n = normal(c);
+    let l = long(&n);
+    l > 0.0 && (-n[2] / l).clamp(0.0, 1.0).asin().to_degrees() > limit && c.iter().any(|p| p[2] > low + 0.6)
+}
+
+/// Overhang area, and how much of it has a fin just below or a short bridge away. What holds itself isn't counted.
 pub fn held(s: &Solid, limit: f64, fins: Option<&Solid>) -> (f64, f64) {
-    let bed = s.size().0[2] + 0.6;
+    let (walls, low) = (mesh(s), s.size().0[2]);
     let mut hang = vec![];
     let mut total = 0.0;
     for f in &s.faces {
         let c = s.corners(f);
-        let n = normal(c);
-        let l = long(&n);
-        let down = (-n[2] / l.max(1e-300)).clamp(0.0, 1.0);
-        if l > 0.0 && down.asin().to_degrees() > limit && c.iter().any(|p| p[2] > bed) {
-            total += l / 2.0;
-            hang.push((total, c));
+        if flat(c, limit, low) {
+            let l = long(&normal(c));
+            let share = walls.as_ref().map_or(1.0, |m| spans::bare(m, c, limit));
+            if share > 0.0 {
+                total += share * l / 2.0;
+                hang.push((total, c));
+            }
         }
     }
     let Some(near) = fins.filter(|_| !hang.is_empty()).and_then(finder) else {
@@ -296,7 +306,7 @@ fn in_reach(s: &Solid, walls: Solid) -> (Option<Solid>, i64) {
         let from = [0, 1, 2].map(|k| f64::midpoint(lo[k], hi[k]));
         let wall = |i: usize| {
             let (y, x) = (i as f64 * std::f64::consts::FRAC_PI_4).sin_cos();
-            let ray = Ray::new(Vector::new(from[0], from[1], from[2]).into(), Vector::new(x, y, 0.0));
+            let ray = Ray::new(Vector::new(from[0], from[1], from[2]), Vector::new(x, y, 0.0));
             mesh.cast_local_ray(&ray, 2.0 * NARROW, false)
         };
         let to: Vec<Option<f64>> = (0..8).map(wall).collect();
@@ -304,7 +314,7 @@ fn in_reach(s: &Solid, walls: Solid) -> (Option<Solid>, i64) {
         // a screw hole goes right through, so there is no wall at its ends: a near floor and roof show it instead
         let end = |z: f64| {
             mesh.cast_local_ray(
-                &Ray::new(Vector::new(from[0], from[1], from[2]).into(), Vector::new(0.0, 0.0, z)),
+                &Ray::new(Vector::new(from[0], from[1], from[2]), Vector::new(0.0, 0.0, z)),
                 NARROW,
                 false,
             )
@@ -390,8 +400,10 @@ pub fn best(s: &Solid, e: &Engine) -> Result<Made, Fail> {
         return Err(Fail::Engine("the fin engine gave no answer".into()));
     };
     let (mut part, mut steps) = (None, 0);
+    let low = s.size().0[2];
+    // the ceiling of a sunk screw head is a short bridge, but for the hole in its middle
     if light.is_none()
-        && need > 0.0
+        && s.faces.iter().any(|f| flat(s.corners(f), limit, low))
         && e.choice("fin_screw_holes") != Some("0")
         && let Some((new, fins, said)) = stepped(s, &from, &tmp.0.join("whole.stl"), mode, e)
     {
@@ -405,7 +417,14 @@ pub fn best(s: &Solid, e: &Engine) -> Result<Made, Fail> {
         steps = said["counterbores"].as_i64().unwrap_or(0);
         (part, walls, st) = (Some(new), fins, said);
     }
-    let share = if need > 0.0 { had / need } else { 1.0 };
+    let share = if need >= LITTLE { had / need } else { 1.0 };
+    let every = e.choice("fin_mode") == Some("every overhang");
+    let stands = ["swayBraces", "padTriangles"]
+        .iter()
+        .any(|k| studio3d_spools::py::truthy(&st[*k]));
+    if need < LITTLE && !every && !stands {
+        walls = None; // nothing that hangs over needs one
+    }
     let (walls, gone) = walls.map_or((None, 0), |w| in_reach(part.as_ref().unwrap_or(s), w));
     let mut warnings = vec![];
     if share < 0.9 {
@@ -589,5 +608,29 @@ mod tests {
             slab([-20.0, 0.0, 40.0], [20.0, 20.0, 44.0]),
         ]);
         assert_eq!(in_reach(&high, slab([-0.5, 2.0, 4.2], [0.5, 10.0, 39.8])).1, 0);
+        // the roof itself: a short bridge is no overhang, a wide one is, but for its two corners
+        let roof = |wide: f64| overhang(&joined(&hole(wide)).unwrap());
+        assert!(roof(8.0) == 0.0 && roof(30.0) > 200.0);
+    }
+
+    #[test]
+    fn a_lip_holds_itself_and_a_shelf_does_not() {
+        let shelf = |out: f64| {
+            together(&[
+                slab([-10.0, 0.0, 0.0], [10.0, 10.0, 20.0]),
+                slab([-10.0, -out, 15.0], [10.0, 0.0, 20.0]),
+            ])
+        };
+        assert_eq!(overhang(&shelf(0.6)), 0.0);
+        assert_eq!(overhang(&shelf(3.0)).round(), 60.0);
+        // a wide slope too flat to print is held only where it meets the wall, 20 mm of it here
+        let mut slope = slab([-10.0, -12.0, 15.0], [10.0, 0.0, 20.0]);
+        slope
+            .points
+            .iter_mut()
+            .filter(|p| p[1] < 0.0 && p[2] < 16.0)
+            .for_each(|p| p[2] = 19.0);
+        let part = together(&[slab([-10.0, 0.0, 0.0], [10.0, 10.0, 20.0]), slope]);
+        assert!(overhang(&part) > 200.0);
     }
 }

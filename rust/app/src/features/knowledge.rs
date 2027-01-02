@@ -158,6 +158,35 @@ fn check_set(ctx: &Ctx, printer: &str, material: &str, goal: &str, set: &Value) 
     studio3d_settings::call(ctx, "options.check", ask.as_object().unwrap_or(&Obj::new()))
 }
 
+/// Not every printer takes every material: an open one can't print ABS. Anything else that goes wrong here is a fault.
+fn takes(ctx: &Ctx, printer: &str, material: &str) -> Res<bool> {
+    match check_set(ctx, printer, material, "everyday", &json!({})) {
+        Ok(_) => Ok(true),
+        Err(Fail::Value(why)) if why.contains("can't print") && !matches!(material, "PLA" | "PETG") => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// Only what shipped knowledge may set at all.
+fn may_set(id: &str, set: &Obj) -> Res<()> {
+    for (kind, d) in set {
+        let may: &[&str] = match kind.as_str() {
+            "process" => &PROCESS,
+            "filament" => &FILAMENT,
+            _ => &[],
+        };
+        let Some(d) = d.as_object() else {
+            return no(format!("{id}: not something this version can read"));
+        };
+        let odd: BTreeSet<&str> = d.keys().map(String::as_str).filter(|k| !may.contains(k)).collect();
+        if !odd.is_empty() {
+            let odd: Vec<&str> = odd.into_iter().collect();
+            return no(format!("{id}: may not set {}", odd.join(", ")));
+        }
+    }
+    Ok(())
+}
+
 /// Is knowledge that came in by itself fit to use? The web server asks before it takes any.
 fn fit(ctx: &Ctx, files: &Value) -> Res<()> {
     let bad = || Fail::Value("that isn't knowledge this version can read".into());
@@ -191,23 +220,11 @@ fn fit(ctx: &Ctx, files: &Value) -> Res<()> {
         else {
             return no(format!("{id}: not a rule this version can read"));
         };
-        for (kind, d) in set {
-            let may: &[&str] = match kind.as_str() {
-                "process" => &PROCESS,
-                "filament" => &FILAMENT,
-                _ => &[],
-            };
-            let odd: BTreeSet<&str> = d
-                .as_object()
-                .ok_or_else(bad)?
-                .keys()
-                .map(String::as_str)
-                .filter(|k| !may.contains(k))
-                .collect();
-            if !odd.is_empty() {
-                let odd: Vec<&str> = odd.into_iter().collect();
-                return no(format!("{id}: may not set {}", odd.join(", ")));
-            }
+        may_set(&id, set)?;
+    }
+    for p in each(&files["problems"]) {
+        for set in each(&p["steps"]).filter_map(|s| s["set"].as_object()) {
+            may_set(&or_text(&p["id"]), set)?;
         }
     }
     if ctx.bambu.is_none() {
@@ -217,6 +234,17 @@ fn fit(ctx: &Ctx, files: &Value) -> Res<()> {
     let meant = |r: &Value, k: &str, v: &str| !r["when"][k].is_array() || each(&r["when"][k]).any(|x| x == v);
     for printer in &t.printers {
         for m in &t.materials {
+            if !takes(ctx, printer, m)? {
+                continue;
+            }
+            for set in each(&files["problems"])
+                .flat_map(|p| each(&p["steps"]))
+                .map(|s| &s["set"])
+            {
+                if set.is_object() {
+                    check_set(ctx, printer, m, "everyday", set)?;
+                }
+            }
             for goal in &t.goals {
                 for r in rules
                     .iter()
@@ -283,12 +311,20 @@ fn fit_own(ctx: &Ctx, rule: &Value) -> Res {
     if ctx.bambu.is_none() {
         return no("this needs Bambu Studio's list of settings, which isn't installed here");
     }
+    let mut fits = false;
     for printer in printers {
         for m in &mats {
+            if !takes(ctx, printer, m)? {
+                continue;
+            }
+            fits = true;
             for g in &goals {
                 check_set(ctx, printer, m, g, set)?;
             }
         }
+    }
+    if !fits {
+        return no(format!("that printer can't print {}", mats.join(" or ")));
     }
     let mut says = vec![];
     for (kind, d) in parts {

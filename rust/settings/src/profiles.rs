@@ -127,7 +127,12 @@ fn flatten(base: &Path, kind: &str, name: &str, depth: u8) -> Res<Obj> {
     if depth > 12 {
         return studio3d_spools::no(format!("profile inheritance loop at {}", py::repr(&json!(name))));
     }
-    let d = read(&base.join(kind).join(format!("{name}.json")))?;
+    let file = format!("{name}.json");
+    let mut path = base.join(kind).join(&file);
+    if !path.exists() {
+        path = base.join(kind).join("P1P").join(&file); // Bambu keeps that printer's in a folder of their own
+    }
+    let d = read(&path)?;
     let d = d.as_object().cloned().unwrap_or_default();
     let mut out = match at(&d, "inherits").as_str() {
         Some(parent) if !parent.is_empty() => flatten(base, kind, parent, depth + 1)?,
@@ -153,7 +158,8 @@ pub struct Own {
 type Owns = HashMap<(PathBuf, String), Arc<Own>>;
 static OWN: Mutex<Option<Owns>> = Mutex::new(None);
 
-pub fn own(base: &Path, tag: &str) -> Res<Arc<Own>> {
+/// `also`: the printer whose profiles this one shares, where it has none of its own.
+pub fn own(base: &Path, tag: &str, also: Option<&str>) -> Res<Arc<Own>> {
     let key = (base.to_path_buf(), tag.to_string());
     if let Some(o) = OWN
         .lock()
@@ -172,15 +178,19 @@ pub fn own(base: &Path, tag: &str) -> Res<Arc<Own>> {
     // the one made for a 0.4 nozzle wins
     files.sort_by_key(|f| (f.contains("0.4 nozzle"), f.clone()));
     let mut by_words = Map::new();
-    for f in files {
-        let profile = f.strip_suffix(".json").unwrap_or(&f);
-        if let Some(n) = tagged(tag, profile).filter(|n| n.starts_with("Bambu ") && !n.contains("Support")) {
-            by_words.insert(catalog::words(n), json!(profile));
+    let tags: Vec<&str> = also.into_iter().chain([tag]).collect();
+    for tag in &tags {
+        for f in &files {
+            let profile = f.strip_suffix(".json").unwrap_or(f);
+            if let Some(n) = tagged(tag, profile).filter(|n| n.starts_with("Bambu ") && !n.contains("Support")) {
+                by_words.insert(catalog::words(n), json!(profile));
+            }
         }
     }
     let mut by_id = Map::new();
     for profile in by_words.values().filter_map(Value::as_str) {
-        if let (Ok(d), Some(n)) = (flatten(base, "filament", profile, 0), tagged(tag, profile)) {
+        let name = tags.iter().find_map(|t| tagged(t, profile));
+        if let (Ok(d), Some(n)) = (flatten(base, "filament", profile, 0), name) {
             by_id.insert(text(at(&d, "filament_id")), json!(n));
         }
     }
@@ -213,6 +223,28 @@ impl Own {
                 .filter(|_| words == "bambu")
         })
     }
+}
+
+/// Bambu's profile for a printer, from a name without one: "Generic PLA" is "Generic PLA @BBL H3C" there, and "Generic PLA" alone on
+/// a P1S. None: this printer has none, as for ABS on an A1 mini.
+pub fn named(base: Option<&Path>, kind: &str, p: &Value, name: &str) -> Option<String> {
+    let tag = text(&p["tag"]);
+    let usual = format!("{name} @BBL {tag}");
+    let Some(base) = base else { return Some(usual) };
+    let also = p["alias"].as_str();
+    let of = |t: &str| [format!("{name} @BBL {t}"), format!("{name} @BBL {t} 0.4 nozzle")];
+    let all = of(&tag)
+        .into_iter()
+        .chain(also.into_iter().flat_map(of))
+        .chain([name.into()]);
+    let fits = |n: &String| {
+        stock(base, kind, n).is_ok_and(|d| {
+            at(&d, "compatible_printers")
+                .as_array()
+                .is_none_or(|all| all.contains(&p["machine"]))
+        })
+    };
+    all.into_iter().find(fits)
 }
 
 /// The first of a list, or the value itself.

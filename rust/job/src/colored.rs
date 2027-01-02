@@ -1,7 +1,7 @@
 //! A colored 3MF: the parts stay as they lie, each color with its own filament.
 
 use crate::{
-    Ask, broken,
+    Ask, brim, broken,
     folder::{Folder, item},
     object, sides,
     single::changed,
@@ -14,9 +14,10 @@ use std::fs;
 use studio3d_ready::{
     colors,
     layers::{self, Heights},
-    plate::Plate,
+    plate::{self, Plate},
     slice::{self, Colored, Job},
     solid::Solid,
+    steps::{Step, Turn},
 };
 use studio3d_shape::{fins, only, together};
 use studio3d_spools::{
@@ -191,6 +192,26 @@ fn heights(
     Ok(each.collect())
 }
 
+/// What a test print changes on its way up: `[{"from": mm, "heat": °C}]` or `"advance"`, each within what the filament allows.
+fn steps(ask: &Ask, given: &Value, filament: &Value) -> Res<Vec<Step>> {
+    let setup = json!({"printer": ask.get("printer"), "material": filament["material"], "goal": ask.get("goal"), "brand": filament["filament"]});
+    let mut out = vec![];
+    for s in given.as_array().into_iter().flatten() {
+        let (key, turn) = match (s["heat"].as_i64(), s["advance"].as_f64()) {
+            (Some(c), None) => (json!({"nozzle_temperature": c}), Turn::Heat(c)),
+            (None, Some(k)) => (json!({"pressure_advance": k}), Turn::Advance(k)),
+            _ => return no("a step changes the heat or the flow dynamics"),
+        };
+        ask.settings("options.check", json!({"s": setup, "changes": {"filament": key}}))?;
+        let Some(from) = s["from"].as_f64().filter(|z| (0.0..1000.0).contains(z)) else {
+            return no("a step starts at a height");
+        };
+        out.push(Step { from, turn });
+    }
+    out.sort_by(|a, b| a.from.total_cmp(&b.from));
+    Ok(out)
+}
+
 pub fn prepare(ask: &mut Ask) -> Res<Obj> {
     ask.designed_for();
     ready(ask)
@@ -252,30 +273,41 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
         Value::Null => at(&dir.was, "asked")["objects"].clone(),
         own => own.clone(),
     };
+    let by_height = match ask.get("by_height") {
+        Value::Null => at(&dir.was, "asked")["by_height"].clone(),
+        new => new.clone(),
+    };
+    let steps = steps(ask, &by_height, &kept[used[0] - 1])?;
     let everywhere = or_text(&presets[used[0] - 1]["process"]["enable_support"]) == "1";
     plate.settings = settings_of_each(ask, &own, plate.groups.len(), everywhere, &kept[used[0] - 1])?;
     let mut finned = Finned::default();
     if ask.yes("fins") && !bare && !ask.supports_chosen(&presets[used[0] - 1]) {
         finned = stand_fins(ask, &mut plate, &parts, by, &bed, &presets[used[0] - 1]);
     }
-    let boxes: Vec<Vec<f64>> = (plate.groups.iter().enumerate())
-        .map(|(i, g)| {
-            let (mut lo, mut hi) = around(&parts[g.clone()]);
-            for f in plate.fins.iter().filter(|f| f.under == i) {
-                let (a, b) = around(std::slice::from_ref(&f.solid));
-                (lo, hi) = ([0, 1, 2].map(|k| lo[k].min(a[k])), [0, 1, 2].map(|k| hi[k].max(b[k])));
+    let places = |plate: &Plate| -> Vec<Vec<f64>> {
+        (plate.groups.iter().enumerate())
+            .map(|(i, g)| {
+                let (mut lo, mut hi) = around(&parts[g.clone()]);
+                for f in plate.fins.iter().filter(|f| f.under == i) {
+                    let (a, b) = around(std::slice::from_ref(&f.solid));
+                    (lo, hi) = ([0, 1, 2].map(|k| lo[k].min(a[k])), [0, 1, 2].map(|k| hi[k].max(b[k])));
+                }
+                vec![lo[0] + by[0], lo[1] + by[1], hi[0] + by[0], hi[1] + by[1]]
+            })
+            .collect()
+    };
+    let free = |boxes: &Vec<Vec<f64>>| -> Res<Option<[f64; 2]>> {
+        for size in [46.0, 36.0] {
+            if let Some(at) = colors::room(boxes, &bed, &[size, size], 6.0)? {
+                return Ok(Some(at));
             }
-            vec![lo[0] + by[0], lo[1] + by[1], hi[0] + by[0], hi[1] + by[1]]
-        })
-        .collect();
+        }
+        Ok(None)
+    };
+    let mut boxes = places(&plate);
     let mut spot = None;
     if used.len() > 1 {
-        for size in [46.0, 36.0] {
-            spot = match spot {
-                None => colors::room(&boxes, &bed, &[size, size], 6.0)?,
-                found => found,
-            };
-        }
+        spot = free(&boxes)?;
         if spot.is_none() {
             let why = "there is no room left for the small tower that keeps the colors clean. It needs a free spot of about 4 x 4 cm";
             return no(why);
@@ -339,24 +371,12 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
             ));
         }
     }
-    plate.write(&dir.file("plate.3mf"), by, false)?;
-    let mut whole = vec![moved(&mesh.points, &mesh.faces, [0.0; 3])];
-    whole.extend(plate.fins.iter().map(|f| moved(&f.solid.points, &f.solid.faces, by)));
-    dir.stl("print.stl", &together(&whole))?;
-    let split = by_color(&plate, [0.0; 3]);
-    let hue = |n: usize| text(&kept[n - 1]["color"]);
-    let shown: Vec<_> = split
-        .iter()
-        .map(|(n, s)| item(s, &format!("Color {n}"), &hue(*n as usize)))
-        .chain(plate.fins.iter().map(|f| item(&f.solid, "Snap-off fins", "#9aa2ae")))
-        .collect();
-    fs::write(dir.file("print.glb"), files::glb(&shown)).map_err(broken)?;
-    let mut made = object(
-        json!({"model": "print.stl", "colored": "print.glb", "plate": "plate.3mf", "settings": "bambu-settings.zip"}),
-    );
-    if !arrange {
-        notes.insert(0, "Kept the way you laid it out.".to_string());
-    }
+    let whole = |plate: &Plate| {
+        let mut all = vec![moved(&mesh.points, &mesh.faces, [0.0; 3])];
+        all.extend(plate.fins.iter().map(|f| moved(&f.solid.points, &f.solid.faces, by)));
+        together(&all)
+    };
+    dir.stl("print.stl", &whole(&plate))?;
     let brand = &kept[main]["filament"];
     let advice = tune(
         ask,
@@ -367,6 +387,40 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
         false,
     )
     .unwrap_or_default();
+    let (fins, own_settings) = (plate.fins.len(), plate.settings.clone());
+    if brim::stand(&mut plate, &parts, by, &bed, &presets[main]) > 0 {
+        let now = places(&plate);
+        let at = if used.len() > 1 { free(&now)? } else { None };
+        if used.len() > 1 && at.is_none() {
+            // the tower needs the room more
+            plate.fins.truncate(fins);
+            plate.settings = own_settings;
+        } else {
+            (boxes, spot) = (now, at);
+            notes.push(brim::NOTE.to_string());
+            dir.stl("print.stl", &whole(&plate))?;
+        }
+    }
+    plate.write(&dir.file("plate.3mf"), by, false)?;
+    let split = by_color(&plate, [0.0; 3]);
+    let hue = |n: usize| text(&kept[n - 1]["color"]);
+    let shown: Vec<_> = split
+        .iter()
+        .map(|(n, s)| item(s, &format!("Color {n}"), &hue(*n as usize)))
+        .chain(
+            plate
+                .fins
+                .iter()
+                .map(|f| item(&f.solid, if f.brim { plate::BRIM } else { plate::FINS }, "#9aa2ae")),
+        )
+        .collect();
+    fs::write(dir.file("print.glb"), files::glb(&shown)).map_err(broken)?;
+    let mut made = object(
+        json!({"model": "print.stl", "colored": "print.glb", "plate": "plate.3mf", "settings": "bambu-settings.zip"}),
+    );
+    if !arrange {
+        notes.insert(0, "Kept the way you laid it out.".to_string());
+    }
     dir.bundle(
         "bambu-settings.zip",
         &used.iter().map(|n| &presets[n - 1]).collect::<Vec<_>>(),
@@ -397,6 +451,7 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
                 boxes,
                 spot,
                 own: &plate.settings,
+                steps: &steps,
             },
         )
     })?;
@@ -411,6 +466,9 @@ pub fn ready(ask: &mut Ask) -> Res<Obj> {
     );
     if truthy(&own) {
         wanted.insert("objects".into(), own);
+    }
+    if truthy(&by_height) {
+        wanted.insert("by_height".into(), by_height);
     }
     if with == slice::Kind::Orca {
         wanted.insert("slicer".into(), with.key().into());

@@ -1,6 +1,7 @@
 //! One call: any model file to a print that is turned, supported, tuned, checked, sliced and written down as plan.json. Nothing is ever
 //! sent to a printer here.
 
+mod brim;
 mod colored;
 mod folder;
 mod given;

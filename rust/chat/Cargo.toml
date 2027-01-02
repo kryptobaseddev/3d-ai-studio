@@ -17,6 +17,7 @@ studio3d-designs = { path = "../designs" }
 studio3d-find = { path = "../find" }
 studio3d-follow = { path = "../follow" }
 studio3d-job = { path = "../job" }
+studio3d-joints = { path = "../joints" }
 studio3d-know = { path = "../know" }
 studio3d-maker = { path = "../maker" }
 studio3d-plate = { path = "../plate" }

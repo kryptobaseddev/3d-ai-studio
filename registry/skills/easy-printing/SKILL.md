@@ -29,6 +29,10 @@ and, if it carries load, which way it gets pulled. Choose the rest.
 - Joints: long overlap, pins or dovetails printed lying down, 0.2 mm clearance per side for a push fit,
   0.3 mm for a sliding one. Fillet inside corners.
 - More walls add more strength than more infill.
+- Hinges turn on an M3 screw with a lock nut: 3.4 mm hole, 2 mm of plastic around it, 0.4 mm between knuckles.
+  No printed pins that are pushed in. Print in place only for small, light lids.
+- Test every hinge, snap and latch before printing: `joint_test` from its sizes, `swing_test` and `bend_test` on the
+  file. They cost nothing. Say that the result is an estimate. More: `look_up` "hinge" or "latch".
 - This ranks directions by geometry. It is not a stress test. Never call a part safe for lifting,
   climbing, vehicles or medical use.
 

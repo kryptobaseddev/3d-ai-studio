@@ -3851,10 +3851,12 @@ dependencies = [
  "rustix",
  "serde_json",
  "sha2",
+ "studio3d-calibrate",
  "studio3d-chat",
  "studio3d-designs",
  "studio3d-find",
  "studio3d-job",
+ "studio3d-joints",
  "studio3d-know",
  "studio3d-maker",
  "studio3d-models",
@@ -3879,6 +3881,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio3d-calibrate"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "studio3d-settings",
+ "studio3d-spools",
+ "studio3d-tools",
+ "zip 9.10.1",
+]
+
+[[package]]
 name = "studio3d-chat"
 version = "0.1.0"
 dependencies = [
@@ -3892,6 +3905,7 @@ dependencies = [
  "studio3d-find",
  "studio3d-follow",
  "studio3d-job",
+ "studio3d-joints",
  "studio3d-know",
  "studio3d-maker",
  "studio3d-plate",
@@ -4003,10 +4017,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio3d-joints"
+version = "0.1.0"
+dependencies = [
+ "parry3d-f64",
+ "rayon",
+ "serde_json",
+ "spade",
+ "studio3d-ready",
+ "studio3d-shape",
+ "studio3d-spools",
+]
+
+[[package]]
 name = "studio3d-know"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "studio3d-settings",
  "studio3d-spools",
 ]
 

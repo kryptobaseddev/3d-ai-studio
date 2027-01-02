@@ -27,7 +27,7 @@ pub fn tune(ask: &Ask, preset: &mut Obj, file: &Path, brand: &Value, skip: &[Val
     for own in [ask.get("own"), &Value::Null] {
         let supports = or_text(&at(preset, "process")["enable_support"]) == "1";
         let a = json!({"file": file, "printer": ask.get("printer"), "material": at(preset, "material"), "goal": ask.get("goal"), "brand": brand,
-            "supports": supports, "braced": braced, "chosen": chosen, "dropped": dropped, "skip": skip, "own": own});
+            "supports": supports, "braced": braced, "chosen": chosen, "dropped": dropped, "measured": names(at(preset, "measured")), "skip": skip, "own": own});
         let Some(Ok(got)) = studio3d_know::call(ask.ctx, "know.advise", a.as_object()?) else {
             continue;
         };

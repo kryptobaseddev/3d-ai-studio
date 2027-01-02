@@ -158,7 +158,7 @@ fn as_the_app(ctx: &Ctx, s: &Solid, l: &Ask, with: slice::Kind, dir: &Draft) -> 
         seconds: l.seconds,
         with,
     };
-    let mut got = slice::one(&job, &preset)?;
+    let mut got = slice::one(&job, &dir.join("print.stl"), &preset)?;
     got["version"] = got["slicer"].take();
     got["slicer"] = with.key().into();
     got["printer"] = studio3d_settings::tag(ctx, &key)?.into();

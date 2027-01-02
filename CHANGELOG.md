@@ -2,6 +2,25 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 20:57 Set up a printer or a filament with one button
+- New: **Optimize.** Press it on a printer, a loaded slot or a spool. Bambuly makes one small test print after another, follows it, asks what came out and sets what follows from it: temperature, flow, speed, strings, first layer, exact size and overhangs. You can stop and go on days later. Each test still waits for your yes.
+- New: **What was measured is kept** for that filament on that printer, and every later print uses it by itself. Undo the last one or forget all of it on the same page.
+- New: **Ten printers**: H3C, A1, A1 mini, A2L, P1P, P1S, P2S, X1C, H2S and P3C. Starting a print from Bambuly works on the H3C and A1. For the others you save the file and print it yourself.
+- New: **Problems in the print guide**: 31 things that go wrong and what to try first. Say what helped, and Bambuly remembers it.
+- New: **Care on each printer**: what to clean, check and grease, how often, and what is due.
+- New: The print guide also has each printer with its limits, and what its parts are called.
+- New: Agents can do all of this too, apart from making a printer measure itself.
+
+## 2027-01-02 20:30 Hinges and latches tested before you print
+- New: **Agents and the chat can test a hinge, snap or latch before it is printed.** They open and close it 10,000 times on paper, on 2,000 slightly different pretend prints, and say what breaks first, where, and which size fixes it. It uses no AI and takes about a second. It is an estimate, so print a small test piece first.
+- New: **They can swing a lid open** and find where it would hit, rub or catch.
+- New: **The print guide has hinges, snaps and latches**: M3 screws as hinge pins, gaps for hinges that print in place, sizes for clips and spring latches, and which way to print them.
+
+## 2027-01-02 20:27 A brim that peels off, and fewer supports
+- New: **A brim that touches the part only at small points.** It holds tall parts to the plate like a normal brim, and peels off like a snap-off fin. Tall parts on a small foot get it by themselves, and choosing Outer only under Brim type gives it to any model. To get the solid brim back, turn off "Brim that peels off" in the print settings, with the snap-off fins.
+- Fixed: **No supports where none are needed.** Roofs of screw holes, notches and other short bridges print fine through the air, and so do tiny lips. They no longer get fins or Bambu's own supports.
+- Fixed: **A design keeps its own settings beside other models.** When you add one to a plate that already has models, such as the pen case with its 4 walls and no supports, it now brings them along.
+
 ## 2027-01-02 19:59 No fins stuck in screw holes
 - Fixed: **Snap-off fins in screw holes and nut pockets.** When a hole went right through a part, such as a hinge, Bambuly could put a fin inside it that nobody could get out again. Those holes now stay empty.
 

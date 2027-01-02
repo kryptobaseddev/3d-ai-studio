@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 use studio3d_spools::{
-    Fail, Res, no,
+    Fail, Res, machines, no,
     py::{float, or_text, round, text},
 };
 use zip::ZipArchive;
@@ -24,11 +24,7 @@ type Zip = ZipArchive<File>;
 
 /// Bambu Lab's own code for a printer, as a short name. None: not one this app knows.
 pub fn model(code: &str) -> Option<&'static str> {
-    match code {
-        "N10" | "N10-V2" => Some("h3c"),
-        "N2S" => Some("a1"),
-        _ => None,
-    }
+    machines::by_code(code).filter(|m| m.slices).map(|m| m.key)
 }
 
 fn open(path: &Path) -> Option<Zip> {
@@ -121,10 +117,10 @@ pub fn read(path: &Path, which: Option<i64>) -> Res {
     if named[0].is_empty() {
         return no("that file doesn't say which printer it was sliced for");
     }
-    let short = |n: &String| Some(n.to_lowercase()).filter(|n| ["h3c", "a1"].contains(&n.as_str()));
+    let short = |n: &String| machines::machine(n).filter(|m| m.slices).map(|m| m.key.to_string());
     let Some(printer) = short(&named[0]) else {
         return no(format!(
-            "that file was sliced for the {}. Bambuly prints on the H3C and the A1, and a sliced file only fits its own printer",
+            "that file was sliced for the {}, which Bambuly can't print on yet. A sliced file only fits its own printer",
             named[0]
         ));
     };

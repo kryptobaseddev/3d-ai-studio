@@ -20,10 +20,12 @@ rusqlite = { version = "0.44", features = ["bundled", "functions"] }
 rustix = { version = "1", features = ["fs", "process"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
+studio3d-calibrate = { path = "../calibrate" }
 studio3d-chat = { path = "../chat" }
 studio3d-designs = { path = "../designs" }
 studio3d-find = { path = "../find" }
 studio3d-job = { path = "../job" }
+studio3d-joints = { path = "../joints" }
 studio3d-know = { path = "../know" }
 studio3d-maker = { path = "../maker" }
 studio3d-models = { path = "../models" }

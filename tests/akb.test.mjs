@@ -14,7 +14,7 @@ import { unzip } from './fakes/zip.mjs'
 import { Asker, ROOT, group } from './kit.mjs'
 import { BAMBU } from './tapes.mjs'
 
-const it = group('knowledge'), json = (p) => JSON.parse(readFileSync(p)), NAMES = ['rules', 'materials', 'pairs', 'guide', 'sources', 'lines']
+const it = group('knowledge'), json = (p) => JSON.parse(readFileSync(p)), NAMES = ['rules', 'materials', 'pairs', 'guide', 'sources', 'lines', 'problems', 'care', 'printers', 'parts']
 const SHIPPED = Object.fromEntries(NAMES.map((n) => [n, json(join(ROOT, 'docs/knowledge', `${n}.json`))])), NOW = json(join(ROOT, 'docs/knowledge/about.json')).news[0].version
 const PETG = { name: 'SUNLU PETG, cooler', when: { filament: 'SUNLU PETG' }, set: { filament: { nozzle_temperature: 236 } }, why: 'It strung at 247 and not at 236.' }
 const copy = (v) => JSON.parse(JSON.stringify(v))
@@ -23,7 +23,7 @@ function node(args, input, cwd) {
   assert.equal(r.status, 0, r.stderr)
   return r.stdout
 }
-const pack = (files, version, form = 1) => JSON.parse(node([join(ROOT, 'tests/fakes/pack.ts'), version, String(form)], JSON.stringify(files)))
+const pack = (files, version, form = 2) => JSON.parse(node([join(ROOT, 'tests/fakes/pack.ts'), version, String(form)], JSON.stringify(files)))
 
 /** One install. `h.published` is what the main branch has. */
 async function install(t, more = {}) {
@@ -78,7 +78,7 @@ it('newer knowledge comes without a new app, and only when it is good', async (t
     d = await look()
     assert(d.version === '2090.1.2' && d.problem.includes("didn't pass"), name)
   }
-  for (const p of [pack(next, '2090.3.1', 2), pack(SHIPPED, '2090.1.1')]) { // for a later app, and an older one
+  for (const p of [pack(next, '2090.3.1', 3), pack(SHIPPED, '2090.1.1')]) { // for a later app, and an older one
     h.published = p
     assert.equal((await look()).version, '2090.1.2')
   }

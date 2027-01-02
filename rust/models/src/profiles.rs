@@ -5,7 +5,9 @@ use crate::place::{read, words};
 use serde_json::{Value, json};
 use std::fs;
 use studio3d_spools::{
-    Ctx, Res, keep, no,
+    Ctx, Res, keep,
+    machines::machine,
+    no,
     py::{Obj, truthy},
 };
 
@@ -155,10 +157,10 @@ pub fn switch(ctx: &Ctx, name: &str) -> Res {
 
 /// The printer to check a model for when nobody named one: the active profile's, else the first one saved in the app.
 pub fn usual(ctx: &Ctx) -> Res<String> {
-    const OURS: [(&str, &str); 2] = [("bambu-h3c", "h3c"), ("bambu-a1", "a1")];
+    let ours = |name: &str| machine(name).filter(|m| m.slices).map(|m| m.key.to_string());
     let slug = active(ctx).map(|p| words(&p["printer_slug"]).to_string());
-    if let Some((_, key)) = OURS.iter().find(|(s, _)| Some(*s) == slug.as_deref()) {
-        return Ok((*key).into());
+    if let Some(key) = slug.as_deref().and_then(ours) {
+        return Ok(key);
     }
     let saved = studio3d_chat::call(ctx, "printer.list_printers", &Obj::new())?;
     let mut models = saved
@@ -166,7 +168,5 @@ pub fn usual(ctx: &Ctx) -> Res<String> {
         .into_iter()
         .flatten()
         .map(|p| words(&p["model"]).to_string());
-    Ok(models
-        .find(|m| OURS.iter().any(|(_, k)| k == m))
-        .unwrap_or_else(|| "h3c".into()))
+    Ok(models.find_map(|m| ours(&m)).unwrap_or_else(|| "h3c".into()))
 }

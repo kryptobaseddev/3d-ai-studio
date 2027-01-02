@@ -1,0 +1,95 @@
+{
+ "runs": {
+  "printer": ["setup", "own", "layer", "size", "reach", "speed"],
+  "filament": ["dry", "heat", "dynamics", "flow", "fine", "melt", "strings", "layer", "size"]
+ },
+ "steps": {
+  "setup": {
+   "name": "Check the printer",
+   "why": "A test print can only measure a printer that is put together right.",
+   "done": "All done"
+  },
+  "own": {
+   "name": "Let the printer measure itself",
+   "why": "It measures how high the plate is everywhere, and how much it shakes. Do it again after you move the printer, change the plate or service it.",
+   "look": "Put the plate on, clean and empty. The plate and the print head will move.",
+   "done": "It has finished"
+  },
+  "layer": {
+   "name": "First layer",
+   "why": "Everything stands on the first layer. Thin squares all over the plate show whether it is right everywhere.",
+   "look": "Look at the squares on the plate, and run a finger over them. Lines should touch, lie flat and be equally wide.",
+   "choices": [
+    {"id": "good", "label": "Smooth and flat everywhere"},
+    {"id": "gaps", "label": "Gaps between the lines", "about": "You can see the plate through them, or they come apart"},
+    {"id": "ridges", "label": "Rough, with ridges", "about": "Too much plastic, pushed up between the lines"},
+    {"id": "loose", "label": "Edges or whole squares come loose"},
+    {"id": "uneven", "label": "Good in some places, bad in others"}
+   ]
+  },
+  "size": {
+   "name": "Exact size",
+   "why": "Plastic shrinks and bulges a little. Once it is measured, holes and parts come out the size they were drawn.",
+   "look": "Let it cool, then measure with a caliper. Measure the width in the middle of the side, and again right at the bottom edge.",
+   "fields": [
+    {"id": "outside", "label": "Width in the middle, mm", "expected": 40},
+    {"id": "hole", "label": "Hole from side to side, mm", "expected": 12},
+    {"id": "bottom", "label": "Width at the very bottom, mm", "expected": 40}
+   ]
+  },
+  "reach": {
+   "name": "Overhangs and bridges",
+   "why": "It shows how flat a slope this printer can print without supports, so you get no more of them than you need.",
+   "look": "Look at the underside of the slopes and bridges. Choose the last of each that is still clean.",
+   "labels": {"slope": "Flattest clean slope", "bridge": "Longest clean bridge"}
+  },
+  "speed": {
+   "name": "Outer wall speed",
+   "why": "The outside is what you see. Past some speed it gets ripples next to corners.",
+   "look": "Hold the frames in the light and look at the walls next to the corners. Choose the fastest one that is still smooth.",
+   "none": "Even the slowest has ripples"
+  },
+  "dry": {
+   "name": "Dry the filament",
+   "why": "Damp filament pops, strings and comes out rough whatever the settings, and then these tests measure the water. New spools can be damp too.",
+   "done": "It is dry"
+  },
+  "heat": {
+   "name": "Temperature",
+   "why": "Each floor of the tower is printed at another temperature.",
+   "look": "Choose the floor with the cleanest bridge and slope, the fewest strings and sharp numbers. Then try to break it there: layers must not come apart. If two look the same, take the hotter one.",
+   "none": "They all string"
+  },
+  "dynamics": {
+   "name": "Corners",
+   "why": "Each floor pushes the filament a little differently at corners. This printer can't measure that by itself.",
+   "look": "Look at the corners and the seam. Choose the floor with the sharpest corners, without bulges and without thin spots after them."
+  },
+  "flow": {
+   "name": "Flow",
+   "why": "Spools differ in how much plastic comes out. Each tile gets a little more or less.",
+   "look": "Run a finger over the tops in good light. Choose the smoothest tile: no gaps between the lines and no ridges."
+  },
+  "fine": {
+   "name": "Flow, in small steps",
+   "why": "The same around your choice, to get it exactly right.",
+   "look": "Choose the smoothest top again. If two look the same, take the lower number."
+  },
+  "melt": {
+   "name": "Fastest melt rate",
+   "why": "How much of this filament the nozzle can melt in a second. That is the real speed limit.",
+   "look": "Choose the highest number whose walls are still even, shiny and without gaps. Pull at the layers: they must hold.",
+   "none": "Even the lowest is uneven"
+  },
+  "strings": {
+   "name": "Strings",
+   "why": "The nozzle crosses open air between the posts, where strings show.",
+   "look": "Look between the posts.",
+   "choices": [
+    {"id": "none", "label": "No strings"},
+    {"id": "few", "label": "A few thin hairs"},
+    {"id": "many", "label": "Many strings, or thick ones"}
+   ]
+  }
+ }
+}

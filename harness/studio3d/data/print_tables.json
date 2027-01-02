@@ -51,6 +51,207 @@
     "0.24": "0.24mm Draft"
    },
    "dry_slots": []
+  },
+  "a1m": {
+   "slug": "bambu-a1-mini",
+   "tag": "A1M",
+   "machine": "Bambu Lab A1 mini 0.4 nozzle",
+   "bed": [
+    180.0,
+    180.0,
+    180.0
+   ],
+   "process_variants": [
+    "Direct Drive Standard"
+   ],
+   "filament_variants": [
+    "Direct Drive Standard"
+   ],
+   "layers": {
+    "0.16": "0.16mm Optimal",
+    "0.2": "0.20mm Standard",
+    "0.24": "0.24mm Draft"
+   },
+   "dry_slots": [],
+   "like": "a1"
+  },
+  "a2l": {
+   "slug": "bambu-a2l",
+   "tag": "A2L",
+   "machine": "Bambu Lab A2L 0.4 nozzle",
+   "bed": [
+    330.0,
+    320.0,
+    325.0
+   ],
+   "process_variants": [
+    "Direct Drive Standard"
+   ],
+   "filament_variants": [
+    "Direct Drive Standard"
+   ],
+   "layers": {
+    "0.16": "0.16mm Standard",
+    "0.2": "0.20mm Standard",
+    "0.24": "0.24mm Standard"
+   },
+   "dry_slots": [],
+   "like": "a1"
+  },
+  "p1p": {
+   "slug": "bambu-p1p",
+   "tag": "P1P",
+   "machine": "Bambu Lab P1P 0.4 nozzle",
+   "bed": [
+    256.0,
+    256.0,
+    250.0
+   ],
+   "process_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow"
+   ],
+   "filament_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow"
+   ],
+   "layers": {
+    "0.16": "0.16mm Optimal",
+    "0.2": "0.20mm Standard",
+    "0.24": "0.24mm Draft"
+   },
+   "dry_slots": [],
+   "alias": "X1C",
+   "like": "h3c"
+  },
+  "p1s": {
+   "slug": "bambu-p1s",
+   "tag": "P1S",
+   "machine": "Bambu Lab P1S 0.4 nozzle",
+   "bed": [
+    256.0,
+    256.0,
+    250.0
+   ],
+   "process_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow"
+   ],
+   "filament_variants": [
+    "Direct Drive Standard"
+   ],
+   "layers": {
+    "0.16": "0.16mm Optimal",
+    "0.2": "0.20mm Standard",
+    "0.24": "0.24mm Draft"
+   },
+   "dry_slots": [],
+   "alias": "X1C",
+   "like": "h3c"
+  },
+  "p2s": {
+   "slug": "bambu-p2s",
+   "tag": "P2S",
+   "machine": "Bambu Lab P2S 0.4 nozzle",
+   "bed": [
+    256.0,
+    256.0,
+    256.0
+   ],
+   "process_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow",
+    "Direct Drive E3D High Flow"
+   ],
+   "filament_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow",
+    "Direct Drive E3D High Flow"
+   ],
+   "layers": {
+    "0.16": "0.16mm Standard",
+    "0.2": "0.20mm Standard",
+    "0.24": "0.24mm Standard"
+   },
+   "dry_slots": [],
+   "like": "h3c"
+  },
+  "x1c": {
+   "slug": "bambu-x1-carbon",
+   "tag": "X1C",
+   "machine": "Bambu Lab X1 Carbon 0.4 nozzle",
+   "bed": [
+    256.0,
+    256.0,
+    250.0
+   ],
+   "process_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow"
+   ],
+   "filament_variants": [
+    "Direct Drive Standard"
+   ],
+   "layers": {
+    "0.16": "0.16mm Optimal",
+    "0.2": "0.20mm Standard",
+    "0.24": "0.24mm Draft"
+   },
+   "dry_slots": [],
+   "like": "h3c"
+  },
+  "h2s": {
+   "slug": "bambu-h2s",
+   "tag": "H2S",
+   "machine": "Bambu Lab H2S 0.4 nozzle",
+   "bed": [
+    340.0,
+    320.0,
+    340.0
+   ],
+   "process_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow",
+    "Direct Drive E3D High Flow"
+   ],
+   "filament_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow",
+    "Direct Drive E3D High Flow"
+   ],
+   "layers": {
+    "0.16": "0.16mm Standard",
+    "0.2": "0.20mm Standard",
+    "0.24": "0.24mm Standard"
+   },
+   "dry_slots": [],
+   "like": "h3c"
+  },
+  "p3c": {
+   "slug": "bambu-p3c",
+   "tag": "P3C",
+   "machine": "Bambu Lab P3C 0.4 nozzle",
+   "bed": [
+    256.0,
+    256.0,
+    260.0
+   ],
+   "process_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow",
+    "Direct Drive TPU285"
+   ],
+   "filament_variants": [
+    "Direct Drive Standard",
+    "Direct Drive High Flow"
+   ],
+   "layers": {
+    "0.16": "0.16mm Standard",
+    "0.2": "0.20mm Standard",
+    "0.24": "0.24mm Standard"
+   },
+   "dry_slots": [],
+   "like": "h3c"
   }
  },
  "goals": {

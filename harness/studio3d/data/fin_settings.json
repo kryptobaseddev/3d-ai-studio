@@ -17,5 +17,6 @@
  "fin_braces": {"flag": "sway", "label": "Braces for tall parts", "type": "yes_no", "stock": "0", "help": "Ribs against the sides stop a tall, thin part from wobbling as it grows. They snap off like fins."},
  "fin_brace_depth": {"flag": "sway-reach", "label": "Brace depth", "type": "percent", "min": 5, "max": 50, "stock": "15%", "help": "How far a brace reaches out at the plate, as a share of its height."},
  "fin_brace_spacing": {"flag": "sway-tine-spacing", "label": "Brace teeth, every", "type": "number", "unit": "mm", "min": 2, "max": 30, "stock": "6", "help": "Closer holds better and leaves more marks."},
- "fin_brace_from": {"flag": "sway-grip-from", "label": "Braces hold from", "type": "number", "unit": "mm", "min": 0, "max": 300, "stock": "0", "help": "Height where the braces start to hold the part."}
+ "fin_brace_from": {"flag": "sway-grip-from", "label": "Braces hold from", "type": "number", "unit": "mm", "min": 0, "max": 300, "stock": "0", "help": "Height where the braces start to hold the part."},
+ "brim_points": {"flag": "", "label": "Brim that peels off", "type": "yes_no", "stock": "1", "help": "An outer brim touches the part only at small points and snaps off like a fin. Off makes it solid, which holds harder."}
 }

@@ -1,5 +1,6 @@
 //! Shapes made of triangles, for the chat and the design tools.
 
+pub mod brim;
 pub mod fins;
 pub mod kernel;
 mod measure;
@@ -7,6 +8,7 @@ mod mend;
 mod picture;
 pub mod raster;
 mod rebuild;
+mod spans;
 
 pub use measure::{compare, sizes};
 pub use mend::{join, make_solid, one_piece};
@@ -67,6 +69,11 @@ fn split(s: &Solid) -> Vec<Solid> {
         return vec![s.clone()];
     }
     all.iter().map(|g| only(s, g)).collect()
+}
+
+/// Its loose pieces, each by itself.
+pub fn loose(s: &Solid) -> Vec<Solid> {
+    split(s)
 }
 
 pub fn only(s: &Solid, faces: &[usize]) -> Solid {

@@ -159,7 +159,7 @@ fn try_out(ctx: &Ctx, dir: &Path) -> Res<()> {
         seconds: 120.0,
         with: Kind::Orca,
     };
-    let got = one(&job, &preset)?;
+    let got = one(&job, &dir.join("print.stl"), &preset)?;
     if got["sliced"] != true {
         return stop(format!(
             "OrcaSlicer doesn't work on this computer: {}",

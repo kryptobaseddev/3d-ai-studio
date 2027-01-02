@@ -418,7 +418,9 @@ fn start(desk: &Desk, job: &Path, ticket: &Value) -> Res {
             json!({"printer": printer, "title": title, "home": desk.home, "job": file_name(job)}),
         );
     }
-    desk.ask("printer.start", json!({"job_dir": job}))
+    let done = desk.ask("printer.start", json!({"job_dir": job}))?;
+    super::calibrate::started(desk, &file_name(job));
+    Ok(done)
 }
 
 pub fn route(r: &Request, asked: &str, private: bool) -> Said {

@@ -8,6 +8,7 @@ description = "What Bambuly knows about printing: settings that suit a model, wh
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
+studio3d-settings = { path = "../settings" }
 studio3d-spools = { path = "../spools" }
 
 [lints]

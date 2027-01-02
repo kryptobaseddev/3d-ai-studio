@@ -222,6 +222,8 @@ pub struct Fin {
     pub under: usize,
     /// where it stands on the plate
     pub solid: crate::solid::Solid,
+    /// the edge that holds it to the plate, and no fin
+    pub brim: bool,
     id: u64,
 }
 
@@ -460,7 +462,7 @@ impl Plate {
     }
 
     /// Lets a shape print as one with a thing on the plate. Not for a file that is built another way than Bambu Studio's own.
-    pub fn stand(&mut self, under: usize, solid: crate::solid::Solid) -> bool {
+    pub fn stand(&mut self, under: usize, solid: crate::solid::Solid, brim: bool) -> bool {
         let Some((_, text)) = self.files.iter().find(|(n, _)| n == MODEL) else {
             return false;
         };
@@ -481,7 +483,7 @@ impl Plate {
             .max()
             .unwrap_or(0);
         let id = self.fins.last().map_or(last, |f| f.id) + 1;
-        self.fins.push(Fin { under, solid, id });
+        self.fins.push(Fin { under, solid, brim, id });
         true
     }
 
@@ -589,8 +591,17 @@ impl Plate {
                     &format!(r#"<part id="{p}" subtype="normal_part"><metadata key="extruder" value="{n}"/></part>"#);
             }
             for f in self.fins.iter().filter(|f| f.under == at) {
+                // one line around the brim: with more, its points would be lost
+                let (name, how) = if f.brim {
+                    (
+                        BRIM,
+                        r#"<metadata key="wall_loops" value="1"/><metadata key="sparse_infill_density" value="100%"/>"#,
+                    )
+                } else {
+                    (FINS, "")
+                };
                 out += &format!(
-                    r#"<part id="{}" subtype="normal_part"><metadata key="name" value="Snap-off fins"/><metadata key="extruder" value="{own}"/></part>"#,
+                    r#"<part id="{}" subtype="normal_part"><metadata key="name" value="{name}"/><metadata key="extruder" value="{own}"/>{how}</part>"#,
                     f.id
                 );
             }
@@ -599,6 +610,10 @@ impl Plate {
         out + "</config>"
     }
 }
+
+/// What our own parts are called in the file, so they are known when it is opened again.
+pub const FINS: &str = "Snap-off fins";
+pub const BRIM: &str = "Peel-off brim";
 
 const HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>

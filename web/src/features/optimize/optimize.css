@@ -1,0 +1,14 @@
+.opt-going { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; } .opt-going .error { grid-column: 1 / -1; }
+.opt-said { display: flex; gap: 10px; align-items: start; padding: 14px 16px; border-radius: var(--r); background: var(--accent-wash); } .opt-said svg { flex: none; margin-top: 2px; color: var(--accent-ink); }
+.opt-big { font-size: 1.75rem; font-weight: 600; letter-spacing: -.02em; }
+.opt-pic { width: 100%; max-height: 300px; object-fit: contain; border-radius: var(--r); background: light-dark(#f6f6f6, #e6e7e9); }
+.opt-fields { display: grid; gap: 14px; }
+.opt-facts { display: grid; gap: 6px; margin: 10px 0; } .opt-facts > div { display: flex; justify-content: space-between; gap: 16px; } .opt-facts dt { color: var(--soft); } .opt-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.opt-todo, .opt-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.opt-todo label { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 14px; padding: 10px 0; cursor: pointer; } .opt-todo input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); }
+:is(.opt-todo, .opt-steps, .care) span { display: grid; min-width: 0; } :is(.opt-todo, .opt-steps, .care) b { font-weight: 600; } :is(.opt-todo, .opt-steps, .care) small { color: var(--soft); font-size: .9375rem; }
+.opt-steps li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 52px; } .opt-steps li > svg { color: var(--accent-ink); } .opt-steps li > i { width: 10px; height: 10px; margin: auto; border-radius: 50%; border: 2px solid var(--soft); } .opt-steps [aria-current] > i { background: var(--accent); border-color: var(--accent); }
+.care { list-style: none; margin: 0; padding: 0; display: grid; } .care li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); } .care li:first-child { border: 0; } .care .late { color: var(--bad); }
+.fixes { margin: 0; padding-left: 1.4em; display: grid; gap: 14px; } .fixes p { margin: 0; } .fixes .row { margin-top: 6px; } @media (max-width: 480px) { .fixes .row { gap: 4px; } .fixes .btn { padding-inline: 12px; } }
+.fixes li::marker { font-weight: 600; color: var(--soft); }
+@media (min-width: 700px) { .opt-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; } }

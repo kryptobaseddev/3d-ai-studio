@@ -134,3 +134,38 @@ it('a snap joint gets fins under its pin, and none in the hole', async (t) => {
   assert.equal(config.split('Snap-off fins').length, 2, 'only the half with the pin has fins')
   assert(!config.includes('enable_support'), 'and no supports either')
 })
+
+it('a brim touches at points only, and short bridges get nothing below them', async (t) => {
+  const { a, out, put, change, slice } = await plate(t, { file: 'post.stl', body: stl(box(8, 8, 60)) }), data = join(ROOT, 'harness/studio3d')
+  put('low.stl', stl(box(30, 30, 10)))
+  const [post, low] = (await change({ do: 'add', source: 'file:low.stl' })).objects.map((o) => o.id)
+  const ready = async (more = {}) => {
+    const made = await slice()
+    const { plan } = await a.ask('pipeline.prepare_plate', { path: made.path, filaments: made.filaments, objects: made.objects, printer: 'h3c', goal: 'everyday', name: 'post', out, fins: true, do_slice: false,
+      node: process.execPath, script: join(data, 'easy/vendor/support-fins.mjs'), names: join(data, 'data/fin_settings.json'), ...more })
+    return { plan, each: String(unzip(readFileSync(join(out, plan.job, 'plate.3mf')))['Metadata/model_settings.config']).split('<object').slice(1) }
+  }
+  const first = await ready()
+  assert(first.each[0].includes('Peel-off brim') && first.each[0].includes('key="brim_type" value="no_brim"'), 'the tall one has ours, and not the solid one')
+  assert(!first.each[1].includes('brim'), 'the low one needs none')
+  assert(first.plan.notes.some((n) => /Peel it off/.test(n)))
+  await change({ do: 'settings', object: low, process: { brim_type: 'outer_only' } }, { do: 'settings', object: post, process: { brim_type: 'no_brim' } })
+  const second = await ready()
+  assert(!second.each[0].includes('Peel-off') && second.each[1].includes('Peel-off'), 'what a person chose goes first')
+  const solid = await ready({ changes: { fins: { brim_points: '0' } } })
+  assert(!solid.each.join().includes('Peel-off') && solid.each[1].includes('outer_only'), 'and it can be solid')
+})
+
+it('a print in one color gets that brim by itself too', async (t) => {
+  const { a, out, put } = await plate(t), data = join(ROOT, 'harness/studio3d')
+  put('post.stl', stl(box(8, 8, 60))), put('low.stl', stl(box(30, 30, 10)))
+  const brim = async (name) => {
+    const { plan } = await a.ask('pipeline.prepare', { path: join(out, '_uploads', `${name}.stl`), material: 'PETG', printer: 'h3c', goal: 'everyday', name, out, orient: false, do_slice: false,
+      node: process.execPath, script: join(data, 'easy/vendor/support-fins.mjs'), names: join(data, 'data/fin_settings.json') })
+    const made = existsSync(join(out, plan.job, 'print-brim.3mf'))
+    assert.equal(plan.notes.some((n) => /Peel it off/.test(n)), made)
+    return made
+  }
+  assert(await brim('post'), 'the tall one')
+  assert(!(await brim('low')), 'the low one needs none')
+})
