@@ -10,6 +10,11 @@ path, with a stand-in for Claude; build the screens first), `tests/paid.test.mjs
 | `tools.server.ts` | asks the engine which tools exist and runs them there, passing on progress and questions |
 | `store.server.ts` | the conversations, per person, in `chats.db` in the settings folder |
 
+**Finding a chat again:** chats stay until the account is removed; nothing cleans them up. `/chats`, Home and the chat beside a page list them from `GET /api/chats`, under the name
+of the chat's newest model, or the first words when there is none. A model made in a chat without words, or whose words are gone, is listed as well. `POST /api/chats` and the tool
+`name_model` give another name, which later versions keep (`Work::call_it` in `rust/chat/src/work.rs`). How agents should name models is in `registry/skills/cad-authoring/SKILL.md`,
+"Naming a model": the chat gets it with its guide, and other agents read it before their first script.
+
 A person types what they want or adds a photo. Claude writes a small shape script, the app builds it, checks it and shows
 Claude four views of the result, and Claude fixes what looks wrong before it answers. Sizes a person might change become
 sliders, which rebuild the model without calling Claude.

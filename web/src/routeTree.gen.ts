@@ -18,6 +18,7 @@ import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAddRouteImport } from './routes/_app/add'
+import { Route as AppChatsRouteImport } from './routes/_app/chats'
 import { Route as AppCostsRouteImport } from './routes/_app/costs'
 import { Route as AppFindRouteImport } from './routes/_app/find'
 import { Route as AppGuideRouteImport } from './routes/_app/guide'
@@ -112,6 +113,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppAddRoute = AppAddRouteImport.update({
   id: '/add',
   path: '/add',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChatsRoute = AppChatsRouteImport.update({
+  id: '/chats',
+  path: '/chats',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCostsRoute = AppCostsRouteImport.update({
@@ -380,6 +386,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/add': typeof AppAddRoute
+  '/chats': typeof AppChatsRoute
   '/costs': typeof AppCostsRoute
   '/find': typeof AppFindRoute
   '/guide': typeof AppGuideRoute
@@ -440,6 +447,7 @@ export interface FileRoutesByTo {
   '/welcome': typeof WelcomeRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/add': typeof AppAddRoute
+  '/chats': typeof AppChatsRoute
   '/costs': typeof AppCostsRoute
   '/find': typeof AppFindRoute
   '/guide': typeof AppGuideRoute
@@ -502,6 +510,7 @@ export interface FileRoutesById {
   '/welcome': typeof WelcomeRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/add': typeof AppAddRoute
+  '/_app/chats': typeof AppChatsRoute
   '/_app/costs': typeof AppCostsRoute
   '/_app/find': typeof AppFindRoute
   '/_app/guide': typeof AppGuideRoute
@@ -566,6 +575,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/.well-known/$'
     | '/add'
+    | '/chats'
     | '/costs'
     | '/find'
     | '/guide'
@@ -626,6 +636,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/.well-known/$'
     | '/add'
+    | '/chats'
     | '/costs'
     | '/find'
     | '/guide'
@@ -687,6 +698,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/.well-known/$'
     | '/_app/add'
+    | '/_app/chats'
     | '/_app/costs'
     | '/_app/find'
     | '/_app/guide'
@@ -830,6 +842,13 @@ declare module '@tanstack/react-router' {
       path: '/add'
       fullPath: '/add'
       preLoaderRoute: typeof AppAddRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chats': {
+      id: '/_app/chats'
+      path: '/chats'
+      fullPath: '/chats'
+      preLoaderRoute: typeof AppChatsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/costs': {
@@ -1220,6 +1239,7 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppAddRoute: typeof AppAddRoute
+  AppChatsRoute: typeof AppChatsRoute
   AppCostsRoute: typeof AppCostsRoute
   AppFindRoute: typeof AppFindRoute
   AppGuideRoute: typeof AppGuideRoute
@@ -1251,6 +1271,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAddRoute: AppAddRoute,
+  AppChatsRoute: AppChatsRoute,
   AppCostsRoute: AppCostsRoute,
   AppFindRoute: AppFindRoute,
   AppGuideRoute: AppGuideRoute,

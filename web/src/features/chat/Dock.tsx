@@ -1,4 +1,4 @@
-import { ArrowsOutSimple, ChatCircleDots, CircleNotch, NotePencil, X } from "@phosphor-icons/react";
+import { ArrowsOutSimple, ChatCircleDots, CircleNotch, ClockCounterClockwise, NotePencil, X } from "@phosphor-icons/react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { brand } from "../../lib/api";
@@ -6,6 +6,7 @@ import { saveDraft } from "../../lib/draft";
 import { dockWas } from "../../lib/place";
 import { Sheet } from "../../ui";
 import { Change, Lines, Options } from ".";
+import { List } from "./Chats";
 import { begin, useChat, type Attachment } from "./chat";
 import { modelsOf, Preview } from "./Preview";
 import { Composer } from "./Composer";
@@ -19,13 +20,14 @@ export function Dock() {
   const place = useRouterState({ select: (s) => s.location });
   const { open, busy, say, carry } = useDock();
   const [id, setId] = useState<string | null>(null);
+  const [past, setPast] = useState<string | null>(null);          // what is searched for in the list of chats, while it shows
   const [used, setUsed] = useState(false);
   const [n, again] = useReducer((x: number) => x + 1, 0);
   const panel = useRef<HTMLElement>(null), button = useRef<HTMLButtonElement>(null);
-  const away = place.pathname === "/" || place.pathname.startsWith("/chat/");      // the chat is the page there
+  const away = ["/", "/chats"].includes(place.pathname) || place.pathname.startsWith("/chat/");      // the chat is the page there
   const shown = open && !away;
   const seen = useMemo(() => onScreen(place.pathname, place.search as Record<string, unknown>), [place.pathname, place.search]);
-  const pick = (chat: string | null) => { setId(chat); if (chat) localStorage.setItem(KEY, chat); else localStorage.removeItem(KEY); };
+  const pick = (chat: string | null) => { setPast(null); setId(chat); if (chat) localStorage.setItem(KEY, chat); else localStorage.removeItem(KEY); };
   const close = () => { setDock({ open: false }); requestAnimationFrame(() => button.current?.focus()); };
 
   useEffect(() => { setId(localStorage.getItem(KEY)); }, []);
@@ -51,10 +53,11 @@ export function Dock() {
       {busy ? <CircleNotch className="spin" size={26} aria-hidden /> : <ChatCircleDots size={28} weight="fill" aria-hidden />}</button>}
     {(open || used) && <aside ref={panel} className="dock" tabIndex={-1} hidden={!open} aria-label={`Chat with ${brand.name}`} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented && !(e.target as Element).closest("dialog")) close(); }}>
       <header><h2>{brand.name}</h2>
+        <button type="button" className="shut" aria-label="Your chats" title="Your chats" aria-pressed={past !== null} onClick={() => setPast(past === null ? "" : null)}><ClockCounterClockwise size={22} aria-hidden /></button>
         {id && <button type="button" className="shut" aria-label="New chat" title="New chat" onClick={() => pick(null)}><NotePencil size={22} aria-hidden /></button>}
         {id && <Link to="/chat/$chatId" params={{ chatId: id }} className="shut" aria-label="Open as a page" title="Open as a page"><ArrowsOutSimple size={22} aria-hidden /></Link>}
         <button type="button" className="shut" aria-label="Close" onClick={close}><X size={22} aria-hidden /></button></header>
-      {id ? <Talk key={`${id} ${n}`} again={again} id={id} seen={seen} box={box} open={open} gone={() => pick(null)} />
+      {past !== null ? <div className="dock-past"><List q={past} set={setPast} pick={pick} here={id} /></div> : id ? <Talk key={`${id} ${n}`} again={again} id={id} seen={seen} box={box} open={open} gone={() => pick(null)} />
         : <><div className="lines"><Ideas seen={seen} pick={(t) => void start(t, [])} /></div><Sees seen={seen} /><Composer {...box} send={start} /></>}
     </aside>}
   </>;

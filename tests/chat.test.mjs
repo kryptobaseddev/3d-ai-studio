@@ -49,7 +49,41 @@ it('words become a model, and history is only added to', async (t) => {
   const opened = (await me.go(`/api/chat?threadId=${c}`)).json
   assert(opened.activeRun === null && opened.messages[0].role === 'user' && !said(opened).includes('base64') && said(opened).includes('t1'))
   const { chats: [row] } = (await me.go('/api/chats')).json
-  assert(row.title === 'a hook for my desk' && row.preview)
+  assert(row.title === 'Desk hook' && row.said === 'a hook for my desk' && row.preview)
+})
+
+it('every chat is listed under its model, and can be given another name', async (t) => {
+  const { home, me, fake, chat } = await talking(t), c = await chat(), plain = await chat(), lost = await chat()
+  const build = (name) => tool('t1', 'build_model', { name, script: HOOK, sliders: [SLIDER] })
+  const list = async () => (await me.go('/api/chats')).json.chats, one = async (id) => (await list()).find((x) => x.chat === id)
+  fake.script = [[build('Build your hook')], [text('Ready.')], [text('Hello.')], [tool('t2', 'build_model', { name: 'Lost box', script: HOOK, sliders: [SLIDER] })], [text('Ready.')]]
+  await me.say(c, '3 hooks.stl')
+  await me.say(plain, 'just a question', { run: 'r2' })
+  await me.say(lost, 'a box', { run: 'r3' })
+  assert.deepEqual([(await one(c)).title, (await one(c)).said, (await one(plain)).title, (await one(plain)).preview], ['Build your hook', '3 hooks.stl', 'just a question', null])
+  // a restart keeps them all, and a model whose words are gone is still there
+  await me.stop('SIGKILL')
+  const db = new DatabaseSync(join(home.config, 'chats.db'))
+  db.prepare('delete from chats where id=?').run(lost)
+  db.close()
+  await me.start()
+  assert.deepEqual((await list()).map((x) => x.chat).sort(), [c, plain, lost].sort())
+  assert.equal((await one(lost)).title, 'Lost box')
+
+  for (const [id, name] of [[c, '  Desk \n hook '], [plain, 'A question']]) assert.equal((await me.go('/api/chats', { chat: id, name })).status, 200)
+  assert.deepEqual([(await one(c)).title, (await one(c)).said, (await one(plain)).title], ['Desk hook', '3 hooks.stl', 'A question'])
+  for (const bad of [{ chat: c, name: ' ' }, { chat: 'nobody', name: 'x' }, { chat: '../x', name: 'x' }]) assert.equal((await me.go('/api/chats', bad)).status, 400)
+  // what is built on keeps the new name, also under the old one. Another thing gets its own
+  await me.go('/api/maker/adjust', { chat: c, params: { width: 30 } })
+  assert.equal((await one(c)).title, 'Desk hook')
+  fake.script = [[{ ...build('Build your hook'), id: 't3' }], [text('Done.')], [{ ...build('Coat hook'), id: 't4' }], [text('Done.')], [tool('t5', 'name_model', { name: 'Hall coat hook' })], [text('Done.')]]
+  await me.say(c, 'again', { run: 'r4' })
+  assert.equal((await one(c)).title, 'Desk hook')
+  assert(fake.seen.some(([b]) => /Current model: .{0,4}Desk hook.{0,4}, version 2/.test(said(b.messages.at(-1))))) // it is told the name it has now
+  await me.say(c, 'for coats', { run: 'r5' })
+  assert.equal((await one(c)).title, 'Coat hook')
+  await me.say(c, 'call it hall coat hook', { run: 'r6' })
+  assert.equal((await one(c)).title, 'Hall coat hook')
 })
 
 it('it knows what is on screen', async (t) => {
