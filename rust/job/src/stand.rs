@@ -73,6 +73,9 @@ pub fn stand_fins(ask: &Ask, plate: &mut Plate, parts: &[Solid], by: [f64; 3], b
         let stand = || {
             let m = made.ok()?;
             let n = |k: &str| m.facts[k].as_i64().unwrap_or(0);
+            if m.walls.is_none() && m.left_out > 0 {
+                return Some((0, 0)); // only narrow holes, which bridge
+            }
             let w = m.walls.filter(|_| m.facts["covered"].as_f64().unwrap_or(0.0) >= 0.5)?;
             let w = moved(&w.points, &w.faces, [0.0, 0.0, -by[2]]);
             let ends = around(from_ref(&w));

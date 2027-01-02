@@ -6,6 +6,10 @@ Every version of Bambuly, newest first. The app shows this list under Settings, 
 - New: **Open a .gcode.3mf and print it as it is**, from Bambu Studio or OrcaSlicer. Bambuly shows its picture, time and filament, lets you pick the slot for each color, and asks for your yes like any other print. Agents and the terminal can add one too. These always wait for your yes, also when an agent may start prints by itself.
 - New: A file for another printer or nozzle size, or one that is damaged, is refused and you are told why. If a file has several plates, you pick one.
 
+## 2027-01-02 03:20 Snap joints without stuck fins
+- Fixed: When a model cut with snap pins was printed lying down, Bambuly stood a snap-off fin inside the hole for the pin, where nobody could reach it. Such narrow holes are left free now.
+- Better: Snap pins are turned so that fins reach both halves of the pin, whichever way you cut.
+
 ## 2027-01-01 22:30 Large templates behave the same everywhere
 - Fixed: A template with very many steps could work on a slow computer and be refused on a fast one, or the other way round. Now the limit counts the same everywhere.
 

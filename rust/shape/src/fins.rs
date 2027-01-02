@@ -2,7 +2,11 @@
 //! JavaScript and is run by Node, as it is.
 
 use crate::{Said, extents, kernel::Body, near, only, shells, sound, split, together};
-use parry3d_f64::{math::Vector, query::PointQuery, shape::TriMesh};
+use parry3d_f64::{
+    math::Vector,
+    query::{PointQuery, Ray, RayCast},
+    shape::TriMesh,
+};
 use serde_json::{Map, Value, json};
 use std::{
     env, fs,
@@ -49,6 +53,8 @@ pub enum Fail {
 /// What came of it: the numbers, the part when it was changed, and the fins.
 pub struct Made {
     pub facts: Value,
+    /// fins left out because they would be stuck in a hole, where a short bridge does instead
+    pub left_out: i64,
     pub part: Option<Solid>,
     pub walls: Option<Solid>,
 }
@@ -242,16 +248,69 @@ pub fn held(s: &Solid, limit: f64, fins: Option<&Solid>) -> (f64, f64) {
     (total, total * good as f64 / PLACES as f64)
 }
 
-/// How far a place is from this shape.
-fn finder(s: &Solid) -> Option<impl Fn(&V) -> f64 + use<>> {
+fn mesh(s: &Solid) -> Option<TriMesh> {
     let points = s.points.iter().map(|p| Vector::new(p[0], p[1], p[2])).collect();
     let faces = s.faces.iter().map(|f| f.map(|i| i as u32)).collect();
-    let mesh = TriMesh::new(points, faces).ok()?;
+    TriMesh::new(points, faces).ok()
+}
+
+/// How far a place is from this shape.
+fn finder(s: &Solid) -> Option<impl Fn(&V) -> f64 + use<>> {
+    let mesh = mesh(s)?;
     Some(move |p: &V| {
         let p = Vector::new(p[0], p[1], p[2]);
         let q = mesh.project_local_point(p, false).point;
         ((p.x - q.x).powi(2) + (p.y - q.y).powi(2) + (p.z - q.z).powi(2)).sqrt()
     })
+}
+
+/// A hole this wide needs no fin: its ceiling is a short bridge.
+const NARROW: f64 = 12.0;
+
+/// The fins without those that stand on the part deep in a narrow hole, such as the socket of a snap pin: nobody gets them out again.
+/// Also how many fins that were.
+fn in_reach(s: &Solid, walls: Solid) -> (Option<Solid>, i64) {
+    let Some(mesh) = mesh(s) else {
+        return (Some(walls), 0);
+    };
+    let bed = s.size().0[2] + 0.3;
+    // a fin and its teeth are bodies of their own that touch
+    let mut fins: Vec<(Vec<Solid>, V, V)> = vec![];
+    for b in split(&walls) {
+        let (mut all, (mut lo, mut hi)) = (vec![b.clone()], b.size());
+        while let Some(i) = fins
+            .iter()
+            .position(|(_, a, c)| (0..3).all(|k| lo[k] <= c[k] + 0.05 && a[k] <= hi[k] + 0.05))
+        {
+            let (more, a, c) = fins.swap_remove(i);
+            all.extend(more);
+            lo = [0, 1, 2].map(|k| lo[k].min(a[k]));
+            hi = [0, 1, 2].map(|k| hi[k].max(c[k]));
+        }
+        fins.push((all, lo, hi));
+    }
+    let shut_in = |lo: &V, hi: &V| {
+        if lo[2] < bed {
+            return false;
+        }
+        let from = [0, 1, 2].map(|k| f64::midpoint(lo[k], hi[k]));
+        let wall = |i: usize| {
+            let (y, x) = (i as f64 * std::f64::consts::FRAC_PI_4).sin_cos();
+            let ray = Ray::new(Vector::new(from[0], from[1], from[2]).into(), Vector::new(x, y, 0.0));
+            mesh.cast_local_ray(&ray, 2.0 * NARROW, false)
+        };
+        let to: Vec<Option<f64>> = (0..8).map(wall).collect();
+        let narrow = (0..4).any(|i| to[i].zip(to[i + 4]).is_some_and(|(a, b)| a + b <= NARROW));
+        narrow && to.iter().flatten().count() >= 5
+    };
+    let all = fins.len();
+    fins.retain(|(_, lo, hi)| !shut_in(lo, hi));
+    let gone = all - fins.len();
+    if gone == 0 {
+        return (Some(walls), 0);
+    }
+    let left: Vec<Solid> = fins.into_iter().flat_map(|f| f.0).collect();
+    ((!left.is_empty()).then(|| together(&left)), gone as i64)
 }
 
 /// How much of the part hangs too flat over the air to print, in mm².
@@ -338,6 +397,7 @@ pub fn best(s: &Solid, e: &Engine) -> Result<Made, Fail> {
         (part, walls, st) = (Some(new), fins, said);
     }
     let share = if need > 0.0 { had / need } else { 1.0 };
+    let (walls, gone) = walls.map_or((None, 0), |w| in_reach(part.as_ref().unwrap_or(s), w));
     let mut warnings = vec![];
     if share < 0.9 {
         warnings.push(if walls.is_some() {
@@ -360,7 +420,7 @@ pub fn best(s: &Solid, e: &Engine) -> Result<Made, Fail> {
     let count = match (&walls, n("braces") + n("props")) {
         (None, _) => 0,
         (_, 0) => i64::from(braces == 0),
-        (_, n) => n,
+        (_, n) => (n - gone).max(1),
     };
     let round = studio3d_spools::py::round;
     let facts = json!({
@@ -369,7 +429,12 @@ pub fn best(s: &Solid, e: &Engine) -> Result<Made, Fail> {
         "fin_volume_mm3": walls.as_ref().map_or(0.0, |w| round(w.volume().abs(), 1)),
         "foot": studio3d_spools::py::truthy(&st["padTriangles"]), "warnings": warnings,
     });
-    Ok(Made { facts, part, walls })
+    Ok(Made {
+        facts,
+        left_out: gone,
+        part,
+        walls,
+    })
 }
 
 /// One fin under each line on the part in this STL file: {triangles, length, height, tines} or {reason}.
@@ -449,5 +514,54 @@ pub fn heal(s: &mut Solid) {
         if !new.faces.is_empty() && sound(&new) {
             *s = new;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slab(lo: V, hi: V) -> Solid {
+        let points = (0..8)
+            .map(|i| [0, 1, 2].map(|k| if i >> k & 1 == 1 { hi[k] } else { lo[k] }))
+            .collect();
+        let faces = vec![
+            [0, 2, 3],
+            [0, 3, 1],
+            [4, 5, 7],
+            [4, 7, 6],
+            [0, 1, 5],
+            [0, 5, 4],
+            [2, 6, 7],
+            [2, 7, 3],
+            [0, 4, 6],
+            [0, 6, 2],
+            [1, 3, 7],
+            [1, 7, 5],
+        ];
+        Solid { points, faces }
+    }
+
+    #[test]
+    fn no_fin_is_left_in_a_narrow_hole() {
+        // a floor, two sides, a back and a roof: a hole that is open to the front, `wide` mm across
+        let hole = |wide: f64| {
+            together(&[
+                slab([-20.0, 0.0, 0.0], [20.0, 20.0, 4.0]),
+                slab([-20.0, 0.0, 4.0], [-wide / 2.0, 20.0, 12.0]),
+                slab([wide / 2.0, 0.0, 4.0], [20.0, 20.0, 12.0]),
+                slab([-wide / 2.0, 12.0, 4.0], [wide / 2.0, 20.0, 12.0]),
+                slab([-20.0, 0.0, 12.0], [20.0, 20.0, 16.0]),
+            ])
+        };
+        let inside = slab([-0.5, 2.0, 4.2], [0.5, 10.0, 11.8]);
+        let beside = slab([30.0, 2.0, 0.0], [31.0, 10.0, 11.8]);
+        let both = together(&[inside.clone(), beside]);
+        let (left, gone) = in_reach(&hole(8.0), both);
+        assert_eq!((left.map(|w| split(&w).len()), gone), (Some(1), 1));
+        let (left, gone) = in_reach(&hole(8.0), inside.clone());
+        assert_eq!((left.is_none(), gone), (true, 1));
+        // a hand fits in here, and the roof is too wide for a bridge
+        assert_eq!(in_reach(&hole(30.0), inside).1, 0);
     }
 }
