@@ -386,8 +386,8 @@ export async function play(tape, each = () => {}, done = () => {}) {
       each(e, is, p.wrong.slice(n), p)
     }
     if (tape.events.some((e) => e.call?.startsWith('chat.'))) { // it writes down the last result beside its work
-      const calls = Object.entries(tape.last).filter(([k, v]) => k.includes('/calls/') && v.json?.result).map(([k]) => p.now(k))
-      const written = () => { const now = p.tree(); return calls.every((k) => !now[k] || now[k].json?.result) }
+      const ended = (tree) => Object.entries(tree).filter(([k, v]) => k.includes('/calls/') && v.json?.result).length, all = ended(tape.last)
+      const written = () => ended(p.tree()) >= all // counted, because a chat's made-up name may not be known yet
       for (const end = Date.now() + 10_000; ;) { await new Promise((d) => setTimeout(d, 400)); if (Date.now() > end || written()) break }
     }
     for (const a of p.apps.values()) await p.end(a)

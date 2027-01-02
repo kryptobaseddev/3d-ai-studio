@@ -76,6 +76,8 @@ H3C), 215 API addresses and every screen on a phone and a computer.
 | Buttons, sliders and colors made on the fly; proper formatting; old and new compared; preview stays on phones | Live |
 | Beside any model and aware of the screen; changes settings, filament and plates; looks through the camera | Live |
 | Always the newest Claude Opus | Live |
+| Chats are kept and easy to find again: one list with search, under the model's name, which a person can change | Built |
+| Rules for agents on naming models | Built. Try it: a new model with the real Claude |
 | See what Claude and Meshy cost: coins in the chat, a page with every cost, this month in the account menu that replaced the gear | Built. Try it: a real Claude and Meshy account |
 
 ## Filament

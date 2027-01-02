@@ -163,7 +163,11 @@ pub fn facts(desk: &Desk, attachments: &Value, at: &Value) -> Res<String> {
         } else {
             format!(", settings at {}", dials.join(", "))
         };
-        out.push(format!("Current model: version {}{dials}.", text(&now["version"])));
+        out.push(format!(
+            "Current model: {}, version {}{dials}.",
+            json!(now["name"]),
+            text(&now["version"])
+        ));
     }
     out.extend(looking(&w, at));
     Ok(out.join(" "))

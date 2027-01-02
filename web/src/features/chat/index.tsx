@@ -1,5 +1,5 @@
 import { TextPart } from "@tanstack/ai-react/ui";
-import { ArrowCounterClockwise, CircleNotch, Cube, NotePencil, PaintBrush, Printer, SlidersHorizontal } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CircleNotch, ClockCounterClockwise, Cube, NotePencil, PaintBrush, Printer, SlidersHorizontal } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useReducer, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -31,12 +31,12 @@ function Open({ id, again }: { id: string; again: () => void }) {
   const [big, setBig] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const now = modelsOf(chat.items).at(-1);
-  if (chat.gone) return <Page title="That chat is gone"><p><Link to="/">Start a new one</Link></p></Page>;
+  if (chat.gone) return <Page title="That chat isn't here"><div className="row"><Link className="btn main" to="/chats">See your chats</Link><Link className="btn" to="/">Start a new one</Link></div></Page>;
   const view = <Preview chat={chat} picked={picked} unpick={() => setPicked(null)} more={!big && <Change open={() => setBig(true)} />} />;
   return (
     <div className={`make ${now ? "with-model" : ""}`}>
       <section className="talk" aria-label="Chat">
-        <div className="talk-top"><Link to="/" className="btn quiet"><NotePencil size={20} /><span>New design</span></Link><Using /></div>
+        <div className="talk-top"><div className="row"><Link to="/" className="btn quiet"><NotePencil size={20} /><span>New design</span></Link><Link to="/chats" className="btn quiet"><ClockCounterClockwise size={20} /><span>Chats</span></Link></div><Using /></div>
         <Lines chat={chat} pick={(v) => setPicked(v === now?.version ? null : v)} />
         <Composer label="Ask for a change" placeholder="Ask for a change, like: make it taller" draft={id} chat={id} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
       </section>

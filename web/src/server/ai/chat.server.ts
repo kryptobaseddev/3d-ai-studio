@@ -8,7 +8,7 @@ import { engine, EngineAway, engineBack, engineRaw, report } from "../engine.ser
 import { answered } from "../notices.server";
 import { spent, usedBy } from "../costs.server";
 import { refusal, type Person } from "../rights";
-import { doing, listChats, loadChat, saveChat, setDoing, startChat } from "./store.server";
+import { doing, listChats, loadChat, nameChat, saveChat, setDoing, startChat } from "./store.server";
 import { memoryTools, recall } from "./memory.server";
 import { forget, forgetAll, keepNote, mine, NoteIn, remember, Text } from "../knowledge/mine.server";
 import { endedWithShow, open as unanswered, settled, showTool, toolbox } from "./tools.server";
@@ -272,9 +272,27 @@ export const stop = answer(async (request, who) => {
   return Response.json({ stopped: true });
 });
 
+interface Made { name: string; preview: string; at: number; agent: boolean }
+/** Every chat of theirs, newest first, under its model's name. `said` is how it began. A model made here without a word, or whose words are
+ * gone, is listed too, so whatever was made can be found again. */
 export const list = answer(async (_request, who) => {
-  const { previews } = await engine<{ previews: Record<string, string> }>("/api/maker/previews", { person: who });
-  return Response.json({ chats: listChats(who.id).map((c) => ({ ...c, at: c.at / 1000, busy: running.has(c.chat), preview: previews[c.chat] ?? null })) });
+  const made = await engine<{ models: Record<string, Made> }>("/api/maker/models", { person: who }).then((r) => r.models, (): Record<string, Made> => ({}));       // the words show without their pictures
+  const said = listChats(who.id).map((c) => { const m = made[c.chat]; return { chat: c.chat, title: m?.name || c.title, said: m ? c.title : null, at: Math.max(c.at / 1000, m?.at ?? 0), preview: m?.preview ?? null }; });
+  const known = new Set(said.map((c) => c.chat));
+  const rest = Object.entries(made).flatMap(([chat, m]) => (known.has(chat) || m.agent ? [] : [{ chat, title: m.name || "A model", said: null, at: m.at, preview: m.preview }]));
+  return Response.json({ chats: [...said, ...rest].sort((a, b) => b.at - a.at).map((c) => ({ ...c, busy: running.has(c.chat) })) });
+});
+
+/** Another name for a chat, which is its model's name once it has one. */
+export const rename = answer(async (request, who) => {
+  const d = (await request.json()) as { chat?: unknown; name?: unknown };
+  const id = String(d.chat), name = typeof d.name === "string" ? d.name.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+  if (!CHAT.test(id)) throw new Error("unknown chat");
+  if (!name) throw new Error("give it a name");
+  const { models } = await engine<{ models: Record<string, Made> }>("/api/maker/models", { person: who });
+  if (models[id]) await engine("/api/maker/name", { person: who, body: { chat: id, name } });
+  else if (!nameChat(id, who.id, name)) throw new Error("unknown chat");
+  return Response.json({ name });
 });
 
 /** What is kept about the person: read it, correct it, or delete one or all of it. */

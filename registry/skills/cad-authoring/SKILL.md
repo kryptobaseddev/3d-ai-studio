@@ -152,6 +152,18 @@ def build():
     return box_in - hole
 ```
 
+## Naming a model
+The name is how the person finds it again: in their chats, My Prints, the Library and on the printer's screen.
+- Say what the finished thing **is**, in 2 to 4 plain words: "Desk headphone hook", "Travel pen case", "Juniper name plate".
+- If the person calls it something, use their word for it.
+- A thing, never an instruction or a headline: "Pen case", not "Build your box pen case" or "Make a custom case".
+- Leave out versions, sizes, materials and filler: no "v2", "final", "new", "custom", "parametric", "model". The app shows
+  versions and sizes by itself. Add one word only to tell it from another model they have: "Pen case, small".
+- A test piece says what it tests: "Hinge test for pen case".
+- Start with a capital, the rest as in a sentence. No underscores, file endings or emoji.
+- Keep the same name from version to version. Change it only when it became another thing or the person asks.
+Settings need the same care: label them with what changes ("Hook width"), not with a variable's name.
+
 ## Always look before you ship
 After generating, **render and inspect** — geometry that validates can still miss the
 intent:

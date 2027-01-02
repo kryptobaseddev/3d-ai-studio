@@ -95,3 +95,12 @@ a.model-line { color: inherit; text-decoration: none; }
 .finds ul { list-style: none; display: grid; gap: 12px; } .finds li { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
 .finds li > span { display: grid; min-width: 0; overflow-wrap: anywhere; } .finds small, .finds .lic { color: var(--soft); font-size: .9375rem; }
 .finds :is(img, .blank) { display: grid; place-items: center; width: 72px; height: 72px; object-fit: cover; border-radius: var(--r); background: var(--sunk); }
+
+/* the list of chats, on its page and in the chat beside a page */
+.chats-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .chats-head .btn { margin-right: -12px; }
+.chats { list-style: none; display: grid; gap: 4px; } .chats li { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.chat-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 8px; border: 0; border-radius: var(--r); background: none; color: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: background .2s; }
+.chat-row:hover, .chat-row[aria-current] { background: var(--sunk); }
+.chat-row :is(img, .blank) { flex: none; width: 72px; height: 54px; display: grid; place-items: center; object-fit: contain; border-radius: var(--r); background: #fff; } .chat-row .blank { background: var(--sunk); color: var(--soft); }
+.chat-row > span:last-child { min-width: 0; display: grid; gap: 2px; } .chat-row :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chat-row b { font-weight: 600; } .chat-row small { color: var(--soft); font-size: .9375rem; }
+.dock-past { flex: 1; min-height: 0; display: grid; align-content: start; gap: 12px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 4px 12px; margin: 0 -4px; }
