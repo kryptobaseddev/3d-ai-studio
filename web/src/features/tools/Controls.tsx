@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Minus, Plus } from "@phosphor-icons/react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/hooks";
 import { sendModel } from "../../lib/upload";
@@ -67,12 +68,27 @@ export function Fonts({ p, value, set }: { p: Param; value: unknown; set: (v: un
     <b>{p.label}</b><ScrollRow label={p.label}>{p.choices!.map((c) => <button key={c.value} type="button" aria-pressed={c.value === value} style={{ fontFamily: `"cut-${c.value}"` }} onClick={() => set(c.value)}>{c.label}</button>)}</ScrollRow></div>;
 }
 
+/** How many of something: a button for one less and one for one more. */
+const isCount = (p: Param) => p.type === "integer" && !p.unit && p.min != null && p.max != null && p.max - p.min <= 20;
+function Count({ p, value, set }: { p: Param; value: unknown; set: (v: unknown) => void }) {
+  const id = useId(), n = Number(value);
+  const { button, note } = useHelp(p.label, p.help, id + "h");
+  return <div className="size count"><span className="label"><label htmlFor={id}>{p.label}</label>{button}</span>
+    <span className="steps"><button type="button" aria-label={`${p.label}, one less`} disabled={n <= p.min!} onClick={() => set(Math.max(p.min!, n - 1))}><Minus size={18} aria-hidden /></button>
+      <input id={id} aria-describedby={p.help ? id + "h" : undefined} required={p.required} type="number" inputMode="numeric" min={p.min!} max={p.max!} step={1} value={String(value)} onChange={(e) => set(e.target.value)} />
+      <button type="button" aria-label={`${p.label}, one more`} disabled={n >= p.max!} onClick={() => set(Math.min(p.max!, n + 1))}><Plus size={18} aria-hidden /></button></span>
+    {note}</div>;
+}
+
+/** A few short choices all fit as buttons. Longer lists are a dropdown. */
+const fits = (c: { label: string }[]) => c.length <= 5 || (c.length <= 8 && c.reduce((n, x) => n + x.label.length, 0) <= 70);
+
 /** A size on one line: its name, a slider, and a box to type in. */
 function Size({ p, value, set }: { p: Param; value: unknown; set: (v: unknown) => void }) {
   const id = useId();
   const { button, note } = useHelp(p.label, p.help, id + "h");
   return <div className="size"><span className="label"><label htmlFor={id}>{p.label}</label>{button}</span>
-    <input type="range" tabIndex={-1} aria-hidden min={p.min!} max={p.max!} step={p.step ?? (p.type === "integer" ? 1 : "any")} value={Number(value)} onChange={(e) => set(e.target.value)} />
+    <input type="range" tabIndex={-1} aria-hidden style={{ "--at": Math.min(1, Math.max(0, (Number(value) - p.min!) / (p.max! - p.min! || 1))) } as CSSProperties} min={p.min!} max={p.max!} step={p.step ?? (p.type === "integer" ? 1 : "any")} value={Number(value)} onChange={(e) => set(e.target.value)} />
     <span className="amount"><input id={id} aria-describedby={p.help ? id + "h" : undefined} required={p.required} type="number" inputMode="decimal" min={p.min!} max={p.max!} step={p.type === "integer" ? 1 : "any"} value={String(value)} onChange={(e) => set(e.target.value)} />{p.unit && <small>{p.unit}</small>}</span>
     {note}</div>;
 }
@@ -113,10 +129,11 @@ function Control({ p, value, set }: { p: Param; value: unknown; set: (v: unknown
   });
   if (p.type === "bool") return <Switch label={p.label} help={p.help} checked={!!value} onChange={set} />;
   const number = p.type === "number" || p.type === "integer";
+  if (isCount(p)) return <Count p={p} value={value} set={set} />;
   if (number && p.min != null && p.max != null) return <Size p={p} value={value} set={set} />;
   if (p.type === "color") return <Paint p={p} value={value} set={set} />;
   if (isFont(p)) return <Fonts p={p} value={value} set={set} />;
-  if (p.type === "choice" && p.choices!.length <= 5) return <Choices label={p.label} value={String(value)} options={p.choices!} onChange={set} />;
+  if (p.type === "choice" && fits(p.choices!)) return <Choices label={p.label} value={String(value)} options={p.choices!} onChange={set} />;
   return (
     <Field label={p.unit ? `${p.label} (${p.unit})` : p.label} help={p.help}>
       {(id, h) => {

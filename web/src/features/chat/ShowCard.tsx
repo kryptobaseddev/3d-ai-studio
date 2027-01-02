@@ -7,6 +7,7 @@ import type { Param as Setting } from "../tools/catalog";
 import { Controls, filled, type Values } from "../tools/Controls";
 import { Swatches, useLoaded } from "../tools/Swatches";
 import type { Chat, Model } from "./chat";
+import { Undo } from ".";
 import { Pair } from "./Preview";
 import { said, type Field, type Show } from "./show";
 import { useDials } from "./useDials";
@@ -66,6 +67,7 @@ function Live({ fields, m, chat }: { fields: Field[]; m: Model; chat: Chat }) {
   return <fieldset className="bare" disabled={chat.busy}>
     {mine.map(({ f, p }) => <One key={p.name} f={p.type === "color" ? { ...f, type: "color" } : { ...f, type: "text" }} p={{ ...p, label: f.label, advanced: false, show_if: undefined }} value={d.values[p.name]} set={(x) => d.move(p.name, x)} />)}
     <ErrorNote>{d.error}</ErrorNote>
+    <Undo d={d} chat={chat} of={mine.map((x) => x.p.name)} />
   </fieldset>;
 }
 

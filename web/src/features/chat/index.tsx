@@ -1,5 +1,5 @@
 import { TextPart } from "@tanstack/ai-react/ui";
-import { CircleNotch, Cube, NotePencil, PaintBrush, Printer, SlidersHorizontal } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CircleNotch, Cube, NotePencil, PaintBrush, Printer, SlidersHorizontal } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useReducer, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -19,7 +19,7 @@ import { FoundCard } from "./FoundCard";
 import { modelsOf, Preview } from "./Preview";
 import { Learned, ShowCard } from "./ShowCard";
 import { setDock } from "./dockState";
-import { useDials } from "./useDials";
+import { useDials, type Dials } from "./useDials";
 
 export function Conversation({ id }: { id: string }) {
   const [n, again] = useReducer((x: number) => x + 1, 0);
@@ -117,29 +117,41 @@ function Go({ job, last }: { job: string; last: boolean }) {
   return <p className="soft">That print request is answered or too old. <Link to="/prints/$job" params={{ job }}>Open the job</Link></p>;
 }
 
-/** What can be changed on the model, and what to do with it. */
-export function Options({ m, chat }: { m: Model; chat: Chat }) {
+/** What can be changed on the model, and what to do with it. Only the settings scroll: the model above and the buttons below stay. */
+export const Options = ({ m, chat }: { m: Model; chat: Chat }) => <Opts key={m.name} m={m} chat={chat} />;
+function Opts({ m, chat }: { m: Model; chat: Chat }) {
+  const d = useDials(m, chat);
   return <>
-    <Sliders key={m.name} m={m} chat={chat} />
-    {!!m.checks?.length && <ul className="notes">{m.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
-    <div className="row">
+    <div className="opts">
+      <Sliders d={d} m={m} chat={chat} />
+      {!!m.checks?.length && <ul className="notes">{m.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
+    </div>
+    <div className="row opts-do">
       {m.upload && <Link className="btn main" to="/print" search={{ upload: m.upload }}><Printer size={20} />Print this</Link>}
       {m.stl && <Link className="btn" to="/plate" search={{ from: `design:${chat.id}` }} onClick={() => setDock({ carry: chat.id })}><PaintBrush size={20} />Paint and arrange</Link>}
       {(m.color_3mf ?? m.stl) && <a className="btn" href={m.color_3mf ?? m.stl} download>Save the file</a>}
+      <Undo d={d} chat={chat} />
     </div>
   </>;
 }
 
+/** Says that the model is following, and offers the way back. `of`: only these settings. */
+export function Undo({ d, chat, of }: { d: Dials; chat: Chat; of?: string[] }) {
+  const mine = d.changed.filter((n) => !of || of.includes(n));
+  if (!d.busy && !mine.length) return null;
+  return <span className="undo">{d.busy && <span className="soft" role="status"><CircleNotch className="spin" size={16} aria-hidden />Updating</span>}
+    {mine.length > 0 && <Button kind="quiet" icon={<ArrowCounterClockwise size={18} />} disabled={chat.busy} onClick={() => d.undo(mine)}>Undo changes</Button>}</span>;
+}
+
 /** The model's settings, changing it as they move. A plain shape has none, and says so. */
-function Sliders({ m, chat }: { m: Model; chat: Chat }) {
-  const d = useDials(m, chat), params = d.params;
+function Sliders({ d, m, chat }: { d: Dials; m: Model; chat: Chat }) {
+  const params = d.params;
   if (!params.length) return m.adjustable?.why ? (
     <div className="plain-shape"><p className="soft">{m.adjustable.why}</p>
       <Button disabled={chat.busy} onClick={() => void chat.send(COPY, [])}>{KIND.copy}</Button></div>) : null;
   return (
     <form className="sliders" aria-busy={d.busy} onSubmit={(e) => e.preventDefault()}>
       <fieldset disabled={chat.busy}><Controls params={params} value={d.values} onChange={d.move} /></fieldset>
-      {d.busy && <span className="pill"><CircleNotch className="spin" size={16} aria-hidden />Updating</span>}
       <ErrorNote>{d.error}</ErrorNote>
     </form>
   );
