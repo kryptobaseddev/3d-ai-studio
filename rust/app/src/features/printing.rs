@@ -659,7 +659,9 @@ fn request(c: &Call, a: &Obj) -> Res {
     }
     let (job, printer) = (word(a, "job", ""), at(a, "printer"));
     let d = desk.job_dir(&job)?;
-    let alone = c.may("prints");
+    // moves made somewhere else can do anything the printer can, heat included, so a person looks at them first
+    let given = truthy(&desk.plan(&job)?["ready_sliced"]);
+    let alone = c.may("prints") && !given;
     if alone && !truthy(at(a, "plate_is_ready")) {
         return no(
             "printing on an old print, or with no build plate on the bed, can damage the printer. Look with printer_camera or \

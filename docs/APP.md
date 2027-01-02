@@ -143,6 +143,7 @@ checksum. `rust/job/src/given.rs` (`pipeline.sliced`) copies it unchanged into a
 to print, and always `colors`, so a person matches every filament to a slot on the approval card. From there it is a print like any other, with the same ticket and
 yes. It has no model, so `prints::can_change` refuses everything that would need one. The page sends it to `POST /api/prints/sliced`, agents have `print_sliced`,
 and the terminal `studio3d easy sliced FILE`, then `easy request-print FOLDER --filament 1=32,0`, which only asks.
+An agent that may start prints by itself still has to ask for these: nobody here checked the moves, and they can do anything the printer can.
 
 ## The build plate
 

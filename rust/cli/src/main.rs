@@ -738,7 +738,7 @@ mod tests {
         ("maker attach", "file_send"),
         ("maker use", "use_tool"),
         ("easy prepare", "print_prepare"),
-    ("easy sliced", "print_sliced"),
+        ("easy sliced", "print_sliced"),
         ("easy settings", "settings_list"),
         ("easy downloads", "files_list"),
         ("easy open", "print_open"),

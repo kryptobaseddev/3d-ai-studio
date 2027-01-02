@@ -109,6 +109,9 @@ test('an agent and the terminal can ask, and only ask', { skip: built }, async (
   assert(plan.job === 'tag' && plan.colors.length === 2 && plan.links, JSON.stringify(plan))
   const r = await said('print_request', { job: plan.job, printer: 'Big', slots: { 1: [32, 5], 2: [32, 1] }, plate_is_ready: true })
   assert.match(r.status, /Waiting/)
+  for (const { id } of (await h.me.ok('/api/account')).agents) await h.me.ok('/api/account/agent/allow', { id, what: 'prints', on: true })
+  assert.match((await said('print_request', { job: plan.job, printer: 'Big', slots: { 1: [32, 5], 2: [32, 1] }, plate_is_ready: true })).status, /Waiting/) // also when it may start others by itself
+  assert.deepEqual(fake.got, [])
   await h.s.stop()
   const run = (...a) => new Promise((done) => execFile(programs()[1], ['easy', ...a], { env: home.env }, (e, out, err) => done({ code: e?.code ?? 0, out: out && JSON.parse(out), err })))
   const made = await run('sliced', path, '--name', 'from here', '--out', join(home.tmp, 'cli'))
