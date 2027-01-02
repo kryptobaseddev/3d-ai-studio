@@ -39,6 +39,8 @@ for (const yes of [true, false]) test(`Meshy spends only after a yes (${yes ? 'y
     assert.equal((await w.answer(e, true, { private: true })).status, 404) // the conversation can't say yes for them
     assert.equal((await w.answer(e, yes)).status, 200)
   })
+  const { total, chats } = (await w.go('/api/costs')).json
+  assert.deepEqual([total.credits, total.credits_sure, chats.length], yes ? [15, 1, 1] : [null, null, 0]) // what Meshy says it took, not the 20 it should have
   if (!yes) return assert(!w.fake.orders.length && r.said.includes('said no'), r.said)
   const [[path, body], ...more] = w.fake.orders
   assert(!more.length && path.endsWith('/v2/image-to-3d') && body.should_texture === false && body.image_url.startsWith('data:image/jpeg;base64,'))
@@ -166,6 +168,8 @@ test("Meshy's paid tools ask first", async (t) => {
   assert((await use('remesh_model', { id: '1' }, false)).error && asked[0].cost === '5 Meshy credits' && !s.ids.length)
   assert((await use('remesh_model', { id: '1' })).said.includes('remeshed 1') && asked.length === 2)
   assert((await use('brand_new_paid_tool')).error && asked.length === 2)
+  const [line, ...more] = (await w.go('/api/costs/entries')).json.entries
+  assert.deepEqual([line.what, line.credits, line.sure, more.length], ['remesh_model', 5, 0, 0]) // this one doesn't say what it took
 })
 
 // ---- the person's own Blender

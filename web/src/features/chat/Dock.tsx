@@ -76,7 +76,7 @@ function Talk({ id, again, seen, box, open, gone }: { id: string; again: () => v
     {now && open && !big && !seen?.at.startsWith("plate:") && <div className="dock-view">{view}</div>}
     <Lines chat={chat} pick={(v) => setPicked(v === now?.version ? null : v)} />
     <Sees seen={seen} />
-    <Composer {...box} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
+    <Composer {...box} chat={id} send={chat.send} busy={chat.busy} stop={() => void chat.stop()} />
     {big && now && <Sheet title="Your model" onClose={() => setBig(false)}>{view}<Options m={now} chat={chat} /></Sheet>}
   </>;
 }

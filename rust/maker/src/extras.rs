@@ -159,6 +159,13 @@ pub fn cost(service: &str, tool: &str) -> Option<&'static str> {
         .map(|(_, c)| *c)
 }
 
+/// The most it usually takes.
+pub fn most(cost: &str) -> f64 {
+    cost.split(' ')
+        .filter_map(|w| w.parse::<f64>().ok())
+        .fold(0.0, f64::max)
+}
+
 pub fn allowed(service: &str, tool: &str) -> bool {
     free(service, tool) || cost(service, tool).is_some()
 }

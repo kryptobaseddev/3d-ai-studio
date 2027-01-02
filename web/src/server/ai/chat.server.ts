@@ -6,8 +6,9 @@ import { createAnthropicChat } from "@tanstack/ai-anthropic";
 import { accounts, whoIs } from "../auth.server";
 import { engine, EngineAway, engineBack, engineRaw, report } from "../engine.server";
 import { answered } from "../notices.server";
+import { spent, usedBy } from "../costs.server";
 import { refusal, type Person } from "../rights";
-import { addCost, doing, listChats, loadChat, saveChat, setDoing, startChat } from "./store.server";
+import { doing, listChats, loadChat, saveChat, setDoing, startChat } from "./store.server";
 import { memoryTools, recall } from "./memory.server";
 import { forget, forgetAll, keepNote, mine, NoteIn, remember, Text } from "../knowledge/mine.server";
 import { endedWithShow, open as unanswered, settled, showTool, toolbox } from "./tools.server";
@@ -16,9 +17,6 @@ import { siteSearchTool } from "../find.server";
 /** The engine names the newest Opus for each message. This one shapes the request, and steps in if a new one refuses it. */
 const KNOWN = { id: "claude-opus-5-6", name: "Claude Opus 5.6" } as const;
 const EFFORT = "medium";
-/** Dollars per million tokens: read, written to the cache, read from the cache, answered. */
-const OPUS_5 = { input: 4, write: 5, cached: 0.2, output: 20 };
-const PRICE: Record<string, typeof OPUS_5 | undefined> = { "claude-opus-5-5": OPUS_5, "claude-opus-5-6": OPUS_5 };
 const ROUNDS = 40;
 
 const running = new Map<string, { runId: string; abort: AbortController }>();
@@ -102,7 +100,8 @@ function claude(key: string, use: Use, who: Person) {
   return adapter;
 }
 
-function keep(id: string, person: string, use: Use, told: () => void): ChatMiddleware {
+function keep(id: string, who: Person, use: Use, runId: string, about: string | undefined, told: () => void): ChatMiddleware {
+  const person = who.id;
   let whole: readonly ModelMessage[] | undefined;
   const back = () => { if (whole) saveChat(id, person, whole); };
   return {
@@ -111,13 +110,8 @@ function keep(id: string, person: string, use: Use, told: () => void): ChatMiddl
     // what it asked for is written down before it happens, so after a restart nothing is done twice
     onBeforeToolCall(ctx) { if (unanswered(ctx.messages).length) saveChat(id, person, ctx.messages); },
     onAbort: back, onError: back,
-    onUsage(ctx, u) {
-      const price = PRICE[use.id];
-      if (!price) return;                                // newer than the prices known here
-      const d = u.promptTokensDetails, cached = d?.cachedTokens ?? 0, write = d?.cacheWriteTokens ?? 0;
-      const usd = ((u.promptTokens - cached - write) * price.input + write * price.write + cached * price.cached + u.completionTokens * price.output) / 1e6;
-      addCost(id, person, usd);
-      ctx.emitCustomEvent("cost", { usd });
+    onUsage(_ctx, u) {
+      spent(who, { what: "chat", chat: id, about, ref: `run:${id}:${runId}`, used: usedBy(use.id, u) });
     },
     onFinish(ctx, f) {
       if (f.finishReason === "content_filter") return;
@@ -169,15 +163,15 @@ const settings = async () => {
 };
 
 /** Let Claude answer. It keeps going if the phone locks or the page closes; opening the chat again picks it up. */
-async function reply(id: string, who: Person, runId: string, abort: AbortController, done: () => void, messages: ModelMessage[], s: Settings, box: Awaited<ReturnType<typeof toolbox>>, tries: number, told_: () => void) {
+async function reply(id: string, who: Person, runId: string, abort: AbortController, done: () => void, messages: ModelMessage[], s: Settings, box: Awaited<ReturnType<typeof toolbox>>, tries: number, told_: () => void, about?: string) {
   const use = { ...(s.model ?? KNOWN) };
   let shown = false;
   const stream = chat({
     adapter: claude(s.key, use, who), messages, threadId: id, runId, abortController: abort,
-    systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who, id), siteSearchTool()], reasoning: { level: EFFORT, summary: false },
+    systemPrompts: [box.system], tools: [...box.tools, showTool, ...memoryTools(who, id), siteSearchTool(who, id)], reasoning: { level: EFFORT, summary: false },
     // the adapter sends `fallbacks` for this model but its types do not list it yet
     modelOptions: { max_tokens: 64_000, ...({ fallbacks: "default" } as object) }, promptCache: "short",
-    agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, who.id, use, told_)],
+    agentLoopStrategy: combineStrategies([maxIterations(ROUNDS), ({ messages }) => !(shown = endedWithShow(messages))]), middleware: [keep(id, who, use, runId, about, told_)],
   });
   setDoing(id, who.id, { at: Date.now(), tries });
   return toServerSentEventsResponse(told(who, stream as AsyncIterable<StreamChunk>, () => abort.signal.aborted || shown, (failed) => {
@@ -215,13 +209,14 @@ export const send = answer(async (request, who) => {
     const old = await settled(loadChat(id, who.id).messages, id, who, abort.signal);       // the last answer may have been cut off by a restart
     const [s, box, facts] = await Promise.all([settings(), toolbox(id, who),
       engine<{ text: string }>("/api/maker/facts", { for: who, body: { chat: id, attachments: files.map((f) => f.id), at: p.forwardedProps?.at } })]);
-    startChat(id, who.id, text || (files[0]?.name ? decodeURIComponent(files[0].name.slice(1)) : "From a photo"));
+    const about = text || (files[0]?.name ? decodeURIComponent(files[0].name.slice(1)) : "From a photo");
+    startChat(id, who.id, about);
     const known = await recall(who, id);
     const message: ModelMessage = { role: "user", content: [
       ...files.map(({ id: a, photo, name }): ContentPart => ({ type: photo ? "image" : "document", source: { type: "url", value: `/api/maker/file?attachment=${a}${photo ? "" : name}` } } as ContentPart)),
       { type: "text", content: `[App: ${facts.text}${known.text}]` },
       ...(text ? [{ type: "text", content: text } as ContentPart] : [])] };
-    return await reply(id, who, p.runId, abort, done, [...old, message], s, box, 0, known.told);
+    return await reply(id, who, p.runId, abort, done, [...old, message], s, box, 0, known.told, about);
   } catch (e) { done(); throw e; }
 });
 
@@ -263,9 +258,9 @@ export const open = answer(async (request, who) => {
     return resumeServerSentEventsResponse({ adapter: memoryStream(request) });
   }
   const id = q.get("threadId") ?? "";
-  const { messages, known, usd } = loadChat(id, who.id);
+  const { messages, known } = loadChat(id, who.id);
   const run = running.get(id);
-  return Response.json({ messages: modelMessagesToUIMessages(messages), activeRun: run ? { runId: run.runId } : null, interrupts: null, known, usd, cutOff: cutOff(id, who.id) });
+  return Response.json({ messages: modelMessagesToUIMessages(messages), activeRun: run ? { runId: run.runId } : null, interrupts: null, known, cutOff: cutOff(id, who.id) });
 });
 
 export const stop = answer(async (request, who) => {

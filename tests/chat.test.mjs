@@ -1,9 +1,11 @@
 // The conversation, end to end: the whole app and a stand-in for Claude. Needs a build of web/.
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
-import { opus, pages, text, tool } from './fakes/claude.mjs'
+import { KEY, opus, pages, start, text, tool } from './fakes/claude.mjs'
 import { HOOK, SLIDER, custom, errors, read, talking, words } from './fakes/talk.mjs'
-import { until, group } from './kit.mjs'
+import { Asker, folder, until, group } from './kit.mjs'
 
 const it = group('chat')
 const said = (v) => JSON.stringify(v)
@@ -19,7 +21,11 @@ it('words become a model, and history is only added to', async (t) => {
   const [m] = custom(ev, 'model')
   assert(m.call === 't1' && m.ready)
   assert.equal((await me.go(m.preview)).body.subarray(0, 4).toString('latin1'), '\x89PNG')
-  near(custom(ev, 'cost').reduce((n, x) => n + x.usd, 0), (2 * (1000 * 4 + 500 * 20)) / 1e6)
+  const spent = async () => (await me.go(`/api/costs?chat=${c}`)).json, cost = (1000 * 4 + 500 * 20) / 1e6
+  await until(async () => (await spent()).total.usd > cost * 1.5)
+  const all = await spent(), [line, ...more] = (await me.go(`/api/costs/entries?chat=${c}`)).json.entries
+  near(all.total.usd, 2 * cost)
+  assert.deepEqual([all.chats[0].title, all.what[0].what, more.length, line.calls, line.answered, line.model, line.sure], ['a hook for my desk', 'claude:chat', 0, 2, 1000, 'claude-opus-5-6', 1]) // an answer is one line
 
   const [[one, head], [two]] = fake.seen
   assert.deepEqual([one.model, one.fallbacks, one.output_config, one.thinking.type], ['claude-opus-5-6', 'default', { effort: 'medium' }, 'adaptive'])
@@ -43,7 +49,7 @@ it('words become a model, and history is only added to', async (t) => {
   const opened = (await me.go(`/api/chat?threadId=${c}`)).json
   assert(opened.activeRun === null && opened.messages[0].role === 'user' && !said(opened).includes('base64') && said(opened).includes('t1'))
   const { chats: [row] } = (await me.go('/api/chats')).json
-  assert(row.title === 'a hook for my desk' && row.preview && row.usd > 0)
+  assert(row.title === 'a hook for my desk' && row.preview)
 })
 
 it('it knows what is on screen', async (t) => {
@@ -90,7 +96,9 @@ it('the newest Opus answers, and a known one steps in', async (t) => {
   fake.script = [[text('Hi.')], [text('Hi again.')]]
   let ev = await me.say(c, 'x')
   const [one] = fake.seen.at(-1)
-  assert.deepEqual([one.model, one.thinking.type, one.output_config, words(ev), custom(ev, 'cost')], ['claude-opus-6', 'adaptive', { effort: 'medium' }, 'Hi.', []]) // its price isn't known here
+  assert.deepEqual([one.model, one.thinking.type, one.output_config, words(ev)], ['claude-opus-6', 'adaptive', { effort: 'medium' }, 'Hi.'])
+  const spent = await until(async () => { const s = (await me.go(`/api/costs?chat=${c}`)).json; return s.total.times && s })
+  assert(spent.total.usd > 0 && spent.total.usd_sure === 0) // its price isn't known here, so it is a guess
   fake.refuse.add('claude-opus-6')
   ev = await me.say(c, 'y', { run: 'r2' })
   assert.deepEqual([words(ev), fake.seen.at(-1)[0].model, errors(ev)], ['Hi again.', 'claude-opus-5-6', []])
@@ -212,6 +220,39 @@ it('the chat can search the sites', async (t) => {
   const ev = await me.say(await chat(), 'find me a phone stand')
   assert.deepEqual([words(ev), errors(ev)], ['Here are three.', []])
   assert(said(fake.seen[2][0].messages.at(-1)).includes('makerworld.com/en/models/717070'))
+  const kinds = await until(async () => { const s = (await me.go('/api/costs')).json; return s.total.times === 2 && s.what.map((w) => w.what).sort() })
+  assert.deepEqual(kinds, ['claude:chat', 'claude:search'])
+})
+
+it('a look at the plate is counted', async (t) => {
+  const home = folder(t), fake = await start()
+  t.after(() => fake.close())
+  home.env.ANTHROPIC_BASE_URL = fake.url
+  const app = new Asker(t, home)
+  await app.ask('keys._keep', { service: 'claude', key: KEY })
+  fake.script = [[text('{"plate": "on", "empty": "yes", "why": "clear"}')]]
+  assert((await app.ask('chat.look', { jpeg: 'x' })).ok)
+  const db = new DatabaseSync(join(home.config, 'costs.db')), { what, usd } = db.prepare('select * from costs').get()
+  db.close()
+  assert.equal(what, 'camera')
+  near(usd, (1000 * 4 + 5 * 20) / 1e6)
+})
+
+it('what chats cost before there was a list is taken over once', async (t) => {
+  const { home, me, fake, chat } = await talking(t), c = await chat()
+  fake.script = [[text('Hi.')]]
+  await me.say(c, 'an old chat')
+  const was = await until(async () => { const s = (await me.go('/api/costs')).json.total; return s.times && s.usd })
+  await me.stop()
+  const db = new DatabaseSync(join(home.config, 'chats.db'))
+  db.exec('update chats set usd=0.21; pragma user_version=0')
+  db.close()
+  for (const _ of 'ab') {
+    await me.start()
+    await until(async () => (await me.go('/api/costs')).json.total.times === 2)
+    near((await me.go('/api/costs')).json.total.usd, was + 0.21)
+    await me.stop()
+  }
 })
 
 it.go()

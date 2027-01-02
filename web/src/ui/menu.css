@@ -1,5 +1,11 @@
 .menu { position: relative; }
 .dots { width: 48px; padding: 0; } @media (pointer: fine) { .dots { width: 42px; } }
-.menu [role=menu] { position: absolute; right: 0; top: calc(100% + 6px); z-index: 8; white-space: nowrap; display: grid; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
-.menu [role=menuitem] { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r); background: none; text-align: left; cursor: pointer; }
+.menu-box { position: absolute; right: 0; top: calc(100% + 6px); z-index: 8; white-space: nowrap; max-width: calc(100vw - 24px); padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.menu [role=menu] { display: grid; }
+.menu [role=menuitem] { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r); background: none; text-align: left; color: inherit; text-decoration: none; cursor: pointer; }
 .menu [role=menuitem]:hover, .menu [role=menuitem]:focus-visible { background: var(--sunk); outline: none; } .menu .bad { color: var(--bad); }
+.menu [role=menuitem] small { margin-left: auto; padding-left: 16px; font-size: .9375rem; color: var(--soft); }
+.menu-head { display: grid; padding: 8px 12px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); white-space: normal; } .menu-head b { font-weight: 600; } .menu-head small { font-size: .9375rem; }
+.me { position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.face { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-wash); color: var(--accent-ink); font-size: .9375rem; font-weight: 600; letter-spacing: .01em; transition: box-shadow .2s; } .me:is(:hover, .here, [aria-expanded=true]) .face { box-shadow: 0 0 0 2px var(--accent-ink); }
+.menu .update-dot { box-shadow: none; } .menu-box .update-dot { position: static; display: inline-block; }

@@ -1,5 +1,4 @@
-.gear { position: relative; }
-.update-dot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.update-dot { position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
 .versions { display: grid; gap: 16px; margin: 0; }
 .versions dt { color: var(--soft); }
 .versions dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; }

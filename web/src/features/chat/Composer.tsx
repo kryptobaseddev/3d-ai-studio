@@ -5,14 +5,15 @@ import { useDraft } from "../../lib/draft";
 import { isPhoto, modelFile } from "../../lib/files";
 import { useAction } from "../../lib/hooks";
 import { ErrorNote } from "../../ui";
+import { ChatCost } from "../costs/ChatCost";
 import { AddFiles } from "./AddFiles";
 import { link, type Attachment } from "./chat";
 import "./chat.css";
 
 /** `draft` names the box, so what is typed in it stays until it is sent. */
-interface Props { draft: string; placeholder: string; label: string; send: (text: string, attachments: Attachment[]) => Promise<unknown>; busy?: boolean; stop?: () => void }
+interface Props { draft: string; placeholder: string; label: string; send: (text: string, attachments: Attachment[]) => Promise<unknown>; busy?: boolean; stop?: () => void; chat?: string }
 const NONE: Attachment[] = [];
-export function Composer({ draft, placeholder, label, send: post, busy, stop }: Props) {
+export function Composer({ draft, placeholder, label, send: post, busy, stop, chat }: Props) {
   const [text, setText] = useDraft(draft, "");
   const [files, setFiles] = useDraft<Attachment[]>(`${draft}-files`, NONE);
   const [adding, setAdding] = useState(false);
@@ -39,6 +40,7 @@ export function Composer({ draft, placeholder, label, send: post, busy, stop }: 
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches) { e.preventDefault(); void send.run(); } }} />
       <div className="composer-row">
         <button type="button" className="btn quiet" disabled={attach.busy} onClick={() => setAdding(true)}><Plus size={20} aria-hidden /><span>{attach.busy ? "Adding" : "Add a photo or model"}</span></button>
+        {chat && <ChatCost chat={chat} />}
         {busy
           ? <button type="button" className="send" aria-label="Stop" onClick={() => stop?.()}><Stop size={20} weight="fill" /></button>
           : <button type="submit" className="send" aria-label="Send" disabled={send.busy || attach.busy || (!text.trim() && !files.length)}><ArrowUp size={22} weight="bold" /></button>}
