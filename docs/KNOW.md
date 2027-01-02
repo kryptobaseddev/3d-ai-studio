@@ -15,6 +15,9 @@ worked for them. Both live in one store, `knowledge.db` in the settings folder, 
 | `pairs.json` | what happens when two plastics meet in one print |
 | `guide.json` | settings and habits, with a verdict: worth it, sometimes, skip it |
 | `lines.json` | the makers' temperatures, speeds and drying (made by `scripts/filament_lines.mjs`) |
+| `problems.json` | what goes wrong, and what to try, likeliest first (docs/CALIBRATE.md) |
+| `care.json` | looking after a printer: what, when, which printers |
+| `printers.json`, `parts.json` | the printers in words, and what their parts are called. Their numbers are in `rust/spools/src/machines.rs` |
 | `sources.json` | where each of these came from |
 | `about.json` | the version of the knowledge, and what each one brought |
 
@@ -32,7 +35,7 @@ limits in `rust/settings` for every printer, filament and goal, and no temperatu
 Prints that are ready keep their settings. An admin can turn this off.
 
 Trust rests on HTTPS and on who can merge into `main`, the same as for the app itself. The digest inside the pack finds damage; it is not a signature.
-A change that an older app couldn't use needs a higher `FORMAT`. Older apps then stay with what they have until they are updated.
+A change that an older app couldn't use needs a higher `FORMAT` (2 since problems, care and printers came in). Older apps then stay with what they have until they are updated.
 
 ### Who reads it
 

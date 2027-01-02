@@ -18,7 +18,7 @@ const Machine = z.object({ id: z.string(), name: z.string().default(""), about: 
 export type Machine = z.infer<typeof Machine>;
 export const guide = load("/api/know", z.object({
   materials: z.array(Material), traits: z.record(z.string(), z.string()).default({}), kinds: z.array(z.object({ match: z.string(), say: z.string() })).default([]),
-  uses: z.array(z.object({ id: z.string(), label: z.string() })).default([]), pairs: z.array(Pair).default([]), settings: z.array(Setting).default([]), printers: z.array(Machine).default([]),
+  uses: z.array(z.object({ id: z.string(), label: z.string() })).default([]), pairs: z.array(Pair).default([]), settings: z.array(Setting).default([]), printers: z.array(Machine).default([]), parts: z.array(z.object({ id: z.string(), name: z.string(), say: z.string() })).default([]),
 }));
 
 const Fit = z.object({ material: z.string(), suits: z.boolean(), lacks: z.array(z.string()), prints_here: z.boolean(), good_for: z.string(), watch_out: z.string() });

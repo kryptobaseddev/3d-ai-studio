@@ -66,6 +66,7 @@ export const schema: SchemaFile = defineSchema({
       description: "A Bambu Lab printer in words", required: ["about"],
       fields: { order, about: text, good_for: text, watch_out: text, nozzle: text, screen: text, feeds: list, moves: text, sources },
     },
+    printer_part: { description: "What a word for a part of a printer means", required: ["name", "say"], fields: { order, name: text, say: text, sources } },
     knowledge_source: { description: "Where something comes from", required: ["name"], fields: { order, name: text, kind: text, url: { type: ["string", "null"] } } },
     knowledge_version: { description: "Which version of the shipped knowledge this is", required: ["version"], fields: { version: text } },
     memory: { description: "Something to remember about a person", spaces: ["user"], required: ["text"], fields: { text: { type: "string", minLength: 3, maxLength: 240 } } },
@@ -79,14 +80,14 @@ export const APP: Actor = { id: "bambuly", kind: "system", audience: "restricted
 type Row = Record<string, unknown>;
 export interface Files {
   rules: Row[]; pairs: Row[]; guide: Row[]; lines: Row[]; sources: Record<string, Row>;
-  problems: Row[]; care: Row[]; printers: Row[];
+  problems: Row[]; care: Row[]; printers: Row[]; parts: Row[];
   materials: { traits: Record<string, string>; materials: Row[]; kinds: Row[]; uses: Row[] };
 }
-export const NAMES = ["rules", "materials", "pairs", "guide", "sources", "lines", "problems", "care", "printers"] as const;
+export const NAMES = ["rules", "materials", "pairs", "guide", "sources", "lines", "problems", "care", "printers", "parts"] as const;
 
 /** Readable names: AKB searches their words. */
 const slug = (...s: unknown[]) => s.map((x) => String(x).toLowerCase().replace(/\+/g, " plus ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")).join(".");
-const SOURCE = "source.", SOURCED = new Set(["print_rule", "filament", "filament_pair", "print_setting", "print_problem", "printer_care", "printer"]);
+const SOURCE = "source.", SOURCED = new Set(["print_rule", "filament", "filament_pair", "print_setting", "print_problem", "printer_care", "printer", "printer_part"]);
 /** AKB takes no version in a title, and "SUNLU PETG 2.0" reads like one. The entry itself has the name in full. */
 const plain = (title: unknown) => String(title).replace(/(\d)\.(\d)/g, "$1 $2");
 
@@ -109,6 +110,7 @@ export function toBundle(f: Files, version: string, say: string): Bundle {
   f.problems.forEach((r, i) => add("print_problem", `problem.${String(r.id)}`, r.name, i, r));
   f.care.forEach((r, i) => add("printer_care", `care.${String(r.id)}`, r.name, i, r));
   f.printers.forEach((r, i) => add("printer", `printer.${String(r.id)}`, `Bambu Lab ${String(r.id).toUpperCase()}`, i, r));
+  f.parts.forEach((r, i) => add("printer_part", `part.${String(r.id)}`, r.name, i, r));
   entries.push({ key: "about.version", kind: "knowledge_version", title: "Version", audience: "public", data: { version } });
   return { akb: "1.0", package: { name: PACKAGE, version, description: say, locked: true }, entries } as Bundle;
 }
@@ -123,7 +125,7 @@ export function toFiles(b: Pick<Bundle, "entries">): Files {
   const rows = (kind: string) => of(kind).map((x) => x.d), named = (kind: string) => of(kind).map((x) => ({ id: x.id, ...x.d }));
   return {
     rules: named("print_rule"), pairs: rows("filament_pair"), guide: named("print_setting"), lines: rows("filament_line"),
-    problems: named("print_problem"), care: named("printer_care"), printers: named("printer"),
+    problems: named("print_problem"), care: named("printer_care"), printers: named("printer"), parts: named("printer_part"),
     sources: Object.fromEntries(of("knowledge_source").map((x) => [x.id, x.d])),
     materials: { traits: Object.fromEntries(of("filament_trait").map((x) => [x.id, String(x.d.label)])), materials: of("filament").map((x) => ({ id: x.title, ...x.d })), kinds: rows("filament_look"), uses: named("filament_use") },
   };

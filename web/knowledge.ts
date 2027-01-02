@@ -13,7 +13,7 @@ if (!/^\d{4}\.\d{1,2}\.\d{1,2}(\.\d{1,3})?$/.test(version)) throw new Error("a v
 
 const low = (v: unknown): v is [number, number] => Array.isArray(v) && Number(v[0]) > Number(v[1]);
 for (const l of files.lines) if (low(l.bed_c) || (l.nozzle as { c: unknown; speed: unknown }[]).some((n) => low(n.c) || low(n.speed))) throw new Error(`${String(l.brand)} ${String(l.line)}: the lower number comes first`);
-for (const x of [...files.rules, ...files.guide, ...files.pairs, ...files.materials.materials, ...files.problems, ...files.care, ...files.printers]) for (const s of (x.sources ?? []) as string[]) if (!files.sources[s]) throw new Error(`there is no source ${s}`);
+for (const x of [...files.rules, ...files.guide, ...files.pairs, ...files.materials.materials, ...files.problems, ...files.care, ...files.printers, ...files.parts]) for (const s of (x.sources ?? []) as string[]) if (!files.sources[s]) throw new Error(`there is no source ${s}`);
 
 const kb = await Akb.open(sqlite(":memory:"), { schema });
 const { digest: _, ...bare } = toBundle(files, version, say);

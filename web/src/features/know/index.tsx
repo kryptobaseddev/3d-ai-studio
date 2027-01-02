@@ -21,7 +21,8 @@ export function Guide({ tab = "filament", onTab }: { tab?: Tab; onTab: (t: Tab) 
       <ErrorNote>{error?.message}</ErrorNote>
       {tab === "problems" ? <Problems /> : !d ? !error && <Skeleton /> : d.materials.length === 0 ? <p>The guide isn't available on this computer.</p>
         : tab === "filament" ? <div className="know-list">{d.materials.map((m) => <Filament key={m.id} m={m} traits={d.traits} />)}{d.kinds.length > 0 && <h2>Special kinds</h2>}{d.kinds.map((k) => <details key={k.match} className="card"><summary><strong>{k.match[0]!.toUpperCase() + k.match.slice(1)}</strong></summary><p>{k.say}</p></details>)}</div>
-          : tab === "printers" ? <div className="know-list">{d.printers.map((p) => <Printer key={p.id} p={p} />)}</div> : tab === "together" ? <Together all={d.pairs} />
+          : tab === "printers" ? <div className="know-list">{d.printers.map((p) => <Printer key={p.id} p={p} />)}<h2>What the parts are called</h2>
+            <dl className="know-facts card">{d.parts.map((p) => <div key={p.id}><dt>{p.name}</dt><dd>{p.say}</dd></div>)}</dl></div> : tab === "together" ? <Together all={d.pairs} />
             : [...new Set(d.settings.map((s) => s.group))].map((g) => <section key={g} className="know-list"><h2>{g}</h2>{d.settings.filter((s) => s.group === g).map((s) => <One key={s.id} s={s} />)}</section>)}
     </Page>
   );

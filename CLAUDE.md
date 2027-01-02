@@ -23,6 +23,7 @@ commands and the agents' tools at once. There is no Python, except the short fil
     Never open a second connection to a printer. Bambuddy, bambu-printer-mcp and Bambu Studio are GPL/AGPL: use facts, never code.
   - `job/`, `ready/`, `settings/` — one-button printing (H3C, A1): files, colors, print direction, fins, settings, slicing. `ready/src/open.rs` opens every model file; use it for anything a person brings.
     The two slicers: docs/APP.md, "The two slicers", before changing a version or the printers.
+  - `calibrate/` — setting up a printer or a filament with test prints. Words and order are in `harness/studio3d/data/calibrate.json`. Read docs/CALIBRATE.md, also before adding a printer.
   - `know/` with `docs/knowledge/` and `web/src/server/knowledge/` — what the app knows about printing, each with its source, and what each person and agent learned. Read docs/KNOW.md before adding a
     rule. A person's own setting always wins. New knowledge reaches installed apps without a new version: change the JSON, add to `about.json`, run `node web/knowledge.ts`.
   - `plate/` — the build plate. Painting and packing are `harness/plate-core`, built to `plate/core.wasm` by `bin/build-plate`; the browser runs the same file.

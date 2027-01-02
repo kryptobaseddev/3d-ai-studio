@@ -220,6 +220,12 @@ fn known(ctx: &Ctx, out: &mut Vec<Page>) -> Res<()> {
             ),
         );
     }
+    for p in list(&read(ctx, "parts")?) {
+        add(
+            format!("Part of a printer: {}", w(p, "name")),
+            format!("{}{}", w(p, "say"), from(p)),
+        );
+    }
     Ok(())
 }
 

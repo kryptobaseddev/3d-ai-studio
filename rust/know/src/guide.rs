@@ -49,6 +49,7 @@ pub fn guide(ctx: &Ctx) -> Res {
         }
     }
     materials["printers"] = printers;
+    materials["parts"] = every("parts")?;
     Ok(materials)
 }
 

@@ -2,6 +2,15 @@
 
 Every version of Bambuly, newest first. The app shows this list under Settings, Help, What's new. How to add to it: docs/UPDATES.md.
 
+## 2027-01-02 22:30 Set up a printer or a filament with one button
+- New: **Optimize.** Press it on a printer, a loaded slot or a spool. Bambuly makes one small test print after another, follows it, asks what came out and sets what follows from it: temperature, flow, speed, strings, first layer, exact size and overhangs. You can stop and go on days later. Each test still waits for your yes.
+- New: **What was measured is kept** for that filament on that printer, and every later print uses it by itself. Undo the last one or forget all of it on the same page.
+- New: **Ten printers**: H3C, A1, A1 mini, A2L, P1P, P1S, P2S, X1C, H2S and P3C. Starting a print from Bambuly works on the H3C and A1. For the others you save the file and print it yourself.
+- New: **Problems in the print guide**: 31 things that go wrong and what to try first. Say what helped, and Bambuly remembers it.
+- New: **Care on each printer**: what to clean, check and grease, how often, and what is due.
+- New: The print guide also has each printer with its limits, and what its parts are called.
+- New: Agents can do all of this too, apart from making a printer measure itself.
+
 ## 2027-01-02 19:59 No fins stuck in screw holes
 - Fixed: **Snap-off fins in screw holes and nut pockets.** When a hole went right through a part, such as a hinge, Bambuly could put a fin inside it that nobody could get out again. Those holes now stay empty.
 
