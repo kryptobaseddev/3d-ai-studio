@@ -239,9 +239,10 @@ const BRIMMED: &str = "print-brim.3mf";
 
 /// Writes that file when the settings ask for an outer brim. Gives back the brim, with the model around the middle of the plate.
 fn brimmed(dir: &Folder, model: &Solid, bed: &[f64; 3], preset: &Obj) -> Res<Option<Solid>> {
+    // Bambu's own settings leave it out when the slicer may choose.
     if !matches!(
         at(preset, "process")["brim_type"].as_str(),
-        Some("outer_only" | "auto_brim")
+        None | Some("" | "outer_only" | "auto_brim")
     ) {
         return Ok(None);
     }
